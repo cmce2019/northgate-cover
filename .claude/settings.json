@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(ENUNCIADO.md)",
+      "Edit(**/ENUNCIADO.md)",
+      "Bash(git push*)",
+      "Bash(gh *)"
+    ]
+  }
+}
