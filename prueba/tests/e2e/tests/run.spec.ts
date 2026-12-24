@@ -3,6 +3,8 @@ import {existsSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {backendUserTests} from './backend-user';
 import {Checkout, docker, dockerLines, execute, ownSlot, projectPrefix, type Result} from './checkout';
+import {expectDiscovery} from './login/login';
+import {HIDDEN, hideAgentPasswords, loginTestsAfterReset, loginTestsOfOneCopy, loginTestsOfTwoCopies, type Copy} from './login/own-copy-login';
 
 // Two copies started with run.sh from a clean checkout. Their slots are never the own one: a person may be using it.
 const slotA = ownSlot + 100;
@@ -38,18 +40,20 @@ test.afterAll(async () => {
   }
 });
 
-test('E01_AC1 a clean checkout starts with only Docker, and a second time', async () => {
+test('E01_AC1 E18_AC1 a clean checkout starts with only Docker, and a second time', async () => {
   for (let time = 1; time <= 2; time++) {
     const result = await run(slotA);
     expect(result.code, result.output).toBe(0);
     expect(lastLine(result)).toBe(`Northgate Cover: ${url(slotA)}`);
+    expect(result.output).not.toContain(HIDDEN);
+    await expectDiscovery(url(slotA));
     // Healthy means that the first request already works.
     await expectHealth(slotA, 200, 'UP');
     expect((await fetch(url(slotA))).status).toBe(200);
   }
 });
 
-test('E01_AC4 two copies run at once and share nothing', async () => {
+test('E01_AC4 E18_AC1 two copies run at once, share nothing, and only Nginx publishes a port', async () => {
   const started = await run(slotB);
   expect(started.code, started.output).toBe(0);
   expect(lastLine(started)).toBe(`Northgate Cover: ${url(slotB)}`);
@@ -83,7 +87,7 @@ test('E01_AC1 a second run keeps the data', async () => {
 
 test('E01_AC8 containers do not run as root and cannot write to their root filesystem', async () => {
   const all = await containers(await project(slotA));
-  expect(new Set(all.map((c) => c.Config.Labels['com.docker.compose.service']))).toEqual(new Set(['db', 'api', 'web']));
+  expect(new Set(all.map((c) => c.Config.Labels['com.docker.compose.service']))).toEqual(new Set(['db', 'api', 'web', 'keycloak']));
   for (const c of all) {
     expect(['', '0', 'root'], `user of ${c.Name}`).not.toContain(c.Config.User.split(':')[0]);
     const users = (await dockerLines('top', c.Id, '-eo', 'pid,uid')).slice(1).map((line) => line.trim().split(/\s+/)[1]);
@@ -92,6 +96,8 @@ test('E01_AC8 containers do not run as root and cannot write to their root files
     expect(c.HostConfig.ReadonlyRootfs, `read-only root of ${c.Name}`).toBe(true);
   }
 });
+
+loginTestsOfTwoCopies(copyOf(slotA), copyOf(slotB));
 
 test('E01_AC3 E16_AC1 the API and the page follow the database down and up', async ({page}) => {
   const all = await containers(await project(slotA));
@@ -117,10 +123,10 @@ test('E01_AC3 E16_AC1 the API and the page follow the database down and up', asy
   expect(starts(now, 'api', 'web'), 'nothing else was restarted').toEqual(starts(all, 'api', 'web'));
 });
 
-test('E16_AC2 new API containers also restart web, and a run without changes restarts nothing', async () => {
+test('E16_AC2 E18_AC1 new API containers also restart web, and a run without changes restarts nothing', async () => {
   const name = await project(slotA);
   await expect.poll(async () => (await containers(name)).map((c) => c.State.Health.Status), {timeout: 60_000})
-    .toEqual(['healthy', 'healthy', 'healthy', 'healthy']);
+    .toEqual(['healthy', 'healthy', 'healthy', 'healthy', 'healthy']);
   const before = await containers(name);
 
   const changed = await run(slotA, [], {NORTHGATE_AGENT_ID: 'agent-b'});
@@ -137,7 +143,8 @@ test('E16_AC2 new API containers also restart web, and a run without changes res
 
   const again = await run(slotA, [], {NORTHGATE_AGENT_ID: 'agent-b'});
   expect(again.code, again.output).toBe(0);
-  expect(starts(await containers(name), 'db', 'api', 'web'), 'nothing was restarted').toEqual(starts(after, 'db', 'api', 'web'));
+  const all = ['db', 'api', 'web', 'keycloak'];
+  expect(starts(await containers(name), ...all), 'nothing was restarted').toEqual(starts(after, ...all));
 });
 
 test('E16_AC3 run.sh replaces the API while web is still unhealthy from a database that just returned', async () => {
@@ -184,7 +191,7 @@ test('S14_AC9 run.sh creates both removed API containers and the next request wo
 test('E01_AC4 reset removes one copy and the other still answers', async () => {
   const name = await project(slotB);
   const images = await ownImages(name);
-  expect(images.length).toBeGreaterThanOrEqual(2);
+  expect(images.length).toBeGreaterThanOrEqual(3);
 
   const reset = await run(slotB, ['reset']);
   expect(reset.code, reset.output).toBe(0);
@@ -196,6 +203,8 @@ test('E01_AC4 reset removes one copy and the other still answers', async () => {
   const nothing = await run(slotB, ['reset']);
   expect(nothing.code, nothing.output).toBe(0);
 });
+
+loginTestsOfOneCopy(copyOf(slotA));
 
 test('E01_AC1 a volume without its password file is not deleted', async () => {
   const name = await project(slotA);
@@ -219,12 +228,18 @@ test('E01_AC1 a volume without its password file is not deleted', async () => {
 
 // Last: they change a migration of the checkout. The copy B was deleted before, so they start with an empty database.
 backendUserTests({url: url(slotB), checkout: () => checkout, run: () => run(slotB), project: () => project(slotB)});
+loginTestsAfterReset(copyOf(slotB));
 
 /** The agent of the person who runs the tests must not reach the copies. */
-function run(slot: number, args: string[] = [], env: NodeJS.ProcessEnv = {}): Promise<Result> {
-  return checkout.run('run.sh', args, {
+async function run(slot: number, args: string[] = [], env: NodeJS.ProcessEnv = {}): Promise<Result> {
+  const result = await checkout.run('run.sh', args, {
     HARNESS_SLOT: String(slot), PATH: `${checkout.tools}:/usr/bin:/bin:/usr/sbin:/sbin`, NORTHGATE_AGENT_ID: undefined, ...env,
   });
+  return hideAgentPasswords(checkout.path, result);
+}
+
+function copyOf(slot: number): Copy {
+  return {url: url(slot), folder: () => checkout.path, run: (...args) => run(slot, args), project: () => project(slot)};
 }
 
 /**
@@ -322,7 +337,7 @@ function resources(kind: 'network' | 'volume', name: string): Promise<string[]> 
 /** Images built for a copy. The one of the database may be the public one. */
 async function ownImages(name: string): Promise<string[]> {
   const all = await containers(name);
-  return [...new Set([...service(all, 'api'), ...service(all, 'web')].map((c) => c.Config.Image))];
+  return [...new Set([...service(all, 'api'), ...service(all, 'web'), ...service(all, 'keycloak')].map((c) => c.Config.Image))];
 }
 
 async function sql(name: string, statement: string): Promise<string> {

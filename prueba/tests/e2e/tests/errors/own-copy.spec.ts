@@ -6,6 +6,7 @@ import { day } from '../quotes/quotes';
 import { answerOf, expectProblem, UNAVAILABLE_MESSAGE, type Answer } from './problem';
 import { logTests } from './own-copy-logs';
 import { answersOf } from './many-requests';
+import { DISCOVERY } from '../login/login';
 
 // These tests use up the request limit, and freeze and stop containers, so they start a copy that no other test uses.
 // Slot + 100 and + 200 belong to the tests of run.sh, which can run at the same time.
@@ -55,8 +56,8 @@ async function whileFrozen(containers: string[], work: () => Promise<void>): Pro
 }
 
 function startsOfAllContainers(): string {
-  const all = ['db', 'api', 'web'].flatMap(containersOf);
-  expect(all).toHaveLength(4);
+  const all = ['db', 'api', 'web', 'keycloak'].flatMap(containersOf);
+  expect(all).toHaveLength(5);
   return run('docker', 'inspect', '--format', '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}', ...all);
 }
 
@@ -131,6 +132,22 @@ test('E02_AC1 S14_AC8 the limit is only for /api/', async () => {
 
   expect(statuses).toHaveLength(total);
   expect(statuses.filter((status) => status !== 200)).toEqual([]);
+});
+
+test('E02_AC1 the login has the same limit of its own, so it never uses up the requests of the API', async ({ request }) => {
+  test.setTimeout(2 * 60_000);
+  await expectWorksAgain(30, async (timeout) => (await request.get('/api/v1/health', { timeout })).ok());
+  const answers = await answersOf(URL_OF_COPY, Array.from({ length: 600 }, () => ({ method: 'GET', path: DISCOVERY })));
+  // At once: the API would need seconds to accept requests again if these had counted.
+  const ofTheApi = await answersOf(URL_OF_COPY, Array.from({ length: 50 }, () => ({ method: 'GET', path: '/api/v1/health' })));
+
+  const limited = answers.filter((answer) => answer.status === 429);
+  expect(limited.length).toBeGreaterThan(0);
+  for (const answer of limited) {
+    expectProblem(answer, 429, 'RATE_LIMITED');
+  }
+  expect(answers.filter((answer) => answer.status === 200).length).toBeGreaterThanOrEqual(BURST);
+  expect(ofTheApi.filter((answer) => answer.status !== 200)).toEqual([]);
 });
 
 test('S13_AC6 with the database frozen every request gets 503 in less than 10 s and works again afterwards', async ({

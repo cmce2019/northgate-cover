@@ -296,11 +296,11 @@ export function backendUserTests(copy: Copy): void {
         {businessName: 'Later Shop', businessType: 'RETAIL_SHOP', insuredValue: '300000.00', startDate: day(1)});
     });
 
-    test('S16_AC5 E16_AC2 another run without changes restarts neither the database, the API nor web', async () => {
+    test('S16_AC5 E16_AC2 E18_AC1 another run without changes restarts neither the database, the API, web nor Keycloak', async () => {
       const others = async () => (await containers()).filter((c) => serviceOf(c) !== 'migrations')
         .map((c) => `${serviceOf(c)} ${c.Id} ${c.State.Status} ${c.State.StartedAt}`).sort();
       const before = await others();
-      expect(before).toHaveLength(4);
+      expect(before).toHaveLength(5);
 
       await start();
 

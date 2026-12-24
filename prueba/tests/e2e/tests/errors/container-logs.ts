@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { dockerLines, execute } from '../checkout';
 
-const SERVICES = ['db', 'api', 'web'] as const;
+const SERVICES = ['db', 'api', 'web', 'keycloak'] as const;
 export type Service = (typeof SERVICES)[number];
 export type LogLine = Record<string, unknown>;
 
@@ -49,7 +49,7 @@ export class Containers {
         '--filter', `label=com.docker.compose.service=${service}`,
       );
     }
-    expect([ids.db.length, ids.api.length, ids.web.length]).toEqual([1, 2, 1]);
+    expect(SERVICES.map((service) => ids[service].length), SERVICES.join()).toEqual([1, 2, 1, 1]);
     return new Containers(ids, `http://localhost:${port}`);
   }
 
