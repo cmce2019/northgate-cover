@@ -138,7 +138,7 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
 
 | Type | Behaviour |
 |---|---|
-| `Quote` | `Quote.create(id, request, creator, now, today, rules, PremiumRating rating)`, `review(decision, comment, agent, now, today)`, `convert(policyId, number, today)`, `status(today)` |
+| `Quote` | `Quote.create(id, request, creator, now, today, rules, ReviewRule reviewRule, PremiumRating rating)` (`reviewRule` from S07), `review(decision, comment, agent, now, today)`, `convert(policyId, number, today)`, `status(today)` |
 | `Policy` | `Policy.issueFrom(id, number, convertedQuote, author, now, movementIds)`, `endorse(insuredValue, effectiveDate, reason, author, now, today, movementIds, PremiumRating rating)`, `cancel(effectiveDate, reason, author, now, today, movementIds)`, `status(today)`, `versionInForceOn(date)`, `versions()`, `movements()` |
 | `Term` | `startingOn`, `days`, `daysRemainingFrom`, `proRata(Money, LocalDate)` |
 
@@ -187,7 +187,7 @@ sequenceDiagram
    `CONCURRENT_CHANGE`. The persistence adapter turns a repeated unique key into `DuplicateKeyException`, because Hibernate does not distinguish it.
 4. `ETag` is the aggregate version in quotes, for example `"1"`.
 5. Every wait has a maximum (S13): 3 s for a lock, 5 s for a transaction, 2 s for a connection. Each API instance has 10 connections and runs at
-   most 5 saves at once, so saves that wait for one policy never stop the reads.
+   most 5 saves at once, so saves that wait for one policy never stop the reads. Nginx waits at most 10 s for an instance.
 
 ### Logging
 
@@ -273,8 +273,8 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `./run.sh` | Builds and starts all, waits until healthy, prints the URL, exits 0. Runs again without losing data |
 | `./run.sh stop`, `./run.sh reset` | Stops, or stops and deletes the containers, network, data and images of this copy. Both exit 0 when there is nothing |
 | `./verify.sh architecture` | Clean build, then tests tagged `architecture`. Prints the ARC ID of a broken rule. Needs Docker |
-| `./verify.sh backend` | All Java tests, and PIT on `*.domain.*` with at least 85% |
-| `./verify.sh frontend` | Generated types are current, lint, unit tests, production build |
+| `./verify.sh backend` | Format, likely bugs, length and complexity (E12), then all Java tests, and PIT on `*.domain.*` with at least 85% |
+| `./verify.sh frontend` | Generated types are current, format (E12), lint, production build, unit tests |
 | `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application |
 
 Stories are built at the same time, each in its own worktree. The harness gives each one `HARNESS_SLOT` (1 to 90) and
@@ -345,13 +345,13 @@ Tested on the development machine on 2026-12-23, so that E01 does not have to fi
 
 ## Code quality
 
-`./verify.sh` stops a merge when one of these fails. No other tool gives an opinion on the code.
+`./verify.sh` stops a merge when one of these fails. Nothing else stops one.
 
 | Question | Java | Angular |
 |---|---|---|
 | Are the layers and modules respected? | ArchUnit (E01) | Lint rule on imports (E12) |
-| Is there a likely bug? | Error Prone, and compiler warnings are errors (E12) | Strict TypeScript, strict templates, strict lint (E01, E12) |
-| Is a method too long or complex? | At most 40 lines and complexity 10 (E12) | At most 60 lines and complexity 10 (E12) |
+| Is there a likely bug? | Error Prone, and compiler warnings are errors, except `serial` (E12) | Strict TypeScript, strict templates, strict lint (E01, E12) |
+| Is a method too long or complex? | Checkstyle: at most 40 lines and complexity 10 (E12) | At most 60 lines and complexity 10 (E12) |
 | Is the format the same everywhere? | Spotless (E12) | Prettier (E12) |
 | Do the tests find real errors? | PIT, 85% in `domain` (E01) | The independent reviewer |
 
@@ -361,7 +361,8 @@ merge or CI (`./verify.sh`). A hook can be skipped, so only the last one decides
 Claude Code hooks (`.claude/hooks/`) answer even earlier: they check an Angular file after an agent edits it, and all the files a developer agent changed
 before it finishes. Java follows after E12.
 
-There is no coverage target: weak tests can reach it. There is no SonarQube: one more server, for mostly the same checks.
+There is no coverage target: weak tests can reach it. SonarQube Cloud analyses each pull request and adds what the others do not have: duplicated code
+and a history. It only informs, it never stops a merge. It gets the coverage from CI in E14.
 
 ## Work plan
 
@@ -378,6 +379,7 @@ flowchart LR
   E01 --> E05
   E01 --> E12
   E05 --> E08 --> E09
+  E05 --> E14
   E04 --> E06 --> E09 --> E10 --> E11
   E08 --> E13 --> E10
   E05 --> E07
@@ -385,7 +387,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, S09, S11 and S12 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11 and S12 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
