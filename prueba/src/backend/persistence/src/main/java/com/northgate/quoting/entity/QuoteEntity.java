@@ -1,5 +1,6 @@
 package com.northgate.quoting.entity;
 
+import com.northgate.quoting.model.ReviewStatus;
 import com.northgate.rating.contract.BusinessType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -66,6 +67,22 @@ public class QuoteEntity {
 
     @Column(name = "created_at", nullable = false)
     public Instant createdAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "review_status", nullable = false, length = 20)
+    public ReviewStatus reviewStatus;
+
+    @Column(name = "review_comment", length = 500)
+    public String reviewComment;
+
+    @Column(name = "reviewed_by_id")
+    public String reviewedById;
+
+    @Column(name = "reviewed_by_name")
+    public String reviewedByName;
+
+    @Column(name = "reviewed_at")
+    public Instant reviewedAt;
 
     @Column(name = "policy_id")
     public UUID policyId;
