@@ -68,6 +68,7 @@ requirements only cover quotes.
 
 ## Architecture
 
+- Java 25, the current long-term support release, for compiling and running.
 - Modular monolith. Hexagonal modules with DDD: `quoting`, `policy`, `rating`.
 - Aggregates: `Quote`, and `Policy`, which owns its versions and premium movements.
 - Modules use each other only through their public `api` package and never read another module's tables.
