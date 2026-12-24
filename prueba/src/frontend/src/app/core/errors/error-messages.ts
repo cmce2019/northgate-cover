@@ -31,8 +31,14 @@ const messages: Record<ErrorCode, (problem: ApiError) => string> = {
     min && max
       ? `The start date must be from ${formatDay(min)} to ${formatDay(max)}.`
       : 'The start date is outside the allowed range.',
-  QUOTE_EXPIRED: () => 'This quote has expired. Create a new one.',
-  QUOTE_START_DATE_PASSED: () => 'The start date of this quote has passed. Create a new one.',
+  QUOTE_EXPIRED: ({ params: { validUntil } }) =>
+    validUntil
+      ? `The last valid day of this quote was ${formatDay(validUntil)}. Create a new quote.`
+      : 'This quote has expired. Create a new quote.',
+  QUOTE_START_DATE_PASSED: ({ params: { startDate } }) =>
+    startDate
+      ? `The start date ${formatDay(startDate)} has passed. Create a new quote.`
+      : 'The start date of this quote has passed. Create a new quote.',
   QUOTE_REVIEW_PENDING: () => 'This quote is waiting for review by another agent.',
   QUOTE_REJECTED: () => 'This quote was rejected in review.',
   REVIEW_NOT_REQUIRED: () => 'This quote does not need a review.',

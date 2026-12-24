@@ -29,6 +29,22 @@ describe('messageFor', () => {
     );
   });
 
+  it('R02_AC2_shows_the_last_valid_day_of_an_expired_quote', () => {
+    expect(messageFor(error('QUOTE_EXPIRED', { validUntil: '2027-01-22' }))).toBe(
+      'The last valid day of this quote was 22 Jan 2027. Create a new quote.',
+    );
+    expect(messageFor(error('QUOTE_EXPIRED'))).toBe('This quote has expired. Create a new quote.');
+  });
+
+  it('R02_AC5_shows_the_start_date_that_passed', () => {
+    expect(messageFor(error('QUOTE_START_DATE_PASSED', { startDate: '2026-12-23' }))).toBe(
+      'The start date 23 Dec 2026 has passed. Create a new quote.',
+    );
+    expect(messageFor(error('QUOTE_START_DATE_PASSED'))).toBe(
+      'The start date of this quote has passed. Create a new quote.',
+    );
+  });
+
   it.each(['CODE_FROM_THE_FUTURE', 'constructor', null])(
     'NFR2_AC7_shows_the_reference_for_%s',
     (code) => {
