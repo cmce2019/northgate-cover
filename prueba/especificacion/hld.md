@@ -345,7 +345,7 @@ Tested on the development machine on 2026-12-23, so that E01 does not have to fi
 
 ## Code quality
 
-`./verify.sh` stops a merge when one of these fails. No other tool gives an opinion on the code.
+`./verify.sh` stops a merge when one of these fails. Nothing else stops one.
 
 | Question | Java | Angular |
 |---|---|---|
@@ -361,7 +361,8 @@ merge or CI (`./verify.sh`). A hook can be skipped, so only the last one decides
 Claude Code hooks (`.claude/hooks/`) answer even earlier: they check an Angular file after an agent edits it, and all the files a developer agent changed
 before it finishes. Java follows after E12.
 
-There is no coverage target: weak tests can reach it. There is no SonarQube: one more server, for mostly the same checks.
+There is no coverage target: weak tests can reach it. SonarQube Cloud analyses each pull request and adds what the others do not have: duplicated code
+and a history. It only informs, it never stops a merge. It gets the coverage from CI in E14.
 
 ## Work plan
 
@@ -378,6 +379,7 @@ flowchart LR
   E01 --> E05
   E01 --> E12
   E05 --> E08 --> E09
+  E05 --> E14
   E04 --> E06 --> E09 --> E10 --> E11
   E08 --> E13 --> E10
   E05 --> E07
@@ -385,7 +387,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, S09, S11 and S12 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11 and S12 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 

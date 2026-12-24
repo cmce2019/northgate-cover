@@ -258,7 +258,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, S01-S08, S13-S15 |
-| 2 Should | Undoing a scheduled endorsement, two agents on one policy, OAuth 2.0, CI, demo data, published images, local production-like environment with Argo CD | S12, S11, E04, E05, S09, E08, E06, E09 |
+| 2 Should | Undoing a scheduled endorsement, two agents on one policy, OAuth 2.0, CI, demo data, published images, local production-like environment with Argo CD | S12, S11, E04, E05, E14, S09, E08, E06, E09 |
 | 3 Could | Backend on Azure, AKS with Terraform, load test, metrics and scanning | E13, E10, E11, E07, S10 |
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch.
@@ -266,7 +266,7 @@ Each version works by itself and gets a Git tag only when all its checks pass. U
 | Version | Content | Stories |
 |---|---|---|
 | `v1.0` | The complete application with Compose | Level 1 |
-| `v2.0` | Login, CI, published images | E04, E05, E08 |
+| `v2.0` | Login, CI, published images | E04, E05, E08, E14 |
 | `v3.0` | Local production-like environment with Argo CD | E06, E09 |
 | `v4.0` | The backend runs on Azure Container Apps, created with Terraform | E13 |
 | `v5.0` | Terraform creates AKS | E10 |
