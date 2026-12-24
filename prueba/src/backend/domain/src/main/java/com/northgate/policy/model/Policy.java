@@ -194,9 +194,24 @@ public final class Policy {
         return today.isAfter(term().end()) ? PolicyStatus.EXPIRED : PolicyStatus.ACTIVE;
     }
 
+    /**
+     * Empty exactly when a version is in force on the date. A cancellation that is effective before the term starts is
+     * the reason also then, because the policy never starts.
+     */
+    public Optional<NoPremiumReason> noPremiumReasonOn(LocalDate date) {
+        LocalDate fromStart = date.isBefore(term().start()) ? term().start() : date;
+        if (cancelledFrom != null && !fromStart.isBefore(cancelledFrom)) {
+            return Optional.of(NoPremiumReason.CANCELLED);
+        }
+        if (date.isBefore(term().start())) {
+            return Optional.of(NoPremiumReason.NOT_STARTED);
+        }
+        return date.isAfter(term().end()) ? Optional.of(NoPremiumReason.ENDED) : Optional.empty();
+    }
+
     /** Empty outside the term and from the date of the cancellation. */
     public Optional<PolicyVersion> versionInForceOn(LocalDate date) {
-        if (!term().contains(date) || (cancelledFrom != null && !date.isBefore(cancelledFrom))) {
+        if (noPremiumReasonOn(date).isPresent()) {
             return Optional.empty();
         }
         return versions.stream()

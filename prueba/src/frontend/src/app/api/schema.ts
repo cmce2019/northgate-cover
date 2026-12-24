@@ -373,6 +373,11 @@ export interface components {
             cancelledFrom?: string;
             /** @description Annual premium of the version valid today. Null before the start, after the end and from the cancellation date */
             premiumInForce: components["schemas"]["Amount"] | null;
+            /**
+             * @description Why there is no premium in force today. Present only when premiumInForce is null
+             * @enum {string}
+             */
+            noPremiumReason?: "NOT_STARTED" | "ENDED" | "CANCELLED";
             /** @description By number, oldest first */
             versions: components["schemas"]["PolicyVersion"][];
             /** @description In the order they were recorded */
