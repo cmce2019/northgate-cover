@@ -22,16 +22,14 @@ const POLICY = {
       insuredValue: '300000.00',
       annualPremium: '630.00',
       effectiveFrom: '2026-12-23',
-      inForceToday: false,
-      reversed: false,
+      state: 'NOT_IN_FORCE',
     },
     {
       number: 2,
       insuredValue: '600000.00',
       annualPremium: '1386.00',
       effectiveFrom: '2027-06-24',
-      inForceToday: false,
-      reversed: false,
+      state: 'NOT_IN_FORCE',
     },
   ],
   movements: [],
@@ -114,6 +112,24 @@ describe('PolicyPage', () => {
     );
     expect(retry()).toBeUndefined();
     expect(page().querySelector('a[href="/quotes/new"]')?.textContent?.trim()).toBe('New quote');
+  });
+
+  it.each([
+    [404, 'POLICY_NOT_FOUND'],
+    [400, 'VALIDATION_FAILED'],
+  ])('R05_AC4_after_%i_%s_says_that_the_policy_does_not_exist', (status, code) => {
+    const { answer, page, retry } = render();
+
+    answer({ code }, status);
+
+    expect(page().querySelector('[role=alert]')?.textContent?.trim()).toBe(
+      'This policy does not exist.',
+    );
+    expect(retry()).toBeUndefined();
+    expect(page().querySelector('a[href="/quotes/new"]')?.textContent?.trim()).toBe('New quote');
+    expect(page().querySelector('a[href="/policies"]')?.textContent?.trim()).toBe(
+      'Search policies',
+    );
   });
 
   it('R02_AC1_asks_again_after_a_failure', () => {
@@ -410,7 +426,7 @@ describe('PolicyPage endorsing', () => {
     ...ENDORSED,
     status: 'CANCELLED',
     cancelledFrom: '2027-06-06',
-    versions: [POLICY.versions[0], { ...POLICY.versions[1], reversed: true }],
+    versions: [POLICY.versions[0], { ...POLICY.versions[1], state: 'REVERSED' }],
   };
 
   it('R04_AC1_shows_the_date_of_the_cancellation_after_the_status', () => {

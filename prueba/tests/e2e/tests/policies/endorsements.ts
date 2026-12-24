@@ -15,7 +15,7 @@ export const ENDORSED = {
   versions: [
     firstVersion,
     {
-      ...firstVersion, number: 2, insuredValue: '600000.00', annualPremium: '1386.00', effectiveFrom: '2027-06-24', inForceToday: false,
+      ...firstVersion, number: 2, insuredValue: '600000.00', annualPremium: '1386.00', effectiveFrom: '2027-06-24', state: 'SCHEDULED',
       rating: {...firstVersion.rating, loadingApplied: true},
     },
   ],

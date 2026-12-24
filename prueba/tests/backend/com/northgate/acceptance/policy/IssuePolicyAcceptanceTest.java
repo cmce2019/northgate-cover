@@ -89,7 +89,7 @@ class IssuePolicyAcceptanceTest {
                 {"id": "%s", "number": "%s", "quoteId": "%s", "businessName": "First Shop", "businessType": "RETAIL_SHOP",
                  "status": "ACTIVE", "termStart": "2026-12-23", "termEnd": "2027-12-22", "premiumInForce": "630.00",
                  "versions": [{"number": 1, "insuredValue": "300000.00", "annualPremium": "630.00",
-                   "effectiveFrom": "2026-12-23", "inForceToday": true, "reversed": false,
+                   "effectiveFrom": "2026-12-23", "state": "IN_FORCE",
                    "rating": {"ratePerThousand": "2.10", "loadingThreshold": "500000.00", "loadingFactor": "1.10",
                      "minimumPremium": "150.00", "loadingApplied": false, "minimumApplied": false}}],
                  "movements": [{"id": "%s", "type": "ISSUE", "effectiveDate": "2026-12-23", "amount": "630.00",
@@ -126,20 +126,20 @@ class IssuePolicyAcceptanceTest {
     void R02_AC1_a_policy_is_in_force_only_during_its_term() {
         JsonNode issued = api.issued(api.retailQuote("Future Shop", "2027-01-10"));
 
-        assertInForce(issued, false, "ACTIVE");
+        assertInForce(issued, "SCHEDULED", "ACTIVE");
         assertThat(issued.path("versions").path(0).path("effectiveFrom").asString()).isEqualTo("2027-01-10");
         JsonNode movement = issued.path("movements").path(0);
         assertThat(movement.path("effectiveDate").asString()).as("the term start, not today").isEqualTo("2027-01-10");
         assertThat(movement.path("recordedAt").asString()).startsWith("2026-12-23T09:15:30");
 
         clock.set("2027-01-09T22:59:59Z");
-        assertInForce(api.openPolicy(id(issued)), false, "ACTIVE");
+        assertInForce(api.openPolicy(id(issued)), "SCHEDULED", "ACTIVE");
         clock.set("2027-01-09T23:00:00Z");
-        assertInForce(api.openPolicy(id(issued)), true, "ACTIVE");
+        assertInForce(api.openPolicy(id(issued)), "IN_FORCE", "ACTIVE");
         clock.set("2028-01-09T22:59:59Z");
-        assertInForce(api.openPolicy(id(issued)), true, "ACTIVE");
+        assertInForce(api.openPolicy(id(issued)), "IN_FORCE", "ACTIVE");
         clock.set("2028-01-09T23:00:00Z");
-        assertInForce(api.openPolicy(id(issued)), false, "EXPIRED");
+        assertInForce(api.openPolicy(id(issued)), "NOT_IN_FORCE", "EXPIRED");
     }
 
     @ParameterizedTest
@@ -459,7 +459,7 @@ class IssuePolicyAcceptanceTest {
 
         clock.set("2026-12-23T22:59:59Z");
 
-        assertInForce(api.issued(quote), true, "ACTIVE");
+        assertInForce(api.issued(quote), "IN_FORCE", "ACTIVE");
     }
 
     @Test
@@ -556,15 +556,16 @@ class IssuePolicyAcceptanceTest {
                 JSON.valueToTree(Map.of("id", id(policy), "number", policy.path("number").asString())));
     }
 
-    private static void assertInForce(JsonNode policy, boolean inForce, String status) {
+    /** The state is the one of the only version. */
+    private static void assertInForce(JsonNode policy, String state, String status) {
         assertThat(policy.path("status").asString()).isEqualTo(status);
         assertThat(policy.has("premiumInForce")).as("always present").isTrue();
-        if (inForce) {
+        if (state.equals("IN_FORCE")) {
             assertThat(policy.path("premiumInForce").asString()).isEqualTo("630.00");
         } else {
             assertThat(policy.path("premiumInForce").isNull()).isTrue();
         }
-        assertThat(policy.path("versions").path(0).path("inForceToday").asBoolean()).isEqualTo(inForce);
+        assertThat(policy.path("versions").path(0).path("state").asString()).isEqualTo(state);
     }
 
     private static String id(JsonNode policy) {

@@ -21,7 +21,7 @@ export const POLICY = {
   termEnd: '2027-12-22',
   premiumInForce: '630.00',
   versions: [
-    {number: 1, insuredValue: '300000.00', annualPremium: '630.00', effectiveFrom: '2026-12-23', inForceToday: true, reversed: false, rating},
+    {number: 1, insuredValue: '300000.00', annualPremium: '630.00', effectiveFrom: '2026-12-23', state: 'IN_FORCE', rating},
   ],
   movements: [{
     id: '019b4a5e-7c00-7abc-8def-aaaaaaaaaaaa', type: 'ISSUE', effectiveDate: '2026-12-23', amount: '630.00',
