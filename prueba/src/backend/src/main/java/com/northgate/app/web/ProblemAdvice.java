@@ -21,6 +21,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.InitBinder;
@@ -125,6 +127,21 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
             return validationFailed(Map.of(pathOf(invalid), FieldCode.INVALID_VALUE), request);
         }
         return super.handleHttpMessageNotReadable(exception, headers, status, request);
+    }
+
+    /** An empty header is missing too: it has no value to convert. */
+    @Override
+    protected ResponseEntity<Object> handleServletRequestBindingException(
+            ServletRequestBindingException exception, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (exception instanceof MissingRequestHeaderException missing
+                && missing.getHeaderName().equals("Idempotency-Key")) {
+            return answer(
+                    HttpStatus.BAD_REQUEST,
+                    "IDEMPOTENCY_KEY_REQUIRED",
+                    "The header Idempotency-Key is required.",
+                    request);
+        }
+        return super.handleServletRequestBindingException(exception, headers, status, request);
     }
 
     /** Every other error that Spring MVC finds ends here. */
