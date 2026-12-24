@@ -248,6 +248,9 @@ paths:
       tags: [policies]
       operationId: cancelPolicy
       summary: Cancel a policy (R04)
+      description: >-
+        Endorsements dated after the cancellation are reversed first, each with an ENDORSEMENT movement of the opposite amount. Then the
+        premium in force is refunded with a CANCELLATION movement.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/IfMatch'
@@ -511,13 +514,14 @@ components:
 
     PolicyVersion:
       type: object
-      required: [number, insuredValue, annualPremium, effectiveFrom, inForceToday, rating]
+      required: [number, insuredValue, annualPremium, effectiveFrom, inForceToday, reversed, rating]
       properties:
         number: {type: integer, minimum: 1}
         insuredValue: {$ref: '#/components/schemas/Amount'}
         annualPremium: {$ref: '#/components/schemas/Amount'}
         effectiveFrom: {type: string, format: date}
         inForceToday: {type: boolean}
+        reversed: {type: boolean, description: 'Reversed before it took effect, so it is never in force'}
         rating: {$ref: '#/components/schemas/AppliedRating'}
 
     PremiumMovement:

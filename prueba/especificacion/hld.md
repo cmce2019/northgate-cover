@@ -11,18 +11,33 @@ Input: `spec.md`, `openapi.yaml`, `decisions.md`, `.claude/rules/`. This file ad
 ```mermaid
 flowchart LR
   B[Browser: Angular] -->|one published port| N[Nginx: SPA, /api, limits, balancing]
-  N --> A1[API 1]
-  N --> A2[API 2]
-  A1 --> P[(PostgreSQL)]
-  A2 --> P
+  N -->|REST /api/v1| A1[Backend, instance 1<br/>Spring Boot]
+  N -->|REST /api/v1| A2[Backend, instance 2<br/>Spring Boot]
+  A1 -->|SQL| P[(PostgreSQL)]
+  A2 -->|SQL| P
   N -.->|from E04| K[Keycloak]
 ```
+
+Each instance is the whole backend, and both are identical. Inside each one, only the persistence layer talks to the database:
+
+```mermaid
+flowchart LR
+  N[Nginx] -->|HTTP| C[Controllers<br/>infrastructure/web]
+  subgraph backend [One backend instance]
+    C --> U[Use cases<br/>application]
+    U --> D[Business rules<br/>domain]
+    U -->|repository interface| R[Persistence<br/>infrastructure/persistence]
+  end
+  R -->|SQL| P[(PostgreSQL)]
+```
+
+The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In this file "API" means this backend, called `api` in `compose.yaml`.
 
 | Component | Covers |
 |---|---|
 | Angular application | Goal, R01-R07, NFR2 |
 | Nginx | One origin, errors in one format when the API is down (NFR2), request limits (RISK-7) |
-| API, two instances | R01-R07. Two instances prove that it keeps no state (RISK-5) |
+| Backend (`api`), two instances | R01-R07. Two instances prove that it keeps no state (RISK-5) |
 | PostgreSQL | R02 once per quote, NFR1 unchangeable movements |
 | Keycloak, from E04 | NFR1 reliable author (RISK-2) |
 
@@ -33,7 +48,7 @@ flowchart LR
 | RISK-1 | Stories cannot be built in parallel or checked without a running base | E01 |
 | RISK-2 | The author of a movement is not proven | E04 |
 | RISK-3 | Checks pass only on one machine | E05 |
-| RISK-4 | The deployment is tied to Compose | E06 |
+| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09 |
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, measured in S10 |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | E07 |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
@@ -60,6 +75,40 @@ depends on it. ArchUnit allows exactly that: `app` may use `application` ports o
 | `rating` | `PremiumRating`, `RatedPremium`, `AppliedRating`, `RatingReference`, `BusinessType` | Rates, loading, minimum, insured value limits |
 | `quoting` | `QuoteConversion`, `ConvertedQuote` | `Quote`, review rule, `quote*` tables, reference data endpoint |
 | `policy` | none | `Policy`, versions, movements, idempotency, search, `policy*` tables |
+
+### Layers inside a module
+
+| Layer | Package | Example | Its only job |
+|---|---|---|---|
+| Controller | `infrastructure/web` | `PolicyController` | Receive HTTP, check the format, call one use case, turn the result into the response |
+| Use case (service) | `application` | `EndorsePolicy` | Open the transaction, load, call the domain, save |
+| Business rules | `domain` | `Policy`, `Term` | Decide what is allowed and calculate the amounts. No Spring, no JPA |
+| Database | `infrastructure/persistence` | `JpaPolicyRepository` | Implement the repository interface that `domain` owns |
+
+The package `api` of a module is **not** the REST API and not a service layer. It has the few interfaces and records that other modules may use.
+`rating` has no controller and no database, and `policy` has no `api`. The names are examples: a story may choose a better one.
+
+An endorsement goes through every layer:
+
+```mermaid
+sequenceDiagram
+  participant C as PolicyController
+  participant U as EndorsePolicy
+  participant R as PolicyRepository
+  participant P as Policy
+  participant T as PremiumRating (rating.api)
+  C->>U: command
+  U->>R: load and lock the policy
+  U->>P: endorse(insuredValue, date, reason, author, today, rating)
+  P->>T: rate(type, insuredValue)
+  T-->>P: annual premium
+  P->>P: new version and movement
+  U->>R: save
+  U-->>C: updated policy
+```
+
+The use case also checks the repeated key and `If-Match`, see Concurrency. ArchUnit fails the build if a controller uses a repository (ARC-4), `domain` uses
+a framework (ARC-2), a transaction is opened outside `application` (ARC-5), or a dependency points outward (ARC-1).
 
 Interfaces between modules, fixed so that stories can be built separately:
 
@@ -88,7 +137,7 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
 
 | Type | Behaviour |
 |---|---|
-| `Quote` | `Quote.create(..., startDate, insuredValue, today, PremiumRating rating)`, `review(decision, comment, agent, now, today)`, `convert(policyId, number, today)`, `status(today)` |
+| `Quote` | `Quote.create(id, request, creator, now, today, rules, PremiumRating rating)`, `review(decision, comment, agent, now, today)`, `convert(policyId, number, today)`, `status(today)` |
 | `Policy` | `Policy.issueFrom(...)`, `endorse(insuredValue, effectiveDate, reason, author, today, PremiumRating rating)`, `cancel(...)`, `status(today)`, `versionInForceOn(date)`, `versions()`, `movements()` |
 | `Term` | `startingOn`, `days`, `daysRemainingFrom`, `proRata(Money, LocalDate)` |
 
@@ -97,6 +146,11 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
 - `Quote.create` and `Policy.endorse` receive the `PremiumRating` interface, not a premium, and call it only after their own checks of
   state and dates. `rate` rejects a value outside the limits, so calling it earlier would return the wrong error. The use case passes
   the interface and never calls it.
+- `Policy.cancel(date, ...)` adds one movement for each endorsement dated after `date`, newest first: type `ENDORSEMENT`, the opposite amount, the
+  same effective date. Then it adds the `CANCELLATION` movement, from the premium of `versionInForceOn(date)`. It never recalculates the
+  reversed amounts, and never removes a version or movement. All of it is one change of the aggregate and one transaction.
+- `policy_version.reversed` is stored. A cancellation sets it for the versions it reverses, and so does undoing an endorsement (S12).
+  `versionInForceOn` and the date of the latest endorsement ignore reversed versions, and a version is never reversed twice.
 - Proportional amounts start from annual premiums already rounded to two decimals. They multiply first and divide once: `amount x days remaining / days in term`, `HALF_UP`, two decimals.
 - `reference/DomainReference.java` gives the expected results. It is an example, not product code.
 
@@ -128,8 +182,31 @@ sequenceDiagram
 2. `idempotency_record` is unique by agent and key, and stores the operation, a hash of path and body, and the policy ID. A repeat
    returns the current state of that policy, the original status and `Idempotency-Replayed: true`. Records are kept.
 3. The database is the last defence: `policy.quote_id` is unique, and aggregates have `@Version`. These errors become
-   `CONCURRENT_CHANGE`.
+   `CONCURRENT_CHANGE`. The persistence adapter turns a repeated unique key into `DuplicateKeyException`, because Hibernate does not distinguish it.
 4. `ETag` is the aggregate version in quotes, for example `"1"`.
+5. Every wait has a maximum (S13): 3 s for a lock, 5 s for a transaction, 2 s for a connection. Each API instance has 10 connections and runs at
+   most 5 saves at once, so saves that wait for one policy never stop the reads.
+
+### Logging
+
+Logs are for finding problems and can be deleted. They are not the audit trail: who changed a premium, when and why is in `premium_movement` (NFR1).
+
+| What happens | Level | Written by |
+|---|---|---|
+| Request completed or rejected by a rule | `INFO`, with the error code if there is one | Request log filter in `app/web` (S14) |
+| Request answered with 409, 412 or 5xx | `WARN`, with the error code | The same filter |
+| Unexpected error | `ERROR`, once, with the cause | `ProblemAdvice` (E02) |
+| Transaction that saves ends | `INFO` if committed or rejected by a rule, else `WARN`. With `outcome` and the IDs it changed | Adapter of `OperationLog` in `app` (S15) |
+| Request answered by Nginx itself, such as 429 | Line of the Nginx access log | Nginx (S14) |
+
+- JSON on the console, one object per line. `correlationId` joins the line of Nginx, the lines of the API and the error the agent sees.
+- To follow one change: `correlationId` joins all the transactions of a request, `idempotencyKey` joins a request and its retries, and `policyId` or
+  `quoteId` joins everything that happened to one policy or quote. `movementIds` leads to the audit trail in the database.
+- `domain` and controllers do not log. A use case that saves reports its operation and IDs to the port `OperationLog`, and never uses a logger. The line is
+  written after the transaction ends, so a log never says that something was saved when it was rolled back.
+- An error is thrown, and logged once where it is answered.
+- Never in a log: request bodies, query strings, business names, reasons, comments, agent names or tokens.
+- No log server in this delivery. Splunk, or any tool that collects the console output of containers, can index the JSON without a change in the code.
 
 ### Data
 
@@ -138,7 +215,7 @@ sequenceDiagram
 | `quote` | Input, premium, applied rating, creator, `valid_until`, review state and result, policy ID and number, `version` |
 | `quote_review_reason` | Code and threshold used for that quote |
 | `policy` | Number, unique `quote_id`, name, type, term, `cancelled_from`, `version` |
-| `policy_version` | Number, insured value, annual premium, applied rating, `effective_from` |
+| `policy_version` | Number, insured value, annual premium, applied rating, `effective_from`, `reversed` (added by S04) |
 | `premium_movement` | Type, effective date, signed amount, reason, author ID and name, `recorded_at`. Insert-only by trigger |
 | `idempotency_record` | See above |
 
@@ -160,11 +237,13 @@ sequenceDiagram
 
 `application.yaml` imports the three from E01 as optional files. Their properties are validated at startup, so a missing value stops
 the API. Environment: `DB_*`, `NORTHGATE_TIME_ZONE` (default `Europe/Madrid`), `NORTHGATE_AGENT_ID`, `NORTHGATE_AGENT_NAME`.
+`compose.yaml` passes them to the API. `app` offers the time zone as a `ZoneId` bean: use cases get "today" from it and `Clock`.
 
 ### Agent before OAuth
 
 `ConfiguredAgent` in `app` implements `CurrentAgent` from the two agent variables (default `agent-a`, `Agent A`). It never reads the
-request, because an unverified header would look like proof. To try a review as another agent, run
+request, because an unverified header would look like proof. The port returns `id()` and `name()` as text, not a domain type, because `app` may not
+use the `domain` of a module. `quoting` and `policy` each declare it with the same two methods, so one class implements both. To try a review as another agent, run
 `NORTHGATE_AGENT_ID=agent-b NORTHGATE_AGENT_NAME="Agent B" ./run.sh`: data is kept. E04 replaces this class and deletes the variables.
 
 ## Frontend
@@ -173,6 +252,8 @@ request, because an unverified header would look like proof. To try a review as 
 |---|---|
 | `api/` | `schema.ts`, generated from `openapi.yaml` with `openapi-typescript`. `verify.sh frontend` fails if it is outdated |
 | `core/errors/` | `error-messages.ts`: `Record<ErrorCode, ...>`, so a code without a message does not compile. HTTP interceptor and alert |
+| `core/reference-data/` | Business types and limits from the API, for both features |
+| `shared/` | Format of amounts and dates |
 | `features/quotes/` | `/quotes`, `/quotes/new`, `/quotes/:id` with review and issue |
 | `features/policies/` | `/policies` search, `/policies/:id` with history, endorse and cancel |
 
@@ -186,23 +267,30 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | Command | Does |
 |---|---|
 | `./run.sh` | Builds and starts all, waits until healthy, prints the URL, exits 0. Runs again without losing data |
-| `./run.sh stop`, `./run.sh reset` | Stops, or stops and deletes the data |
+| `./run.sh stop`, `./run.sh reset` | Stops, or stops and deletes the containers, network, data and images of this copy. Both exit 0 when there is nothing |
 | `./verify.sh architecture` | Clean build, then tests tagged `architecture`. Prints the ARC ID of a broken rule. Needs Docker |
 | `./verify.sh backend` | All Java tests, and PIT on `*.domain.*` with at least 85% |
 | `./verify.sh frontend` | Generated types are current, lint, unit tests, production build |
 | `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application |
 
-`HARNESS_SLOT` is 0 when missing. Two copies never share anything:
+Stories are built at the same time, each in its own worktree. The harness gives each one `HARNESS_SLOT` (1 to 90) and
+`COMPOSE_PROJECT_NAME`, which contains the story ID. Without them the slot is 0 and `<name>` is `northgate`; with them `<name>` is
+`COMPOSE_PROJECT_NAME`. The scripts always pass the full project name with `-p`. Two copies never share anything:
 
 | | `run.sh` | Browser tests in `verify.sh` |
 |---|---|---|
-| Compose project | `northgate-<slot>-<checkout>` | `northgate-verify-<slot>-<checkout>` |
+| Compose project | `<name>-<slot>-<checkout>` | `<name>-verify-<slot>-<checkout>` |
 | Port, Nginx only | 8080 + slot | 18080 + slot |
 | Image tag | `<commit>-<slot>-<checkout>` | `<commit>-verify-<slot>-<checkout>` |
-| Data | Kept | Deleted before and after |
+| Data | Kept | Deleted before and after, with its images |
 
 - `<checkout>` is the first 6 characters of the SHA-256 of the absolute path of the checkout. Two checkouts with the same slot share the
   port, so only one can run, but never the data.
+- A test of `run.sh` uses its own slot + 100, and + 200 for a second copy. The tests of E02 that use up the request limit or stop the API use + 300.
+  These are ports 8180 to 8470, which no other copy uses. Never a fixed slot, because a
+  parallel story may be using it, and never its own slot, because `reset` would delete the data of a person who is using the application. It
+  removes its copies at the end, also after a failure.
+- Each copy has its own PostgreSQL container and volume. Integration tests use Testcontainers with random ports.
 - The database password is random, created on the first run in `.local/<project>.env`, which Git ignores. If the volume exists and the file
   does not, `run.sh` deletes nothing: it exits 1 and says that `./run.sh reset` deletes the data. Only `reset` deletes data of `run.sh`.
 - Clean build in `architecture`: evals apply and remove files in one folder, and an old `.class` file would hide the change.
@@ -239,6 +327,18 @@ ARC-15 cannot pass before E04. If E04 is not built, the final report must show i
 Java 25. Latest stable Spring Boot 4, Angular, PostgreSQL and Nginx on the day E01 is built, then locked: Maven wrapper and parent version,
 `package-lock.json`, images by version and digest.
 
+### Checked before building
+
+Tested on the development machine on 2026-12-23, so that E01 does not have to find them out:
+
+| Fact | Consequence |
+|---|---|
+| `openapi-typescript` 7 accepts only TypeScript 5, Angular 22 needs 6. `npm install` fails | `"overrides": {"openapi-typescript": {"typescript": "$typescript"}}`. With it, the contract generates correctly |
+| Node 25 is outside the versions that Angular 22 supports. Creating, building and testing an application work, with warnings | The scripts do not fail because of it. The image is built with Node 24, a supported version |
+| The Docker engine cannot mount files from the temporary folder of the system, where the harness proves the evals | No bind mounts, in Compose or in tests. Configuration is copied into images |
+| The PostgreSQL 18 image keeps its data under `/var/lib/postgresql`, not `/var/lib/postgresql/data` | The volume goes there. It runs with `user: postgres`, a read-only root and `tmpfs` in `/tmp` and `/var/run/postgresql` |
+| Nginx 1.30 without root finds the API again after a stop and a start, and answers `503` in about 2 s meanwhile | `resolver 127.0.0.11 valid=5s`, `zone`, `resolve`, `proxy_connect_timeout 2s`, temporary paths in `/tmp` |
+
 ## Work plan
 
 ```mermaid
@@ -247,14 +347,41 @@ flowchart LR
   S02 --> S06 --> S08
   S02 --> S07 --> S08
   S07 --> E04 --> S09
+  S03 --> S13 --> S14 --> S15 --> S08
+  S05 --> S15
+  S07 --> S15
+  S05 --> S11 --> S12
   E01 --> E05
-  E04 --> E06
+  E05 --> E08 --> E09
+  E04 --> E06 --> E09 --> E10 --> E11
   E05 --> E07
   S09 --> S10
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. E04, E05 and S09 are level 2, E06, E07 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, S09, S11 and S12 are level 2, E07, E10, E11 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+
+## Environments and releases
+
+Development is Compose. The production-like environment is a local `kind` cluster that only Argo CD changes ([ADR-007](adr/007-gitops.md)).
+
+```mermaid
+flowchart LR
+  PR[Merge to main] --> CI[GitHub Actions<br/>verify.sh]
+  CI -->|the tested images| REG[(Registry ghcr.io)]
+  CI --> REL[Pull request<br/>with the new digests]
+  REL -->|a person merges it| GIT[deploy/overlays/prod<br/>in main]
+  subgraph mac [Mac: cluster northgate-prod]
+    ARGO[Argo CD] --> APP[Nginx, backend, PostgreSQL, Keycloak]
+  end
+  ARGO -.->|reads| GIT
+  APP -.->|pulls| REG
+```
+
+Agents work only in the cluster `northgate`, never in `northgate-prod`, and never push. A person creates the repository and confirms the first run.
+
+AKS is a third, temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/` creates the cluster, and Argo CD fills it from
+`deploy/overlays/aks`. They never manage the same thing.
 
 ## Accepted limits and risks
 
@@ -265,4 +392,6 @@ root files listed in its story, which S03 to S05 and S07 do not change. S07 uses
 | In a default run nobody can approve a quote that needs review, until E04 | A restart with another agent does it (A19). The README says how |
 | Criteria that need another date, such as an expired quote, are tested through the API and in component tests, not in the browser | `testing.md` asks for the browser. A way to change the date of the running application would be a bigger risk |
 | Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
+| Agents behind one internet address share the limit of 50 requests per second | Enough for normal use of one office. After E04 the limit can be per agent |
+| While one policy is stuck, saves of other policies on the same API instance may get `SERVICE_UNAVAILABLE` for a few seconds | Reads keep working, nothing is lost, and the same request can be sent again. A queue per policy would be more complex |
 | Search with `%text%` uses a trigram index, and pages use `OFFSET` | Fine for thousands of policies. Change to keyset pages if deep pages get slow |
