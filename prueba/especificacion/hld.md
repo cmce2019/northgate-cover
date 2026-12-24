@@ -146,7 +146,7 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
 
 - `now` is the recording time in UTC. `movementIds` is a `Supplier<MovementId>`, because a cancellation can add several movements.
 - The version in force on a date is the one with the highest number whose `effectiveFrom` is not after it. This also decides between
-  two changes on the same day.
+  two changes on the same day. There is none outside the term or from `cancelledFrom`, so a version that starts on that date is not reversed, but never comes into force.
 - `Quote.create` and `Policy.endorse` receive the `PremiumRating` interface, not a premium, and call it only after their own checks of
   state and dates. `rate` rejects a value outside the limits, so calling it earlier would return the wrong error. The use case passes
   the interface and never calls it.
@@ -201,7 +201,7 @@ The best protection is to store little: no email, phone, address or bank data. O
 |---|---|---|
 | Business name. It can be the name of a person | `quote`, `policy` | Never in logs. Replaceable without touching a movement |
 | ID and name of the agent | Movements and reviews | Needed for NFR1. Logs have only the ID |
-| Reason and comment, free text | Movements and reviews | The page asks not to write personal data. Never in logs |
+| Reason and comment, free text | Movements and reviews | The page asks not to write personal or health data (S16). Never in logs (S14) |
 
 - The backend uses `northgate_app`, which can read and add, and update only the columns that change. It deletes nothing and owns no table. A separate step
   creates the tables with the owner, runs once and ends, so the backend never has that password (S16).
