@@ -26,7 +26,7 @@ import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
             @for (version of policy().versions; track version.number) {
               <tr>
                 <td>{{ version.number }}</td>
-                <td>{{ version.effectiveFrom | day }}</td>
+                <td class="date">{{ version.effectiveFrom | day }}</td>
                 <td class="amount">{{ version.insuredValue | amount }}</td>
                 <td class="amount">{{ version.annualPremium | amount }}</td>
                 <td>{{ versionStateTexts[version.state] }}</td>
@@ -54,7 +54,7 @@ import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
             @for (movement of policy().movements; track movement.id) {
               <tr>
                 <td>{{ movementTexts[movement.type] }}</td>
-                <td>{{ movement.effectiveDate | day }}</td>
+                <td class="date">{{ movement.effectiveDate | day }}</td>
                 <td class="amount">{{ movement.amount | amount }}</td>
                 <!-- Bound, so that no space of the template shows next to the line breaks of the reason. -->
                 <td class="reason" [textContent]="movement.reason"></td>
@@ -78,6 +78,7 @@ import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
     .scroll {
       --cover: var(--mat-sys-surface-container-lowest);
       --shadow: color-mix(in srgb, var(--mat-sys-scrim) 35%, transparent);
+      container-type: inline-size;
       overflow-x: auto;
       background:
         linear-gradient(to right, var(--cover) 50%, transparent) left / 2rem 100% no-repeat local,
@@ -105,6 +106,12 @@ import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
     /* Not after the minus of an amount. */
     td.amount {
       white-space: nowrap;
+    }
+    /* In a box this narrow the table scrolls anyway: a date stays in one line. */
+    @container (max-width: 30rem) {
+      td.date {
+        white-space: nowrap;
+      }
     }
     .reason {
       min-width: 9rem;
