@@ -117,7 +117,7 @@ class EndorsementTest {
         assertThat(policy.versions())
                 .hasSize(2)
                 .last()
-                .isEqualTo(new PolicyVersion(2, Money.of("600000.00"), premium("1386.00"), LATER));
+                .isEqualTo(new PolicyVersion(2, Money.of("600000.00"), premium("1386.00"), LATER, false));
         assertThat(policy.movements())
                 .hasSize(2)
                 .last()
