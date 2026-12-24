@@ -351,13 +351,13 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 
 | Path | Owner | Content |
 |---|---|---|
-| `prueba/src/backend/src/test/java/` | Developer | Domain, application, integration |
+| `src/test/java/` of the backend, from S21 in each project | Developer | Domain, application, integration |
 | `prueba/src/frontend/src/**/*.spec.ts` | Developer | Components and services |
 | `prueba/tests/backend/` | Verifier | Java package `com.northgate.acceptance`, HTTP tests of the API. `architecture/` has the ARC tests |
 | `prueba/tests/e2e/` | Verifier | Own `package.json`. Run with `npm ci`, `npx playwright install chromium`, `BASE_URL=... npx playwright test` |
 | `prueba/tests/evals/` | Verifier | `evals.json` and violation patches |
 
-- `pom.xml` adds `prueba/tests/backend` as a second test source folder (`build-helper-maven-plugin`).
+- The `pom.xml` of the backend, from S21 the one of `bootstrap`, adds `prueba/tests/backend` as a second test source folder (`build-helper-maven-plugin`).
 - Java acceptance tests start the application with Testcontainers on a random port and use only HTTP and SQL. They replace two beans:
   `java.time.Clock` and the `CurrentAgent` adapter.
 - Browser tests cannot change the date. They reach "182 days left" by choosing a future effective date.

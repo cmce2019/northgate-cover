@@ -171,7 +171,7 @@ A quote needs review if **either** condition is true:
 
 Another agent approves or rejects, with a comment. The decision is final: after a rejection the agent creates a new quote.
 
-**To change it:** edit `northgate.review` in `prueba/src/backend/src/main/resources/config/review.yaml`, or set an environment variable for one
+**To change it:** edit `northgate.review` in `config/review.yaml` of the backend, or set an environment variable for one
 environment, for example `NORTHGATE_REVIEW_HIGHVALUETHRESHOLD=750000 ./run.sh`, and restart. Thresholds and business types need no code. A threshold
 of 0 sends every quote that the condition covers to review, and one equal to or above the maximum insured value turns the condition off. A new kind of condition is one new
 specification class. Existing quotes keep the decision and thresholds they were created with. The three variables are in `stories/S07.md`.
