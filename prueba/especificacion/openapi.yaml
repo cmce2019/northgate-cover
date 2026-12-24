@@ -413,7 +413,7 @@ components:
       required: [decision, comment]
       properties:
         decision: {$ref: '#/components/schemas/ReviewDecision'}
-        comment: {type: string, minLength: 1, maxLength: 500}
+        comment: {type: string, minLength: 1, maxLength: 500, description: Trimmed before the check. No control characters except line breaks and tabs}
 
     Quote:
       type: object
@@ -491,14 +491,14 @@ components:
       properties:
         insuredValue: {$ref: '#/components/schemas/AmountInput'}
         effectiveDate: {type: string, format: date}
-        reason: {type: string, minLength: 1, maxLength: 500}
+        reason: {type: string, minLength: 1, maxLength: 500, description: Trimmed before the check. No control characters except line breaks and tabs}
 
     CancelPolicyRequest:
       type: object
       required: [effectiveDate, reason]
       properties:
         effectiveDate: {type: string, format: date}
-        reason: {type: string, minLength: 1, maxLength: 500}
+        reason: {type: string, minLength: 1, maxLength: 500, description: Trimmed before the check. No control characters except line breaks and tabs}
 
     AppliedRating:
       type: object
