@@ -245,7 +245,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A17 | The review rule above, and a reviewer different from the creator | High: what needs a second person | `config/review.yaml` |
 | A18 | A movement is dated on its effective date. The recording time is separate. The issue is dated on the term start | Medium: reports | `Policy` |
 | A19 | Until OAuth is built (E04), the agent is one name configured in the API. To review as another agent, restart with another `NORTHGATE_AGENT_ID` | High: no real authorship at level 1 | Story E04 |
-| A20 | Search ignores case but not accents | Low | Search query |
+| A20 | Search ignores case but not accents. Outer spaces of the text do not count, and a blank text finds all | Low | Search query |
 | A21 | Business name has 1 to 200 characters after trimming, without control characters, and is copied to the policy. Until S17, a name of only invisible characters is accepted, emoji count twice, and a broken character is stored as `?`. The last also applies to the texts of A15 | Low | Contract |
 | A22 | A changed rate applies to new quotes and to later endorsements of existing policies | High: amounts | Rate with the version stored in the policy |
 | A23 | Quotes can be listed. Needed so that a reviewer finds them | Low | Remove `GET /quotes` |

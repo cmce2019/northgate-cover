@@ -218,7 +218,7 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
 | Request completed or rejected by a rule | `INFO`, with the error code if there is one | `RequestLog` in `app/web`, called by `CorrelationFilter` (S14) |
 | Request answered with 409, 412 or 5xx | `WARN`, with the error code | The same |
 | Unexpected error | `ERROR`, once, with the cause | `ProblemAdvice` (E02) |
-| Transaction that saves ends | `INFO` if committed or rejected by a rule, else `WARN`. With `outcome` and the IDs it changed | Adapter of `OperationLog` in `app` (S15) |
+| Transaction that saves ends | `INFO` if committed or rejected by a rule, `WARN` for a conflict or a failure. With `outcome` and the IDs it changed | Adapter of `OperationLog` in `app` (S15) |
 | Request answered by Nginx itself, such as 429 | Line of the Nginx access log | Nginx (S14) |
 
 - JSON on the console, one object per line, except the start messages of Nginx and the log of PostgreSQL. `correlationId` joins the line of Nginx, the lines of the API and the error the agent sees.
@@ -226,7 +226,8 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
 - To follow one change: `correlationId` joins all the transactions of a request, `idempotencyKey` joins a request and its retries, and `policyId` or
   `quoteId` joins everything that happened to one policy or quote. `movementIds` leads to the audit trail in the database.
 - `domain` and controllers do not log. A use case that saves reports its operation and IDs to the port `OperationLog`, and never uses a logger. The line is
-  written after the transaction ends, so a log never says that something was saved when it was rolled back.
+  written after the transaction ends, so a log never says that something was saved when it was rolled back. When the commit itself fails the line says `UNKNOWN`: Spring
+  reports a rollback also when the database stored the change and only its answer was lost.
 - An error is thrown, and logged once where it is answered.
 - Never in a log: request bodies, query strings, business names, reasons, comments, agent names or tokens.
 - No log server in this delivery. Splunk, or any tool that collects the console output of containers, can index the JSON without a change in the code.
@@ -284,7 +285,7 @@ use the `domain` of a module. `quoting` and `policy` each declare it with the sa
 
 The home page `/` shows the state of the service in E01. It is `core/home/`, and it
 uses `core/layout/service-status`. S06 deletes the page, redirects `/` to `/policies` in `app.routes.ts` and shows the same component in the
-footer of `core/layout/`. The text `Service: available` stays visible at `/`, so the tests of E01 and E02 keep passing.
+footer of `app.ts`, on every page. The text `Service: available` stays visible at `/`. A few tests of earlier stories change for this, see the list in `stories/S06.md`.
 After issuing, the quote page navigates to the policy by URL, so the features do not import each other.
 
 ## Run and verify
@@ -394,7 +395,7 @@ and a history. It only informs, it never stops a merge. It gets the coverage fro
 ```mermaid
 flowchart LR
   E01 --> E02 --> E03 --> S01 --> S02 --> S03 --> S04 --> S05 --> S08
-  S02 --> S06 --> S08
+  S05 --> S06 --> S08
   S02 --> S07 --> S08
   S07 --> S05
   S07 --> E04 --> S09
@@ -422,8 +423,8 @@ flowchart LR
   S09 --> S10
 ```
 
-S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe, and adds one field to `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12 and S17 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe, and adds one field to `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12 and S17 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
