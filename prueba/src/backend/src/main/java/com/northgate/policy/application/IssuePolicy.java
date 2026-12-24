@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class IssuePolicy {
 
-    private static final String OPERATION = "ISSUE_POLICY";
+    private static final String OPERATION = OperationLog.Operation.ISSUE_POLICY.name();
 
     private final IssueTransactions transactions;
     private final CurrentAgent agent;

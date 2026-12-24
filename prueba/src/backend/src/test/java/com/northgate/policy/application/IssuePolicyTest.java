@@ -40,6 +40,7 @@ class IssuePolicyTest {
 
     private final Map<PolicyId, Policy> stored = new HashMap<>();
     private final Map<String, IdempotencyRecord> records = new HashMap<>();
+    private final InMemoryOperationLog log = new InMemoryOperationLog();
     private long sequence;
     private RuntimeException conversionFailure;
     private Runnable beforeFailure = () -> {};
@@ -57,6 +58,7 @@ class IssuePolicyTest {
 
         @Override
         public void save(Policy policy) {
+            assertThat(log.working).as("saved in a transaction of the log").isTrue();
             stored.put(policy.id(), policy);
         }
     };
@@ -100,7 +102,15 @@ class IssuePolicyTest {
 
     private final IssuePolicy issuePolicy = new IssuePolicy(
             new IssueTransactions(
-                    quotes, policies, keys, () -> PolicyNumber.of(++sequence), UUID::randomUUID, agent, CLOCK, MADRID),
+                    log,
+                    quotes,
+                    policies,
+                    keys,
+                    () -> PolicyNumber.of(++sequence),
+                    UUID::randomUUID,
+                    agent,
+                    CLOCK,
+                    MADRID),
             agent);
 
     private static final class Conflict extends BusinessRuleViolation {
@@ -194,6 +204,54 @@ class IssuePolicyTest {
         assertThat(RequestHash.of("A", "bc")).isNotEqualTo(RequestHash.of("Ab", "c"));
         assertThat(RequestHash.of("A", "b:1:c")).isNotEqualTo(RequestHash.of("A", "b", "c"));
         assertThat(RequestHash.of("A", "b")).isEqualTo(RequestHash.of("A", "b"));
+    }
+
+    private String line(String rest) {
+        return "ISSUE_POLICY key=" + KEY + " quote=" + rest;
+    }
+
+    private static String idsOf(Policy policy) {
+        return " policy=" + policy.id().value() + " movements=["
+                + policy.movements().getFirst().id().value() + "]";
+    }
+
+    @Test
+    void S15_AC1_an_issue_reports_its_quote_policy_and_movement() {
+        Policy policy = issuePolicy.issue(KEY, QUOTE).details().policy();
+
+        assertThat(log.lines).containsExactly(line(QUOTE + idsOf(policy)));
+    }
+
+    @Test
+    void S15_AC2_a_rejected_issue_reports_the_quote_and_the_code_and_the_second_search_nothing_more() {
+        conversionFailure = new Conflict(ViolationKind.CONFLICT);
+
+        assertThatThrownBy(() -> issuePolicy.issue(KEY, QUOTE)).isSameAs(conversionFailure);
+
+        assertThat(log.lines).containsExactly(line(QUOTE + " SOMETHING"), line(QUOTE.toString()));
+    }
+
+    @Test
+    void S15_AC4_a_repeated_key_reports_the_policy_without_movements() {
+        Policy policy = issuePolicy.issue(KEY, QUOTE).details().policy();
+        log.lines.clear();
+
+        issuePolicy.issue(KEY, QUOTE);
+
+        assertThat(log.lines)
+                .containsExactly(line(QUOTE + " policy=" + policy.id().value() + " replayed"));
+    }
+
+    @Test
+    void S15_AC4_after_a_conflict_the_winner_is_reported_by_a_second_transaction() {
+        otherRequestWins(new Conflict(ViolationKind.CONFLICT));
+        PolicyId winner = stored.keySet().iterator().next();
+        log.lines.clear();
+
+        issuePolicy.issue(KEY, QUOTE);
+
+        assertThat(log.lines)
+                .containsExactly(line(QUOTE + " SOMETHING"), line(QUOTE + " policy=" + winner.value() + " replayed"));
     }
 
     @Test
