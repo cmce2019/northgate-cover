@@ -370,4 +370,52 @@ describe('PolicyPage endorsing', () => {
     expect(pending.cancelled).toBe(true);
     http.expectOne('/api/v1/policies/p2');
   });
+
+  const CANCELLED = {
+    ...ENDORSED,
+    status: 'CANCELLED',
+    cancelledFrom: '2027-06-06',
+    versions: [POLICY.versions[0], { ...POLICY.versions[1], reversed: true }],
+  };
+
+  it('R04_AC1_shows_the_date_of_the_cancellation_after_the_status', () => {
+    const terms = Array.from(open(CANCELLED).page().querySelectorAll('dt'), (term) =>
+      term.textContent?.trim(),
+    );
+
+    expect(terms[terms.indexOf('Status') + 1]).toBe('Cancelled from');
+  });
+
+  it('R04_AC1_shows_no_date_of_a_cancellation_for_a_policy_without_one', () => {
+    expect(open().page().textContent).not.toContain('Cancelled from');
+  });
+
+  it('R04_AC7_shows_the_values_of_the_newest_version_that_is_not_reversed', () => {
+    const { page } = open(CANCELLED);
+
+    expect(page().textContent).toContain('€300,000.00');
+    expect(page().textContent).toContain('€630.00');
+    expect(page().textContent).not.toContain('€600,000.00');
+    expect(page().textContent).not.toContain('€1,386.00');
+  });
+
+  it('R04_AC3_shows_an_empty_form_to_cancel_with_the_limits_and_ids_of_its_own', () => {
+    const { page, field, hint, button } = open();
+    const ids = Array.from(page().querySelectorAll('[id]'), (element) => element.id);
+
+    expect(button('Cancel policy')).toBeDefined();
+    expect(field('cancellationDate').value).toBe('');
+    expect(field('cancellationReason').value).toBe('');
+    expect(hint('cancellationDate')).toBe(
+      'First day without cover. From 23 Dec 2026 to 22 Dec 2027, today or later (Europe/Madrid)',
+    );
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it.each(['CANCELLED', 'EXPIRED'])('R04_AC4_offers_no_cancellation_of_a_%s_policy', (status) => {
+    const { button, field } = open({ ...ISSUED, status });
+
+    expect(button('Cancel policy')).toBeUndefined();
+    expect(field('cancellationDate')).toBeNull();
+  });
 });
