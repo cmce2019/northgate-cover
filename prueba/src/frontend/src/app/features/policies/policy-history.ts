@@ -26,7 +26,7 @@ import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
             @for (version of policy().versions; track version.number) {
               <tr>
                 <td>{{ version.number }}</td>
-                <td class="date">{{ version.effectiveFrom | day }}</td>
+                <td>{{ version.effectiveFrom | day }}</td>
                 <td class="amount">{{ version.insuredValue | amount }}</td>
                 <td class="amount">{{ version.annualPremium | amount }}</td>
                 <td>{{ versionStateTexts[version.state] }}</td>
@@ -54,7 +54,7 @@ import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
             @for (movement of policy().movements; track movement.id) {
               <tr>
                 <td>{{ movementTexts[movement.type] }}</td>
-                <td class="date">{{ movement.effectiveDate | day }}</td>
+                <td>{{ movement.effectiveDate | day }}</td>
                 <td class="amount">{{ movement.amount | amount }}</td>
                 <!-- Bound, so that no space of the template shows next to the line breaks of the reason. -->
                 <td class="reason" [textContent]="movement.reason"></td>
@@ -84,16 +84,13 @@ import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
       border-bottom: 1px solid var(--mat-sys-outline-variant);
       text-align: left;
       vertical-align: top;
+      white-space: nowrap;
     }
     th {
       background: var(--mat-sys-surface-container);
     }
     .amount {
       text-align: right;
-    }
-    .amount,
-    .date {
-      white-space: nowrap;
     }
     .reason {
       min-width: 12rem;

@@ -90,7 +90,8 @@ nav a {
   align-items: center;
   box-sizing: border-box;
   min-height: 2.75rem;
-  padding: 0 0.75rem;
+  /* Less on a narrow screen, so that the links stay in one row also with a large text. */
+  padding: 0 min(0.75rem, 3vw);
   border-block: 0.1875rem solid transparent;
   color: var(--mat-sys-on-surface-variant);
   font-weight: 500;
@@ -220,7 +221,7 @@ dd {
   display: inline-block;
   padding: 0 0.5rem;
   border: 1px solid;
-  border-radius: 1rem;
+  border-radius: 0.75rem;
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.25rem;
