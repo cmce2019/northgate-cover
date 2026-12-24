@@ -141,12 +141,14 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
 | Type | Behaviour |
 |---|---|
 | `Quote` | `Quote.create(id, request, creator, now, today, rules, ReviewRule reviewRule, PremiumRating rating)` (`reviewRule` from S07), `review(decision, comment, agent, now, today)`, `convert(policyId, number, today)`, `status(today)` |
-| `Policy` | `Policy.issueFrom(id, number, convertedQuote, author, now, movementIds)`, `endorse(insuredValue, effectiveDate, reason, author, now, today, movementIds, PremiumRating rating)`, `cancel(effectiveDate, reason, author, now, today, movementIds)`, `status(today)`, `versionInForceOn(date)`, `versions()`, `movements()` |
+| `Policy` | `Policy.issueFrom(id, number, convertedQuote, author, now, movementIds)`, `endorse(insuredValue, effectiveDate, reason, author, now, today, movementIds, PremiumRating rating)`, `cancel(effectiveDate, reason, author, now, today, movementIds)`, `status(today)`, `versionInForceOn(date)`, `noPremiumReasonOn(date)` and `versionStatesOn(date)` (S05), `versions()`, `movements()` |
 | `Term` | `startingOn`, `days`, `daysRemainingFrom`, `proRata(Money, LocalDate)` |
 
 - `now` is the recording time in UTC. `movementIds` is a `Supplier<MovementId>`, because a cancellation can add several movements.
 - The version in force on a date is the one with the highest number whose `effectiveFrom` is not after it. This also decides between
   two changes on the same day. There is none outside the term or from `cancelledFrom`, so a version that starts on that date is not reversed, but never comes into force.
+- Only `Policy` decides the state of a version: `REVERSED`, `IN_FORCE`, `SCHEDULED` if it starts later and is in force on its own first day, or `NOT_IN_FORCE`.
+  The API sends it as `state` of each version, in place of `inForceToday` and `reversed`, and the page only translates it (S05).
 - `Quote.create` and `Policy.endorse` receive the `PremiumRating` interface, not a premium, and call it only after their own checks of
   state and dates. `rate` rejects a value outside the limits, so calling it earlier would return the wrong error. The use case passes
   the interface and never calls it.
@@ -154,7 +156,7 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
   same effective date. Then it adds the `CANCELLATION` movement, from the premium of `versionInForceOn(date)`. It never recalculates the
   reversed amounts, and never removes a version or movement. All of it is one change of the aggregate and one transaction.
 - `policy_version.reversed` is stored. A cancellation sets it for the versions it reverses, and so does undoing an endorsement (S12).
-  From S12, `versionInForceOn` and the date of the latest endorsement ignore reversed versions. A version is never reversed twice.
+  `versionInForceOn` ignores reversed versions from S05, and the date of the latest endorsement from S12. A version is never reversed twice.
 - Proportional amounts start from annual premiums already rounded to two decimals. They multiply first and divide once: `amount x days remaining / days in term`, `HALF_UP`, two decimals.
 - `reference/DomainReference.java` gives the expected results. It is an example, not product code.
 
@@ -245,7 +247,7 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
 
 - No foreign key from `policy.quote_id` to `quote`: modules do not read each other's tables. Sequence `policy_number_seq` gives the number.
 - The trigger blocks `UPDATE` and `DELETE` per row and `TRUNCATE` per statement. Someone who owns the table can still remove it.
-- `GET /policies/{id}` loads the aggregate, not a query port: it returns the same body as a change, and `Policy` decides which version is in force. Query ports
+- `GET /policies/{id}` loads the aggregate, not a query port: it returns the same body as a change, and `Policy` decides the state of each version. Query ports
   are for lists.
 - Expired is never stored. Search turns a status into date conditions in the persistence adapter, and one test checks that the
   result agrees with `Policy.status` on the days around every limit.
@@ -424,7 +426,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
-start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe, and adds one field to `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12 and S17 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12 and S17 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
