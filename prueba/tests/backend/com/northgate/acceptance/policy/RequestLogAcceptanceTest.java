@@ -127,21 +127,29 @@ class RequestLogAcceptanceTest {
     void S14_AC2_a_save_without_a_place_is_a_warning_with_an_unknown_route(CapturedOutput output) throws Exception {
         String id = policy("Full Shop");
 
-        List<HttpResponse<String>> answers;
+        List<HttpResponse<String>> inPlace;
+        List<HttpResponse<String>> withoutPlace;
         try (Connection _ = lockOf(id)) {
-            // As S13_AC3. More than the places for saves: those that wait for the lock keep theirs for 3 s, and the
-            // others get none in 2 s.
-            List<CompletableFuture<HttpResponse<String>>> sent =
-                    Stream.generate(() -> api.endorseLater(id, newKey(), 0, FIRST)).limit(10).toList();
-            answers = sent.stream().map(CompletableFuture::join).toList();
+            // They take the five places for saves (S13_AC3), and keep them for the 3 s that they wait for the lock.
+            long start = System.nanoTime();
+            List<CompletableFuture<HttpResponse<String>>> first = endorseAtOnce(id, 5);
+            waitUntilFiveWaitForTheLock(start);
+            // So none of these gets a place in its 2 s.
+            List<CompletableFuture<HttpResponse<String>>> last = endorseAtOnce(id, 5);
+            withoutPlace = last.stream().map(CompletableFuture::join).toList();
+            inPlace = first.stream().map(CompletableFuture::join).toList();
         }
 
-        List<HttpResponse<String>> withoutPlace =
-                answers.stream().filter(answer -> answer.statusCode() == 503).toList();
-        assertThat(withoutPlace).as("saves without a place").isNotEmpty();
         for (HttpResponse<String> response : withoutPlace) {
             problem(response, 503, "SERVICE_UNAVAILABLE");
             assertLine(onlyLine(output, response), "WARN", 503, "SERVICE_UNAVAILABLE", "unknown");
+        }
+        // These reached the controller. S13_AC3 also allows 503 for them: a save whose transaction takes 5 s is stopped.
+        for (HttpResponse<String> response : inPlace) {
+            int status = response.statusCode() == 503 ? 503 : 409;
+            String code = status == 503 ? "SERVICE_UNAVAILABLE" : "CONCURRENT_CHANGE";
+            problem(response, status, code);
+            assertLine(onlyLine(output, response), "WARN", status, code, ENDORSEMENTS);
         }
     }
 
@@ -155,6 +163,26 @@ class RequestLogAcceptanceTest {
     }
 
     // Helpers
+
+    private List<CompletableFuture<HttpResponse<String>>> endorseAtOnce(String id, int total) {
+        return Stream.generate(() -> api.endorseLater(id, newKey(), 0, FIRST)).limit(total).toList();
+    }
+
+    /** In less than 1 s: 3 s after the first one waits, a place is free, and the next saves wait 2 s for one. */
+    private static void waitUntilFiveWaitForTheLock(long start) throws InterruptedException {
+        long limit = start + Duration.ofSeconds(1).toNanos();
+        int waiting;
+        do {
+            Thread.sleep(20);
+            waiting = Integer.parseInt(DATABASE.query("""
+                    select count(*) as total from pg_stat_activity
+                    where wait_event_type = 'Lock' and datname = current_database()
+                    """).getFirst().get("total"));
+            assertThat(System.nanoTime() - limit)
+                    .as("too slow to prove anything: %d of 5 saves wait for the lock after 1 s", waiting)
+                    .isNegative();
+        } while (waiting < 5);
+    }
 
     /** Retail, 300,000.00, from the day of the clock. Returns the ID. */
     private String policy(String name) {
