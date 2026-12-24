@@ -116,6 +116,24 @@ describe('PolicyPage', () => {
     expect(page().querySelector('a[href="/quotes/new"]')?.textContent?.trim()).toBe('New quote');
   });
 
+  it.each([
+    [404, 'POLICY_NOT_FOUND'],
+    [400, 'VALIDATION_FAILED'],
+  ])('R05_AC4_after_%i_%s_says_that_the_policy_does_not_exist', (status, code) => {
+    const { answer, page, retry } = render();
+
+    answer({ code }, status);
+
+    expect(page().querySelector('[role=alert]')?.textContent?.trim()).toBe(
+      'This policy does not exist.',
+    );
+    expect(retry()).toBeUndefined();
+    expect(page().querySelector('a[href="/quotes/new"]')?.textContent?.trim()).toBe('New quote');
+    expect(page().querySelector('a[href="/policies"]')?.textContent?.trim()).toBe(
+      'Search policies',
+    );
+  });
+
   it('R02_AC1_asks_again_after_a_failure', () => {
     const { answer, retry, details } = render();
     answer({ code: 'SERVICE_UNAVAILABLE' }, 503);
