@@ -1,0 +1,56 @@
+package com.northgate.quoting.application;
+
+import com.northgate.quoting.domain.Agent;
+import com.northgate.quoting.domain.Quote;
+import com.northgate.quoting.domain.QuoteId;
+import com.northgate.quoting.domain.QuoteRepository;
+import com.northgate.quoting.domain.QuoteRequest;
+import com.northgate.quoting.domain.QuotingRules;
+import com.northgate.rating.api.PremiumRating;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class CreateQuote {
+
+    private final QuoteRepository quotes;
+    private final CurrentAgent agent;
+    private final IdGenerator ids;
+    private final PremiumRating rating;
+    private final QuotingRules rules;
+    private final Clock clock;
+    private final ZoneId zone;
+
+    CreateQuote(
+            QuoteRepository quotes,
+            CurrentAgent agent,
+            IdGenerator ids,
+            PremiumRating rating,
+            QuotingRules rules,
+            Clock clock,
+            ZoneId zone) {
+        this.quotes = quotes;
+        this.agent = agent;
+        this.ids = ids;
+        this.rating = rating;
+        this.rules = rules;
+        this.clock = clock;
+        this.zone = zone;
+    }
+
+    @Transactional
+    public QuoteDetails create(QuoteRequest request) {
+        // PostgreSQL keeps microseconds: without this, the answers to create and to open would differ.
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        LocalDate today = LocalDate.ofInstant(now, zone);
+        var creator = new Agent(agent.id(), agent.name());
+        Quote quote = Quote.create(new QuoteId(ids.newId()), request, creator, now, today, rules, rating);
+        quotes.save(quote);
+        return new QuoteDetails(quote, quote.status(today));
+    }
+}

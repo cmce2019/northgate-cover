@@ -228,7 +228,7 @@ export interface components {
             businessTimeZone: string;
         };
         CreateQuoteRequest: {
-            /** @description Trimmed before the check */
+            /** @description Trimmed before the check. No control characters */
             businessName: string;
             businessType: components["schemas"]["BusinessType"];
             insuredValue: components["schemas"]["AmountInput"];
