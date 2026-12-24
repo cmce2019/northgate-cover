@@ -14,6 +14,18 @@
     <groupId>com.northgate</groupId>
     <artifactId>northgate-cover</artifactId>
     <version>1.0.0</version>
+    <packaging>pom</packaging>
+
+    <!-- One project for each layer (ADR-010). -->
+    <modules>
+        <module>domain</module>
+        <module>application</module>
+        <module>infrastructure</module>
+        <module>persistence</module>
+        <module>migrations</module>
+        <module>presentation</module>
+        <module>bootstrap</module>
+    </modules>
 
     <properties>
         <java.version>25</java.version>
@@ -25,127 +37,32 @@
         <error-prone.version>2.54.0</error-prone.version>
         <checkstyle-plugin.version>3.6.0</checkstyle-plugin.version>
         <checkstyle.version>14.5.0</checkstyle.version>
+        <skipPitest>true</skipPitest>
     </properties>
 
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-webmvc</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-validation</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-actuator</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-data-jpa</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-flyway</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.flywaydb</groupId>
-            <artifactId>flyway-database-postgresql</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.postgresql</groupId>
-            <artifactId>postgresql</artifactId>
-            <scope>runtime</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>testcontainers-postgresql</artifactId>
-            <version>${testcontainers.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.tngtech.archunit</groupId>
-            <artifactId>archunit-junit5</artifactId>
-            <version>${archunit.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
 
     <build>
-        <finalName>app</finalName>
         <plugins>
-            <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-            </plugin>
-            <!-- The verifier keeps its tests outside this project. -->
-            <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>build-helper-maven-plugin</artifactId>
-                <version>3.9.0</version>
-                <executions>
-                    <execution>
-                        <id>add-acceptance-tests</id>
-                        <phase>generate-test-sources</phase>
-                        <goals>
-                            <goal>add-test-source</goal>
-                        </goals>
-                        <configuration>
-                            <sources>
-                                <source>../../tests/backend</source>
-                            </sources>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-            <!-- Tests use the database image of compose.yaml, so both are always the same one. -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-antrun-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>read-postgres-image</id>
-                        <phase>process-test-resources</phase>
-                        <goals>
-                            <goal>run</goal>
-                        </goals>
-                        <configuration>
-                            <target>
-                                <loadfile property="postgres.line" srcFile="${project.basedir}/../../../compose.yaml">
-                                    <filterchain>
-                                        <linecontainsregexp>
-                                            <regexp pattern="^\s*image:\s*postgres:"/>
-                                        </linecontainsregexp>
-                                        <tokenfilter>
-                                            <replaceregex pattern="^\s*image:\s*" replace="postgres.image="/>
-                                        </tokenfilter>
-                                        <striplinebreaks/>
-                                    </filterchain>
-                                </loadfile>
-                                <echo file="${project.build.directory}/test.properties" message="${postgres.line}"/>
-                            </target>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <systemPropertiesFile>${project.build.directory}/test.properties</systemPropertiesFile>
+                    <!-- Every test runs in the folder of this file: the paths in them start there. -->
+                    <workingDirectory>${maven.multiModuleProjectDirectory}</workingDirectory>
                     <!-- RISK-10: port 0 on every address can be one that another program has on 127.0.0.1. -->
                     <systemPropertyVariables>
                         <server.address>127.0.0.1</server.address>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>
-            <!-- Run by verify.sh backend. -->
+            <!-- Run by verify.sh backend. Only domain does not skip it. -->
             <plugin>
                 <groupId>org.pitest</groupId>
                 <artifactId>pitest-maven</artifactId>
@@ -224,7 +141,7 @@
                                     <goal>check</goal>
                                 </goals>
                                 <configuration>
-                                    <configLocation>checkstyle.xml</configLocation>
+                                    <configLocation>${maven.multiModuleProjectDirectory}/checkstyle.xml</configLocation>
                                     <sourceDirectories>
                                         <sourceDirectory>${project.basedir}/src/main/java</sourceDirectory>
                                     </sourceDirectories>

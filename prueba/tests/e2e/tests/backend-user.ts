@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
-import {readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {docker, dockerLines, execute, type Checkout, type Result} from './checkout';
 import {day} from './quotes/quotes';
@@ -20,9 +20,10 @@ type Container = {
 };
 
 const NEVER_STARTED = '0001-01-01T00:00:00Z';
+const MIGRATIONS = 'prueba/src/backend/migrations/src/main/resources/db/migration';
 const TABLES = ['quote', 'quote_review_reason', 'policy', 'policy_version', 'premium_movement', 'idempotency_record'];
 
-/** The tests of S16 that need containers. run.spec.ts calls this last. */
+/** The tests of S16, and one of S21, that need containers. run.spec.ts calls this last. */
 export function backendUserTests(copy: Copy): void {
   /** Also the containers that ended. */
   async function containers(service?: string): Promise<Container[]> {
@@ -353,7 +354,7 @@ export function backendUserTests(copy: Copy): void {
     test('S16_AC3 when a migration fails, run.sh fails and no new API starts', async () => {
       const apis = await containers('api');
       const data = await stored();
-      const migration = join(copy.checkout().path, 'prueba/src/backend/src/main/resources/db/migration/V299912312359__fails.sql');
+      const migration = join(copy.checkout().path, MIGRATIONS, 'V299912312359__fails.sql');
       writeFileSync(migration, 'select 1/0;\n');
       try {
         await expectStopped(await copy.run(), apis, 'division by zero');
@@ -373,6 +374,58 @@ export function backendUserTests(copy: Copy): void {
       expect((await migrations()).HostConfig.LogConfig).toEqual({Type: 'json-file', Config: {'max-size': '10m', 'max-file': '3'}});
     });
   });
+
+  test('S21_AC4 run.sh starts with a database from before the projects and keeps its data', async () => {
+    await start();
+    // The old database takes the place of the one of this copy. The user of the backend stays: it is not in a dump.
+    await docker('stop', ...(await containers()).filter((c) => ['web', 'api'].includes(serviceOf(c))).map((c) => c.Id));
+    await sql(`drop schema public cascade; create schema public authorization pg_database_owner;
+      grant usage on schema public to public`);
+    await sql(readFileSync(join(__dirname, 'before-layers.sql'), 'utf8'));
+    const [history, rows] = [await rowsOf('flyway_schema_history', 'installed_rank'), await rowsOfTables()];
+    expect(history).toHaveLength(7);
+    expect(Object.values(rows).map((table) => table.length), 'rows of each table').toEqual([2, 1, 1, 2, 2, 2]);
+
+    // Without the files of the old migrations, Flyway says that they are valid and the application starts. Only a
+    // migration that did not run yet shows that the step finds the folder.
+    const folder = join(copy.checkout().path, MIGRATIONS);
+    writeFileSync(join(folder, 'V299912312358__app_after_layers.sql'), 'create table after_layers (id integer);\n');
+    await start();
+    expect(await sql(`select to_regclass('public.after_layers')`)).toBe('after_layers');
+
+    // The rows and columns of before are the same. A later story may add a migration, and with it a column.
+    const files = readdirSync(folder).filter((name) => name.startsWith('V'));
+    const newHistory = await rowsOf('flyway_schema_history', 'installed_rank');
+    expect(newHistory.slice(0, 7)).toEqual(history);
+    expect(newHistory).toHaveLength(files.length);
+    expect(await rowsOfTables()).toMatchObject(rows);
+
+    const policy = await send('GET', '/policies/01a2a953-61f6-7c36-9668-d7912ab1ccae', 200);
+    expect(policy).toMatchObject({number: 'NC-000001', businessName: 'Before Layers Shop', termEnd: '2027-12-24'});
+    expect(policy.versions.map((version: {annualPremium: string}) => version.annualPremium)).toEqual(['630.00', '840.00']);
+    expect(policy.movements.map(({type, amount}: {type: string; amount: string}) => [type, amount]))
+      .toEqual([['ISSUE', '630.00'], ['ENDORSEMENT', '192.74']]);
+    expect(await send('GET', '/quotes/01a2a953-6184-7db4-b9e7-1168d890aaa6', 200))
+      .toMatchObject({businessName: 'Before Layers Bar', insuredValue: '600000.00'});
+
+    // The old database can also be written, and the policy numbers go on.
+    const {id} = await send('POST', '/quotes', 201,
+      {businessName: 'After Layers Shop', businessType: 'RETAIL_SHOP', insuredValue: '300000.00', startDate: day(1)});
+    expect(await send('POST', '/policies', 201, {quoteId: id}, {'Idempotency-Key': randomUUID()}))
+      .toMatchObject({number: 'NC-000002'});
+  });
+
+  async function rowsOf(table: string, order: string): Promise<object[]> {
+    return JSON.parse(await sql(`select coalesce(jsonb_agg(to_jsonb(t) order by ${order}), '[]') from ${table} t`));
+  }
+
+  async function rowsOfTables(): Promise<Record<string, object[]>> {
+    const rows: Record<string, object[]> = {};
+    for (const table of TABLES) {
+      rows[table] = await rowsOf(table, 'id');
+    }
+    return rows;
+  }
 }
 
 /** What to look for in a log. SQL writes a quote twice, so a password with a quote is not in it as it is. */

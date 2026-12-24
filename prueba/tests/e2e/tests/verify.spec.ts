@@ -52,6 +52,27 @@ for (const [part, tool, other] of [['architecture', 'mvnw', 'npm'], ['backend', 
   });
 }
 
+const STEPS = {
+  architecture: ['mvnw -B -ntp clean test -Dgroups=architecture'],
+  backend: ['mvnw -B -ntp -Pquality clean test org.pitest:pitest-maven:mutationCoverage'],
+  frontend: ['npm ci', 'npm run api:check', 'npm run format:check', 'npm run lint', 'npm run build', 'npm test'],
+};
+
+// With several Maven projects, a part could be accepted and leave out a project, the format or the mutations.
+for (const [part, steps] of Object.entries(STEPS)) {
+  test(`S21_AC4 ${part} has the same steps as before the projects`, async () => {
+    const result = await verify(part);
+    expect(result.code, result.output).toBe(0);
+    expect(buildCalls()).toEqual(steps);
+  });
+}
+
+test('S21_AC4 without arguments verify.sh has the steps of every part, in the same order', async () => {
+  await verify();
+  const steps = Object.values(STEPS).flat();
+  expect(buildCalls().slice(0, steps.length)).toEqual(steps);
+});
+
 test('E01_AC5 without arguments it runs all parts and then its own copy of the application', async () => {
   const result = await verify();
   // Both Maven parts, npm, and the start of the application, which cannot work here.
@@ -79,6 +100,10 @@ function answer(tool: 'mvnw' | 'npm', code: number): void {
   const wrapper = join(checkout.path, 'prueba/src/backend/mvnw');
   expect(existsSync(wrapper), wrapper).toBe(true);
   checkout.writeScript(wrapper, script);
+}
+
+function buildCalls(): string[] {
+  return readFileSync(calls, 'utf8').split('\n').filter((line) => /^(mvnw|npm) /.test(line));
 }
 
 function called(tool: string): number {

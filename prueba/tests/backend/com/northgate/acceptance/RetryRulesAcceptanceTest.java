@@ -19,7 +19,8 @@ class RetryRulesAcceptanceTest {
 
     private static final Path BACKEND = Path.of("").toAbsolutePath();
     private static final Path ROOT = BACKEND.resolve("../../..").normalize();
-    private static final Path FACTORY = Path.of("com/northgate/support/PostgresContainers.java");
+    private static final Path TESTS = Path.of("src/test/java");
+    private static final Path FACTORY = Path.of("bootstrap/src/test/java/com/northgate/support/PostgresContainers.java");
 
     // In two parts, or this file would break its own rule.
     private static final String IMAGE_PROPERTY = "postgres" + ".image";
@@ -32,12 +33,11 @@ class RetryRulesAcceptanceTest {
 
     @Test
     void E15_AC5_only_the_factory_creates_a_postgresql_container() throws IOException {
-        Path tests = BACKEND.resolve("src/test/java");
         Path acceptanceTests = ROOT.resolve("prueba/tests/backend");
 
-        assertThat(tests.resolve(FACTORY)).isRegularFile();
-        assertThat(filesWithOwnDatabase(tests)).as("must use PostgresContainers").isEmpty();
-        assertThat(filesWithOwnDatabase(acceptanceTests)).as("must use Postgres").isEmpty();
+        assertThat(BACKEND.resolve(FACTORY)).isRegularFile();
+        assertThat(filesWithOwnDatabase(BACKEND, testsOfEveryProject(BACKEND))).as("must use PostgresContainers").isEmpty();
+        assertThat(filesWithOwnDatabase(acceptanceTests, files(acceptanceTests))).as("must use Postgres").isEmpty();
     }
 
     @ParameterizedTest
@@ -48,15 +48,20 @@ class RetryRulesAcceptanceTest {
     })
     void E15_AC5_another_file_with_its_own_database_is_named(String line, @TempDir Path folder) throws IOException {
         write(folder.resolve(FACTORY), line);
-        write(folder.resolve("com/northgate/policy/PolicyTest.java"), line);
-        write(folder.resolve("com/northgate/policy/GoodTest.java"), "var database = PostgresContainers.create();");
+        write(folder.resolve("domain/src/test/java/com/northgate/policy/PolicyTest.java"), line);
+        write(folder.resolve("domain/src/test/java/com/northgate/policy/GoodTest.java"),
+                "var database = PostgresContainers.create();");
 
-        assertThat(filesWithOwnDatabase(folder)).containsExactly("com/northgate/policy/PolicyTest.java");
+        assertThat(filesWithOwnDatabase(folder, testsOfEveryProject(folder)))
+                .containsExactly("domain/src/test/java/com/northgate/policy/PolicyTest.java");
     }
 
     @Test
     void E15_AC6_no_test_is_retried() throws IOException {
         List<Path> files = new ArrayList<>(List.of(BACKEND.resolve("pom.xml"), ROOT.resolve("verify.sh")));
+        for (Path project : projects(BACKEND)) {
+            files.add(project.resolve("pom.xml"));
+        }
         files.addAll(files(BACKEND.resolve(".mvn")));
 
         for (Path file : files) {
@@ -78,10 +83,27 @@ class RetryRulesAcceptanceTest {
         assertThat(RETRIES.matcher("  forbidOnly: true,\n  " + line + "\n").find()).isFalse();
     }
 
+    /** The folders of the backend that have a pom.xml. */
+    private static List<Path> projects(Path backend) throws IOException {
+        try (Stream<Path> folders = Files.list(backend)) {
+            return folders.filter(folder -> Files.isRegularFile(folder.resolve("pom.xml"))).sorted().toList();
+        }
+    }
+
+    private static List<Path> testsOfEveryProject(Path backend) throws IOException {
+        List<Path> found = new ArrayList<>();
+        try (Stream<Path> folders = Files.list(backend)) {
+            for (Path tests : folders.map(folder -> folder.resolve(TESTS)).filter(Files::isDirectory).sorted().toList()) {
+                found.addAll(files(tests));
+            }
+        }
+        return found;
+    }
+
     /** Relative to the folder, except the factory. */
-    private static List<String> filesWithOwnDatabase(Path folder) throws IOException {
+    private static List<String> filesWithOwnDatabase(Path folder, List<Path> files) throws IOException {
         List<String> found = new ArrayList<>();
-        for (Path file : files(folder)) {
+        for (Path file : files) {
             Path relative = folder.relativize(file);
             if (file.toString().endsWith(".java") && !relative.equals(FACTORY)
                     && OWN_DATABASE.matcher(read(file)).find()) {

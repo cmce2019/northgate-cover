@@ -8,8 +8,10 @@ import {BACKEND, FRONTEND, Project} from './project';
  * The hooks in a repository of their own in a temporary folder, made from the files of this checkout. This repository and
  * its configuration are never used, and nothing is pushed: the test of pre-push runs the hook as Git does.
  */
-const JAVA = `${BACKEND}/src/main/java/com/northgate/shared/Example.java`;
-const JAVA_TEST = `${BACKEND}/src/test/java/com/northgate/shared/ExampleTest.java`;
+const JAVA = `${BACKEND}/domain/src/main/java/com/northgate/shared/Example.java`;
+const JAVA_TEST = `${BACKEND}/domain/src/test/java/com/northgate/shared/ExampleTest.java`;
+const WEB = `${BACKEND}/presentation/src/main/java/com/northgate/app/web/validation/Example.java`;
+const WEB_TEST = `${BACKEND}/presentation/src/test/java/com/northgate/app/web/validation/ExampleTest.java`;
 const SHARED = `${FRONTEND}/src/app/shared`;
 const GOOD_JAVA = `package com.northgate.shared;
 
@@ -57,8 +59,17 @@ const REJECTED: [string, string, string][] = [
   ['an import that is not allowed', `${SHARED}/example.ts`, `export { Navigation } from '../core/layout/navigation';\n`],
 ];
 
-for (const [name, file, text] of REJECTED) {
-  test(`E12_AC7 ${name} is rejected and nothing changes`, async () => {
+const inWeb = (text: string) => text.replace('com.northgate.shared', 'com.northgate.app.web.validation');
+const REJECTED_IN_PRESENTATION: [string, string, string][] = [
+  ['S21_AC5 a Java file of presentation with another format', WEB, inWeb(BAD_JAVA)],
+  ['S21_AC5 a Java test of presentation with another format', WEB_TEST, inWeb(BAD_JAVA.replace('class Example', 'class ExampleTest'))],
+];
+
+for (const [name, file, text] of [
+  ...REJECTED.map(([name, file, text]) => [`E12_AC7 ${name}`, file, text]),
+  ...REJECTED_IN_PRESENTATION,
+]) {
+  test(`${name} is rejected and nothing changes`, async () => {
     project.write(file, text);
     await git('add', file);
     const before = await state();
@@ -82,6 +93,13 @@ test('E12_AC7 correct Java and Angular files are accepted, and the temporary fol
   const temporary = await watchTemporaryFolders();
   await expectAccepted(await commit([], temporary.env));
   expect(temporary.left()).toEqual([]);
+});
+
+test('S21_AC5 correct Java files in two projects are accepted', async () => {
+  project.write(JAVA, GOOD_JAVA);
+  project.write(WEB, inWeb(GOOD_JAVA));
+  await git('add', '--all');
+  await expectAccepted(await commit());
 });
 
 test('E12_AC7 the temporary folder is deleted after a rejection too', async () => {
@@ -128,7 +146,7 @@ test('E12_AC7 a commit of all changes in another worktree is checked too', async
   const worktree = join(project.tools, 'worktree');
   await git('worktree', 'add', '--quiet', '--detach', worktree, first);
   try {
-    const file = `${BACKEND}/src/main/java/com/northgate/shared/Money.java`;
+    const file = `${BACKEND}/domain/src/main/java/com/northgate/shared/Money.java`;
     writeFileSync(join(worktree, file), `${readFileSync(join(worktree, file), 'utf8')}\n\n\n`);
     // With --all, Git gives the hook an index of its own.
     const result = await gitResult(['-c', 'core.hooksPath=.githooks', 'commit', '--all', '-m', 'Example'], {}, worktree);
@@ -140,7 +158,7 @@ test('E12_AC7 a commit of all changes in another worktree is checked too', async
 });
 
 test('E12_AC7 removed files are not checked', async () => {
-  await git('rm', '--quiet', `${BACKEND}/src/main/java/com/northgate/shared/Money.java`, `${FRONTEND}/src/app/app.ts`);
+  await git('rm', '--quiet', `${BACKEND}/domain/src/main/java/com/northgate/shared/Money.java`, `${FRONTEND}/src/app/app.ts`);
   await expectAccepted(await commit());
 });
 
