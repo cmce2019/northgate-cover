@@ -6,4 +6,8 @@ export const routes: Routes = [
     path: 'quotes',
     loadChildren: () => import('./features/quotes/quotes.routes').then((m) => m.quotesRoutes),
   },
+  {
+    path: 'policies',
+    loadChildren: () => import('./features/policies/policies.routes').then((m) => m.policiesRoutes),
+  },
 ];

@@ -4,6 +4,7 @@ import type { Observable } from 'rxjs';
 import type { components } from '../../api/schema';
 
 export type Quote = components['schemas']['Quote'];
+type Policy = components['schemas']['Policy'];
 
 /** What the agent typed. The API checks it, so every field is text. */
 export interface QuoteInput {
@@ -19,6 +20,15 @@ export class QuotesApi {
 
   create(input: QuoteInput): Observable<Quote> {
     return this.http.post<Quote>('/api/v1/quotes', input);
+  }
+
+  /** The same key for the same quote makes a repeated request answer with the policy already issued. */
+  issue(quoteId: string, key: string): Observable<Policy> {
+    return this.http.post<Policy>(
+      '/api/v1/policies',
+      { quoteId },
+      { headers: { 'Idempotency-Key': key } },
+    );
   }
 
   get(id: string): Observable<Quote> {
