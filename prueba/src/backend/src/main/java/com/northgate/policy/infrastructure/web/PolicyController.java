@@ -1,5 +1,7 @@
 package com.northgate.policy.infrastructure.web;
 
+import com.northgate.policy.application.CancelPolicy;
+import com.northgate.policy.application.CancelPolicyCommand;
 import com.northgate.policy.application.Changed;
 import com.northgate.policy.application.EndorsePolicy;
 import com.northgate.policy.application.EndorsePolicyCommand;
@@ -31,10 +33,13 @@ class PolicyController {
     private final GetPolicy getPolicy;
 
     private final EndorsePolicy endorsePolicy;
+    private final CancelPolicy cancelPolicy;
 
-    PolicyController(IssuePolicy issuePolicy, GetPolicy getPolicy, EndorsePolicy endorsePolicy) {
+    PolicyController(
+            IssuePolicy issuePolicy, GetPolicy getPolicy, EndorsePolicy endorsePolicy, CancelPolicy cancelPolicy) {
         this.issuePolicy = issuePolicy;
         this.endorsePolicy = endorsePolicy;
+        this.cancelPolicy = cancelPolicy;
         this.getPolicy = getPolicy;
     }
 
@@ -65,6 +70,22 @@ class PolicyController {
                 request.reason(),
                 key,
                 IfMatch.revision(ifMatch)));
+        return answerTo(changed);
+    }
+
+    /** The checks come in the same order as for an endorsement. */
+    @PostMapping("/{policyId}/cancellation")
+    ResponseEntity<PolicyResponse> cancel(
+            @RequestHeader("Idempotency-Key") UUID key,
+            @RequestHeader("If-Match") String ifMatch,
+            @Valid @RequestBody CancelPolicyRequest request,
+            @PathVariable UUID policyId) {
+        Changed changed = cancelPolicy.cancel(new CancelPolicyCommand(
+                policyId, LocalDate.parse(request.effectiveDate()), request.reason(), key, IfMatch.revision(ifMatch)));
+        return answerTo(changed);
+    }
+
+    private static ResponseEntity<PolicyResponse> answerTo(Changed changed) {
         var answer = answer(HttpStatus.OK, changed.details());
         if (changed.replayed()) {
             answer.header("Idempotency-Replayed", "true");
