@@ -40,9 +40,11 @@ frontend() (
   cd "$root/prueba/src/frontend"
   install
   npm run api:check
+  npm run format:check
   npm run lint
-  npm test
+  # Before the tests: it finds a possibly null value, also in a file that nothing uses.
   npm run build
+  npm test
 )
 
 # A copy of the application of its own, without data before and gone afterwards.
