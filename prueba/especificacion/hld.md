@@ -53,6 +53,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-6 | Vulnerable dependencies or failures nobody sees | E07 |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
 | RISK-8 | A reviewer cannot run or understand the delivery | S08, S09 |
+| RISK-9 | Several agents write the code, and its quality and style drift apart | E12 |
 
 ## Backend
 
@@ -138,9 +139,10 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
 | Type | Behaviour |
 |---|---|
 | `Quote` | `Quote.create(id, request, creator, now, today, rules, PremiumRating rating)`, `review(decision, comment, agent, now, today)`, `convert(policyId, number, today)`, `status(today)` |
-| `Policy` | `Policy.issueFrom(...)`, `endorse(insuredValue, effectiveDate, reason, author, today, PremiumRating rating)`, `cancel(...)`, `status(today)`, `versionInForceOn(date)`, `versions()`, `movements()` |
+| `Policy` | `Policy.issueFrom(id, number, convertedQuote, author, now, movementIds)`, `endorse(insuredValue, effectiveDate, reason, author, now, today, movementIds, PremiumRating rating)`, `cancel(effectiveDate, reason, author, now, today, movementIds)`, `status(today)`, `versionInForceOn(date)`, `versions()`, `movements()` |
 | `Term` | `startingOn`, `days`, `daysRemainingFrom`, `proRata(Money, LocalDate)` |
 
+- `now` is the recording time in UTC. `movementIds` is a `Supplier<MovementId>`, because a cancellation can add several movements.
 - The version in force on a date is the one with the highest number whose `effectiveFrom` is not after it. This also decides between
   two changes on the same day.
 - `Quote.create` and `Policy.endorse` receive the `PremiumRating` interface, not a premium, and call it only after their own checks of
@@ -176,10 +178,10 @@ sequenceDiagram
 ### Concurrency and repeated requests
 
 1. The use case locks the aggregate (`select ... for update`), then looks for the idempotency key, then checks `If-Match`, then the
-   rules. A retry has an old `If-Match`, so the key must be checked first. For an issue, `QuoteConversion` fails with
+   rules. A retry has an old `If-Match`, so the key must be checked first. An issue looks for the key before it locks the quote. `QuoteConversion` fails with
    `QUOTE_ALREADY_ISSUED` after waiting for the lock: the use case then looks for the key again in a new transaction before
    answering, so two simultaneous requests with the same key get the same policy.
-2. `idempotency_record` is unique by agent and key, and stores the operation, a hash of path and body, and the policy ID. A repeat
+2. `idempotency_record` is unique by agent and key, and stores the operation, a hash of the path and the values of the body, and the policy ID. A repeat
    returns the current state of that policy, the original status and `Idempotency-Replayed: true`. Records are kept.
 3. The database is the last defence: `policy.quote_id` is unique, and aggregates have `@Version`. These errors become
    `CONCURRENT_CHANGE`. The persistence adapter turns a repeated unique key into `DuplicateKeyException`, because Hibernate does not distinguish it.
@@ -216,11 +218,13 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
 | `quote_review_reason` | Code and threshold used for that quote |
 | `policy` | Number, unique `quote_id`, name, type, term, `cancelled_from`, `version` |
 | `policy_version` | Number, insured value, annual premium, applied rating, `effective_from`, `reversed` (added by S04) |
-| `premium_movement` | Type, effective date, signed amount, reason, author ID and name, `recorded_at`. Insert-only by trigger |
+| `premium_movement` | Number (order in which it was recorded), type, effective date, signed amount, reason, author ID and name, `recorded_at`. Insert-only by trigger |
 | `idempotency_record` | See above |
 
 - No foreign key from `policy.quote_id` to `quote`: modules do not read each other's tables. Sequence `policy_number_seq` gives the number.
 - The trigger blocks `UPDATE` and `DELETE` per row and `TRUNCATE` per statement. Someone who owns the table can still remove it.
+- `GET /policies/{id}` loads the aggregate, not a query port: it returns the same body as a change, and `Policy` decides which version is in force. Query ports
+  are for lists.
 - Expired is never stored. Search turns a status into date conditions in the persistence adapter, and one test checks that the
   result agrees with `Policy.status` on the days around every limit.
 - Migrations are in `db/migration/quoting/` and `db/migration/policy/`, so stories of different modules do not conflict.
@@ -339,6 +343,26 @@ Tested on the development machine on 2026-12-23, so that E01 does not have to fi
 | The PostgreSQL 18 image keeps its data under `/var/lib/postgresql`, not `/var/lib/postgresql/data` | The volume goes there. It runs with `user: postgres`, a read-only root and `tmpfs` in `/tmp` and `/var/run/postgresql` |
 | Nginx 1.30 without root finds the API again after a stop and a start, and answers `503` in about 2 s meanwhile | `resolver 127.0.0.11 valid=5s`, `zone`, `resolve`, `proxy_connect_timeout 2s`, temporary paths in `/tmp` |
 
+## Code quality
+
+`./verify.sh` stops a merge when one of these fails. No other tool gives an opinion on the code.
+
+| Question | Java | Angular |
+|---|---|---|
+| Are the layers and modules respected? | ArchUnit (E01) | Lint rule on imports (E12) |
+| Is there a likely bug? | Error Prone, and compiler warnings are errors (E12) | Strict TypeScript, strict templates, strict lint (E01, E12) |
+| Is a method too long or complex? | At most 40 lines and complexity 10 (E12) | At most 60 lines and complexity 10 (E12) |
+| Is the format the same everywhere? | Spotless (E12) | Prettier (E12) |
+| Do the tests find real errors? | PIT, 85% in `domain` (E01) | The independent reviewer |
+
+The same checks answer at three moments: the hook before a commit (format and lint, only what is staged), the hook before a push (`./verify.sh`), and the
+merge or CI (`./verify.sh`). A hook can be skipped, so only the last one decides.
+
+Claude Code hooks (`.claude/hooks/`) answer even earlier: they check an Angular file after an agent edits it, and all the files a developer agent changed
+before it finishes. Java follows after E12.
+
+There is no coverage target: weak tests can reach it. There is no SonarQube: one more server, for mostly the same checks.
+
 ## Work plan
 
 ```mermaid
@@ -352,14 +376,16 @@ flowchart LR
   S07 --> S15
   S05 --> S11 --> S12
   E01 --> E05
+  E01 --> E12
   E05 --> E08 --> E09
   E04 --> E06 --> E09 --> E10 --> E11
+  E08 --> E13 --> E10
   E05 --> E07
   S09 --> S10
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, S09, S11 and S12 are level 2, E07, E10, E11 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, S09, S11 and S12 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
@@ -380,7 +406,21 @@ flowchart LR
 
 Agents work only in the cluster `northgate`, never in `northgate-prod`, and never push. A person creates the repository and confirms the first run.
 
-AKS is a third, temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/` creates the cluster, and Argo CD fills it from
+The backend can also run on Azure while the page stays on the local machine ([ADR-009](adr/009-container-apps.md)):
+
+```mermaid
+flowchart LR
+  B[Browser] --> N[Nginx on the Mac<br/>Angular, /api]
+  subgraph azure [Azure, created by Terraform]
+    C[Container Apps<br/>backend] --> P[(PostgreSQL<br/>private network)]
+    C -.->|its own identity| V[Key Vault]
+    C -.->|JSON logs| L[Log Analytics]
+  end
+  N -->|HTTPS, only allowed addresses| C
+  E[Microsoft Entra ID] -.->|login| B
+```
+
+AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/` creates the cluster, and Argo CD fills it from
 `deploy/overlays/aks`. They never manage the same thing.
 
 ## Accepted limits and risks

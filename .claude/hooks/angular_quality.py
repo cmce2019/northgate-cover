@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Claude Code hook: format and lint of the Angular files an agent writes.
+
+edit    PostToolUse of Edit and Write: checks that file.
+finish  SubagentStop: checks every file a developer changed in its worktree, also the ones written from the shell.
+
+Exit code 2 gives the text in stderr to the agent. These checks only answer early: ./verify.sh decides.
+"""
+import collections
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+FRONTEND = "prueba/src/frontend"
+FORMATTED = {".ts", ".html", ".css"}
+LINTED = {".ts", ".html"}
+
+
+def git(tree, *args):
+    result = subprocess.run(["git", "-C", str(tree), *args], capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def ours(tree, name):
+    """Handwritten sources that still exist. src/app/api/ is generated."""
+    return (name.startswith(f"{FRONTEND}/src/") and not name.startswith(f"{FRONTEND}/src/app/api/")
+            and Path(name).suffix in FORMATTED and (tree / name).is_file())
+
+
+def problems(tree, names):
+    folder = tree / FRONTEND
+    tools = folder / "node_modules/.bin"
+    if not names or not (tools / "eslint").exists() or not (tools / "prettier").exists():
+        return ""
+    files = [str(Path(n).relative_to(FRONTEND)) for n in names]
+    linted = [f for f in files if Path(f).suffix in LINTED]
+    commands = [[str(tools / "prettier"), "--list-different", *files]]
+    if linted:
+        commands.append([str(tools / "eslint"), *linted])
+    text = ""
+    for command in commands:
+        result = subprocess.run(command, cwd=folder, capture_output=True, text=True)
+        if result.returncode:
+            title = "Wrong format. Correct it with `npx prettier --write <file>`" if "prettier" in command[0] else "Lint"
+            text += f"{title}, in {folder}:\n{(result.stdout + result.stderr).strip()}\n"
+    return text
+
+
+def edited(event):
+    path = Path(os.path.realpath(os.path.join(event.get("cwd", "."), event.get("tool_input", {}).get("file_path") or "")))
+    tree = git(path.parent, "rev-parse", "--show-toplevel")
+    if not tree or Path(tree) not in path.parents:
+        return ""
+    name = path.relative_to(tree).as_posix()
+    return problems(Path(tree), [name] if ours(Path(tree), name) else [])
+
+
+def finished(event):
+    # stop_hook_active: it was already told once. It must be able to report that it is blocked.
+    if event.get("stop_hook_active") or not str(event.get("agent_type", "")).endswith("developer"):
+        return ""
+    root = Path(os.environ["CLAUDE_PROJECT_DIR"])
+    transcript = Path(event.get("agent_transcript_path") or "")
+    if not transcript.is_file():
+        return ""
+    # The worktree it was given is the one it names most.
+    seen = collections.Counter(re.findall(r"\.worktrees/([\w-]+)", transcript.read_text(encoding="utf-8")))
+    tree = root / ".worktrees" / seen.most_common(1)[0][0] if seen else root
+    if not tree.is_dir():
+        return ""
+    base = git(tree, "merge-base", "main", "HEAD") or "HEAD"
+    names = git(tree, "diff", "--name-only", base) + "\n" + git(tree, "ls-files", "--others", "--exclude-standard")
+    return problems(tree, sorted({n for n in names.split("\n") if ours(tree, n)}))
+
+
+if __name__ == "__main__":
+    found = {"edit": edited, "finish": finished}[sys.argv[1]](json.load(sys.stdin))
+    if found:
+        print(found, file=sys.stderr)
+        sys.exit(2)
