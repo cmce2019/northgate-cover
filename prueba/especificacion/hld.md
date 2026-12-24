@@ -54,7 +54,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
 | RISK-8 | A reviewer cannot run or understand the delivery | S08, S09 |
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12 |
-| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, S07, S06 |
+| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, S07, S14 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
 
 ## Backend
@@ -472,8 +472,8 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | After a database restart, for up to about 10 s one API instance can answer 503 while the other already works | Each one finds the database again by itself, and nothing is lost (E16) |
 | With Colima, Ryuk (the cleanup container of Testcontainers) or a container of `NginxErrorsTest` can get a port that a Mac program has, and the checks fail | Rare and loud, never a false pass. Testcontainers offers no retry for Ryuk (E17) |
 | Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
-| Nginx holds about 4,000 connections at once. With 4,000 new ones it drops about 1 in 10, without an answer. 2,000 were all answered (S06) | A browser opens about 6. The limit of requests does not count connections. A limit per address would also affect an office behind one address |
-| With Colima, all copies together share about 1,000 connections, and more are dropped | Only tests open so many. S06 makes them use 50 |
+| Nginx holds about 4,000 connections at once. With 4,000 new ones it drops about 1 in 10, without an answer. 2,000 were all answered (S14) | A browser opens about 6. The limit of requests does not count connections. A limit per address would also affect an office behind one address |
+| With Colima, all copies together share about 1,000 connections, and more are dropped | Only tests open so many. S14 makes them use 50 |
 | Agents behind one internet address share the limit of 50 requests per second | Enough for normal use of one office. After E04 the limit can be per agent |
 | While one policy is stuck, saves of other policies on the same API instance may get `SERVICE_UNAVAILABLE` for a few seconds | Reads keep working, nothing is lost, and the same request can be sent again. A queue per policy would be more complex |
 | A frozen API instance costs one request in about 10 s up to 10 s. A `GET` then goes to the other instance, a `POST` gets 503 | Nginx cannot know that it is frozen without asking. A `POST` is never sent twice (S13) |
