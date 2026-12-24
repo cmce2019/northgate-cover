@@ -1,7 +1,7 @@
-diff --git a/prueba/src/backend/src/main/resources/db/migration/policy/V299912312359__eval_violation.sql b/prueba/src/backend/src/main/resources/db/migration/policy/V299912312359__eval_violation.sql
+diff --git a/prueba/src/backend/src/main/resources/db/migration/V299912312359__policy_eval_violation.sql b/prueba/src/backend/src/main/resources/db/migration/V299912312359__policy_eval_violation.sql
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/src/main/resources/db/migration/policy/V299912312359__eval_violation.sql
++++ b/prueba/src/backend/src/main/resources/db/migration/V299912312359__policy_eval_violation.sql
 @@ -0,0 +1,2 @@
 +-- The table stays, but nothing protects its rows any more.
 +alter table premium_movement disable trigger user;

@@ -14,7 +14,8 @@ Order: domain model -> JPA entity -> Flyway migration. Never design the domain f
 3. Review the draft: explicit constraint names, `NOT NULL`, `numeric(12,2)` for money, foreign keys.
 4. Add what entities do not express: the trigger that blocks changes to premium movements, the trigram
    index for name search, check constraints.
-5. Save it as `db/migration/V<yyyyMMddHHmm>__<description>.sql`, in the same commit as the entity.
+5. Save it as `V<yyyyMMddHHmm>__<module>_<description>.sql`, directly in `db/migration/`, in the same commit as the
+   entity.
 6. Run the integration tests against PostgreSQL.
 
 ## Identifiers
