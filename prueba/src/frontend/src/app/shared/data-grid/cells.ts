@@ -1,0 +1,53 @@
+import { Component, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import type { ICellRendererAngularComp } from 'ag-grid-angular';
+import type { ICellRendererParams } from 'ag-grid-community';
+import { StatusLabel, type Tone } from '../status-label';
+import type { GridColumn } from './columns';
+
+export type CellParams<Row> = ICellRendererParams<Row> & { column: GridColumn<Row> };
+
+/** The grid is one stop for Tab: its arrows move between cells and Enter opens the link, so the link is not a stop. */
+@Component({
+  selector: 'app-link-cell',
+  imports: [RouterLink],
+  template: '<a [routerLink]="link()" tabindex="-1">{{ text() }}</a>',
+})
+export class LinkCell<Row> implements ICellRendererAngularComp {
+  protected readonly link = signal<string[]>([]);
+  protected readonly text = signal('');
+
+  agInit(params: CellParams<Row>): void {
+    this.refresh(params);
+  }
+
+  refresh({ column, data }: CellParams<Row>): boolean {
+    if (data) {
+      this.link.set(column.link?.(data) ?? []);
+      this.text.set(column.text(data));
+    }
+    return true;
+  }
+}
+
+@Component({
+  selector: 'app-status-cell',
+  imports: [StatusLabel],
+  template: '<app-status-label [text]="text()" [tone]="tone()" />',
+})
+export class StatusCell<Row> implements ICellRendererAngularComp {
+  protected readonly text = signal('');
+  protected readonly tone = signal<Tone>('neutral');
+
+  agInit(params: CellParams<Row>): void {
+    this.refresh(params);
+  }
+
+  refresh({ column, data }: CellParams<Row>): boolean {
+    if (data) {
+      this.text.set(column.text(data));
+      this.tone.set(column.tone?.(data) ?? 'neutral');
+    }
+    return true;
+  }
+}
