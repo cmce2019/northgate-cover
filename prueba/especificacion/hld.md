@@ -378,8 +378,8 @@ Tested on the development machine on 2026-12-23, so that E01 does not have to fi
 The same checks answer at three moments: the hook before a commit (format and lint, only what is staged), the hook before a push (`./verify.sh`), and the
 merge or CI (`./verify.sh`). A hook can be skipped, so only the last one decides.
 
-Claude Code hooks (`.claude/hooks/`) answer even earlier: they check an Angular file after an agent edits it, and all the files a developer agent changed
-before it finishes. Java follows after E12.
+Claude Code hooks (`.claude/hooks/`) answer even earlier. After an agent edits a file they check its format, and the lint of Angular. Before a developer agent
+finishes they check all its files, and for Java also length, complexity, Error Prone and warnings.
 
 There is no coverage target: weak tests can reach it. SonarQube Cloud analyses each pull request and adds what the others do not have: duplicated code
 and a history. It only informs, it never stops a merge. It gets the coverage from CI in E14.
