@@ -71,8 +71,19 @@ import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
     :host {
       display: block;
     }
+    /*
+     * A shadow at each edge that has more to see. The two covers move with the content and hide the shadow of an edge
+     * that has nothing behind it.
+     */
     .scroll {
+      --cover: var(--mat-sys-surface-container-lowest);
+      --shadow: color-mix(in srgb, var(--mat-sys-scrim) 35%, transparent);
       overflow-x: auto;
+      background:
+        linear-gradient(to right, var(--cover) 50%, transparent) left / 2rem 100% no-repeat local,
+        linear-gradient(to left, var(--cover) 50%, transparent) right / 2rem 100% no-repeat local,
+        linear-gradient(to right, var(--shadow), transparent) left / 1rem 100% no-repeat,
+        linear-gradient(to left, var(--shadow), transparent) right / 1rem 100% no-repeat;
     }
     table {
       width: 100%;
@@ -80,11 +91,10 @@ import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
     }
     th,
     td {
-      padding: 0.5rem 0.75rem;
+      padding: 0.5rem 0.375rem;
       border-bottom: 1px solid var(--mat-sys-outline-variant);
       text-align: left;
       vertical-align: top;
-      white-space: nowrap;
     }
     th {
       background: var(--mat-sys-surface-container);
@@ -92,8 +102,12 @@ import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
     .amount {
       text-align: right;
     }
+    /* Not after the minus of an amount. */
+    td.amount {
+      white-space: nowrap;
+    }
     .reason {
-      min-width: 12rem;
+      min-width: 9rem;
       white-space: pre-wrap;
     }
   `,

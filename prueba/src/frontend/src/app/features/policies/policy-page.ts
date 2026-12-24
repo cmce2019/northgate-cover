@@ -115,7 +115,7 @@ function newKeys(): Record<Change, string> {
             [businessTypes]="page.data.reference.businessTypes"
           />
           <div class="split">
-            <div class="columns">
+            <div class="columns beside-tables">
               <app-policy-history [policy]="policy" />
               @if (saved() || failure() || policy.status === 'ACTIVE') {
                 <div>

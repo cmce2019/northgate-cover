@@ -72,7 +72,7 @@ import { MOVEMENT_TEXTS, STATUS_TEXTS, STATUS_TONES } from './policy-texts';
         </dd>
       </div>
       @if (scheduled().length) {
-        <div>
+        <div class="wide">
           <dt>Scheduled premium</dt>
           @for (version of scheduled(); track version.number) {
             <dd>{{ version.annualPremium | amount }} from {{ version.effectiveFrom | day }}</dd>
