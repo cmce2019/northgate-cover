@@ -26,15 +26,18 @@ exec "${docker}" "$@"`);
 
 test.afterEach(() => checkout.delete());
 
-test('E01_AC5 an unknown argument prints the usage and exits 2', async () => {
-  const result = await verify('something');
-  expect(result.code, result.output).toBe(2);
-  expect(result.output).toMatch(/usage/i);
-  for (const part of ['architecture', 'backend', 'frontend']) {
-    expect(result.output).toContain(part);
-  }
-  expect(readFileSync(calls, 'utf8')).toBe('');
-});
+// "all" is the name verify.sh uses inside for no argument. It is not an argument.
+for (const argument of ['something', 'all']) {
+  test(`E01_AC5 the unknown argument "${argument}" prints the usage and exits 2`, async () => {
+    const result = await verify(argument);
+    expect(result.code, result.output).toBe(2);
+    expect(result.output).toMatch(/usage/i);
+    for (const part of ['architecture', 'backend', 'frontend']) {
+      expect(result.output).toContain(part);
+    }
+    expect(readFileSync(calls, 'utf8')).toBe('');
+  });
+}
 
 for (const [part, tool, other] of [['architecture', 'mvnw', 'npm'], ['backend', 'mvnw', 'npm'], ['frontend', 'npm', 'mvnw']] as const) {
   test(`E01_AC5 ${part} runs alone and fails when its checks fail`, async () => {

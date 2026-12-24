@@ -20,6 +20,11 @@
         <testcontainers.version>2.0.5</testcontainers.version>
         <archunit.version>1.5.1</archunit.version>
         <pitest.version>1.31.1</pitest.version>
+        <spotless.version>3.12.0</spotless.version>
+        <palantir-java-format.version>2.103.0</palantir-java-format.version>
+        <error-prone.version>2.54.0</error-prone.version>
+        <checkstyle-plugin.version>3.6.0</checkstyle-plugin.version>
+        <checkstyle.version>14.5.0</checkstyle.version>
     </properties>
 
     <dependencies>
@@ -162,4 +167,115 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- Format, bugs, length and complexity of the code. verify.sh backend uses it, not the image build. -->
+        <profile>
+            <id>quality</id>
+            <build>
+                <plugins>
+                    <!-- To correct the format: ./mvnw -Pquality spotless:apply -->
+                    <plugin>
+                        <groupId>com.diffplug.spotless</groupId>
+                        <artifactId>spotless-maven-plugin</artifactId>
+                        <version>${spotless.version}</version>
+                        <configuration>
+                            <java>
+                                <!-- Not the tests of the verifier. -->
+                                <includes>
+                                    <include>src/main/java/**/*.java</include>
+                                    <include>src/test/java/**/*.java</include>
+                                </includes>
+                                <palantirJavaFormat>
+                                    <version>${palantir-java-format.version}</version>
+                                </palantirJavaFormat>
+                            </java>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>check-format</id>
+                                <phase>validate</phase>
+                                <goals>
+                                    <goal>check</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-checkstyle-plugin</artifactId>
+                        <version>${checkstyle-plugin.version}</version>
+                        <dependencies>
+                            <dependency>
+                                <groupId>com.puppycrawl.tools</groupId>
+                                <artifactId>checkstyle</artifactId>
+                                <version>${checkstyle.version}</version>
+                            </dependency>
+                        </dependencies>
+                        <executions>
+                            <execution>
+                                <id>check-methods</id>
+                                <phase>validate</phase>
+                                <goals>
+                                    <goal>check</goal>
+                                </goals>
+                                <configuration>
+                                    <configLocation>checkstyle.xml</configLocation>
+                                    <sourceDirectories>
+                                        <sourceDirectory>${project.basedir}/src/main/java</sourceDirectory>
+                                    </sourceDirectories>
+                                    <includeTestSourceDirectory>false</includeTestSourceDirectory>
+                                    <violationSeverity>warning</violationSeverity>
+                                    <consoleOutput>true</consoleOutput>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <!-- Error Prone and every warning of the compiler, on src/main only. -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>default-compile</id>
+                                <configuration>
+                                    <fork>true</fork>
+                                    <showWarnings>true</showWarnings>
+                                    <annotationProcessorPaths>
+                                        <path>
+                                            <groupId>com.google.errorprone</groupId>
+                                            <artifactId>error_prone_core</artifactId>
+                                            <version>${error-prone.version}</version>
+                                        </path>
+                                    </annotationProcessorPaths>
+                                    <compilerArgs combine.children="append">
+                                        <!-- The processor path is only for Error Prone: no annotation processor runs. -->
+                                        <arg>-proc:none</arg>
+                                        <arg>-XDcompilePolicy=simple</arg>
+                                        <arg>--should-stop=ifError=FLOW</arg>
+                                        <arg>-XDaddTypeAnnotationsToSymbol=true</arg>
+                                        <!-- MissingSummary asks for prose in Javadoc and finds no bug. -->
+                                        <arg>-Xplugin:ErrorProne -Xep:MissingSummary:OFF</arg>
+                                        <!-- serial: nothing here uses Java serialization. -->
+                                        <arg>-Xlint:all,-serial</arg>
+                                        <arg>-Werror</arg>
+                                        <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED</arg>
+                                        <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED</arg>
+                                        <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED</arg>
+                                        <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED</arg>
+                                        <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED</arg>
+                                        <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED</arg>
+                                        <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED</arg>
+                                        <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED</arg>
+                                        <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED</arg>
+                                        <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED</arg>
+                                    </compilerArgs>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

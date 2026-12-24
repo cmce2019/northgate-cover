@@ -2,6 +2,7 @@ package com.northgate.app.web;
 
 import java.io.IOException;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import org.apache.catalina.connector.Request;
@@ -32,14 +33,26 @@ public final class ProblemErrorReportValve extends ErrorReportValve {
         String code = defect ? "INTERNAL_ERROR" : "MALFORMED_REQUEST";
         String detail = defect ? "An unexpected error happened." : "The request cannot be read.";
         String id = CorrelationFilter.idFor(request.getHeader(CorrelationFilter.HEADER));
-        var problem = new Problem("urn:northgate:error:" + code, status.getReasonPhrase(), status.value(), detail,
-                null, code, id, Map.of(), List.of());
+        var problem = new Problem(
+                "urn:northgate:error:" + code,
+                status.getReasonPhrase(),
+                status.value(),
+                detail,
+                null,
+                code,
+                id,
+                Map.of(),
+                List.of());
 
         response.setStatus(status.value());
         response.setHeader(CorrelationFilter.HEADER, id);
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-        response.setCharacterEncoding("UTF-8");
+        response.setCharacterEncoding(StandardCharsets.UTF_8);
+        write(response, problem);
+    }
+
+    private void write(Response response, Problem problem) {
         try {
             Writer writer = response.getReporter();
             if (writer != null) {

@@ -44,7 +44,9 @@ public final class RawHttp {
             String answer = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             int end = answer.indexOf("\r\n\r\n");
             List<String> head = Arrays.asList(answer.substring(0, end).split("\r\n"));
-            return new Answer(Integer.parseInt(head.getFirst().split(" ")[1]), head.subList(1, head.size()),
+            return new Answer(
+                    Integer.parseInt(head.getFirst().split(" ")[1]),
+                    head.subList(1, head.size()),
                     answer.substring(end + 4));
         } catch (IOException e) {
             throw new UncheckedIOException(e);

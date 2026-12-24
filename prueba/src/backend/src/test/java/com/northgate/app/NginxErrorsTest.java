@@ -42,7 +42,8 @@ class NginxErrorsTest {
         api.start();
         nginx = new GenericContainer<>(image())
                 .withNetwork(network)
-                .withCopyFileToContainer(MountableFile.forHostPath(FRONTEND.resolve("nginx/default.conf")),
+                .withCopyFileToContainer(
+                        MountableFile.forHostPath(FRONTEND.resolve("nginx/default.conf")),
                         "/etc/nginx/conf.d/default.conf")
                 .withExposedPorts(8080);
         nginx.start();

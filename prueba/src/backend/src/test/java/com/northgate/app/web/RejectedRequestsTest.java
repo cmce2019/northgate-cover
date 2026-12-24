@@ -66,12 +66,13 @@ class RejectedRequestsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "GET /api/v1/a%2Fb HTTP/1.1",
-        "GET /api/v1/a%5Cb HTTP/1.1",
-        "GET /api/v1/a[b] HTTP/1.1",
-        "GET /api/v1/health?x=| HTTP/1.1",
-    })
+    @ValueSource(
+            strings = {
+                "GET /api/v1/a%2Fb HTTP/1.1",
+                "GET /api/v1/a%5Cb HTTP/1.1",
+                "GET /api/v1/a[b] HTTP/1.1",
+                "GET /api/v1/health?x=| HTTP/1.1",
+            })
     void NFR2_AC5_a_request_that_tomcat_rejects_has_the_format_and_the_header(String line) {
         assertProblem(send(RawHttp.request(line, "Host: localhost")), 400, "MALFORMED_REQUEST");
     }
@@ -83,16 +84,15 @@ class RejectedRequestsTest {
 
     @Test
     void NFR2_AC5_a_rejected_request_keeps_the_correlation_id_of_nginx() {
-        RawHttp.Answer answer = send(RawHttp.request(
-                "GET /api/v1/a%2Fb HTTP/1.1", "Host: localhost", "X-Correlation-Id: from-nginx-1234"));
+        RawHttp.Answer answer = send(
+                RawHttp.request("GET /api/v1/a%2Fb HTTP/1.1", "Host: localhost", "X-Correlation-Id: from-nginx-1234"));
 
         assertThat(answer.header("X-Correlation-Id")).isEqualTo("from-nginx-1234");
     }
 
     @Test
     void NFR2_AC3_a_query_that_cannot_be_read_is_malformed_and_not_logged(CapturedOutput output) {
-        RawHttp.Answer answer =
-                send(RawHttp.request("GET /api/v1/health?x=secret%zz HTTP/1.1", "Host: localhost"));
+        RawHttp.Answer answer = send(RawHttp.request("GET /api/v1/health?x=secret%zz HTTP/1.1", "Host: localhost"));
 
         assertProblem(answer, 400, "MALFORMED_REQUEST");
         assertThat(output.getAll()).doesNotContain("Unexpected error", "secret");
@@ -100,8 +100,11 @@ class RejectedRequestsTest {
 
     @Test
     void NFR2_AC3_a_multipart_body_without_boundary_is_malformed_and_not_logged(CapturedOutput output) {
-        RawHttp.Answer answer = send(RawHttp.request("POST /api/v1/health HTTP/1.1", "Host: localhost",
-                "Content-Type: multipart/form-data", "Content-Length: 0"));
+        RawHttp.Answer answer = send(RawHttp.request(
+                "POST /api/v1/health HTTP/1.1",
+                "Host: localhost",
+                "Content-Type: multipart/form-data",
+                "Content-Length: 0"));
 
         assertProblem(answer, 400, "MALFORMED_REQUEST");
         assertThat(output.getAll()).doesNotContain("Unexpected error");
@@ -109,8 +112,12 @@ class RejectedRequestsTest {
 
     @Test
     void NFR2_AC3_a_form_body_is_not_read(CapturedOutput output) {
-        String request = RawHttp.request("PUT /api/v1/nothing HTTP/1.1", "Host: localhost",
-                "Content-Type: application/x-www-form-urlencoded", "Content-Length: 5") + "x=%zz";
+        String request = RawHttp.request(
+                        "PUT /api/v1/nothing HTTP/1.1",
+                        "Host: localhost",
+                        "Content-Type: application/x-www-form-urlencoded",
+                        "Content-Length: 5")
+                + "x=%zz";
 
         assertProblem(send(request), 404, "NOT_FOUND");
         assertThat(output.getAll()).doesNotContain("Unexpected error");

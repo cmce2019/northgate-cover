@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Runs all checks before a push, on the files of the checkout. Git pushes nothing when this fails. Bash 3.2.
+set -euo pipefail
+
+# Git gives the hook GIT_DIR and others. With them, a Git command that verify.sh runs in another folder would change
+# this repository.
+# shellcheck disable=SC2046 # one variable name per word
+unset $(git rev-parse --local-env-vars)
+
+exec "$(git rev-parse --show-toplevel)/verify.sh" </dev/null
