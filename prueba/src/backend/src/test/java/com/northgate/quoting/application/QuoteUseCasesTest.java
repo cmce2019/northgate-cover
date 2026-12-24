@@ -22,6 +22,7 @@ import com.northgate.rating.api.BusinessType;
 import com.northgate.rating.api.PremiumRating;
 import com.northgate.rating.api.RatedPremium;
 import com.northgate.rating.api.RatingReference;
+import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.Money;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -47,6 +48,7 @@ class QuoteUseCasesTest {
     private final QuoteRepository quotes = new QuoteRepository() {
         @Override
         public void save(Quote quote) {
+            assertThat(log.working).as("saved in a transaction of the log").isEqualTo(logged);
             stored.put(quote.id(), quote);
         }
 
@@ -61,6 +63,10 @@ class QuoteUseCasesTest {
             return findById(id);
         }
     };
+    private final InMemoryOperationLog log = new InMemoryOperationLog();
+    /** A conversion has no line of its own. */
+    private boolean logged = true;
+
     private final List<QuoteId> locked = new ArrayList<>();
     private final CurrentAgent agent = new CurrentAgent() {
         @Override
@@ -82,7 +88,8 @@ class QuoteUseCasesTest {
     }
 
     private QuoteDetails create(String now) {
-        var use = new CreateQuote(quotes, agent, () -> ID, rating, RULES, new ReviewRule(List.of()), at(now), MADRID);
+        var use = new CreateQuote(
+                log, quotes, agent, () -> ID, rating, RULES, new ReviewRule(List.of()), at(now), MADRID);
         return use.create(new QuoteRequest(
                 "Night Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.parse("2026-12-24")));
     }
@@ -155,6 +162,7 @@ class QuoteUseCasesTest {
     void R02_AC1_a_conversion_locks_the_quote_saves_it_and_returns_its_values() {
         create("2026-12-23T23:30:00Z");
         UUID policyId = UUID.randomUUID();
+        logged = false;
 
         ConvertedQuote converted =
                 new ConvertQuote(quotes, at("2026-12-23T23:30:00Z"), MADRID).convert(ID, policyId, "NC-000001");
@@ -182,7 +190,7 @@ class QuoteUseCasesTest {
     @Test
     void R07_AC4_a_review_locks_the_quote_and_saves_it_with_the_agent_and_the_time() {
         var waiting = new ReviewRule(List.of(new HighValueCondition(Money.of("1.00"))));
-        new CreateQuote(quotes, agent, () -> ID, rating, RULES, waiting, at("2026-12-23T09:00:00Z"), MADRID)
+        new CreateQuote(log, quotes, agent, () -> ID, rating, RULES, waiting, at("2026-12-23T09:00:00Z"), MADRID)
                 .create(new QuoteRequest(
                         "Big Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.parse("2026-12-24")));
         CurrentAgent other = new CurrentAgent() {
@@ -196,7 +204,7 @@ class QuoteUseCasesTest {
                 return "Agent B";
             }
         };
-        var use = new ReviewQuote(quotes, other, at("2026-12-23T23:30:00.123456789Z"), MADRID);
+        var use = new ReviewQuote(log, quotes, other, at("2026-12-23T23:30:00.123456789Z"), MADRID);
 
         QuoteDetails reviewed = use.review(ID, ReviewDecision.APPROVED, "Seen");
 
@@ -210,6 +218,20 @@ class QuoteUseCasesTest {
                         Instant.parse("2026-12-23T23:30:00.123456Z")));
         assertThatThrownBy(() -> use.review(UUID.randomUUID(), ReviewDecision.APPROVED, "Seen"))
                 .isInstanceOf(QuoteNotFound.class);
+    }
+
+    @Test
+    void S15_AC1_creating_and_reviewing_report_the_quote() {
+        var waiting = new ReviewRule(List.of(new HighValueCondition(Money.of("1.00"))));
+        new CreateQuote(log, quotes, agent, () -> ID, rating, RULES, waiting, at("2026-12-23T09:00:00Z"), MADRID)
+                .create(new QuoteRequest(
+                        "Big Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.parse("2026-12-24")));
+        var use = new ReviewQuote(log, quotes, agent, at("2026-12-23T10:00:00Z"), MADRID);
+
+        assertThatThrownBy(() -> use.review(ID, ReviewDecision.APPROVED, "Seen"))
+                .isInstanceOf(BusinessRuleViolation.class);
+
+        assertThat(log.lines).containsExactly("CREATE_QUOTE " + ID, "REVIEW_QUOTE " + ID + " REVIEWER_IS_CREATOR");
     }
 
     @Test

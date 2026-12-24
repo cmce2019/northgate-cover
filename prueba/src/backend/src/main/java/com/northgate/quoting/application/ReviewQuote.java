@@ -18,12 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReviewQuote {
 
+    private final OperationLog log;
     private final QuoteRepository quotes;
     private final CurrentAgent agent;
     private final Clock clock;
     private final ZoneId zone;
 
-    ReviewQuote(QuoteRepository quotes, CurrentAgent agent, Clock clock, ZoneId zone) {
+    ReviewQuote(OperationLog log, QuoteRepository quotes, CurrentAgent agent, Clock clock, ZoneId zone) {
+        this.log = log;
         this.quotes = quotes;
         this.agent = agent;
         this.clock = clock;
@@ -33,6 +35,10 @@ public class ReviewQuote {
     /** The lock makes two reviews of one quote wait for each other, so the second one finds the first. */
     @Transactional
     public QuoteDetails review(UUID id, ReviewDecision decision, String comment) {
+        return log.inTransaction(OperationLog.Operation.REVIEW_QUOTE, id, () -> decide(id, decision, comment));
+    }
+
+    private QuoteDetails decide(UUID id, ReviewDecision decision, String comment) {
         Quote quote = quotes.findForUpdate(new QuoteId(id)).orElseThrow(QuoteNotFound::new);
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         LocalDate today = LocalDate.ofInstant(now, zone);
