@@ -33,7 +33,7 @@ public class CreateQuote {
     private final Clock clock;
     private final ZoneId zone;
 
-    CreateQuote(
+    public CreateQuote(
             OperationLog log,
             QuoteRepository quotes,
             CurrentAgent agent,

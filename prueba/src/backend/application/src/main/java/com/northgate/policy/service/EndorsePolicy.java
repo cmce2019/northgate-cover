@@ -21,7 +21,7 @@ public class EndorsePolicy {
     private final PremiumRating rating;
     private final IdGenerator ids;
 
-    EndorsePolicy(ChangeTransactions transactions, CurrentAgent agent, PremiumRating rating, IdGenerator ids) {
+    public EndorsePolicy(ChangeTransactions transactions, CurrentAgent agent, PremiumRating rating, IdGenerator ids) {
         this.transactions = transactions;
         this.agent = agent;
         this.rating = rating;

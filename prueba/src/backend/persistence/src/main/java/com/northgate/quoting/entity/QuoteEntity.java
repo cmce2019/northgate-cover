@@ -17,81 +17,81 @@ import java.util.UUID;
 /** A row of {@code quote}. Only the mapper reads and writes its fields. */
 @Entity
 @Table(name = "quote")
-class QuoteEntity {
+public class QuoteEntity {
 
     @Id
-    UUID id;
+    public UUID id;
 
     @Column(name = "business_name", nullable = false, length = 200)
-    String businessName;
+    public String businessName;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "business_type", nullable = false, length = 20)
-    BusinessType businessType;
+    public BusinessType businessType;
 
     @Column(name = "insured_value", nullable = false, precision = 12, scale = 2)
-    BigDecimal insuredValue;
+    public BigDecimal insuredValue;
 
     @Column(name = "annual_premium", nullable = false, precision = 12, scale = 2)
-    BigDecimal annualPremium;
+    public BigDecimal annualPremium;
 
     @Column(name = "loading_threshold", nullable = false, precision = 12, scale = 2)
-    BigDecimal loadingThreshold;
+    public BigDecimal loadingThreshold;
 
     @Column(name = "minimum_premium", nullable = false, precision = 12, scale = 2)
-    BigDecimal minimumPremium;
+    public BigDecimal minimumPremium;
 
     @Column(name = "rate_per_thousand", nullable = false)
-    BigDecimal ratePerThousand;
+    public BigDecimal ratePerThousand;
 
     @Column(name = "loading_factor", nullable = false)
-    BigDecimal loadingFactor;
+    public BigDecimal loadingFactor;
 
     @Column(name = "loading_applied", nullable = false)
-    boolean loadingApplied;
+    public boolean loadingApplied;
 
     @Column(name = "minimum_applied", nullable = false)
-    boolean minimumApplied;
+    public boolean minimumApplied;
 
     @Column(name = "start_date", nullable = false)
-    LocalDate startDate;
+    public LocalDate startDate;
 
     @Column(name = "valid_until", nullable = false)
-    LocalDate validUntil;
+    public LocalDate validUntil;
 
     @Column(name = "created_by_id", nullable = false)
-    String createdById;
+    public String createdById;
 
     @Column(name = "created_by_name", nullable = false)
-    String createdByName;
+    public String createdByName;
 
     @Column(name = "created_at", nullable = false)
-    Instant createdAt;
+    public Instant createdAt;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "review_status", nullable = false, length = 20)
-    ReviewStatus reviewStatus;
+    public ReviewStatus reviewStatus;
 
     @Column(name = "review_comment", length = 500)
-    String reviewComment;
+    public String reviewComment;
 
     @Column(name = "reviewed_by_id")
-    String reviewedById;
+    public String reviewedById;
 
     @Column(name = "reviewed_by_name")
-    String reviewedByName;
+    public String reviewedByName;
 
     @Column(name = "reviewed_at")
-    Instant reviewedAt;
+    public Instant reviewedAt;
 
     @Column(name = "policy_id")
-    UUID policyId;
+    public UUID policyId;
 
     @Column(name = "policy_number", length = 20)
-    String policyNumber;
+    public String policyNumber;
 
     /** A wrapper, so that Spring Data sees a new entity as new. */
     @Version
     @Column(nullable = false)
-    Long version;
+    public Long version;
 }

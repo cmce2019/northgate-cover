@@ -10,14 +10,14 @@ paths:
 |---|---|---|
 | `record` | Values without identity: value objects, commands, API payloads, events | `Money`, `Term`, `EndorsePolicyCommand` |
 | Final class | Aggregates: identity, lifecycle, protected invariants | `Quote`, `Policy` |
-| Class | JPA entities, only in `persistence` | `PolicyEntity` |
+| Class | JPA entities, only in `infrastructure` | `PolicyEntity` |
 | `enum` | Closed list without behavior per value | `BusinessType`, `MovementType` |
 | Sealed interface | Closed list where each case carries different data | `ReviewDecision` |
 | Interface | Ports, and real variation. Never one per class by habit | `PolicyRepository` |
 
 - Records validate in the compact constructor and copy collections with `List.copyOf`.
 - `Money` normalizes its scale, because `BigDecimal.equals` treats `1.0` and `1.00` as different.
-- A JPA entity is never a record, and never leaves `persistence`.
+- A JPA entity is never a record, and never leaves `infrastructure`.
 
 ## Domain model
 
@@ -37,7 +37,7 @@ paths:
   because they belong to `Policy`.
 - The interface is in `domain` and speaks the domain language: `findByNumber(PolicyNumber)`, `save(Policy)`.
   It never exposes `Page`, `Specification`, entities or SQL.
-- The implementation is in `persistence`, in the folder `jpa`. It wraps Spring Data and maps between entities
+- The implementation is in `infrastructure/persistence`. It wraps Spring Data and maps between entities
   and aggregates. Spring Data interfaces are package-private.
 - Search and history are reads, not aggregates. They use a query port in `application` that returns
   records, for example `PolicySearchQuery`.
@@ -54,7 +54,7 @@ paths:
   only way to add one is `endorse` or `cancel`.
 - Return an empty list, never `null`.
 - JPA entities are the exception: Hibernate needs mutable collections. They stay inside
-  `persistence` and the mapper copies them.
+  `infrastructure/persistence` and the mapper copies them.
 
 ## SOLID, applied here
 
@@ -64,7 +64,7 @@ paths:
 | Open/closed | Rates, limits and review thresholds are data. Changing one does not change code |
 | Liskov | Prefer composition. No inheritance between domain classes |
 | Interface segregation | Ports contain only the methods a use case needs |
-| Dependency inversion | `domain` owns the repository interfaces, `persistence` implements them |
+| Dependency inversion | `domain` owns the repository interfaces, `infrastructure` implements them |
 
 ## Patterns
 
@@ -80,7 +80,7 @@ A pattern needs a problem that exists today. Name it in the design, or do not us
 
 ## Contracts
 
-- Implement the OpenAPI contract. API payloads are records in `presentation`, separate from the
+- Implement the OpenAPI contract. API payloads are records in `infrastructure/web`, separate from the
   domain.
 - Amounts are strings with two decimals (`"1050.00"`), so JavaScript never rounds them.
 - Bean Validation checks format in web payloads. The domain checks business rules.

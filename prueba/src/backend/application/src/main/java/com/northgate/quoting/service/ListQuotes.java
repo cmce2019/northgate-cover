@@ -16,7 +16,7 @@ public class ListQuotes {
     private final Clock clock;
     private final ZoneId zone;
 
-    ListQuotes(QuoteListQuery quotes, Clock clock, ZoneId zone) {
+    public ListQuotes(QuoteListQuery quotes, Clock clock, ZoneId zone) {
         this.quotes = quotes;
         this.clock = clock;
         this.zone = zone;

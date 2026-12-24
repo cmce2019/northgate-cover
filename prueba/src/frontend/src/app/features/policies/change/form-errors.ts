@@ -2,7 +2,6 @@ import { afterNextRender, ChangeDetectorRef, ElementRef, inject, Injector } from
 import type { AbstractControl, FormControl, FormGroup } from '@angular/forms';
 import type { ApiError } from '../../../core/errors/api-error';
 import { applyFieldErrors } from '../../../core/errors/field-errors';
-import { focusInPlace } from '../../../shared/in-sight';
 
 /**
  * The errors of the API next to the fields of a form, for both forms of a policy. To be called while the component is

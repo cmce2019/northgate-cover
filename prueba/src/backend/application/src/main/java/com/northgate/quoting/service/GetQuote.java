@@ -19,7 +19,7 @@ public class GetQuote {
     private final Clock clock;
     private final ZoneId zone;
 
-    GetQuote(QuoteRepository quotes, Clock clock, ZoneId zone) {
+    public GetQuote(QuoteRepository quotes, Clock clock, ZoneId zone) {
         this.quotes = quotes;
         this.clock = clock;
         this.zone = zone;

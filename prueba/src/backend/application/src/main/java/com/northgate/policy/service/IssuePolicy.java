@@ -18,7 +18,7 @@ public class IssuePolicy {
     private final IssueTransactions transactions;
     private final CurrentAgent agent;
 
-    IssuePolicy(IssueTransactions transactions, CurrentAgent agent) {
+    public IssuePolicy(IssueTransactions transactions, CurrentAgent agent) {
         this.transactions = transactions;
         this.agent = agent;
     }

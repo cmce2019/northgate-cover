@@ -1,6 +1,6 @@
-package com.northgate.policy.infrastructure.persistence.repository;
+package com.northgate.policy.jpa;
 
-import com.northgate.policy.infrastructure.persistence.entity.PolicyEntity;
+import com.northgate.policy.entity.PolicyEntity;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 

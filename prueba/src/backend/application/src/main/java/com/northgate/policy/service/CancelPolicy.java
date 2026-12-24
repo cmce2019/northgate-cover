@@ -19,7 +19,7 @@ public class CancelPolicy {
     private final CurrentAgent agent;
     private final IdGenerator ids;
 
-    CancelPolicy(ChangeTransactions transactions, CurrentAgent agent, IdGenerator ids) {
+    public CancelPolicy(ChangeTransactions transactions, CurrentAgent agent, IdGenerator ids) {
         this.transactions = transactions;
         this.agent = agent;
         this.ids = ids;

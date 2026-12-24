@@ -27,7 +27,7 @@ public class ReviewQuote {
     private final Clock clock;
     private final ZoneId zone;
 
-    ReviewQuote(OperationLog log, QuoteRepository quotes, CurrentAgent agent, Clock clock, ZoneId zone) {
+    public ReviewQuote(OperationLog log, QuoteRepository quotes, CurrentAgent agent, Clock clock, ZoneId zone) {
         this.log = log;
         this.quotes = quotes;
         this.agent = agent;

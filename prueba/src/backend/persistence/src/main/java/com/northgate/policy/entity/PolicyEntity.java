@@ -15,37 +15,37 @@ import java.util.UUID;
 /** A row of {@code policy}. Only the mapper reads and writes its fields. */
 @Entity
 @Table(name = "policy")
-class PolicyEntity {
+public class PolicyEntity {
 
     @Id
-    UUID id;
+    public UUID id;
 
     @Column(nullable = false, length = 20)
-    String number;
+    public String number;
 
     @Column(name = "quote_id", nullable = false)
-    UUID quoteId;
+    public UUID quoteId;
 
     @Column(name = "business_name", nullable = false, length = 200)
-    String businessName;
+    public String businessName;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "business_type", nullable = false, length = 20)
-    BusinessType businessType;
+    public BusinessType businessType;
 
     @Column(name = "term_start", nullable = false)
-    LocalDate termStart;
+    public LocalDate termStart;
 
     @Column(name = "term_end", nullable = false)
-    LocalDate termEnd;
+    public LocalDate termEnd;
 
     @Column(name = "cancelled_from")
-    LocalDate cancelledFrom;
+    public LocalDate cancelledFrom;
 
     @Column(name = "created_at", nullable = false)
-    Instant createdAt;
+    public Instant createdAt;
 
     @Version
     @Column(nullable = false)
-    Long version;
+    public Long version;
 }
