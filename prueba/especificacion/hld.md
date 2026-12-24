@@ -186,23 +186,28 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | Command | Does |
 |---|---|
 | `./run.sh` | Builds and starts all, waits until healthy, prints the URL, exits 0. Runs again without losing data |
-| `./run.sh stop`, `./run.sh reset` | Stops, or stops and deletes the data |
+| `./run.sh stop`, `./run.sh reset` | Stops, or stops and deletes the containers, network, data and images of this copy. Both exit 0 when there is nothing |
 | `./verify.sh architecture` | Clean build, then tests tagged `architecture`. Prints the ARC ID of a broken rule. Needs Docker |
 | `./verify.sh backend` | All Java tests, and PIT on `*.domain.*` with at least 85% |
 | `./verify.sh frontend` | Generated types are current, lint, unit tests, production build |
 | `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application |
 
-`HARNESS_SLOT` is 0 when missing. Two copies never share anything:
+Stories are built at the same time, each in its own worktree. The harness gives each one `HARNESS_SLOT` (1 to 90) and
+`COMPOSE_PROJECT_NAME`, which contains the story ID. Without them the slot is 0 and `<name>` is `northgate`; with them `<name>` is
+`COMPOSE_PROJECT_NAME`. The scripts always pass the full project name with `-p`. Two copies never share anything:
 
 | | `run.sh` | Browser tests in `verify.sh` |
 |---|---|---|
-| Compose project | `northgate-<slot>-<checkout>` | `northgate-verify-<slot>-<checkout>` |
+| Compose project | `<name>-<slot>-<checkout>` | `<name>-verify-<slot>-<checkout>` |
 | Port, Nginx only | 8080 + slot | 18080 + slot |
 | Image tag | `<commit>-<slot>-<checkout>` | `<commit>-verify-<slot>-<checkout>` |
-| Data | Kept | Deleted before and after |
+| Data | Kept | Deleted before and after, with its images |
 
 - `<checkout>` is the first 6 characters of the SHA-256 of the absolute path of the checkout. Two checkouts with the same slot share the
   port, so only one can run, but never the data.
+- A test that needs a second copy at the same time uses its own slot + 100, never a fixed slot: a parallel story may be using it. It
+  removes both copies at the end, also after a failure.
+- Each copy has its own PostgreSQL container and volume. Integration tests use Testcontainers with random ports.
 - The database password is random, created on the first run in `.local/<project>.env`, which Git ignores. If the volume exists and the file
   does not, `run.sh` deletes nothing: it exits 1 and says that `./run.sh reset` deletes the data. Only `reset` deletes data of `run.sh`.
 - Clean build in `architecture`: evals apply and remove files in one folder, and an old `.class` file would hide the change.
