@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,10 +44,20 @@ class QuoteTest {
         return PREMIUM;
     };
 
+    private static final ReviewReason REASON = new ReviewReason(ReviewReasonCode.HIGH_VALUE, Money.of("200000.00"));
+    private static final ReviewRule NO_REVIEW = new ReviewRule(List.of());
+
     private Quote create(LocalDate startDate) {
         var request = new QuoteRequest("Example Bakery", BusinessType.RETAIL_SHOP, Money.of("300000.00"), startDate);
         return Quote.create(
-                new QuoteId(UUID.randomUUID()), request, new Agent("a", "Agent A"), NOW, TODAY, RULES, rating);
+                new QuoteId(UUID.randomUUID()),
+                request,
+                new Agent("a", "Agent A"),
+                NOW,
+                TODAY,
+                RULES,
+                NO_REVIEW,
+                rating);
     }
 
     @Test
@@ -66,9 +77,49 @@ class QuoteTest {
         var id = new QuoteId(UUID.randomUUID());
         var request = new QuoteRequest("Example Bakery", BusinessType.OFFICE, Money.of("10000.00"), TODAY);
 
-        Quote quote = Quote.create(id, request, new Agent("a", "Agent A"), NOW, TODAY, RULES, rating);
+        Quote quote = Quote.create(id, request, new Agent("a", "Agent A"), NOW, TODAY, RULES, NO_REVIEW, rating);
 
         assertThat(quote.id()).isEqualTo(id);
+    }
+
+    @Test
+    void R07_AC1_asks_the_review_rule_once_and_keeps_its_reasons() {
+        var asked = new ArrayList<String>();
+        var rule = new ReviewRule(List.of((type, value) -> {
+            asked.add(type + " " + value);
+            return Optional.of(REASON);
+        }));
+        var request = new QuoteRequest("Example Bakery", BusinessType.OFFICE, Money.of("300000.00"), TODAY);
+
+        Quote quote = Quote.create(
+                new QuoteId(UUID.randomUUID()), request, new Agent("a", "Agent A"), NOW, TODAY, RULES, rule, rating);
+
+        assertThat(quote.reviewReasons()).containsExactly(REASON);
+        assertThat(quote.reviewReasons()).containsExactly(REASON);
+        assertThat(asked).containsExactly("OFFICE 300000.00");
+        assertThatThrownBy(() -> quote.reviewReasons().clear()).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void R07_AC1_a_value_that_cannot_be_rated_keeps_its_error_and_is_not_reviewed() {
+        var request = new QuoteRequest("Example Bakery", BusinessType.OFFICE, Money.of("1.00"), TODAY);
+        var rule = new ReviewRule(List.of((type, value) -> {
+            throw new AssertionError("asked before the rating");
+        }));
+        PremiumRating rejecting = (type, value) -> {
+            throw new IllegalArgumentException("outside the limits");
+        };
+
+        assertThatThrownBy(() -> Quote.create(
+                        new QuoteId(UUID.randomUUID()),
+                        request,
+                        new Agent("a", "Agent A"),
+                        NOW,
+                        TODAY,
+                        RULES,
+                        rule,
+                        rejecting))
+                .hasMessage("outside the limits");
     }
 
     @ParameterizedTest
@@ -107,11 +158,14 @@ class QuoteTest {
                 LocalDate.parse("2027-03-01"),
                 new Agent("z", "Agent Z"),
                 NOW,
+                List.of(REASON),
+                null,
                 new IssuedPolicy(POLICY_ID, "NC-000007"));
 
         assertThat(quote.premium()).isEqualTo(PREMIUM);
         assertThat(quote.validUntil()).isEqualTo(LocalDate.parse("2027-03-01"));
         assertThat(rated).isEmpty();
+        assertThat(quote.reviewReasons()).containsExactly(REASON);
         assertThat(quote.policy()).contains(new IssuedPolicy(POLICY_ID, "NC-000007"));
     }
 

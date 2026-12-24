@@ -5,9 +5,15 @@ import com.northgate.quoting.domain.IssuedPolicy;
 import com.northgate.quoting.domain.Quote;
 import com.northgate.quoting.domain.QuoteId;
 import com.northgate.quoting.domain.QuoteRequest;
+import com.northgate.quoting.domain.Review;
+import com.northgate.quoting.domain.ReviewDecision;
+import com.northgate.quoting.domain.ReviewReason;
 import com.northgate.rating.api.AppliedRating;
 import com.northgate.rating.api.RatedPremium;
 import com.northgate.shared.Money;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
 
 final class QuoteEntityMapper {
 
@@ -29,8 +35,24 @@ final class QuoteEntityMapper {
         return update(quote, entity);
     }
 
-    /** Copies what can change after the quote was created. */
+    static QuoteReviewReasonEntity toEntity(UUID id, QuoteId quote, ReviewReason reason) {
+        var entity = new QuoteReviewReasonEntity();
+        entity.id = id;
+        entity.quoteId = quote.value();
+        entity.code = reason.code();
+        entity.threshold = reason.threshold().amount();
+        return entity;
+    }
+
+    /** Copies what can change after the quote was created. The reasons never do. */
     static QuoteEntity update(Quote quote, QuoteEntity entity) {
+        entity.reviewStatus = quote.reviewStatus();
+        quote.review().ifPresent(review -> {
+            entity.reviewComment = review.comment();
+            entity.reviewedById = review.reviewer().id();
+            entity.reviewedByName = review.reviewer().name();
+            entity.reviewedAt = review.reviewedAt();
+        });
         quote.policy().ifPresent(policy -> {
             entity.policyId = policy.id();
             entity.policyNumber = policy.number();
@@ -49,7 +71,7 @@ final class QuoteEntityMapper {
         entity.minimumApplied = applied.minimumApplied();
     }
 
-    static Quote toQuote(QuoteEntity entity) {
+    static Quote toQuote(QuoteEntity entity, List<QuoteReviewReasonEntity> reasons) {
         var request = new QuoteRequest(
                 entity.businessName, entity.businessType, new Money(entity.insuredValue), entity.startDate);
         var applied = new AppliedRating(
@@ -66,6 +88,22 @@ final class QuoteEntityMapper {
                 entity.validUntil,
                 new Agent(entity.createdById, entity.createdByName),
                 entity.createdAt,
+                reasons.stream()
+                        .sorted(Comparator.comparing((QuoteReviewReasonEntity reason) -> reason.code))
+                        .map(reason -> new ReviewReason(reason.code, new Money(reason.threshold)))
+                        .toList(),
+                review(entity),
                 entity.policyId == null ? null : new IssuedPolicy(entity.policyId, entity.policyNumber));
+    }
+
+    private static Review review(QuoteEntity entity) {
+        if (entity.reviewedAt == null) {
+            return null;
+        }
+        return new Review(
+                ReviewDecision.valueOf(entity.reviewStatus.name()),
+                entity.reviewComment,
+                new Agent(entity.reviewedById, entity.reviewedByName),
+                entity.reviewedAt);
     }
 }

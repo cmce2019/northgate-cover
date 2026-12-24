@@ -5,6 +5,9 @@ import type { components } from '../../api/schema';
 
 export type Quote = components['schemas']['Quote'];
 type Policy = components['schemas']['Policy'];
+export type QuotePage = components['schemas']['QuotePage'];
+/** The API checks the comment, so it is any text. */
+export type ReviewInput = components['schemas']['ReviewQuoteRequest'];
 
 /** What the agent typed. The API checks it, so every field is text. */
 export interface QuoteInput {
@@ -29,6 +32,16 @@ export class QuotesApi {
       { quoteId },
       { headers: { 'Idempotency-Key': key } },
     );
+  }
+
+  /** The values as the address has them. A missing one is left to the default of the API. */
+  list(status: string | null, page: string | null): Observable<QuotePage> {
+    const params = { ...(status && { status }), ...(page && { page }) };
+    return this.http.get<QuotePage>('/api/v1/quotes', { params });
+  }
+
+  review(quoteId: string, input: ReviewInput): Observable<Quote> {
+    return this.http.post<Quote>(`/api/v1/quotes/${encodeURIComponent(quoteId)}/review`, input);
   }
 
   get(id: string): Observable<Quote> {
