@@ -48,6 +48,7 @@ final class PolicyEntityMapper {
         row.loadingApplied = applied.loadingApplied();
         row.minimumApplied = applied.minimumApplied();
         row.effectiveFrom = version.effectiveFrom();
+        row.reversed = version.reversed();
         return row;
     }
 
@@ -105,7 +106,7 @@ final class PolicyEntityMapper {
                 new Money(row.insuredValue),
                 new RatedPremium(new Money(row.annualPremium), applied),
                 row.effectiveFrom,
-                false);
+                row.reversed);
     }
 
     private static PremiumMovement toMovement(PremiumMovementEntity row) {

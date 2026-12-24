@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -144,6 +145,104 @@ class PolicyPersistenceTest {
         assertThat(keys.find("agent-a", record.key())).contains(record);
         assertThat(keys.find("agent-a", UUID.randomUUID())).isEmpty();
         assertThatThrownBy(() -> save(record)).isInstanceOf(DuplicateKeyException.class);
+    }
+
+    /** As the use case does it, and with the answer read in the same transaction. */
+    private Policy cancel(PolicyId id, String date) {
+        return transaction.execute(status -> {
+            Policy locked = policies.findForUpdate(id).orElseThrow();
+            locked.cancel(
+                    LocalDate.parse(date),
+                    "Shop closed",
+                    new Agent("agent-a", "Agent A"),
+                    NOW,
+                    LocalDate.parse("2027-01-10"),
+                    () -> new MovementId(UUID.randomUUID()));
+            policies.save(locked);
+            return policies.findById(id).orElseThrow();
+        });
+    }
+
+    private long storedRevision(PolicyId id) {
+        return database.sql("select version from policy where id = ?")
+                .param(id.value())
+                .query(Long.class)
+                .single();
+    }
+
+    @Test
+    void R04_AC1_a_cancellation_without_reversals_raises_the_revision_by_exactly_one() {
+        Policy policy = policy(numbers.next(), UUID.randomUUID(), "Cancelled Shop");
+        save(policy);
+
+        Policy cancelled = cancel(policy.id(), "2027-09-14");
+
+        assertThat(cancelled.revision()).isEqualTo(1);
+        assertThat(storedRevision(policy.id())).isEqualTo(1);
+        assertThat(cancelled.cancelledFrom()).contains(LocalDate.parse("2027-09-14"));
+        assertThat(policies.findById(policy.id()).orElseThrow())
+                .usingRecursiveComparison()
+                .isEqualTo(cancelled);
+    }
+
+    @Test
+    void R04_AC7_a_cancellation_with_two_reversals_raises_the_revision_by_one_and_only_marks_old_versions() {
+        Policy policy = policy(numbers.next(), UUID.randomUUID(), "Reversed Shop");
+        save(policy);
+        change(policy.id(), "600000.00", "1386.00");
+        change(policy.id(), "700000.00", "1617.00");
+        List<Map<String, Object>> versions = rows("policy_version", policy.id());
+        List<Map<String, Object>> movements = rows("premium_movement", policy.id());
+
+        Policy cancelled = cancel(policy.id(), "2027-06-06");
+
+        assertThat(cancelled.revision()).isEqualTo(3);
+        assertThat(storedRevision(policy.id())).isEqualTo(3);
+        assertThat(cancelled.versions()).extracting(PolicyVersion::reversed).containsExactly(false, true, true);
+        assertThat(rows("premium_movement", policy.id()).subList(0, 3)).isEqualTo(movements);
+        List<Map<String, Object>> after = rows("policy_version", policy.id());
+        assertThat(after.getFirst()).isEqualTo(versions.getFirst());
+        for (int reversed : new int[] {1, 2}) {
+            var expected = new java.util.LinkedHashMap<>(versions.get(reversed));
+            expected.put("reversed", true);
+            expected.put("written_by", after.get(reversed).get("written_by"));
+            assertThat(after.get(reversed)).isEqualTo(expected);
+        }
+        assertThat(policies.findById(policy.id()).orElseThrow())
+                .usingRecursiveComparison()
+                .isEqualTo(cancelled);
+    }
+
+    /** Also the rows of the previous version of the API, which keeps inserting during an update. */
+    @Test
+    void R04_AC7_a_version_stored_without_the_new_column_is_not_reversed() {
+        Flyway.configure()
+                .dataSource(DATABASE.getJdbcUrl(), DATABASE.getUsername(), DATABASE.getPassword())
+                .schemas("before")
+                .locations("classpath:db/migration/policy")
+                .target("202612240901")
+                .load()
+                .migrate();
+        database.sql("""
+                insert into before.policy values (gen_random_uuid(), 'NC-1', gen_random_uuid(), 'Old Shop',
+                    'OFFICE', '2027-01-10', '2028-01-09', null, now(), 0)
+                """).update();
+        database.sql("""
+                insert into before.policy_version
+                    select gen_random_uuid(), id, 1, 1, 1, 1, 1, 1, 1, false, false, '2027-01-10' from before.policy
+                """).update();
+
+        Flyway.configure()
+                .dataSource(DATABASE.getJdbcUrl(), DATABASE.getUsername(), DATABASE.getPassword())
+                .schemas("before")
+                .locations("classpath:db/migration/policy")
+                .load()
+                .migrate();
+
+        assertThat(database.sql("select reversed from before.policy_version")
+                        .query(Boolean.class)
+                        .list())
+                .containsExactly(false);
     }
 
     private static void endorse(Policy policy, String value, String premium) {
