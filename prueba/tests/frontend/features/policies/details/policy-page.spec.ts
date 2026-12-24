@@ -2,7 +2,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { apiErrorInterceptor } from '../../../../../src/frontend/src/app/core/errors/api-error';
 import { PolicyPage } from '../../../../../src/frontend/src/app/features/policies/details/policy-page';
 
@@ -21,6 +21,13 @@ const POLICY = {
     { number: 2, insuredValue: '600000.00', annualPremium: '1386.00' },
   ],
   movements: [],
+};
+
+const REFERENCE = {
+  businessTypes: [{ code: 'RETAIL_SHOP', name: 'Retail shop' }],
+  minInsuredValue: '10000.00',
+  maxInsuredValue: '2000000.00',
+  businessTimeZone: 'Europe/Madrid',
 };
 
 describe('PolicyPage', () => {
@@ -45,9 +52,7 @@ describe('PolicyPage', () => {
       http
         .match('/api/v1/reference-data')
         .filter((request) => !request.cancelled)
-        .forEach((request) =>
-          request.flush({ businessTypes: [{ code: 'RETAIL_SHOP', name: 'Retail shop' }] }),
-        );
+        .forEach((request) => request.flush(REFERENCE));
     };
     const details = () => {
       const terms = Array.from(page().querySelectorAll('dt'));
@@ -104,5 +109,265 @@ describe('PolicyPage', () => {
     answer(POLICY);
 
     expect(details()['Status']).toBe('Active');
+  });
+});
+
+const URL = '/api/v1/policies/p1';
+const ENDORSE_URL = `${URL}/endorsements`;
+const ISSUE = { type: 'ISSUE', effectiveDate: '2026-12-23', amount: '630.00' };
+const ENDORSEMENT = { type: 'ENDORSEMENT', effectiveDate: '2027-06-24', amount: '-376.96' };
+const ISSUED = { ...POLICY, versions: [POLICY.versions[0]], movements: [ISSUE] };
+const ENDORSED = { ...POLICY, movements: [ISSUE, ENDORSEMENT] };
+
+describe('PolicyPage endorsing', () => {
+  const paramMap = new BehaviorSubject(convertToParamMap({ id: 'p1' }));
+
+  function open(policy: object = ISSUED, etag: string | null = '"0"') {
+    paramMap.next(convertToParamMap({ id: 'p1' }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([apiErrorInterceptor])),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { paramMap } },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(PolicyPage);
+    const page = () => {
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    };
+    const headers: Record<string, string> = etag === null ? {} : { ETag: etag };
+    page();
+    http.expectOne(URL).flush(policy, { headers });
+    http.expectOne('/api/v1/reference-data').flush(REFERENCE);
+    const field = (id: string) => page().querySelector(`#${id}`) as HTMLInputElement;
+    const type = (id: string, value: string) => {
+      field(id).value = value;
+      field(id).dispatchEvent(new Event('input'));
+    };
+    const button = (text: string) =>
+      Array.from(page().querySelectorAll('button')).find((b) => b.textContent?.trim() === text);
+    const click = (text: string) => (button(text) as HTMLButtonElement).click();
+    const press = () => {
+      click('Endorse');
+      page();
+    };
+    const fill = () => {
+      type('insuredValue', '600000.00');
+      type('effectiveDate', '2027-06-24');
+      type('reason', 'New stock');
+    };
+    const sent = () => http.expectOne(ENDORSE_URL);
+    const save = (body: object = ENDORSED, newETag = '"1"') =>
+      sent().flush(body, { headers: { ETag: newETag } });
+    const fail = (status: number, code: string, errors: object[] = []) =>
+      sent().flush({ code, errors, params: {} }, { status, statusText: 'x' });
+    const text = (selector: string) => page().querySelector(selector)?.textContent?.trim();
+    const latest = () =>
+      Array.from(page().querySelectorAll('dt'))
+        .find((term) => term.textContent?.trim() === 'Latest movement')
+        ?.nextElementSibling?.textContent?.trim();
+    const values = () => ['insuredValue', 'effectiveDate', 'reason'].map((id) => field(id).value);
+    const hint = (id: string) => text(`#${id}-hint`)?.replace(/\s+/g, ' ');
+    return {
+      http,
+      fixture,
+      page,
+      field,
+      type,
+      button,
+      press,
+      fill,
+      sent,
+      save,
+      fail,
+      text,
+      latest,
+      values,
+      hint,
+      click,
+    };
+  }
+
+  it('R03_AC1_shows_the_latest_movement_of_the_policy', () => {
+    expect(open().latest()).toBe('Issue, 23 Dec 2026, €630.00');
+  });
+
+  it('R03_AC2_shows_a_return_premium_with_its_sign', () => {
+    expect(open(ENDORSED).latest()).toBe('Endorsement, 24 Jun 2027, -€376.96');
+  });
+
+  it('R03_AC3_shows_an_empty_form_with_the_limits', () => {
+    const { values, hint, text } = open();
+
+    expect(text('h2')).toBe('Endorse policy');
+    expect(values()).toEqual(['', '', '']);
+    expect(hint('insuredValue')).toBe(
+      'From 10,000.00 to 2,000,000.00 euros, without thousands separators',
+    );
+    expect(hint('effectiveDate')).toBe(
+      'From 23 Dec 2026 to 22 Dec 2027, today or later (Europe/Madrid)',
+    );
+  });
+
+  it.each(['CANCELLED', 'EXPIRED'])('R03_AC8_offers_no_form_for_a_%s_policy', (status) => {
+    const { button, text } = open({ ...ISSUED, status });
+
+    expect(text('h2')).toBeUndefined();
+    expect(button('Endorse')).toBeUndefined();
+  });
+
+  it('R03_AC1_sends_the_values_with_the_etag_and_a_key_and_shows_the_answer', async () => {
+    const { fill, press, sent, latest, values, text, page, fixture, button } = open();
+    fill();
+    press();
+
+    expect(button('Endorse')?.disabled).toBe(true);
+    const request = sent();
+    expect(request.request.body).toEqual({
+      insuredValue: '600000.00',
+      effectiveDate: '2027-06-24',
+      reason: 'New stock',
+    });
+    expect(request.request.headers.get('If-Match')).toBe('"0"');
+    expect(request.request.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    request.flush(ENDORSED, { headers: { ETag: '"1"' } });
+    page();
+    await fixture.whenStable();
+
+    expect(latest()).toBe('Endorsement, 24 Jun 2027, -€376.96');
+    expect(values()).toEqual(['', '', '']);
+    expect(text('[role=status]')).toBe('Endorsement saved.');
+    expect(document.activeElement).toBe(page().querySelector('[role=status]'));
+    expect(button('Endorse')?.disabled).toBe(false);
+  });
+
+  it('R03_AC4_sends_the_etag_of_the_last_answer_and_a_new_key_after_saving', () => {
+    const { fill, press, sent, text } = open();
+    fill();
+    press();
+    const first = sent();
+    first.flush(ENDORSED, { headers: { ETag: '"1"' } });
+    fill();
+    press();
+
+    expect(text('[role=status]')).toBeUndefined();
+    const second = sent();
+    expect(second.request.headers.get('If-Match')).toBe('"1"');
+    expect(second.request.headers.get('Idempotency-Key')).not.toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+  });
+
+  it('R03_AC8_repeats_the_key_until_an_endorsement_is_saved', () => {
+    const { fill, press, sent } = open();
+    fill();
+    press();
+    const first = sent();
+    first.error(new ProgressEvent('error'));
+    press();
+
+    expect(sent().request.headers.get('Idempotency-Key')).toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+  });
+
+  it('R03_AC1_asks_once_for_two_presses_before_the_page_is_drawn', () => {
+    const { fill, sent, button } = open();
+    fill();
+    const endorse = button('Endorse') as HTMLButtonElement;
+    endorse.click();
+    endorse.click();
+
+    expect(sent()).toBeDefined();
+  });
+
+  it('R03_AC6_shows_the_message_next_to_its_field_and_keeps_the_values', () => {
+    const { fill, press, fail, text, field, values } = open();
+    fill();
+    press();
+    fail(422, 'INSURED_VALUE_UNCHANGED', [{ field: 'insuredValue', code: 'INVALID_VALUE' }]);
+
+    const message = 'The new insured value is the same as the current one.';
+    expect(text('[role=alert]')).toBe(message);
+    expect(text('#insuredValue-error')).toBe(message);
+    expect(field('insuredValue').getAttribute('aria-invalid')).toBe('true');
+    expect(values()).toEqual(['600000.00', '2027-06-24', 'New stock']);
+  });
+
+  it.each([
+    [412, 'POLICY_CHANGED'],
+    [409, 'CONCURRENT_CHANGE'],
+    [422, 'IDEMPOTENCY_KEY_REUSED'],
+  ])('R03_AC4_after_%i_%s_reload_policy_keeps_the_values', (status, code) => {
+    const { fill, press, button, click, http, latest, values, text, sent, page } = open();
+    fill();
+    press();
+    const rejected = http.match(ENDORSE_URL)[0];
+    rejected.flush({ code }, { status, statusText: 'x' });
+    click('Reload policy');
+    http.expectOne(URL).flush(ENDORSED, { headers: { ETag: '"7"' } });
+    page();
+
+    expect(latest()).toBe('Endorsement, 24 Jun 2027, -€376.96');
+    expect(text('[role=alert]')).toBeUndefined();
+    expect(button('Reload policy')).toBeUndefined();
+    expect(values()).toEqual(['600000.00', '2027-06-24', 'New stock']);
+    press();
+    const next = sent();
+    expect(next.request.headers.get('If-Match')).toBe('"7"');
+    expect(next.request.headers.get('Idempotency-Key')).not.toBe(
+      rejected.request.headers.get('Idempotency-Key'),
+    );
+  });
+
+  it('R03_AC4_keeps_the_button_when_the_policy_cannot_be_loaded_again', () => {
+    const { fill, press, fail, button, click, http, text } = open();
+    fill();
+    press();
+    fail(412, 'POLICY_CHANGED');
+    click('Reload policy');
+    http.expectOne(URL).flush({ code: 'SERVICE_UNAVAILABLE' }, { status: 503, statusText: 'x' });
+
+    expect(text('[role=alert]')).toBe('The service is not available. Try again in a moment.');
+    expect(button('Reload policy')).toBeDefined();
+  });
+
+  it.each([
+    ['POLICY_CANCELLED', 'CANCELLED', 'This policy is cancelled.'],
+    ['POLICY_EXPIRED', 'EXPIRED', 'This policy has expired.'],
+  ])('R03_AC8_after_%s_loads_the_policy_again_and_keeps_the_message', (code, status, message) => {
+    const { fill, press, fail, button, http, text } = open();
+    fill();
+    press();
+    fail(422, code);
+    http.expectOne(URL).flush({ ...ISSUED, status }, { headers: { ETag: '"0"' } });
+
+    expect(text('[role=alert]')).toBe(message);
+    expect(button('Endorse')).toBeUndefined();
+    expect(button('Reload policy')).toBeUndefined();
+  });
+
+  it('R03_AC4_works_with_an_answer_without_etag', () => {
+    const { fill, press, sent } = open(ISSUED, null);
+    fill();
+    press();
+
+    expect(sent().request.headers.get('If-Match')).toBe('');
+  });
+
+  it('R03_AC1_forgets_a_request_of_a_policy_that_was_left', () => {
+    const { fill, press, sent, http, page } = open();
+    fill();
+    press();
+    const pending = sent();
+
+    paramMap.next(convertToParamMap({ id: 'p2' }));
+    page();
+
+    expect(pending.cancelled).toBe(true);
+    http.expectOne('/api/v1/policies/p2');
   });
 });

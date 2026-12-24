@@ -45,6 +45,24 @@ describe('messageFor', () => {
     );
   });
 
+  it('R03_AC3_shows_the_first_and_last_effective_date', () => {
+    expect(
+      messageFor(error('EFFECTIVE_DATE_OUT_OF_RANGE', { min: '2026-12-23', max: '2027-12-22' })),
+    ).toBe('The effective date must be from 23 Dec 2026 to 22 Dec 2027.');
+    expect(messageFor(error('EFFECTIVE_DATE_OUT_OF_RANGE'))).toBe(
+      'The effective date is outside the allowed range.',
+    );
+  });
+
+  it('R03_AC5_shows_the_date_of_the_latest_change', () => {
+    expect(messageFor(error('CHANGE_BEFORE_LATEST', { latest: '2027-06-24' }))).toBe(
+      'The latest change takes effect on 24 Jun 2027. The new one cannot be earlier.',
+    );
+    expect(messageFor(error('CHANGE_BEFORE_LATEST'))).toBe(
+      'The change cannot take effect before the latest change.',
+    );
+  });
+
   it.each(['CODE_FROM_THE_FUTURE', 'constructor', null])(
     'NFR2_AC7_shows_the_reference_for_%s',
     (code) => {

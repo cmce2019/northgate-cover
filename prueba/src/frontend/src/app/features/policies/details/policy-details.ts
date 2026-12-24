@@ -5,6 +5,12 @@ import { AmountPipe } from '../../../shared/amount.pipe';
 import { DayPipe } from '../../../shared/day.pipe';
 import type { Policy } from '../policies-api';
 
+const MOVEMENT_TEXTS: Record<Policy['movements'][number]['type'], string> = {
+  ISSUE: 'Issue',
+  ENDORSEMENT: 'Endorsement',
+  CANCELLATION: 'Cancellation',
+};
+
 const STATUS_TEXTS: Record<Policy['status'], string> = {
   ACTIVE: 'Active',
   CANCELLED: 'Cancelled',
@@ -32,6 +38,12 @@ const STATUS_TEXTS: Record<Policy['status'], string> = {
         <dt>Annual premium</dt>
         <dd>{{ version.annualPremium | amount }}</dd>
       }
+      @if (latestMovement(); as movement) {
+        <dt>Latest movement</dt>
+        <dd>
+          {{ movementText() }}, {{ movement.effectiveDate | day }}, {{ movement.amount | amount }}
+        </dd>
+      }
       <dt>Quote</dt>
       <dd><a [routerLink]="['/quotes', policy().quoteId]">Open quote</a></dd>
     </dl>
@@ -49,4 +61,10 @@ export class PolicyDetails {
   protected readonly statusText = computed(() => STATUS_TEXTS[this.policy().status]);
   /** The API sends the versions oldest first. */
   protected readonly newest = computed(() => this.policy().versions.at(-1));
+  /** The API sends the movements in the order they were recorded. */
+  protected readonly latestMovement = computed(() => this.policy().movements.at(-1));
+  protected readonly movementText = computed(() => {
+    const movement = this.latestMovement();
+    return movement && MOVEMENT_TEXTS[movement.type];
+  });
 }
