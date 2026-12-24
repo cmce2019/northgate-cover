@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
+import { day } from '../quotes/quotes';
 import { answerOf, expectProblem, UNAVAILABLE_MESSAGE, type Answer } from './problem';
 
-// These tests use up the request limit and stop the API, so they start a copy that no other test uses. Slot + 100 and
-// + 200 belong to the tests of run.sh, which can run at the same time.
+// These tests use up the request limit, and freeze and stop containers, so they start a copy that no other test uses.
+// Slot + 100 and + 200 belong to the tests of run.sh, which can run at the same time.
 const ROOT = join(__dirname, '../../../../..');
 const SLOT = Number(process.env['HARNESS_SLOT'] ?? '0') + 300;
 const URL_OF_COPY = `http://localhost:${8080 + SLOT}`;
@@ -24,7 +26,7 @@ function run(command: string, ...args: string[]): string {
   }).trim();
 }
 
-function apiContainers(): string[] {
+function containersOf(service: string): string[] {
   const project = run(
     'docker', 'ps', '--filter', `publish=${8080 + SLOT}`, '--format', '{{.Label "com.docker.compose.project"}}',
   );
@@ -32,8 +34,60 @@ function apiContainers(): string[] {
   return run(
     'docker', 'ps', '-q',
     '--filter', `label=com.docker.compose.project=${project}`,
-    '--filter', 'label=com.docker.compose.service=api',
+    '--filter', `label=com.docker.compose.service=${service}`,
   ).split('\n').filter(Boolean);
+}
+
+/** Connections stay open and nothing answers. */
+async function whileFrozen(containers: string[], work: () => Promise<void>): Promise<void> {
+  try {
+    run('docker', 'pause', ...containers);
+    await work();
+  } finally {
+    // Always: run.sh may not remove a frozen container. One that is not frozen is an error for Docker.
+    const frozen = containers.filter((id) => run('docker', 'inspect', '--format', '{{.State.Paused}}', id) === 'true');
+    if (frozen.length > 0) {
+      run('docker', 'unpause', ...frozen);
+    }
+  }
+}
+
+function startsOfAllContainers(): string {
+  const all = ['db', 'api', 'web'].flatMap(containersOf);
+  expect(all).toHaveLength(4);
+  return run('docker', 'inspect', '--format', '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}', ...all);
+}
+
+/** Until it works this many times in a row: Nginx sends the requests to both API instances in turn. */
+async function expectWorksAgain(seconds: number, works: (timeout: number) => Promise<boolean>): Promise<void> {
+  const limit = performance.now() + seconds * 1000;
+  let inARow = 0;
+  while (inARow < 6) {
+    const left = limit - performance.now();
+    expect(left, `works again in ${seconds} s`).toBeGreaterThan(0);
+    // An answer that does not come in time counts as a failure, not as an error of the test.
+    inARow = (await works(left).catch(() => false)) ? inARow + 1 : 0;
+    if (inARow === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
+}
+
+const createQuote = (request: APIRequestContext, timeout: number): Promise<APIResponse> =>
+  request.post('/api/v1/quotes', {
+    timeout,
+    data: { businessName: 'Frozen Shop', businessType: 'RETAIL_SHOP', insuredValue: '300000.00', startDate: day(1) },
+  });
+
+async function issuedPolicy(request: APIRequestContext): Promise<string> {
+  const quote = await createQuote(request, 10_000);
+  expect(quote.status(), await quote.text()).toBe(201);
+  const policy = await request.post('/api/v1/policies', {
+    headers: { 'Idempotency-Key': randomUUID() },
+    data: { quoteId: ((await quote.json()) as { id: string }).id },
+  });
+  expect(policy.status(), await policy.text()).toBe(201);
+  return ((await policy.json()) as { id: string }).id;
 }
 
 test.beforeAll(() => {
@@ -83,12 +137,73 @@ test('E02_AC1 the limit is only for /api/', async () => {
   expect(statuses.filter((status) => status !== 200)).toEqual([]);
 });
 
+test('S13_AC6 with the database frozen every request gets 503 in less than 10 s and works again afterwards', async ({
+  request,
+}) => {
+  test.setTimeout(4 * 60_000);
+  // The tests before this one used up the request limit.
+  await expectWorksAgain(30, async (timeout) => (await request.get('/api/v1/health', { timeout })).ok());
+  const policy = `/api/v1/policies/${await issuedPolicy(request)}`;
+  const starts = startsOfAllContainers();
+  const timeout = 10_000;
+
+  await whileFrozen(containersOf('db'), async () => {
+    for (const round of ['first', 'second']) {
+      await test.step(`${round} requests`, async () => {
+        // A slower answer is an error of the request.
+        const [health, read, save] = await Promise.all([
+          request.get('/api/v1/health', { timeout }),
+          request.get(policy, { timeout }),
+          createQuote(request, timeout),
+        ]);
+        expect(health.status(), await health.text()).toBe(503);
+        expect(await health.json()).toMatchObject({ status: 'DOWN' });
+        expectProblem(await answerOf(read), 503, 'SERVICE_UNAVAILABLE');
+        expectProblem(await answerOf(save), 503, 'SERVICE_UNAVAILABLE');
+      });
+    }
+  });
+
+  await expectWorksAgain(60, async (left) => {
+    const answers = await Promise.all([
+      request.get('/api/v1/health', { timeout: left }),
+      request.get(policy, { timeout: left }),
+      createQuote(request, left),
+    ]);
+    return answers.map((answer) => answer.status()).join() === '200,200,201';
+  });
+  expect(startsOfAllContainers()).toBe(starts);
+});
+
+test('S13_AC7 with both API instances frozen Nginx answers 503 and they work again afterwards', async ({ request }) => {
+  test.setTimeout(4 * 60_000);
+  const instances = containersOf('api');
+  expect(instances).toHaveLength(2);
+  const starts = startsOfAllContainers();
+
+  await whileFrozen(instances, async () => {
+    // At the same time: after one of them, Nginx knows that both instances are frozen and answers at once.
+    const [read, save] = await Promise.all([
+      request.get('/api/v1/health', { timeout: 25_000 }),
+      createQuote(request, 15_000),
+    ]);
+    expectProblem(await answerOf(read), 503, 'SERVICE_UNAVAILABLE');
+    expectProblem(await answerOf(save), 503, 'SERVICE_UNAVAILABLE');
+  });
+
+  await expectWorksAgain(30, async (left) => {
+    const answers = await Promise.all([request.get('/api/v1/health', { timeout: left }), createQuote(request, left)]);
+    return answers.map((answer) => answer.status()).join() === '200,201';
+  });
+  expect(startsOfAllContainers()).toBe(starts);
+});
+
 test('NFR2_AC6 with both API containers stopped the answer is a problem and the page says it', async ({
   page,
   request,
 }) => {
   test.setTimeout(3 * 60_000);
-  const containers = apiContainers();
+  const containers = containersOf('api');
   expect(containers).toHaveLength(2);
   run('docker', 'stop', ...containers);
 
