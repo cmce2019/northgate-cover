@@ -1,10 +1,13 @@
 package com.northgate.quoting.controller;
 
 import com.northgate.quoting.request.CreateQuoteRequest;
+import com.northgate.quoting.request.QuoteListRequest;
 import com.northgate.quoting.request.ReviewQuoteRequest;
+import com.northgate.quoting.response.QuotePageResponse;
 import com.northgate.quoting.response.QuoteResponse;
 import com.northgate.quoting.service.CreateQuote;
 import com.northgate.quoting.service.GetQuote;
+import com.northgate.quoting.service.ListQuotes;
 import com.northgate.quoting.service.ReviewQuote;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -28,7 +31,10 @@ class QuoteController {
 
     private final ReviewQuote reviewQuote;
 
-    QuoteController(CreateQuote createQuote, GetQuote getQuote, ReviewQuote reviewQuote) {
+    private final ListQuotes listQuotes;
+
+    QuoteController(CreateQuote createQuote, GetQuote getQuote, ReviewQuote reviewQuote, ListQuotes listQuotes) {
+        this.listQuotes = listQuotes;
         this.reviewQuote = reviewQuote;
         this.createQuote = createQuote;
         this.getQuote = getQuote;
@@ -39,6 +45,11 @@ class QuoteController {
     ResponseEntity<QuoteResponse> create(@Valid @RequestBody CreateQuoteRequest request) {
         QuoteResponse quote = QuoteResponse.of(createQuote.create(request.toDomain()));
         return ResponseEntity.created(URI.create(PATH + "/" + quote.id())).body(quote);
+    }
+
+    @GetMapping
+    QuotePageResponse list(@Valid QuoteListRequest request) {
+        return QuotePageResponse.of(listQuotes.list(request.status(), request.page(), request.size()));
     }
 
     @GetMapping("/{quoteId}")

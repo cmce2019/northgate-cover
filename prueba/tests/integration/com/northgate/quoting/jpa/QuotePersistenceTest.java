@@ -13,7 +13,10 @@ import com.northgate.quoting.model.Review;
 import com.northgate.quoting.model.ReviewDecision;
 import com.northgate.quoting.model.ReviewReason;
 import com.northgate.quoting.model.ReviewReasonCode;
+import com.northgate.quoting.port.QuoteListQuery;
 import com.northgate.quoting.repository.QuoteRepository;
+import com.northgate.quoting.result.QuotePage;
+import com.northgate.quoting.result.QuoteSummary;
 import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.rating.contract.RatedPremium;
@@ -22,6 +25,7 @@ import com.northgate.support.PostgresContainers;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -156,5 +160,67 @@ class QuotePersistenceTest {
                         "quote_review_reason_code_known",
                         "quote_review_reason_threshold_required",
                         "quote_review_reason_once");
+    }
+
+    @Autowired
+    private QuoteListQuery list;
+
+    /** One quote for each way to a status. All stored here have their last valid day 30 days after 23 December. */
+    private void saveOneOfEachKind() {
+        var other = new Agent("agent-b", "Agent B");
+        var approved = new Review(ReviewDecision.APPROVED, "Yes", other, NOW);
+        var rejected = new Review(ReviewDecision.REJECTED, "No", other, NOW);
+        for (Quote quote : List.of(
+                quote(List.of(), null), quote(REASONS, null), quote(REASONS, approved), quote(REASONS, rejected))) {
+            save(quote);
+        }
+        for (Quote quote : List.of(quote(List.of(), null), quote(REASONS, approved))) {
+            quote.convert(
+                    UUID.randomUUID(), "NC-" + quote.id().value().toString().substring(24), TODAY);
+            save(quote);
+        }
+    }
+
+    private QuotePage page(QuoteStatus status, LocalDate today, int page, int size) {
+        return transaction.execute(transactionStatus -> list.find(status, today, page, size));
+    }
+
+    @Test
+    void R07_AC8_each_filter_agrees_with_the_status_of_the_quote_on_the_last_valid_day_and_the_next() {
+        saveOneOfEachKind();
+
+        for (LocalDate day : List.of(TODAY, TODAY.plusDays(30), TODAY.plusDays(31))) {
+            List<QuoteSummary> all = page(null, day, 0, 1000).items();
+            assertThat(all)
+                    .allSatisfy(row -> assertThat(row.status())
+                            .isEqualTo(quotes.findById(new QuoteId(row.id()))
+                                    .orElseThrow()
+                                    .status(day)));
+            for (QuoteStatus status : QuoteStatus.values()) {
+                List<QuoteSummary> expected =
+                        all.stream().filter(row -> row.status() == status).toList();
+                QuotePage filtered = page(status, day, 0, 1000);
+                assertThat(filtered.items()).as("%s on %s", status, day).isEqualTo(expected);
+                assertThat(filtered.totalItems()).as("%s on %s", status, day).isEqualTo(expected.size());
+            }
+        }
+        assertThat(page(null, TODAY, 0, 1000).items())
+                .extracting(QuoteSummary::status)
+                .contains(QuoteStatus.READY, QuoteStatus.PENDING_REVIEW, QuoteStatus.REJECTED, QuoteStatus.ISSUED);
+    }
+
+    @Test
+    void R07_AC8_a_page_has_its_rows_by_newest_and_then_id_and_none_after_the_last() {
+        saveOneOfEachKind();
+        QuotePage all = page(null, TODAY, 0, 1000);
+
+        QuotePage second = page(null, TODAY, 1, 2);
+
+        assertThat(all.items()).extracting(row -> row.id().toString()).isSortedAccordingTo(Comparator.reverseOrder());
+        assertThat(second.items()).isEqualTo(all.items().subList(2, 4));
+        assertThat(second.totalItems()).isEqualTo(all.totalItems());
+        assertThat(page(null, TODAY, Integer.MAX_VALUE, 100).items()).isEmpty();
+        assertThat(page(null, TODAY, Integer.MAX_VALUE, 100).totalItems()).isEqualTo(all.totalItems());
+        assertThatThrownBy(() -> all.items().clear()).isInstanceOf(UnsupportedOperationException.class);
     }
 }
