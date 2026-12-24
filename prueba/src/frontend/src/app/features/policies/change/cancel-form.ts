@@ -10,6 +10,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
+import { MatFormField } from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
 import type { ApiError } from '../../../core/errors/api-error';
 import type { ReferenceData } from '../../../core/reference-data/reference-data';
 import { DayPipe } from '../../../shared/day.pipe';
@@ -23,19 +26,21 @@ const text = () => new FormControl('', { nonNullable: true });
  */
 @Component({
   selector: 'app-cancel-form',
-  imports: [DayPipe, ReactiveFormsModule],
+  imports: [DayPipe, MatButton, MatFormField, MatInput, ReactiveFormsModule],
   template: `
     <h2>Cancel policy</h2>
     <form [formGroup]="form" (ngSubmit)="ask()">
-      <p>
+      <div class="field">
         <label for="cancellationDate">Cancellation date</label>
-        <input
-          id="cancellationDate"
-          type="date"
-          formControlName="effectiveDate"
-          [attr.aria-invalid]="errors.invalid('effectiveDate')"
-          [attr.aria-describedby]="errors.describedBy('effectiveDate', 'cancellationDate', true)"
-        />
+        <mat-form-field>
+          <input
+            matInput
+            id="cancellationDate"
+            type="date"
+            formControlName="effectiveDate"
+            [attr.aria-describedby]="errors.describedBy('effectiveDate', 'cancellationDate', true)"
+          />
+        </mat-form-field>
         <span class="hint" id="cancellationDate-hint">
           First day without cover. From {{ policy().termStart | day }} to
           {{ policy().termEnd | day }}, today or later ({{ referenceData().businessTimeZone }})
@@ -43,21 +48,25 @@ const text = () => new FormControl('', { nonNullable: true });
         @if (errors.errorOf('effectiveDate'); as message) {
           <span class="field-error" id="cancellationDate-error">{{ message }}</span>
         }
-      </p>
-      <p>
+      </div>
+      <div class="field">
         <label for="cancellationReason">Cancellation reason</label>
-        <textarea
-          id="cancellationReason"
-          formControlName="reason"
-          [attr.aria-invalid]="errors.invalid('reason')"
-          [attr.aria-describedby]="errors.describedBy('reason', 'cancellationReason', true)"
-        ></textarea>
+        <mat-form-field>
+          <textarea
+            matInput
+            id="cancellationReason"
+            formControlName="reason"
+            [attr.aria-describedby]="errors.describedBy('reason', 'cancellationReason', true)"
+          ></textarea>
+        </mat-form-field>
         <span class="hint" id="cancellationReason-hint">Do not write personal or health data.</span>
         @if (errors.errorOf('reason'); as message) {
           <span class="field-error" id="cancellationReason-error">{{ message }}</span>
         }
-      </p>
-      <button type="submit" [disabled]="saving()">Cancel policy</button>
+      </div>
+      <button matButton="outlined" class="danger" type="submit" [disabled]="saving()">
+        Cancel policy
+      </button>
     </form>
     <!-- Modal: the page behind cannot change while it asks, and Escape closes it. -->
     <dialog #question aria-labelledby="cancellation-question">
@@ -66,8 +75,14 @@ const text = () => new FormControl('', { nonNullable: true });
       </h2>
       <p>This cannot be undone.</p>
       <p>Endorsements that take effect after this date will be reversed.</p>
-      <button type="button" autofocus (click)="question.close()">Keep policy</button>
-      <button type="button" (click)="confirm()">Confirm cancellation</button>
+      <div class="actions">
+        <button matButton="outlined" type="button" autofocus (click)="question.close()">
+          Keep policy
+        </button>
+        <button matButton="filled" class="danger" type="button" (click)="confirm()">
+          Confirm cancellation
+        </button>
+      </div>
     </dialog>
   `,
 })

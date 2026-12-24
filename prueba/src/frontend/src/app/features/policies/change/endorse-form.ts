@@ -1,5 +1,8 @@
 import { Component, effect, input, output } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
+import { MatFormField } from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
 import type { ApiError } from '../../../core/errors/api-error';
 import type { ReferenceData } from '../../../core/reference-data/reference-data';
 import { groupThousands } from '../../../shared/amount.pipe';
@@ -12,19 +15,21 @@ const text = () => new FormControl('', { nonNullable: true });
 /** Has no rules of its own: it sends what the agent typed and shows what the API says about it. */
 @Component({
   selector: 'app-endorse-form',
-  imports: [DayPipe, ReactiveFormsModule],
+  imports: [DayPipe, MatButton, MatFormField, MatInput, ReactiveFormsModule],
   template: `
     <h2>Endorse policy</h2>
     <form [formGroup]="form" (ngSubmit)="submit()">
-      <p>
+      <div class="field">
         <label for="insuredValue">New insured value</label>
-        <input
-          id="insuredValue"
-          formControlName="insuredValue"
-          inputmode="decimal"
-          [attr.aria-invalid]="errors.invalid('insuredValue')"
-          [attr.aria-describedby]="errors.describedBy('insuredValue', 'insuredValue', true)"
-        />
+        <mat-form-field>
+          <input
+            matInput
+            id="insuredValue"
+            formControlName="insuredValue"
+            inputmode="decimal"
+            [attr.aria-describedby]="errors.describedBy('insuredValue', 'insuredValue', true)"
+          />
+        </mat-form-field>
         <span class="hint" id="insuredValue-hint">
           From {{ group(referenceData().minInsuredValue) }} to
           {{ group(referenceData().maxInsuredValue) }} euros, without thousands separators
@@ -32,16 +37,18 @@ const text = () => new FormControl('', { nonNullable: true });
         @if (errors.errorOf('insuredValue'); as message) {
           <span class="field-error" id="insuredValue-error">{{ message }}</span>
         }
-      </p>
-      <p>
+      </div>
+      <div class="field">
         <label for="effectiveDate">Effective date</label>
-        <input
-          id="effectiveDate"
-          type="date"
-          formControlName="effectiveDate"
-          [attr.aria-invalid]="errors.invalid('effectiveDate')"
-          [attr.aria-describedby]="errors.describedBy('effectiveDate', 'effectiveDate', true)"
-        />
+        <mat-form-field>
+          <input
+            matInput
+            id="effectiveDate"
+            type="date"
+            formControlName="effectiveDate"
+            [attr.aria-describedby]="errors.describedBy('effectiveDate', 'effectiveDate', true)"
+          />
+        </mat-form-field>
         <span class="hint" id="effectiveDate-hint">
           From {{ policy().termStart | day }} to {{ policy().termEnd | day }}, today or later ({{
             referenceData().businessTimeZone
@@ -50,21 +57,23 @@ const text = () => new FormControl('', { nonNullable: true });
         @if (errors.errorOf('effectiveDate'); as message) {
           <span class="field-error" id="effectiveDate-error">{{ message }}</span>
         }
-      </p>
-      <p>
+      </div>
+      <div class="field">
         <label for="reason">Reason</label>
-        <textarea
-          id="reason"
-          formControlName="reason"
-          [attr.aria-invalid]="errors.invalid('reason')"
-          [attr.aria-describedby]="errors.describedBy('reason', 'reason', true)"
-        ></textarea>
+        <mat-form-field>
+          <textarea
+            matInput
+            id="reason"
+            formControlName="reason"
+            [attr.aria-describedby]="errors.describedBy('reason', 'reason', true)"
+          ></textarea>
+        </mat-form-field>
         <span class="hint" id="reason-hint">Do not write personal or health data.</span>
         @if (errors.errorOf('reason'); as message) {
           <span class="field-error" id="reason-error">{{ message }}</span>
         }
-      </p>
-      <button type="submit" [disabled]="saving()">Endorse</button>
+      </div>
+      <button matButton="filled" type="submit" [disabled]="saving()">Endorse</button>
     </form>
   `,
 })

@@ -14,7 +14,7 @@ const DECISION_TEXTS: Record<NonNullable<Quote['review']>['decision'], string> =
   selector: 'app-quote-review',
   imports: [AmountPipe, DateTimePipe],
   template: `
-    <section aria-labelledby="review-heading">
+    <section class="card" aria-labelledby="review-heading">
       <h2 #heading id="review-heading" tabindex="-1">Review</h2>
       <ul>
         @for (reason of quote().reviewReasons; track reason.code) {
@@ -31,20 +31,28 @@ const DECISION_TEXTS: Record<NonNullable<Quote['review']>['decision'], string> =
         <p>Another agent must review this quote before a policy can be issued.</p>
       }
       @if (quote().review; as review) {
-        <dl>
-          <dt>Decision</dt>
-          <dd>{{ decisionTexts[review.decision] }}</dd>
-          <dt>Reviewed by</dt>
-          <dd>{{ review.reviewedBy.name }}</dd>
-          <dt>Reviewed on</dt>
-          <dd>{{ review.reviewedAt | dateTime }}</dd>
-          <dt>Comment</dt>
-          <dd class="comment" [textContent]="review.comment"></dd>
+        <dl class="summary">
+          <div>
+            <dt>Decision</dt>
+            <dd>{{ decisionTexts[review.decision] }}</dd>
+          </div>
+          <div>
+            <dt>Reviewed by</dt>
+            <dd>{{ review.reviewedBy.name }}</dd>
+          </div>
+          <div>
+            <dt>Reviewed on</dt>
+            <dd>{{ review.reviewedAt | dateTime }}</dd>
+          </div>
+          <div class="wide">
+            <dt>Comment</dt>
+            <dd class="comment" [textContent]="review.comment"></dd>
+          </div>
         </dl>
       }
     </section>
   `,
-  styles: '.comment { white-space: pre-wrap; }',
+  styles: ':host { display: block; } .comment { white-space: pre-wrap; }',
 })
 export class QuoteReview {
   readonly quote = input.required<Quote>();

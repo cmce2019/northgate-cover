@@ -1,5 +1,6 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { MatButton } from '@angular/material/button';
 import { Router } from '@angular/router';
 import { startWith, Subject, switchMap, timeout } from 'rxjs';
 import { toApiError, type ApiError } from '../../../core/errors/api-error';
@@ -11,7 +12,7 @@ import { QuotesApi, type QuoteInput } from '../quotes-api';
 
 @Component({
   selector: 'app-new-quote-page',
-  imports: [ErrorAlert, QuoteForm],
+  imports: [ErrorAlert, MatButton, QuoteForm],
   template: `
     <main>
       <h1>New quote</h1>
@@ -22,18 +23,20 @@ import { QuotesApi, type QuoteInput } from '../quotes-api';
         }
         @case ('failed') {
           <app-error-alert [error]="reference.error" />
-          <button type="button" (click)="retry.next()">Try again</button>
+          <button matButton="outlined" type="button" (click)="retry.next()">Try again</button>
         }
         @case ('ready') {
-          @if (error(); as error) {
-            <app-error-alert [error]="error" />
-          }
-          <app-quote-form
-            [referenceData]="reference.data"
-            [saving]="saving()"
-            [error]="error()"
-            (submitted)="create($event)"
-          />
+          <div class="narrow-page">
+            @if (error(); as error) {
+              <app-error-alert [error]="error" />
+            }
+            <app-quote-form
+              [referenceData]="reference.data"
+              [saving]="saving()"
+              [error]="error()"
+              (submitted)="create($event)"
+            />
+          </div>
         }
       }
     </main>

@@ -1,3 +1,6 @@
+import { MatButton } from '@angular/material/button';
+import { MatFormField } from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
 import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
@@ -33,30 +36,43 @@ interface Data {
 /** The text, the filter and the page are in the address, so that a reload and the back button keep them. */
 @Component({
   selector: 'app-policy-search-page',
-  imports: [ErrorAlert, PolicyTable, RouterLink],
+  imports: [ErrorAlert, MatButton, MatFormField, MatInput, PolicyTable, RouterLink],
   template: `
     <main>
-      <h1>Policies</h1>
-      <p><a routerLink="/quotes/new">New quote</a></p>
+      <div class="page-head">
+        <h1>Policies</h1>
+        <a matButton="filled" routerLink="/quotes/new">New quote</a>
+      </div>
       @let status = asked().status;
-      <p>
-        <label for="search">Policy number or business name</label>
-        <input
-          id="search"
-          type="search"
-          maxlength="200"
-          #text
-          [value]="field()"
-          (input)="type(text.value)"
-        />
-        <label for="status">Status</label>
-        <select id="status" #chosen (change)="filterBy(chosen.value)">
-          <option value="" [selected]="!status">All</option>
-          @for (option of statuses; track option[0]) {
-            <option [value]="option[0]" [selected]="status === option[0]">{{ option[1] }}</option>
-          }
-        </select>
-      </p>
+      <div class="filters">
+        <div class="field">
+          <label for="search">Policy number or business name</label>
+          <mat-form-field>
+            <input
+              matInput
+              id="search"
+              type="search"
+              maxlength="200"
+              #text
+              [value]="field()"
+              (input)="type(text.value)"
+            />
+          </mat-form-field>
+        </div>
+        <div class="field">
+          <label for="status">Status</label>
+          <mat-form-field>
+            <select matNativeControl id="status" #chosen (change)="filterBy(chosen.value)">
+              <option value="" [selected]="!status">All</option>
+              @for (option of statuses; track option[0]) {
+                <option [value]="option[0]" [selected]="status === option[0]">
+                  {{ option[1] }}
+                </option>
+              }
+            </select>
+          </mat-form-field>
+        </div>
+      </div>
       @let page = state();
       @switch (page.state) {
         @case ('loading') {
@@ -64,7 +80,7 @@ interface Data {
         }
         @case ('failed') {
           <app-error-alert [error]="page.error" />
-          <button type="button" (click)="retry.next()">Try again</button>
+          <button matButton="outlined" type="button" (click)="retry.next()">Try again</button>
         }
         @case ('ready') {
           @let result = page.data.result;
@@ -73,19 +89,25 @@ interface Data {
               [policies]="result.items"
               [businessTypes]="page.data.reference.businessTypes"
             />
-            <p>
-              <button type="button" [disabled]="result.page === 0" (click)="show(result.page - 1)">
+            <div class="pager">
+              <button
+                matButton="outlined"
+                type="button"
+                [disabled]="result.page === 0"
+                (click)="show(result.page - 1)"
+              >
                 Previous
               </button>
               <span>Page {{ result.page + 1 }} of {{ result.totalPages }}</span>
               <button
+                matButton="outlined"
                 type="button"
                 [disabled]="result.page + 1 >= result.totalPages"
                 (click)="show(result.page + 1)"
               >
                 Next
               </button>
-            </p>
+            </div>
           } @else {
             <p>No policies found.</p>
             @if (result.page) {

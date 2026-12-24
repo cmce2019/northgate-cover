@@ -10,6 +10,9 @@ import {
   output,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
+import { MatFormField } from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
 import type { ApiError } from '../../../core/errors/api-error';
 import { applyFieldErrors } from '../../../core/errors/field-errors';
 import type { ReviewInput } from '../quotes-api';
@@ -17,25 +20,39 @@ import type { ReviewInput } from '../quotes-api';
 /** Has no rules of its own: the API checks the comment. */
 @Component({
   selector: 'app-review-form',
-  imports: [ReactiveFormsModule],
+  imports: [MatButton, MatFormField, MatInput, ReactiveFormsModule],
   template: `
-    <form [formGroup]="form">
-      <p>
+    <form class="card" [formGroup]="form">
+      <div class="field">
         <label for="comment">Comment</label>
-        <textarea
-          id="comment"
-          formControlName="comment"
-          rows="4"
-          [attr.aria-invalid]="message() ? true : null"
-          [attr.aria-describedby]="message() ? 'comment-hint comment-error' : 'comment-hint'"
-        ></textarea>
+        <mat-form-field>
+          <textarea
+            matInput
+            id="comment"
+            formControlName="comment"
+            rows="4"
+            [attr.aria-describedby]="message() ? 'comment-hint comment-error' : 'comment-hint'"
+          ></textarea>
+        </mat-form-field>
         <span class="hint" id="comment-hint">Do not write personal or health data.</span>
         @if (message(); as text) {
           <span class="field-error" id="comment-error">{{ text }}</span>
         }
-      </p>
-      <button type="button" [disabled]="saving()" (click)="decide('APPROVED')">Approve</button>
-      <button type="button" [disabled]="saving()" (click)="decide('REJECTED')">Reject</button>
+      </div>
+      <div class="actions">
+        <button matButton="filled" type="button" [disabled]="saving()" (click)="decide('APPROVED')">
+          Approve
+        </button>
+        <button
+          matButton="outlined"
+          class="danger"
+          type="button"
+          [disabled]="saving()"
+          (click)="decide('REJECTED')"
+        >
+          Reject
+        </button>
+      </div>
     </form>
   `,
 })

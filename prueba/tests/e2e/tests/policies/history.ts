@@ -35,3 +35,11 @@ export async function column(table: Locator, name: string): Promise<Locator> {
 /** Every value of a term, also when it has more than one. */
 export const values = (page: Page, term: string): Locator =>
   page.locator(`xpath=//dt[normalize-space()="${term}"]/following-sibling::dd[normalize-space(preceding-sibling::dt[1])="${term}"]`);
+
+/** The box around the table that has more to the side than it shows, if there is one. */
+export async function scrollBox(table: Locator): Promise<Locator | undefined> {
+  const scrolls = await table.locator('xpath=ancestor::*').evaluateAll((boxes) => boxes.map((box) =>
+    box.scrollWidth > box.clientWidth + 1 && getComputedStyle(box).overflowX !== 'visible'));
+  const index = scrolls.lastIndexOf(true);
+  return index < 0 ? undefined : table.locator('xpath=ancestor::*').nth(index);
+}

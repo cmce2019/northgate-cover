@@ -1,3 +1,4 @@
+import type { Tone } from '../../shared/status-label';
 import type { Policy } from './policies-api';
 
 export const STATUS_TEXTS: Record<Policy['status'], string> = {
@@ -17,4 +18,10 @@ export const VERSION_STATE_TEXTS: Record<Policy['versions'][number]['state'], st
   SCHEDULED: 'Scheduled',
   NOT_IN_FORCE: 'Not in force',
   REVERSED: 'Reversed',
+};
+
+export const STATUS_TONES: Record<Policy['status'], Tone> = {
+  ACTIVE: 'positive',
+  CANCELLED: 'negative',
+  EXPIRED: 'neutral',
 };
