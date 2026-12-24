@@ -1,10 +1,12 @@
 package com.northgate.app.error;
 
 import com.northgate.app.filter.CorrelationFilter;
+import com.northgate.app.validation.StrictUuid;
 import com.northgate.shared.BusinessRuleViolation;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 import org.apache.tomcat.util.http.InvalidParameterException;
@@ -50,11 +52,12 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
 
     /**
      * The validator that Spring Boot gives to MVC cannot check single values. Without this, one query parameter that
-     * cannot be converted would hide the broken constraints of the others.
+     * cannot be converted would hide the broken constraints of the others. A UUID is read as {@link StrictUuid} says.
      */
     @InitBinder
     void validateEveryValue(WebDataBinder binder) {
         binder.setValidator(validator);
+        binder.registerCustomEditor(UUID.class, StrictUuid.parameterEditor());
     }
 
     @ExceptionHandler

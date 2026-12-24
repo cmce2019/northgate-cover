@@ -135,4 +135,24 @@ describe('QuotePage', () => {
     expect(button()?.disabled).toBe(false);
     http.expectNone('/api/v1/quotes/q1');
   });
+
+  it('R02_AC4_sends_one_request_for_two_instant_presses', () => {
+    const { button, http } = render();
+
+    const issue = button();
+    issue?.click();
+    issue?.click();
+
+    expect(http.match('/api/v1/policies')).toHaveLength(1);
+  });
+
+  it('R02_AC4_drops_a_pending_issue_when_another_quote_is_opened', () => {
+    const { press, http } = render();
+    const pending = press();
+
+    route.next(convertToParamMap({ id: 'q2' }));
+    http.expectOne('/api/v1/quotes/q2');
+
+    expect(pending.cancelled).toBe(true);
+  });
 });
