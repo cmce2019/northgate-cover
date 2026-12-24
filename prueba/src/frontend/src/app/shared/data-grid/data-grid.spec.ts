@@ -48,4 +48,20 @@ describe('DataGrid', () => {
 
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/things', '7']));
   });
+
+  it('S18_AC4_shows_that_there_is_more_to_the_side_until_the_grid_is_scrolled_to_its_end', async () => {
+    const { grid } = await render();
+    const viewport = grid.querySelector('.ag-grid-viewport') as HTMLElement;
+    Object.defineProperties(viewport, {
+      scrollWidth: { value: 844 },
+      clientWidth: { value: 734 },
+    });
+
+    viewport.dispatchEvent(new Event('scroll'));
+    await vi.waitFor(() => expect(grid.classList).toContain('more'));
+    viewport.scrollLeft = 110;
+    viewport.dispatchEvent(new Event('scroll'));
+
+    await vi.waitFor(() => expect(grid.classList).not.toContain('more'));
+  });
 });

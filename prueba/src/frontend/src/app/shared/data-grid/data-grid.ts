@@ -32,11 +32,35 @@ import { MODULES, OPTIONS, THEME } from './grid-setup';
           [columnDefs]="columnDefs()"
           [rowData]="rows()"
           (cellKeyDown)="open($event)"
+          (firstDataRendered)="markMore()"
+          (gridSizeChanged)="markMore()"
         />
       }
     }
   `,
-  styles: ':host { display: block; } ag-grid-angular { display: block; }',
+  host: { '[class.more]': 'more()' },
+  styles: `
+    :host {
+      display: block;
+      position: relative;
+    }
+    ag-grid-angular {
+      display: block;
+    }
+    /* A scrollbar is often hidden until somebody scrolls: the shadow says that there are more columns. */
+    :host(.more)::after {
+      content: '';
+      position: absolute;
+      inset: 1px 1px 1px auto;
+      width: 1rem;
+      background: linear-gradient(
+        to left,
+        color-mix(in srgb, var(--mat-sys-scrim) 35%, transparent),
+        transparent
+      );
+      pointer-events: none;
+    }
+  `,
 })
 export class DataGrid<Row> {
   readonly columns = input.required<GridColumn<Row>[]>();
@@ -56,10 +80,17 @@ export class DataGrid<Row> {
     return orderColumns(this.columns(), narrow).map((column) => definition(column, fontSize));
   });
 
+  /** Columns that are out of sight to the right. */
+  protected readonly more = signal(false);
+
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   constructor() {
-    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const host = this.host;
+    // The grid scrolls inside itself, and a scroll event does not come up to the host by itself.
+    const scrolled = () => this.markMore();
+    host.addEventListener('scroll', scrolled, { capture: true });
     const measure = () => {
       const fontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       this.size.set({ narrow: isNarrow(host.clientWidth, fontSize), fontSize });
@@ -69,7 +100,18 @@ export class DataGrid<Row> {
       measure();
       observer.observe(host);
     });
-    inject(DestroyRef).onDestroy(() => observer.disconnect());
+    inject(DestroyRef).onDestroy(() => {
+      observer.disconnect();
+      host.removeEventListener('scroll', scrolled, { capture: true });
+    });
+  }
+
+  protected markMore(): void {
+    const viewport = this.host.querySelector('.ag-grid-viewport');
+    if (viewport) {
+      // A part of a pixel is left over at the end with some sizes of the text.
+      this.more.set(viewport.scrollWidth - viewport.clientWidth - viewport.scrollLeft > 1);
+    }
   }
 
   protected open({ event, data }: CellKeyDownEvent<Row> | FullWidthCellKeyDownEvent<Row>): void {
