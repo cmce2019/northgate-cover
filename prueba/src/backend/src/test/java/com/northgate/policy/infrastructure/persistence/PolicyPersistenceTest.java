@@ -219,7 +219,7 @@ class PolicyPersistenceTest {
         Flyway.configure()
                 .dataSource(DATABASE.getJdbcUrl(), DATABASE.getUsername(), DATABASE.getPassword())
                 .schemas("before")
-                .locations("classpath:db/migration/policy")
+                .locations("classpath:db/migration")
                 .target("202612240901")
                 .load()
                 .migrate();
@@ -235,7 +235,7 @@ class PolicyPersistenceTest {
         Flyway.configure()
                 .dataSource(DATABASE.getJdbcUrl(), DATABASE.getUsername(), DATABASE.getPassword())
                 .schemas("before")
-                .locations("classpath:db/migration/policy")
+                .locations("classpath:db/migration")
                 .load()
                 .migrate();
 
