@@ -83,14 +83,43 @@ public final class Quote {
     }
 
     /**
+     * Decides about a quote that needs review. The start date is not checked: the issue does it.
+     *
+     * @throws com.northgate.shared.BusinessRuleViolation {@code QUOTE_ALREADY_ISSUED}, {@code QUOTE_ALREADY_REVIEWED},
+     *     {@code REVIEW_NOT_REQUIRED}, {@code QUOTE_EXPIRED} or {@code REVIEWER_IS_CREATOR}, checked in this order
+     */
+    public void review(ReviewDecision decision, String comment, Agent reviewer, Instant now, LocalDate today) {
+        if (policy != null) {
+            throw new QuoteAlreadyIssued();
+        }
+        if (review != null) {
+            throw new QuoteAlreadyReviewed();
+        }
+        if (reviewReasons.isEmpty()) {
+            throw new ReviewNotRequired();
+        }
+        if (today.isAfter(validUntil)) {
+            throw new QuoteExpired(validUntil);
+        }
+        // By ID: two agents can have the same name, and a name can change.
+        if (reviewer.id().equals(createdBy.id())) {
+            throw new ReviewerIsCreator();
+        }
+        review = new Review(decision, comment, reviewer, now);
+    }
+
+    /**
      * Turns the quote into the policy with this ID and number.
      *
-     * @throws com.northgate.shared.BusinessRuleViolation {@code QUOTE_ALREADY_ISSUED}, {@code QUOTE_EXPIRED} or
-     *     {@code QUOTE_START_DATE_PASSED}, checked in this order
+     * @throws com.northgate.shared.BusinessRuleViolation {@code QUOTE_ALREADY_ISSUED}, {@code QUOTE_REJECTED},
+     *     {@code QUOTE_EXPIRED}, {@code QUOTE_START_DATE_PASSED} or {@code QUOTE_REVIEW_PENDING}, checked in this order
      */
     public void convert(UUID policyId, String policyNumber, LocalDate today) {
         if (policy != null) {
             throw new QuoteAlreadyIssued();
+        }
+        if (reviewStatus() == ReviewStatus.REJECTED) {
+            throw new QuoteRejected();
         }
         if (today.isAfter(validUntil)) {
             throw new QuoteExpired(validUntil);
@@ -98,14 +127,14 @@ public final class Quote {
         if (today.isAfter(request.startDate())) {
             throw new QuoteStartDatePassed(request.startDate());
         }
+        if (reviewStatus() == ReviewStatus.PENDING) {
+            throw new QuoteReviewPending();
+        }
         policy = new IssuedPolicy(policyId, policyNumber);
     }
 
     public QuoteStatus status(LocalDate today) {
-        if (policy != null) {
-            return QuoteStatus.ISSUED;
-        }
-        return today.isAfter(validUntil) ? QuoteStatus.EXPIRED : QuoteStatus.READY;
+        return QuoteStatus.of(policy != null, reviewStatus(), validUntil, today);
     }
 
     /** Empty when the quote needs no review. */
