@@ -125,6 +125,21 @@ class RequestLogTest {
         assertThat(onlyLine()).containsEntry("route", "unknown").doesNotContainValue("/api/v1/quotes/secret");
     }
 
+    /** A 503 also comes after a controller took the request, not only for a save without a place. */
+    @Test
+    void S14_AC2_a_503_keeps_the_route_of_its_controller() throws Exception {
+        answer("/api/v1/policies/{policyId}/endorsements", 503);
+
+        assertThat(onlyLine()).containsEntry("route", "/api/v1/policies/{policyId}/endorsements");
+    }
+
+    @Test
+    void S14_AC2_a_503_that_no_controller_took_has_an_unknown_route() throws Exception {
+        answer(null, 503);
+
+        assertThat(onlyLine()).containsEntry("route", "unknown");
+    }
+
     @ParameterizedTest
     @CsvSource({"/api/v1/health", "/api/v1/health/**"})
     void S14_AC5_a_health_check_with_200_writes_no_line(String route) throws Exception {
