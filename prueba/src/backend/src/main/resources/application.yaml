@@ -33,6 +33,17 @@ spring:
 
 northgate:
   time-zone: ${NORTHGATE_TIME_ZONE:Europe/Madrid}
+  # Every wait has a limit, in whole seconds or units. Nginx waits 10 s for an answer, more than the longest one here.
+  limits:
+    connections: 10
+    connection-seconds: 2
+    lock-seconds: 3
+    transaction-seconds: 5
+    # More than transaction-seconds, so that PostgreSQL stops a slow transaction first.
+    database-answer-seconds: 6
+    # Saves at once. Fewer than the connections, so reads always have some.
+    saves: 5
+    save-seconds: 2
   # The agent until there is a login.
   agent:
     id: ${NORTHGATE_AGENT_ID:agent-a}
