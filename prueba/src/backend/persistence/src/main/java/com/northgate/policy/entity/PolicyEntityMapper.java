@@ -33,6 +33,14 @@ public final class PolicyEntityMapper {
         return row;
     }
 
+    /** Copies what can change in the stored rows. The movements never do. */
+    public static void update(Policy policy, PolicyEntity row, List<PolicyVersionEntity> versions) {
+        row.cancelledFrom = policy.cancelledFrom().orElse(null);
+        for (int index = 0; index < versions.size(); index++) {
+            versions.get(index).reversed = policy.versions().get(index).reversed();
+        }
+    }
+
     public static PolicyVersionEntity toEntity(UUID id, PolicyId policy, PolicyVersion version) {
         var row = new PolicyVersionEntity();
         row.id = id;
@@ -48,6 +56,7 @@ public final class PolicyEntityMapper {
         row.loadingApplied = applied.loadingApplied();
         row.minimumApplied = applied.minimumApplied();
         row.effectiveFrom = version.effectiveFrom();
+        row.reversed = version.reversed();
         return row;
     }
 
@@ -105,7 +114,7 @@ public final class PolicyEntityMapper {
                 new Money(row.insuredValue),
                 new RatedPremium(new Money(row.annualPremium), applied),
                 row.effectiveFrom,
-                false);
+                row.reversed);
     }
 
     private static PremiumMovement toMovement(PremiumMovementEntity row) {
