@@ -132,7 +132,7 @@ sequenceDiagram
 2. `idempotency_record` is unique by agent and key, and stores the operation, a hash of path and body, and the policy ID. A repeat
    returns the current state of that policy, the original status and `Idempotency-Replayed: true`. Records are kept.
 3. The database is the last defence: `policy.quote_id` is unique, and aggregates have `@Version`. These errors become
-   `CONCURRENT_CHANGE`.
+   `CONCURRENT_CHANGE`. The persistence adapter turns a repeated unique key into `DuplicateKeyException`, because Hibernate does not distinguish it.
 4. `ETag` is the aggregate version in quotes, for example `"1"`.
 
 ### Data
@@ -209,8 +209,9 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 
 - `<checkout>` is the first 6 characters of the SHA-256 of the absolute path of the checkout. Two checkouts with the same slot share the
   port, so only one can run, but never the data.
-- A test that needs a second copy at the same time uses its own slot + 100, never a fixed slot: a parallel story may be using it. It
-  removes both copies at the end, also after a failure.
+- A test of `run.sh` uses its own slot + 100, and + 200 for a second copy: ports 8180 to 8370, which no other copy uses. Never a fixed slot, because a
+  parallel story may be using it, and never its own slot, because `reset` would delete the data of a person who is using the application. It
+  removes its copies at the end, also after a failure.
 - Each copy has its own PostgreSQL container and volume. Integration tests use Testcontainers with random ports.
 - The database password is random, created on the first run in `.local/<project>.env`, which Git ignores. If the volume exists and the file
   does not, `run.sh` deletes nothing: it exits 1 and says that `./run.sh reset` deletes the data. Only `reset` deletes data of `run.sh`.
@@ -247,6 +248,18 @@ ARC-15 cannot pass before E04. If E04 is not built, the final report must show i
 
 Java 25. Latest stable Spring Boot 4, Angular, PostgreSQL and Nginx on the day E01 is built, then locked: Maven wrapper and parent version,
 `package-lock.json`, images by version and digest.
+
+### Checked before building
+
+Tested on the development machine on 2026-12-23, so that E01 does not have to find them out:
+
+| Fact | Consequence |
+|---|---|
+| `openapi-typescript` 7 accepts only TypeScript 5, Angular 22 needs 6. `npm install` fails | `"overrides": {"openapi-typescript": {"typescript": "$typescript"}}`. With it, the contract generates correctly |
+| Node 25 is outside the versions that Angular 22 supports. Creating, building and testing an application work, with warnings | The scripts do not fail because of it. The image is built with Node 24, a supported version |
+| The Docker engine cannot mount files from the temporary folder of the system, where the harness proves the evals | No bind mounts, in Compose or in tests. Configuration is copied into images |
+| The PostgreSQL 18 image keeps its data under `/var/lib/postgresql`, not `/var/lib/postgresql/data` | The volume goes there. It runs with `user: postgres`, a read-only root and `tmpfs` in `/tmp` and `/var/run/postgresql` |
+| Nginx 1.30 without root finds the API again after a stop and a start, and answers `503` in about 2 s meanwhile | `resolver 127.0.0.11 valid=5s`, `zone`, `resolve`, `proxy_connect_timeout 2s`, temporary paths in `/tmp` |
 
 ## Work plan
 
