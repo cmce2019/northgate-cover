@@ -237,6 +237,7 @@ export interface components {
         };
         ReviewQuoteRequest: {
             decision: components["schemas"]["ReviewDecision"];
+            /** @description Trimmed before the check. No control characters except line breaks and tabs */
             comment: string;
         };
         Quote: {
@@ -306,11 +307,13 @@ export interface components {
             insuredValue: components["schemas"]["AmountInput"];
             /** Format: date */
             effectiveDate: string;
+            /** @description Trimmed before the check. No control characters except line breaks and tabs */
             reason: string;
         };
         CancelPolicyRequest: {
             /** Format: date */
             effectiveDate: string;
+            /** @description Trimmed before the check. No control characters except line breaks and tabs */
             reason: string;
         };
         /** @description Rate and rules used to price this version */
