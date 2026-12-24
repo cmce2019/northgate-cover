@@ -19,7 +19,9 @@ import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaField;
+import com.tngtech.archunit.core.domain.JavaFieldAccess.AccessType;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.JavaType;
 import com.tngtech.archunit.core.domain.properties.CanBeAnnotated;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -27,14 +29,17 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * The ARC rules of .claude/rules/backend-architecture.md that ArchUnit can check. ARC-12 needs a database and is in
- * {@link ArchitectureTest}. Every rule passes when no class matches it, because modules appear story by story.
+ * The ARC rules of .claude/rules/backend-architecture.md that ArchUnit can check. ARC-9 and ARC-12 need a database and
+ * are in {@link ArchitectureTest}. Every rule passes when no class matches it, because modules appear story by story.
  */
 final class ArchitectureRules {
 
@@ -52,7 +57,8 @@ final class ArchitectureRules {
             Map.entry("ARC-7", noFloatingPoint()),
             Map.entry("ARC-8", constructorInjection()),
             Map.entry("ARC-11", databaseOnlyInPersistence()),
-            Map.entry("ARC-13", writesOnlyThroughSave()));
+            Map.entry("ARC-13", writesOnlyThroughSave()),
+            Map.entry("ARC-14", immutableCollections()));
 
     private ArchitectureRules() {}
 
@@ -145,6 +151,15 @@ final class ArchitectureRules {
                         .should(be("a write with another name than save", otherWrite)),
                 classes().that(describe("write to the database", ArchitectureRules::writesToDatabase))
                         .should(implementSaveInPersistence()));
+    }
+
+    private static List<ArchRule> immutableCollections() {
+        DescribedPredicate<JavaClass> givesItsState = describe("are records, in domain or api, or implement a port", c ->
+                !c.isInterface() && (c.isRecord() || inLayer("domain", "api").test(c)
+                        || c.getAllRawInterfaces().stream().anyMatch(inLayer("domain", "application", "api"))));
+        return List.of(
+                classes().that(describe("are records", JavaClass::isRecord)).should(keepOnlyCopiesOfCollections()),
+                classes().that(givesItsState).should(returnOnlyImmutableCollections()));
     }
 
     // Where a class is
@@ -247,6 +262,34 @@ final class ArchitectureRules {
         };
     }
 
+    private static ArchCondition<JavaClass> keepOnlyCopiesOfCollections() {
+        return new ArchCondition<>("copy every collection they receive") {
+            @Override
+            public void check(JavaClass c, ConditionEvents events) {
+                c.getFields().stream()
+                        .filter(f -> isCollection(f.getRawType()) && !f.getModifiers().contains(JavaModifier.STATIC))
+                        .filter(f -> !holdsImmutable(f))
+                        .forEach(f -> events.add(SimpleConditionEvent.violated(c,
+                                f.getFullName() + " keeps a collection without List.copyOf, Set.copyOf or Map.copyOf")));
+            }
+        };
+    }
+
+    private static ArchCondition<JavaClass> returnOnlyImmutableCollections() {
+        return new ArchCondition<>("return only immutable collections") {
+            @Override
+            public void check(JavaClass c, ConditionEvents events) {
+                c.getMethods().stream()
+                        .filter(m -> isCollection(m.getRawReturnType()))
+                        .filter(m -> Stream.of(JavaModifier.PRIVATE, JavaModifier.ABSTRACT, JavaModifier.SYNTHETIC)
+                                .noneMatch(m.getModifiers()::contains))
+                        .filter(m -> !returnsImmutable(m))
+                        .forEach(m -> events.add(SimpleConditionEvent.violated(c,
+                                m.getFullName() + " returns a collection that can be changed")));
+            }
+        };
+    }
+
     private static <T extends CanBeAnnotated> ArchCondition<T> be(String text, DescribedPredicate<? super T> predicate) {
         return new ArchCondition<>("be " + text) {
             @Override
@@ -259,6 +302,76 @@ final class ArchitectureRules {
     private static DescribedPredicate<JavaAnnotation<?>> annotationThatIs(String... names) {
         return describe("is or contains " + String.join(" or ", names), a -> Arrays.stream(names)
                 .anyMatch(n -> a.getRawType().getName().equals(n) || a.getRawType().isMetaAnnotatedWith(n)));
+    }
+
+    // Collections. Bytecode does not show which list is returned, so a method passes if it makes an immutable one.
+
+    private static boolean isCollection(JavaClass type) {
+        return type.isAssignableTo(Collection.class) || type.isAssignableTo(Map.class);
+    }
+
+    private static boolean returnsImmutable(JavaMethod method) {
+        if (immutableCopies(method) > 0 || method.getAccessesFromSelf().stream().anyMatch(ArchitectureRules::asksTheProduct)) {
+            return true;
+        }
+        List<JavaField> fields = method.getFieldAccesses().stream()
+                .filter(a -> a.getAccessType() == AccessType.GET && isCollection(a.getTarget().getRawType()))
+                .flatMap(a -> a.getTarget().resolveMember().stream())
+                .toList();
+        return !fields.isEmpty() && fields.stream().allMatch(ArchitectureRules::holdsImmutable);
+    }
+
+    /** Every place that sets the field makes one immutable collection for each collection that it sets. */
+    private static boolean holdsImmutable(JavaField field) {
+        return field.getAccessesToSelf().stream()
+                .filter(a -> a.getAccessType() == AccessType.SET)
+                .map(JavaAccess::getOrigin)
+                .allMatch(origin -> {
+                    long set = origin.getFieldAccesses().stream()
+                            .filter(a -> a.getAccessType() == AccessType.SET && isCollection(a.getTarget().getRawType()))
+                            .map(a -> a.getTarget().getFullName()).distinct().count();
+                    boolean wraps = origin.getAccessesFromSelf().stream()
+                            .anyMatch(a -> a.getTarget().getName().startsWith("unmodifiable"));
+                    boolean createsMutable = origin.getConstructorCallsFromSelf().stream()
+                            .anyMatch(a -> isCollection(a.getTargetOwner()));
+                    return immutableCopies(origin) >= set && (wraps || !createsMutable);
+                });
+    }
+
+    private static long immutableCopies(JavaCodeUnit unit) {
+        return unit.getAccessesFromSelf().stream()
+                .filter(a -> makesImmutable(a) || helper(unit, a).stream().anyMatch(h -> reachesImmutable(h, new HashSet<>())))
+                .count();
+    }
+
+    private static boolean reachesImmutable(JavaCodeUnit unit, Set<JavaCodeUnit> seen) {
+        return seen.add(unit) && unit.getAccessesFromSelf().stream()
+                .anyMatch(a -> makesImmutable(a) || helper(unit, a).stream().anyMatch(h -> reachesImmutable(h, seen)));
+    }
+
+    /** The called method, if it is in the same class. */
+    private static Optional<JavaCodeUnit> helper(JavaCodeUnit unit, JavaAccess<?> access) {
+        return access.getTargetOwner().equals(unit.getOwner()) && access.getTarget() instanceof CodeUnitAccessTarget target
+                ? target.resolveMember().map(JavaCodeUnit.class::cast) : Optional.empty();
+    }
+
+    private static boolean makesImmutable(JavaAccess<?> access) {
+        String name = access.getTarget().getName();
+        return switch (access.getTargetOwner().getName()) {
+            case "java.util.List", "java.util.Set", "java.util.Map" -> Set.of("of", "copyOf", "ofEntries").contains(name);
+            case "java.util.Collections" -> name.matches("(unmodifiable|empty|singleton).*");
+            case "java.util.stream.Stream" -> name.equals("toList");
+            case "java.util.stream.Collectors" -> name.startsWith("toUnmodifiable");
+            default -> false;
+        };
+    }
+
+    /** Another product class that this rule checks too. Never Spring Data or an entity: their lists can be changed. */
+    private static boolean asksTheProduct(JavaAccess<?> access) {
+        JavaClass owner = access.getTargetOwner();
+        return owner.getPackageName().startsWith(ROOT) && !owner.equals(access.getOriginOwner())
+                && (owner.isRecord() || inLayer("domain", "application", "api").test(owner))
+                && access.getTarget() instanceof CodeUnitAccessTarget target && isCollection(target.getRawReturnType());
     }
 
     // Writes

@@ -1,6 +1,7 @@
 package architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import com.northgate.acceptance.Postgres;
@@ -13,11 +14,17 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -87,6 +94,61 @@ class ArchitectureTest {
             } finally {
                 manager.getTestContext().markApplicationContextDirty(null);
             }
+        }
+    }
+
+    @Test
+    void ARC_14_finds_each_kind_of_class_in_its_patch(@TempDir Path folder) throws IOException {
+        JavaClasses classes = new ClassFileImporter().importPath(compilePatch(PATCHES.resolve("ARC-14.patch"), folder));
+
+        assertThat(String.join("\n", violations("ARC-14", classes)))
+                .contains("EvalAggregate.items", "EvalResult.items", "EvalAdapter.findNames");
+    }
+
+    /** One movement and the migrations of the product. Without a trigger, one of the statements changes it. */
+    @Test
+    void NFR1_AC2_ARC_9_a_movement_cannot_be_changed_or_deleted() throws SQLException {
+        try (PostgreSQLContainer database = Postgres.create()) {
+            database.start();
+            Flyway.configure().dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())
+                    .load().migrate();
+            try (Connection connection = DriverManager.getConnection(
+                    database.getJdbcUrl(), database.getUsername(), database.getPassword());
+                    Statement sql = connection.createStatement()) {
+                addMovementWithoutPolicy(sql);
+                String before = movements(sql);
+                for (String change : List.of("update premium_movement set amount = 0", "delete from premium_movement",
+                        "truncate premium_movement", "truncate policy cascade")) {
+                    Throwable rejected = catchThrowable(() -> sql.execute(change));
+                    if (rejected == null || !rejected.getMessage().contains("premium_movement")) {
+                        fail("ARC-9 violated: \"" + change + "\" gives " + rejected);
+                    }
+                    assertThat(movements(sql)).as(change).isEqualTo(before);
+                }
+            }
+        }
+    }
+
+    /** The role skips foreign keys, so this needs no policy and does not depend on the columns of its table. */
+    private static void addMovementWithoutPolicy(Statement sql) {
+        try {
+            sql.execute("set session_replication_role = replica");
+            sql.execute("""
+                    insert into premium_movement (id, policy_id, number, type, effective_date, amount, reason,
+                        recorded_by_id, recorded_by_name, recorded_at)
+                    values (gen_random_uuid(), gen_random_uuid(), 1, 'ISSUE', '2026-12-23', 630.00, 'Issued',
+                        'agent-a', 'Agent A', now())
+                    """);
+            sql.execute("set session_replication_role = origin");
+        } catch (SQLException e) {
+            fail("ARC-9 violated: a movement cannot be stored: " + e.getMessage(), e);
+        }
+    }
+
+    private static String movements(Statement sql) throws SQLException {
+        try (ResultSet rows = sql.executeQuery("select jsonb_agg(to_jsonb(m))::text from premium_movement m")) {
+            rows.next();
+            return rows.getString(1);
         }
     }
 
