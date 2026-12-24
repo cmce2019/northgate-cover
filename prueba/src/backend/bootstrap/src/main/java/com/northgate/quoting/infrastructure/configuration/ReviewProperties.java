@@ -1,8 +1,8 @@
 package com.northgate.quoting.infrastructure.configuration;
 
-import com.northgate.quoting.domain.HighRiskBusinessCondition;
-import com.northgate.quoting.domain.HighValueCondition;
-import com.northgate.quoting.domain.ReviewRule;
+import com.northgate.quoting.domain.review.HighRiskBusinessCondition;
+import com.northgate.quoting.domain.review.HighValueCondition;
+import com.northgate.quoting.domain.review.ReviewRule;
 import com.northgate.rating.api.BusinessType;
 import com.northgate.shared.Money;
 import java.math.BigDecimal;

@@ -1,13 +1,13 @@
 package com.northgate.app;
 
-import com.northgate.quoting.application.CurrentAgent;
+import com.northgate.quoting.application.port.CurrentAgent;
 import org.springframework.stereotype.Component;
 
 /**
  * The agent until there is a login. It never reads the request, because an unverified header would look like proof.
  */
 @Component
-class ConfiguredAgent implements CurrentAgent, com.northgate.policy.application.CurrentAgent {
+class ConfiguredAgent implements CurrentAgent, com.northgate.policy.application.port.CurrentAgent {
 
     private final NorthgateProperties.Agent agent;
 
