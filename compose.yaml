@@ -50,9 +50,10 @@ services:
       DB_HOST: db
       DB_USER: northgate
       DB_PASSWORD: ${DB_PASSWORD:-}
-      # How beforeMigrate.sql gets the password of the user of the backend. Not spring.flyway.jdbc-properties: Spring
-      # ignores them when spring.flyway.url is set.
-      SPRING_FLYWAY_INITSQLS: set northgate.app_password = '${DB_APP_PASSWORD:-}'
+      # The step gives PostgreSQL only its SCRAM verifier. Not SPRING_FLYWAY_INITSQLS, which would hold it in clear.
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-}
+      # Without the detail, an error of a migration does not put a rejected row, such as a business name, into the log.
+      SPRING_FLYWAY_URL: jdbc:postgresql://db:5432/northgate?logServerErrorDetail=false
     depends_on:
       db:
         condition: service_healthy
