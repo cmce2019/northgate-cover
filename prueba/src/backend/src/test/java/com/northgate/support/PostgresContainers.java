@@ -10,15 +10,19 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.UnknownHostException;
+import java.sql.SQLException;
 import java.util.Objects;
+import java.util.Properties;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntSupplier;
+import org.testcontainers.containers.ContainerLaunchException;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
  * The only place that creates a PostgreSQL container, with the image that compose.yaml uses. A port can be taken
- * between its choice and its use, so the start of the container is tried again. Never a test.
+ * between its choice and its use, so the start of the container is tried again. Never a test. A container only
+ * counts as started when its database answers on the published port.
  */
 public final class PostgresContainers {
 
@@ -28,6 +32,10 @@ public final class PostgresContainers {
     private static final int AFTER_LAST_FIXED_PORT = 30_000;
 
     private static final int CONNECT_TIMEOUT_MILLIS = 1_000;
+    // Colima needs a moment to publish a port, so the connection is tried again until this limit.
+    private static final int FIRST_CONNECTION_TIMEOUT_SECONDS = 10;
+    // One try: without this limit, a program that never answers would block it for ever.
+    private static final String LOGIN_TIMEOUT_SECONDS = "2";
 
     private PostgresContainers() {}
 
@@ -38,7 +46,8 @@ public final class PostgresContainers {
             throw new IllegalStateException(
                     "The system property postgres.image must name the image of db in compose.yaml");
         }
-        return new PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres"))
+        return new AnsweringContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres"))
+                .withConnectTimeoutSeconds(FIRST_CONNECTION_TIMEOUT_SECONDS)
                 .withStartupAttempts(START_ATTEMPTS);
     }
 
@@ -94,6 +103,31 @@ public final class PostgresContainers {
             return true;
         } catch (IOException e) {
             return false;
+        }
+    }
+
+    /**
+     * Testcontainers reads the log through Docker, never through the published port. With Colima, another program of
+     * the Mac can have that port, and Docker does not notice it. One connection finds out, in every attempt.
+     */
+    private static final class AnsweringContainer extends PostgreSQLContainer {
+
+        private AnsweringContainer(DockerImageName image) {
+            super(image);
+        }
+
+        // Not waitingFor: it would replace the wait for the log and its limit.
+        @Override
+        protected void waitUntilContainerStarted() {
+            super.waitUntilContainerStarted();
+            Properties properties = new Properties();
+            properties.setProperty("loginTimeout", LOGIN_TIMEOUT_SECONDS);
+            try {
+                // It adds user and password, which another PostgreSQL rejects.
+                createConnection("", properties).close();
+            } catch (SQLException e) {
+                throw new ContainerLaunchException("PostgreSQL does not answer on " + getJdbcUrl(), e);
+            }
         }
     }
 }
