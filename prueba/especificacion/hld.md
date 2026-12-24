@@ -54,7 +54,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
 | RISK-8 | A reviewer cannot run or understand the delivery | S08, S09 |
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12 |
-| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, S07 |
+| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, S07, S14 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
 
 ## Backend
@@ -141,12 +141,14 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
 | Type | Behaviour |
 |---|---|
 | `Quote` | `Quote.create(id, request, creator, now, today, rules, ReviewRule reviewRule, PremiumRating rating)` (`reviewRule` from S07), `review(decision, comment, agent, now, today)`, `convert(policyId, number, today)`, `status(today)` |
-| `Policy` | `Policy.issueFrom(id, number, convertedQuote, author, now, movementIds)`, `endorse(insuredValue, effectiveDate, reason, author, now, today, movementIds, PremiumRating rating)`, `cancel(effectiveDate, reason, author, now, today, movementIds)`, `status(today)`, `versionInForceOn(date)`, `versions()`, `movements()` |
+| `Policy` | `Policy.issueFrom(id, number, convertedQuote, author, now, movementIds)`, `endorse(insuredValue, effectiveDate, reason, author, now, today, movementIds, PremiumRating rating)`, `cancel(effectiveDate, reason, author, now, today, movementIds)`, `status(today)`, `versionInForceOn(date)`, `noPremiumReasonOn(date)` and `versionStatesOn(date)` (S05), `versions()`, `movements()` |
 | `Term` | `startingOn`, `days`, `daysRemainingFrom`, `proRata(Money, LocalDate)` |
 
 - `now` is the recording time in UTC. `movementIds` is a `Supplier<MovementId>`, because a cancellation can add several movements.
 - The version in force on a date is the one with the highest number whose `effectiveFrom` is not after it. This also decides between
   two changes on the same day. There is none outside the term or from `cancelledFrom`, so a version that starts on that date is not reversed, but never comes into force.
+- Only `Policy` decides the state of a version: `REVERSED`, `IN_FORCE`, `SCHEDULED` if it starts later and is in force on its own first day, or `NOT_IN_FORCE`.
+  The API sends it as `state` of each version, in place of `inForceToday` and `reversed`, and the page only translates it (S05).
 - `Quote.create` and `Policy.endorse` receive the `PremiumRating` interface, not a premium, and call it only after their own checks of
   state and dates. `rate` rejects a value outside the limits, so calling it earlier would return the wrong error. The use case passes
   the interface and never calls it.
@@ -154,7 +156,7 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
   same effective date. Then it adds the `CANCELLATION` movement, from the premium of `versionInForceOn(date)`. It never recalculates the
   reversed amounts, and never removes a version or movement. All of it is one change of the aggregate and one transaction.
 - `policy_version.reversed` is stored. A cancellation sets it for the versions it reverses, and so does undoing an endorsement (S12).
-  From S12, `versionInForceOn` and the date of the latest endorsement ignore reversed versions. A version is never reversed twice.
+  `versionInForceOn` ignores reversed versions from S05, and the date of the latest endorsement from S12. A version is never reversed twice.
 - Proportional amounts start from annual premiums already rounded to two decimals. They multiply first and divide once: `amount x days remaining / days in term`, `HALF_UP`, two decimals.
 - `reference/DomainReference.java` gives the expected results. It is an example, not product code.
 
@@ -191,7 +193,9 @@ sequenceDiagram
    movement are added, and a forced increment can add two: see the tables in `stories/S03.md` and `stories/S04.md`.
 5. Every wait has a maximum (S13): 3 s for a lock, 5 s for a transaction, 2 s for a connection, 6 s for an answer of the database. Each API instance has 10
    connections and runs at most 5 saves at once, so saves that wait for one policy never stop the reads. Nginx waits at most 10 s for an instance. A lock that
-   does not come gives `CONCURRENT_CHANGE`, every other limit `SERVICE_UNAVAILABLE`. After a 503 the save may have been stored: the same key tells.
+   does not come gives `CONCURRENT_CHANGE`, every other limit `SERVICE_UNAVAILABLE`.
+6. Every `save` of a repository writes at once, and the commit only confirms. A commit that fails gives `SERVICE_UNAVAILABLE` for every save (S13). After a 503 the change may have been stored: the same key tells.
+   A review and a new quote have no key: a repeated review gives `QUOTE_ALREADY_REVIEWED`, and a repeated creation can add a second quote.
 
 ### Data protection
 
@@ -218,7 +222,7 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
 | Request completed or rejected by a rule | `INFO`, with the error code if there is one | `RequestLog` in `app/web`, called by `CorrelationFilter` (S14) |
 | Request answered with 409, 412 or 5xx | `WARN`, with the error code | The same |
 | Unexpected error | `ERROR`, once, with the cause | `ProblemAdvice` (E02) |
-| Transaction that saves ends | `INFO` if committed or rejected by a rule, else `WARN`. With `outcome` and the IDs it changed | Adapter of `OperationLog` in `app` (S15) |
+| Transaction that saves ends | `INFO` if committed or rejected by a rule, `WARN` for a conflict or a failure. With `outcome` and the IDs it changed | Adapter of `OperationLog` in `app` (S15) |
 | Request answered by Nginx itself, such as 429 | Line of the Nginx access log | Nginx (S14) |
 
 - JSON on the console, one object per line, except the start messages of Nginx and the log of PostgreSQL. `correlationId` joins the line of Nginx, the lines of the API and the error the agent sees.
@@ -226,7 +230,8 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
 - To follow one change: `correlationId` joins all the transactions of a request, `idempotencyKey` joins a request and its retries, and `policyId` or
   `quoteId` joins everything that happened to one policy or quote. `movementIds` leads to the audit trail in the database.
 - `domain` and controllers do not log. A use case that saves reports its operation and IDs to the port `OperationLog`, and never uses a logger. The line is
-  written after the transaction ends, so a log never says that something was saved when it was rolled back.
+  written after the transaction ends, so a log never says that something was saved when it was rolled back. When the commit itself fails the line says `UNKNOWN`: Spring
+  reports a rollback also when the database stored the change and only its answer was lost.
 - An error is thrown, and logged once where it is answered.
 - Never in a log: request bodies, query strings, business names, reasons, comments, agent names or tokens.
 - No log server in this delivery. Splunk, or any tool that collects the console output of containers, can index the JSON without a change in the code.
@@ -244,7 +249,7 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
 
 - No foreign key from `policy.quote_id` to `quote`: modules do not read each other's tables. Sequence `policy_number_seq` gives the number.
 - The trigger blocks `UPDATE` and `DELETE` per row and `TRUNCATE` per statement. Someone who owns the table can still remove it.
-- `GET /policies/{id}` loads the aggregate, not a query port: it returns the same body as a change, and `Policy` decides which version is in force. Query ports
+- `GET /policies/{id}` loads the aggregate, not a query port: it returns the same body as a change, and `Policy` decides the state of each version. Query ports
   are for lists.
 - Expired is never stored. Search turns a status into date conditions in the persistence adapter, and one test checks that the
   result agrees with `Policy.status` on the days around every limit.
@@ -284,7 +289,7 @@ use the `domain` of a module. `quoting` and `policy` each declare it with the sa
 
 The home page `/` shows the state of the service in E01. It is `core/home/`, and it
 uses `core/layout/service-status`. S06 deletes the page, redirects `/` to `/policies` in `app.routes.ts` and shows the same component in the
-footer of `core/layout/`. The text `Service: available` stays visible at `/`, so the tests of E01 and E02 keep passing.
+footer of `app.ts`, on every page. The text `Service: available` stays visible at `/`. A few tests of earlier stories change for this, see the list in `stories/S06.md`.
 After issuing, the quote page navigates to the policy by URL, so the features do not import each other.
 
 ## Run and verify
@@ -394,7 +399,7 @@ and a history. It only informs, it never stops a merge. It gets the coverage fro
 ```mermaid
 flowchart LR
   E01 --> E02 --> E03 --> S01 --> S02 --> S03 --> S04 --> S05 --> S08
-  S02 --> S06 --> S08
+  S05 --> S06 --> S08
   S02 --> S07 --> S08
   S07 --> S05
   S07 --> E04 --> S09
@@ -422,8 +427,8 @@ flowchart LR
   S09 --> S10
 ```
 
-S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe, and adds one field to `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12 and S17 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12 and S17 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
@@ -472,6 +477,8 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | After a database restart, for up to about 10 s one API instance can answer 503 while the other already works | Each one finds the database again by itself, and nothing is lost (E16) |
 | With Colima, Ryuk (the cleanup container of Testcontainers) or a container of `NginxErrorsTest` can get a port that a Mac program has, and the checks fail | Rare and loud, never a false pass. Testcontainers offers no retry for Ryuk (E17) |
 | Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
+| Nginx holds about 4,000 connections at once. With 4,000 new ones it drops about 1 in 10, without an answer. 2,000 were all answered (S14) | A browser opens about 6. The limit of requests does not count connections. A limit per address would also affect an office behind one address |
+| With Colima, all copies together share about 1,000 connections, and more are dropped | Only tests open so many. S14 makes them use 50 |
 | Agents behind one internet address share the limit of 50 requests per second | Enough for normal use of one office. After E04 the limit can be per agent |
 | While one policy is stuck, saves of other policies on the same API instance may get `SERVICE_UNAVAILABLE` for a few seconds | Reads keep working, nothing is lost, and the same request can be sent again. A queue per policy would be more complex |
 | A frozen API instance costs one request in about 10 s up to 10 s. A `GET` then goes to the other instance, a `POST` gets 503 | Nginx cannot know that it is frozen without asking. A `POST` is never sent twice (S13) |
