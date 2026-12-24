@@ -21,6 +21,8 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
@@ -42,6 +44,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 class ArchitectureTest {
 
     private static final Path PATCHES = Path.of("../../tests/evals");
+    private static final Pattern SOURCE = Pattern.compile("(?:.*/)?src/main/java/(.+)\\.java");
     private static final JavaClasses PRODUCT = new ClassFileImporter()
             .withImportOption(new ImportOption.DoNotIncludeTests()).importPackages("com.northgate");
 
@@ -61,6 +64,17 @@ class ArchitectureTest {
     @Test
     void E01_AC6_rules_see_the_product() {
         assertThat(PRODUCT.contain(NorthgateApplication.class)).isTrue();
+    }
+
+    @Test
+    void S21_AC3_rules_see_every_class_of_every_project() throws IOException {
+        List<String> notSeen = new ArrayList<>();
+        for (String type : sourceTypes()) {
+            if (!PRODUCT.contain(type)) {
+                notSeen.add(type);
+            }
+        }
+        assertThat(notSeen).as("classes that no rule checks").isEmpty();
     }
 
     /** The harness adds each patch to the product. This is the fast version of that proof, on every run. */
@@ -173,7 +187,19 @@ class ArchitectureTest {
         return found;
     }
 
-    private static Path compilePatch(Path patch, Path folder) throws IOException {
+    private static List<String> sourceTypes() throws IOException {
+        List<String> types = new ArrayList<>();
+        for (String file : ProjectLayoutTest.files(ProjectLayoutTest.BACKEND, ".java")) {
+            Matcher source = SOURCE.matcher(file);
+            if (source.matches()) {
+                types.add(source.group(1).replace('/', '.'));
+            }
+        }
+        assertThat(types).contains(NorthgateApplication.class.getName());
+        return types;
+    }
+
+    static Path compilePatch(Path patch, Path folder) throws IOException {
         List<String> sources = new ArrayList<>();
         StringBuilder content = new StringBuilder();
         Path file = null;

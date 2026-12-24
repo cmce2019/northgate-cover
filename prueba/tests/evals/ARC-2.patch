@@ -1,9 +1,9 @@
-diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalName.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalName.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/model/EvalName.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/model/EvalName.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalName.java
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/model/EvalName.java
 @@ -0,0 +1,9 @@
-+package com.northgate.evalviolation.domain;
++package com.northgate.evalviolation.domain.model;
 +
 +import org.springframework.util.StringUtils;
 +

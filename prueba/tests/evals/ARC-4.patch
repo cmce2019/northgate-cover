@@ -1,23 +1,23 @@
-diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalRepository.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalRepository.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/repository/EvalRepository.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/repository/EvalRepository.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalRepository.java
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/repository/EvalRepository.java
 @@ -0,0 +1,7 @@
-+package com.northgate.evalviolation.domain;
++package com.northgate.evalviolation.domain.repository;
 +
 +import java.util.Optional;
 +
 +public interface EvalRepository {
 +    Optional<String> findByName(String name);
 +}
-diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/infrastructure/web/EvalController.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/infrastructure/web/EvalController.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/web/controller/EvalController.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/web/controller/EvalController.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/infrastructure/web/EvalController.java
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/web/controller/EvalController.java
 @@ -0,0 +1,18 @@
-+package com.northgate.evalviolation.infrastructure.web;
++package com.northgate.evalviolation.infrastructure.web.controller;
 +
-+import com.northgate.evalviolation.domain.EvalRepository;
++import com.northgate.evalviolation.domain.repository.EvalRepository;
 +import org.springframework.beans.factory.ObjectProvider;
 +import org.springframework.web.bind.annotation.RestController;
 +
