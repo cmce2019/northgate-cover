@@ -15,7 +15,7 @@ class PolicyResponseTest {
         var response = new PolicyResponse(
                 null, null, null, null, null, null, null, null, null, null, null, versions, movements);
 
-        versions.add(new PolicyResponse.VersionResponse(1, null, null, null, false, false, null));
+        versions.add(new PolicyResponse.VersionResponse(1, null, null, null, null, null));
         movements.add(new PolicyResponse.MovementResponse(null, null, null, null, null, null, null));
 
         assertThat(response.versions()).isEmpty();
