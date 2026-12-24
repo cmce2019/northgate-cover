@@ -154,7 +154,7 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
   same effective date. Then it adds the `CANCELLATION` movement, from the premium of `versionInForceOn(date)`. It never recalculates the
   reversed amounts, and never removes a version or movement. All of it is one change of the aggregate and one transaction.
 - `policy_version.reversed` is stored. A cancellation sets it for the versions it reverses, and so does undoing an endorsement (S12).
-  `versionInForceOn` and the date of the latest endorsement ignore reversed versions, and a version is never reversed twice.
+  From S12, `versionInForceOn` and the date of the latest endorsement ignore reversed versions. A version is never reversed twice.
 - Proportional amounts start from annual premiums already rounded to two decimals. They multiply first and divide once: `amount x days remaining / days in term`, `HALF_UP`, two decimals.
 - `reference/DomainReference.java` gives the expected results. It is an example, not product code.
 
@@ -187,8 +187,8 @@ sequenceDiagram
    returns the current state of that policy, the original status and `Idempotency-Replayed: true`. Records are kept.
 3. The database is the last defence: `policy.quote_id` is unique, and aggregates have `@Version`. These errors become
    `CONCURRENT_CHANGE`. The persistence adapter turns a repeated unique key into `DuplicateKeyException`, because Hibernate does not distinguish it.
-4. `ETag` is the aggregate version in quotes, for example `"1"`. It grows by one with each endorsement. Hibernate does not do that by itself when only a version and a
-   movement are added: see the table in `stories/S03.md`.
+4. `ETag` is the aggregate version in quotes, for example `"1"`. It grows by one with each endorsement or cancellation. Hibernate does not do that by itself when only a version and a
+   movement are added, and a forced increment can add two: see the tables in `stories/S03.md` and `stories/S04.md`.
 5. Every wait has a maximum (S13): 3 s for a lock, 5 s for a transaction, 2 s for a connection. Each API instance has 10 connections and runs at
    most 5 saves at once, so saves that wait for one policy never stop the reads. Nginx waits at most 10 s for an instance.
 
