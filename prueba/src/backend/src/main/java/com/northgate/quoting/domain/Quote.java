@@ -18,6 +18,7 @@ public final class Quote {
     private final Agent createdBy;
     private final Instant createdAt;
     private final List<ReviewReason> reviewReasons;
+    private Review review;
     private IssuedPolicy policy;
 
     private Quote(
@@ -62,6 +63,7 @@ public final class Quote {
     /**
      * A stored quote. Nothing is checked or calculated again.
      *
+     * @param review {@code null} when nobody reviewed the quote
      * @param policy {@code null} when the quote was not issued
      */
     public static Quote restore(
@@ -72,8 +74,10 @@ public final class Quote {
             Agent createdBy,
             Instant createdAt,
             List<ReviewReason> reviewReasons,
+            Review review,
             IssuedPolicy policy) {
         Quote quote = new Quote(id, request, premium, validUntil, createdBy, createdAt, reviewReasons);
+        quote.review = review;
         quote.policy = policy;
         return quote;
     }
@@ -107,6 +111,17 @@ public final class Quote {
     /** Empty when the quote needs no review. */
     public List<ReviewReason> reviewReasons() {
         return List.copyOf(reviewReasons);
+    }
+
+    public ReviewStatus reviewStatus() {
+        if (review != null) {
+            return review.decision() == ReviewDecision.APPROVED ? ReviewStatus.APPROVED : ReviewStatus.REJECTED;
+        }
+        return reviewReasons.isEmpty() ? ReviewStatus.NOT_REQUIRED : ReviewStatus.PENDING;
+    }
+
+    public Optional<Review> review() {
+        return Optional.ofNullable(review);
     }
 
     public Optional<IssuedPolicy> policy() {

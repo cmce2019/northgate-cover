@@ -159,6 +159,7 @@ class QuoteTest {
                 new Agent("z", "Agent Z"),
                 NOW,
                 List.of(REASON),
+                null,
                 new IssuedPolicy(POLICY_ID, "NC-000007"));
 
         assertThat(quote.premium()).isEqualTo(PREMIUM);
