@@ -18,6 +18,11 @@ export interface EndorsementInput {
   reason: string;
 }
 
+export interface CancellationInput {
+  effectiveDate: string;
+  reason: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class PoliciesApi {
   private readonly http = inject(HttpClient);
@@ -26,15 +31,33 @@ export class PoliciesApi {
     return this.http.get<Policy>(url(id), { observe: 'response' }).pipe(map(versioned));
   }
 
-  /** The same key makes a repeated request answer with the change already saved. */
   endorse(
     id: string,
     input: EndorsementInput,
     key: string,
     etag: string,
   ): Observable<VersionedPolicy> {
+    return this.change(`${url(id)}/endorsements`, input, key, etag);
+  }
+
+  cancel(
+    id: string,
+    input: CancellationInput,
+    key: string,
+    etag: string,
+  ): Observable<VersionedPolicy> {
+    return this.change(`${url(id)}/cancellation`, input, key, etag);
+  }
+
+  /** The same key makes a repeated request answer with the change already saved. */
+  private change(
+    path: string,
+    input: object,
+    key: string,
+    etag: string,
+  ): Observable<VersionedPolicy> {
     return this.http
-      .post<Policy>(`${url(id)}/endorsements`, input, {
+      .post<Policy>(path, input, {
         headers: { 'Idempotency-Key': key, 'If-Match': etag },
         observe: 'response',
       })
