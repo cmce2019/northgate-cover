@@ -15,7 +15,7 @@ implementation. Every component names the requirement or risk it covers, or it i
 |---|---|
 | Must | R01-R07, NFR1, NFR2, exact premiums, README, gradual commits, one command to start |
 | Should | OAuth 2.0, architecture and concurrency tests, CI running `verify.sh`, demo data, images published by CI, a production-like environment on local Kubernetes, deployment with Argo CD |
-| Could | k6 load test, metrics, dependency and image scanning |
+| Could | Temporary AKS environment created with Terraform, k6 load test, metrics, dependency and image scanning |
 | Won't | Kafka, Redis, microservices, Cosmos DB, event sourcing, full API gateway |
 
 Finish each level before starting the next.
@@ -101,6 +101,7 @@ requirements only cover quotes.
 | 004 | Direct calls in one transaction | Event-driven: nothing consumes the events | Another system needs policy changes: transactional outbox |
 | 005 | Docker Compose as the main way to run, Kubernetes for the local production-like environment | Kubernetes only: a reviewer may not have a cluster | Production deployment |
 | 007 | GitHub Actions tests and publishes, Argo CD deploys from Git | A deploy command: nothing corrects a manual change. A GitHub runner on the Mac: a public repository could run foreign code on it | A cluster that GitHub can reach, or several environments |
+| 008 | AKS created with Terraform, temporary and without public access | Bicep: only for Azure. Clicking in the portal: cannot be repeated or reviewed | It must stay on, or real users need it |
 
 ADR-003 is a deliberate addition: authentication is out of scope, but NFR1 needs a reliable author. Build it
 after R01-R07 and declare it in the README.
