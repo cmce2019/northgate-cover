@@ -1,0 +1,13 @@
+{
+  "base": "main",
+  "requirements": {"file": "prueba/ENUNCIADO.md", "pattern": "\\*\\*((?:NF)?R\\d+)"},
+  "spec_dir": "prueba/especificacion",
+  "stories": "prueba/especificacion/stories",
+  "documents": ["spec.md", "hld.md", "openapi.yaml", "adr"],
+  "rules": [".claude/rules/backend-architecture.md"],
+  "evals": "prueba/tests/evals/evals.json",
+  "protected": ["prueba/tests/", "prueba/ENUNCIADO.md", ".claude/"],
+  "commands": {"verify": "./verify.sh"},
+  "prove_when_changed": ["verify.sh", "prueba/tests/evals/", "prueba/tests/backend/architecture/", "prueba/src/backend/pom.xml"],
+  "limits": {"developers": 2, "ahead": 3, "attempts": 3, "turns": 150, "command_minutes": 30}
+}
