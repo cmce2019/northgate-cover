@@ -94,6 +94,16 @@ depends on it. ArchUnit allows exactly that: `app` may use `application` ports o
 The package `api` of a module is **not** the REST API and not a service layer. It has the few interfaces and records that other modules may use.
 `rating` has no controller and no database, and `policy` has no `api`. The names are examples: a story may choose a better one.
 
+From S21 each layer is a Maven project ([ADR-010](adr/010-one-project-per-layer.md)), so the compiler checks its direction. The packages keep the names of this table:
+
+| Project | Packages |
+|---|---|
+| `domain` | `shared`, and `domain` and `api` of each module |
+| `application` | `application` |
+| `persistence` | `infrastructure/persistence`, and the migrations |
+| `presentation` | `infrastructure/web`, and `app/web` |
+| `bootstrap` | The rest of `app`, and `infrastructure/configuration` |
+
 An endorsement goes through every layer:
 
 ```mermaid
@@ -429,6 +439,8 @@ flowchart LR
   E15 --> E17
   S06 --> S20
   S16 --> S20
+  S15 --> S21
+  S20 --> S21 --> S08
   E01 --> E16
   S04 --> S17
   S07 --> S17
