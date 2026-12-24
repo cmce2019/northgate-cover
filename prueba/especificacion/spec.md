@@ -111,7 +111,7 @@ shows the message of that code. "Today" is the business date in `Europe/Madrid`.
 | ID | Criterion |
 |---|---|
 | R05_AC1 | After R03_AC1 and R04_AC1 the page shows 2 versions and 3 movements in order: issue `630.00`, endorsement `376.96`, cancellation `-379.73`, each with type, effective date and amount |
-| R05_AC2 | The premium in force is the one of the version valid today. A version that starts later is shown separately with its date. A reversed version is shown as reversed and is never in force |
+| R05_AC2 | The premium in force is the one of the version valid today. A version that will come into force later is shown separately with its date. One that starts on the cancellation date never does, so it is shown as not in force. A reversed version is shown as reversed and is never in force |
 | R05_AC3 | There is no premium in force before the term starts, after it ends, or from the cancellation date. The page says which |
 | R05_AC4 | An unknown policy gives `POLICY_NOT_FOUND` and the page offers a way back to the search |
 
