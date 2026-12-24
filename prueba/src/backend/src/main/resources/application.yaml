@@ -6,6 +6,11 @@ spring:
       - optional:classpath:config/rating.yaml
       - optional:classpath:config/quoting.yaml
       - optional:classpath:config/review.yaml
+  mvc:
+    formcontent:
+      filter:
+        # The API has no forms. A broken form body would fail before the error format applies.
+        enabled: false
   web:
     resources:
       # The API has no files. An unknown path is then not found, whatever the method.

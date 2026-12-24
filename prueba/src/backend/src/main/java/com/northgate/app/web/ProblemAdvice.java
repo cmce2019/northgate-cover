@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.InvalidFormatException;
@@ -72,6 +74,12 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
     ResponseEntity<Object> concurrentChange(WebRequest request) {
         return answer(HttpStatus.CONFLICT, "CONCURRENT_CHANGE",
                 "Another change was saved at the same time. Load the data again and retry.", request);
+    }
+
+    /** Client errors that only show when something reads the request. Their messages repeat what was sent. */
+    @ExceptionHandler({InvalidParameterException.class, MultipartException.class})
+    ResponseEntity<Object> unreadable(WebRequest request) {
+        return malformed(request);
     }
 
     @ExceptionHandler
@@ -123,7 +131,7 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
             case 415 -> answer(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE",
                     "The content type is not supported.", request);
             default -> status.is4xxClientError()
-                    ? answer(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "The request cannot be read.", request)
+                    ? malformed(request)
                     : unexpected(exception, request);
         };
         // Keeps headers such as Allow.
@@ -131,6 +139,10 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
                 .headers(headers)
                 .headers(answer.getHeaders())
                 .body(answer.getBody());
+    }
+
+    private static ResponseEntity<Object> malformed(WebRequest request) {
+        return answer(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "The request cannot be read.", request);
     }
 
     private static String pathOf(JacksonException failure) {

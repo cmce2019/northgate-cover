@@ -10,11 +10,16 @@ record Problem(
         String title,
         int status,
         String detail,
-        String instance,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String instance,
         String code,
         String correlationId,
         Map<String, String> params,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<FieldProblem> errors) {
+
+    Problem {
+        params = Map.copyOf(params);
+        errors = List.copyOf(errors);
+    }
 
     record FieldProblem(String field, FieldCode code, String message) {}
 }
