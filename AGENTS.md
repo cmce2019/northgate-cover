@@ -12,10 +12,25 @@ Agents quote, issue, endorse and cancel small business policies. Java and Spring
 
 ## Commands
 
-The first enabler creates them.
-
 - `./run.sh`: starts everything with Docker Compose
 - `./verify.sh`: all checks. `./verify.sh backend|frontend|architecture` runs one part
+
+Commands run one thing, in `.claude/commands/<name>.md`. Use them instead of guessing the options of a tool:
+
+| Command | For |
+|---|---|
+| `/compile`, `/format` | Compile, or correct the format |
+| `/test` | One class, one part or everything |
+| `/start`, `/stop` | The local copy of the application |
+| `/migrate` | Apply the migrations and see which ones ran |
+
+Skills explain work that repeats and is easy to get wrong, in `.claude/skills/<name>/SKILL.md`. Read the one of your task before you start:
+
+| Skill | When |
+|---|---|
+| `new-migration` | A table, column, index, constraint or permission changes |
+| `change-api` | An endpoint, a payload or an error code changes |
+| `troubleshoot-app` | The application does not start, or answers with an error |
 
 ## Always
 

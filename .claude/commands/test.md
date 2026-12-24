@@ -1,0 +1,20 @@
+---
+description: Run one Java test class, the tests of the page, or a part of the checks
+argument-hint: "<TestClass[#method]> | page | architecture | backend | frontend | all"
+---
+Run the tests `$ARGUMENTS`. Docker must run. From the root of your checkout or worktree:
+
+- a Java class: `(cd prueba/src/backend && ./mvnw -B -ntp test -Dtest='<TestClass>')`
+- `page`: `(cd prueba/src/frontend && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci; } && npm test)`
+- `architecture`, `backend` or `frontend`: `./verify.sh <part>`
+- `all`: `./verify.sh`, with the longest timeout. If you were given an environment file, load it in the same command
+
+The Java tests must find Docker. If it is not Docker Desktop, for example Colima, put this first in the same command:
+
+```bash
+export DOCKER_HOST="${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}" TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+```
+
+Without an argument, run the smallest of these that covers the files changed since `main`.
+
+Report how many tests ran and each failure with its cause. Zero tests is a failure: the name is wrong. Do not change a test to make it pass.
