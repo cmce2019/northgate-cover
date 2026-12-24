@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { MatButton } from '@angular/material/button';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   catchError,
@@ -80,7 +81,15 @@ function newKeys(): Record<Change, string> {
 
 @Component({
   selector: 'app-policy-page',
-  imports: [CancelForm, EndorseForm, ErrorAlert, PolicyDetails, PolicyHistory, RouterLink],
+  imports: [
+    CancelForm,
+    EndorseForm,
+    ErrorAlert,
+    MatButton,
+    PolicyDetails,
+    PolicyHistory,
+    RouterLink,
+  ],
   template: `
     <main>
       @let page = state();
@@ -95,42 +104,59 @@ function newKeys(): Record<Change, string> {
             <p><a routerLink="/quotes/new">New quote</a></p>
             <p><a routerLink="/policies">Search policies</a></p>
           } @else {
-            <button type="button" (click)="retry.next()">Try again</button>
+            <button matButton="outlined" type="button" (click)="retry.next()">Try again</button>
           }
         }
         @case ('ready') {
           @let policy = page.data.current.policy;
           <app-policy-details
+            class="card"
             [policy]="policy"
             [businessTypes]="page.data.reference.businessTypes"
           />
-          <app-policy-history [policy]="policy" />
-          @if (saved(); as change) {
-            <p #savedMessage role="status" tabindex="-1">{{ savedTexts[change] }}</p>
-          }
-          @if (failure(); as failure) {
-            <app-error-alert [error]="failure.error" />
-          }
-          @if (reloadOffered()) {
-            <button type="button" (click)="reload(policy.id)">Reload policy</button>
-          }
-          @if (policy.status === 'ACTIVE') {
-            <app-endorse-form
-              [policy]="policy"
-              [referenceData]="page.data.reference"
-              [saving]="saving()"
-              [saves]="saves()"
-              [error]="errorOf('endorse')"
-              (submitted)="endorse(page.data.current, $event)"
-            />
-            <app-cancel-form
-              [policy]="policy"
-              [referenceData]="page.data.reference"
-              [saving]="saving()"
-              [error]="errorOf('cancel')"
-              (confirmed)="cancel(page.data.current, $event)"
-            />
-          }
+          <div class="split">
+            <div class="columns">
+              <app-policy-history [policy]="policy" />
+              @if (saved() || failure() || policy.status === 'ACTIVE') {
+                <div>
+                  @if (saved(); as change) {
+                    <p #savedMessage class="saved" role="status" tabindex="-1">
+                      {{ savedTexts[change] }}
+                    </p>
+                  }
+                  @if (failure(); as failure) {
+                    <app-error-alert [error]="failure.error" />
+                  }
+                  @if (reloadOffered()) {
+                    <p>
+                      <button matButton="outlined" type="button" (click)="reload(policy.id)">
+                        Reload policy
+                      </button>
+                    </p>
+                  }
+                  @if (policy.status === 'ACTIVE') {
+                    <app-endorse-form
+                      class="card"
+                      [policy]="policy"
+                      [referenceData]="page.data.reference"
+                      [saving]="saving()"
+                      [saves]="saves()"
+                      [error]="errorOf('endorse')"
+                      (submitted)="endorse(page.data.current, $event)"
+                    />
+                    <app-cancel-form
+                      class="card"
+                      [policy]="policy"
+                      [referenceData]="page.data.reference"
+                      [saving]="saving()"
+                      [error]="errorOf('cancel')"
+                      (confirmed)="cancel(page.data.current, $event)"
+                    />
+                  }
+                </div>
+              }
+            </div>
+          </div>
         }
       }
     </main>

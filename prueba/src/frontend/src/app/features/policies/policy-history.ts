@@ -9,76 +9,91 @@ import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
   selector: 'app-policy-history',
   imports: [AmountPipe, DateTimePipe, DayPipe],
   template: `
-    <h2 id="versions-heading">Versions</h2>
-    <div class="scroll">
-      <table aria-labelledby="versions-heading">
-        <thead>
-          <tr>
-            <th scope="col">Version</th>
-            <th scope="col">From</th>
-            <th scope="col" class="amount">Insured value</th>
-            <th scope="col" class="amount">Annual premium</th>
-            <th scope="col">State</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (version of policy().versions; track version.number) {
+    <div class="card">
+      <h2 id="versions-heading">Versions</h2>
+      <div class="scroll" tabindex="0" role="region" aria-labelledby="versions-heading">
+        <table aria-labelledby="versions-heading">
+          <thead>
             <tr>
-              <td>{{ version.number }}</td>
-              <td>{{ version.effectiveFrom | day }}</td>
-              <td class="amount">{{ version.insuredValue | amount }}</td>
-              <td class="amount">{{ version.annualPremium | amount }}</td>
-              <td>{{ versionStateTexts[version.state] }}</td>
+              <th scope="col">Version</th>
+              <th scope="col">From</th>
+              <th scope="col" class="amount">Insured value</th>
+              <th scope="col" class="amount">Annual premium</th>
+              <th scope="col">State</th>
             </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (version of policy().versions; track version.number) {
+              <tr>
+                <td>{{ version.number }}</td>
+                <td>{{ version.effectiveFrom | day }}</td>
+                <td class="amount">{{ version.insuredValue | amount }}</td>
+                <td class="amount">{{ version.annualPremium | amount }}</td>
+                <td>{{ versionStateTexts[version.state] }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
     </div>
-    <h2 id="movements-heading">Premium movements</h2>
-    <div class="scroll">
-      <table aria-labelledby="movements-heading">
-        <thead>
-          <tr>
-            <th scope="col">Type</th>
-            <th scope="col">Effective date</th>
-            <th scope="col" class="amount">Amount</th>
-            <th scope="col">Reason</th>
-            <th scope="col">Recorded by</th>
-            <th scope="col">Recorded on</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (movement of policy().movements; track movement.id) {
+    <div class="card">
+      <h2 id="movements-heading">Premium movements</h2>
+      <div class="scroll" tabindex="0" role="region" aria-labelledby="movements-heading">
+        <table aria-labelledby="movements-heading">
+          <thead>
             <tr>
-              <td>{{ movementTexts[movement.type] }}</td>
-              <td>{{ movement.effectiveDate | day }}</td>
-              <td class="amount">{{ movement.amount | amount }}</td>
-              <!-- Bound, so that no space of the template shows next to the line breaks of the reason. -->
-              <td class="reason" [textContent]="movement.reason"></td>
-              <td>{{ movement.recordedBy.name }}</td>
-              <td>{{ movement.recordedAt | dateTime }}</td>
+              <th scope="col">Type</th>
+              <th scope="col">Effective date</th>
+              <th scope="col" class="amount">Amount</th>
+              <th scope="col">Reason</th>
+              <th scope="col">Recorded by</th>
+              <th scope="col">Recorded on</th>
             </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (movement of policy().movements; track movement.id) {
+              <tr>
+                <td>{{ movementTexts[movement.type] }}</td>
+                <td>{{ movement.effectiveDate | day }}</td>
+                <td class="amount">{{ movement.amount | amount }}</td>
+                <!-- Bound, so that no space of the template shows next to the line breaks of the reason. -->
+                <td class="reason" [textContent]="movement.reason"></td>
+                <td>{{ movement.recordedBy.name }}</td>
+                <td>{{ movement.recordedAt | dateTime }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
     </div>
   `,
   styles: `
+    :host {
+      display: block;
+    }
     .scroll {
       overflow-x: auto;
     }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
     th,
     td {
-      padding: 0.25rem 0.75rem;
+      padding: 0.5rem 0.75rem;
+      border-bottom: 1px solid var(--mat-sys-outline-variant);
       text-align: left;
       vertical-align: top;
+    }
+    th {
+      background: var(--mat-sys-surface-container);
     }
     .amount {
       text-align: right;
       white-space: nowrap;
     }
     .reason {
-      min-width: 16rem;
+      min-width: 12rem;
       white-space: pre-wrap;
     }
   `,
