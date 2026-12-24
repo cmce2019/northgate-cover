@@ -2,6 +2,7 @@ package com.northgate.app.web;
 
 import java.io.IOException;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import org.apache.catalina.connector.Request;
@@ -47,7 +48,11 @@ public final class ProblemErrorReportValve extends ErrorReportValve {
         response.setHeader(CorrelationFilter.HEADER, id);
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-        response.setCharacterEncoding("UTF-8");
+        response.setCharacterEncoding(StandardCharsets.UTF_8);
+        write(response, problem);
+    }
+
+    private void write(Response response, Problem problem) {
         try {
             Writer writer = response.getReporter();
             if (writer != null) {

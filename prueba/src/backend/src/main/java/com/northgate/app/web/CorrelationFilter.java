@@ -47,7 +47,7 @@ class CorrelationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String id = idFor(request.getHeader(HEADER));
         response.setHeader(HEADER, id);
-        try (var ignored = MDC.putCloseable(LOG_KEY, id)) {
+        try (var _ = MDC.putCloseable(LOG_KEY, id)) {
             passOn(request, new NotStoredByDefault(response), chain);
         }
     }
