@@ -1,22 +1,385 @@
+/*
+ * The theme of the application: Material 3, light only. Every colour is here, and the components use these variables.
+ */
+@import '@angular/material/prebuilt-themes/azure-blue.css';
+
+html {
+  color-scheme: light;
+  --app-font: system-ui, sans-serif;
+  --mat-sys-body-large-font: var(--app-font);
+  --mat-sys-body-medium-font: var(--app-font);
+  --mat-sys-body-small-font: var(--app-font);
+  --mat-sys-display-large-font: var(--app-font);
+  --mat-sys-display-medium-font: var(--app-font);
+  --mat-sys-display-small-font: var(--app-font);
+  --mat-sys-headline-large-font: var(--app-font);
+  --mat-sys-headline-medium-font: var(--app-font);
+  --mat-sys-headline-small-font: var(--app-font);
+  --mat-sys-label-large-font: var(--app-font);
+  --mat-sys-label-medium-font: var(--app-font);
+  --mat-sys-label-small-font: var(--app-font);
+  --mat-sys-title-large-font: var(--app-font);
+  --mat-sys-title-medium-font: var(--app-font);
+  --mat-sys-title-small-font: var(--app-font);
+
+  --app-positive: #0b5323;
+  --app-positive-container: #d5efda;
+  --app-waiting: #6b4500;
+  --app-waiting-container: #ffe7ad;
+  --app-negative: #93000a;
+  --app-negative-container: #ffdad6;
+  --app-neutral: #3a3d45;
+  --app-neutral-container: #e3e2e6;
+  --app-done: #00458f;
+  --app-done-container: #d7e3ff;
+}
+
 body {
-  font-family: system-ui, sans-serif;
-  margin: 2rem;
+  margin: 0;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font-family: var(--app-font);
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+
+a {
+  color: var(--mat-sys-primary);
+}
+
+/* Header and content share the same maximum width. */
+header {
+  background: var(--mat-sys-surface-container-lowest);
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+header .bar,
+main,
+footer {
+  box-sizing: border-box;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: 0 1rem;
+}
+
+header .bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 1.5rem;
+  padding-block: 0.25rem;
+}
+
+.brand {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
 }
 
 nav {
-  margin-bottom: 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
-label,
-.hint,
-.field-error {
-  display: block;
+nav a {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border-block: 0.1875rem solid transparent;
+  color: var(--mat-sys-on-surface-variant);
+  font-weight: 500;
+  text-decoration: none;
 }
 
-.field-error {
-  color: #a40000;
+nav a[aria-current='page'] {
+  border-bottom-color: var(--mat-sys-primary);
+  color: var(--mat-sys-primary);
+  font-weight: 700;
+}
+
+main {
+  padding-block: 1rem;
+}
+
+footer {
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+}
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: 1.75rem;
+  line-height: 1.25;
+}
+
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.page-head h1 {
+  margin: 0;
+}
+
+.card {
+  min-width: 0;
+  margin-bottom: 1rem;
+  padding: 1rem;
+  background: var(--mat-sys-surface-container-lowest);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 0.75rem;
+}
+
+.narrow-page {
+  max-width: 34rem;
+}
+
+/*
+ * One column, and two from 768 px. The second condition follows the text size: two columns of large text would be too
+ * narrow to read.
+ */
+.split {
+  container-type: inline-size;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 1rem;
+  align-items: start;
+}
+
+.columns > * {
+  min-width: 0;
+}
+
+.columns > :only-child {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 768px) {
+  @container (min-width: 40rem) {
+    .columns {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+  }
+}
+
+/* Terms and values of a quote or policy. */
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0;
+}
+
+.summary > div {
+  min-width: 0;
+}
+
+.summary .wide {
+  grid-column: 1 / -1;
 }
 
 dt {
-  font-weight: bold;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+}
+
+dd {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* The largest number of the page. Limited by the screen, so that a large text does not break the amount. */
+.summary .premium dd {
+  font-size: min(2rem, 11vw);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.status {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border: 1px solid;
+  border-radius: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+
+.status[data-tone='positive'] {
+  color: var(--app-positive);
+  background: var(--app-positive-container);
+}
+
+.status[data-tone='waiting'] {
+  color: var(--app-waiting);
+  background: var(--app-waiting-container);
+}
+
+.status[data-tone='negative'] {
+  color: var(--app-negative);
+  background: var(--app-negative-container);
+}
+
+.status[data-tone='neutral'] {
+  color: var(--app-neutral);
+  background: var(--app-neutral-container);
+}
+
+.status[data-tone='done'] {
+  color: var(--app-done);
+  background: var(--app-done-container);
+}
+
+/* A field: its label above the box of Material, its hint and error below, and space before the next one. */
+.field {
+  min-width: 0;
+  margin: 0 0 1.25rem;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 500;
+}
+
+.field .mat-mdc-form-field {
+  width: 100%;
+}
+
+.hint,
+.field-error {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.hint {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.field-error {
+  color: var(--mat-sys-error);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1rem;
+}
+
+.filters .field {
+  flex: 0 1 20rem;
+  margin-bottom: 1rem;
+}
+
+.actions,
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pager {
+  justify-content: center;
+  margin-top: 1rem;
+}
+
+/* Twice the class, to win over the fixed height of Material. */
+.mat-mdc-button-base.mat-mdc-button-base {
+  box-sizing: border-box;
+  height: auto;
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding-block: 0.5rem;
+  white-space: normal;
+}
+
+/* The focus can always be seen. Material removes the outline of its buttons. */
+a:focus-visible,
+button:focus-visible,
+[tabindex]:focus-visible,
+.mat-mdc-button-base.mat-mdc-button-base:focus-visible {
+  outline: 0.1875rem solid var(--mat-sys-primary);
+  outline-offset: 0.125rem;
+}
+
+app-error-alert p,
+.saved {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid;
+  border-radius: 0.5rem;
+}
+
+app-error-alert p {
+  color: var(--mat-sys-on-error-container);
+  background: var(--mat-sys-error-container);
+}
+
+.saved {
+  color: var(--app-positive);
+  background: var(--app-positive-container);
+}
+
+dialog {
+  box-sizing: border-box;
+  max-width: min(30rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 1.25rem;
+  color: var(--mat-sys-on-surface);
+  background: var(--mat-sys-surface-container-lowest);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 0.75rem;
+}
+
+dialog::backdrop {
+  background: color-mix(in srgb, var(--mat-sys-scrim) 50%, transparent);
+}
+
+/* The cells of the lists: whole texts, also a name without spaces. */
+.ag-cell {
+  padding-block: 0.625rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.ag-cell:focus {
+  outline: 0.125rem solid var(--mat-sys-primary);
+  outline-offset: -0.125rem;
+}
+
+.ag-cell a {
+  font-weight: 600;
+}
+
+.ag-header-cell-label {
+  overflow-wrap: break-word;
+}
+
+.amount-cell {
+  text-align: right;
+}
+
+.amount-header .ag-header-cell-label {
+  justify-content: flex-end;
+  text-align: right;
 }
