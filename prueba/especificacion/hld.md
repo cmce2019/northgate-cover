@@ -379,12 +379,13 @@ flowchart LR
   E01 --> E12
   E05 --> E08 --> E09
   E04 --> E06 --> E09 --> E10 --> E11
+  E08 --> E13 --> E10
   E05 --> E07
   S09 --> S10
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, S09, S11 and S12 are level 2, E07, E10, E11 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, S09, S11 and S12 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
@@ -405,7 +406,21 @@ flowchart LR
 
 Agents work only in the cluster `northgate`, never in `northgate-prod`, and never push. A person creates the repository and confirms the first run.
 
-AKS is a third, temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/` creates the cluster, and Argo CD fills it from
+The backend can also run on Azure while the page stays on the local machine ([ADR-009](adr/009-container-apps.md)):
+
+```mermaid
+flowchart LR
+  B[Browser] --> N[Nginx on the Mac<br/>Angular, /api]
+  subgraph azure [Azure, created by Terraform]
+    C[Container Apps<br/>backend] --> P[(PostgreSQL<br/>private network)]
+    C -.->|its own identity| V[Key Vault]
+    C -.->|JSON logs| L[Log Analytics]
+  end
+  N -->|HTTPS, only allowed addresses| C
+  E[Microsoft Entra ID] -.->|login| B
+```
+
+AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/` creates the cluster, and Argo CD fills it from
 `deploy/overlays/aks`. They never manage the same thing.
 
 ## Accepted limits and risks
