@@ -236,12 +236,12 @@ None of these is in the requirements. **High** impact means a different answer c
 | A13 | The premium in force is the annual premium of the version valid today | Medium | `Policy.versionInForceOn` |
 | A14 | "Today" is the date in `Europe/Madrid` | Medium: day limits | `northgate.time-zone` |
 | A15 | A reason is required to endorse and cancel, and a comment to approve or reject a quote, 1 to 500 characters. The reason of an issue is its quote | Low | Contract and domain |
-| A16 | Insured value accepts two decimals | Low | Contract |
+| A16 | Insured value accepts two decimals. It is typed with a point and without thousands separators, and anything else is rejected, never corrected | Low | Contract |
 | A17 | The review rule above, and a reviewer different from the creator | High: what needs a second person | `config/review.yaml` |
 | A18 | A movement is dated on its effective date. The recording time is separate. The issue is dated on the term start | Medium: reports | `Policy` |
 | A19 | Until OAuth is built (E04), the agent is one name configured in the API. To review as another agent, restart with another `NORTHGATE_AGENT_ID` | High: no real authorship at level 1 | Story E04 |
 | A20 | Search ignores case but not accents | Low | Search query |
-| A21 | Business name has 1 to 200 characters after trimming, and is copied to the policy | Low | Contract |
+| A21 | Business name has 1 to 200 characters after trimming, without control characters, and is copied to the policy | Low | Contract |
 | A22 | A changed rate applies to new quotes and to later endorsements of existing policies | High: amounts | Rate with the version stored in the policy |
 | A23 | Quotes can be listed. Needed so that a reviewer finds them | Low | Remove `GET /quotes` |
 | A24 | A review is final and happens once. After a rejection the agent creates a new quote | High: a mistaken rejection cannot be undone | `Quote.review` |

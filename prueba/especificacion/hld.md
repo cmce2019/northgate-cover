@@ -122,7 +122,7 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
 
 | Type | Behaviour |
 |---|---|
-| `Quote` | `Quote.create(..., startDate, insuredValue, today, PremiumRating rating)`, `review(decision, comment, agent, now, today)`, `convert(policyId, number, today)`, `status(today)` |
+| `Quote` | `Quote.create(id, request, creator, now, today, rules, PremiumRating rating)`, `review(decision, comment, agent, now, today)`, `convert(policyId, number, today)`, `status(today)` |
 | `Policy` | `Policy.issueFrom(...)`, `endorse(insuredValue, effectiveDate, reason, author, today, PremiumRating rating)`, `cancel(...)`, `status(today)`, `versionInForceOn(date)`, `versions()`, `movements()` |
 | `Term` | `startingOn`, `days`, `daysRemainingFrom`, `proRata(Money, LocalDate)` |
 
@@ -201,11 +201,13 @@ sequenceDiagram
 
 `application.yaml` imports the three from E01 as optional files. Their properties are validated at startup, so a missing value stops
 the API. Environment: `DB_*`, `NORTHGATE_TIME_ZONE` (default `Europe/Madrid`), `NORTHGATE_AGENT_ID`, `NORTHGATE_AGENT_NAME`.
+`compose.yaml` passes them to the API. `app` offers the time zone as a `ZoneId` bean: use cases get "today" from it and `Clock`.
 
 ### Agent before OAuth
 
 `ConfiguredAgent` in `app` implements `CurrentAgent` from the two agent variables (default `agent-a`, `Agent A`). It never reads the
-request, because an unverified header would look like proof. To try a review as another agent, run
+request, because an unverified header would look like proof. The port returns `id()` and `name()` as text, not a domain type, because `app` may not
+use the `domain` of a module. `quoting` and `policy` each declare it with the same two methods, so one class implements both. To try a review as another agent, run
 `NORTHGATE_AGENT_ID=agent-b NORTHGATE_AGENT_NAME="Agent B" ./run.sh`: data is kept. E04 replaces this class and deletes the variables.
 
 ## Frontend
@@ -214,6 +216,8 @@ request, because an unverified header would look like proof. To try a review as 
 |---|---|
 | `api/` | `schema.ts`, generated from `openapi.yaml` with `openapi-typescript`. `verify.sh frontend` fails if it is outdated |
 | `core/errors/` | `error-messages.ts`: `Record<ErrorCode, ...>`, so a code without a message does not compile. HTTP interceptor and alert |
+| `core/reference-data/` | Business types and limits from the API, for both features |
+| `shared/` | Format of amounts and dates |
 | `features/quotes/` | `/quotes`, `/quotes/new`, `/quotes/:id` with review and issue |
 | `features/policies/` | `/policies` search, `/policies/:id` with history, endorse and cancel |
 
