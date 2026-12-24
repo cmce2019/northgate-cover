@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { day } from '../quotes/quotes';
 import { answerOf, expectProblem, UNAVAILABLE_MESSAGE, type Answer } from './problem';
+import { logTests } from './own-copy-logs';
 
 // These tests use up the request limit, and freeze and stop containers, so they start a copy that no other test uses.
 // Slot + 100 and + 200 belong to the tests of run.sh, which can run at the same time.
@@ -216,3 +217,6 @@ test('NFR2_AC6 with both API containers stopped the answer is a problem and the 
   await expect(page.getByRole('alert')).toHaveText(UNAVAILABLE_MESSAGE, { timeout: 15_000 });
   await expect(page.getByText('Service: unavailable')).toBeVisible();
 });
+
+// Last: they start what the test before stopped, and stop it again.
+logTests(8080 + SLOT, () => run('./run.sh'));
