@@ -136,3 +136,35 @@ for (const {name, open} of DATE_FIELDS) {
     expect(different(before, await pixels(page, area)), 'pixels drawn for the button').toBeGreaterThan(20);
   });
 }
+
+/** Red, green, blue and alpha, from 0 to 255, of the colours that the browser uses for the field. */
+function colours(field: Locator): Promise<{text: number[]; background: number[]}> {
+  return field.evaluate((element) => {
+    const rgba = (colour: string) => {
+      const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+      context.fillStyle = colour;
+      context.fillRect(0, 0, 1, 1);
+      return Array.from(context.getImageData(0, 0, 1, 1).data);
+    };
+    const {color, backgroundColor} = getComputedStyle(element);
+    return {text: rgba(color), background: rgba(backgroundColor)};
+  });
+}
+
+const luminance = ([red, green, blue]: number[]) => 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+
+/*
+ * WebKit, the browser of an iPhone, writes the date of today in an empty field. It makes that text grey only if the field itself has a
+ * background lighter than its text. For WebKit a transparent one is black, and then the date is as dark as one that the agent wrote.
+ * Chromium writes `mm/dd/yyyy` and does not show the fault, so this checks its cause. WebKit does not run here: on Linux it needs
+ * libraries that only the administrator can install.
+ */
+for (const {name, open} of DATE_FIELDS) {
+  test(`S18_AC4 ${name}: an empty date field has a light background of its own, so that WebKit does not show today as a filled date`, async ({page}) => {
+    const field = await open(page);
+    await expect(field).toHaveValue('');
+    const {text, background} = await colours(field);
+    expect(background[3], 'the background of the field is not transparent').toBe(255);
+    expect(luminance(background), 'the background is lighter than the text').toBeGreaterThan(luminance(text));
+  });
+}
