@@ -193,7 +193,9 @@ sequenceDiagram
    movement are added, and a forced increment can add two: see the tables in `stories/S03.md` and `stories/S04.md`.
 5. Every wait has a maximum (S13): 3 s for a lock, 5 s for a transaction, 2 s for a connection, 6 s for an answer of the database. Each API instance has 10
    connections and runs at most 5 saves at once, so saves that wait for one policy never stop the reads. Nginx waits at most 10 s for an instance. A lock that
-   does not come gives `CONCURRENT_CHANGE`, every other limit `SERVICE_UNAVAILABLE`. After a 503 the save may have been stored: the same key tells.
+   does not come gives `CONCURRENT_CHANGE`, every other limit `SERVICE_UNAVAILABLE`.
+6. Every `save` of a repository writes at once, and the commit only confirms. A commit that fails gives `SERVICE_UNAVAILABLE` for every save (S13). After a 503 the change may have been stored: the same key tells.
+   A review and a new quote have no key: a repeated review gives `QUOTE_ALREADY_REVIEWED`, and a repeated creation can add a second quote.
 
 ### Data protection
 
