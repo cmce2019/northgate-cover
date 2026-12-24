@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
   imports: [RouterLink],
   template: `
     <nav aria-label="Main">
+      <a routerLink="/policies">Policies</a>
       <a routerLink="/quotes">Quotes</a>
     </nav>
   `,
