@@ -252,7 +252,7 @@ None of these is in the requirements. **High** impact means a different answer c
 
 | Level | Content | Stories |
 |---|---|---|
-| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, S01-S08, S13 |
+| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, S01-S08, S13, S14 |
 | 2 Should | Undoing a scheduled endorsement, two agents on one policy, OAuth 2.0, CI, demo data | S12, S11, E04, E05, S09 |
 | 3 Could | Kubernetes, load test, metrics and scanning | E06, E07, S10 |
 
