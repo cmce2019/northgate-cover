@@ -2,6 +2,7 @@ package com.northgate.quoting.infrastructure.web;
 
 import com.northgate.quoting.application.CreateQuote;
 import com.northgate.quoting.application.GetQuote;
+import com.northgate.quoting.application.ReviewQuote;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
@@ -22,7 +23,10 @@ class QuoteController {
     private final CreateQuote createQuote;
     private final GetQuote getQuote;
 
-    QuoteController(CreateQuote createQuote, GetQuote getQuote) {
+    private final ReviewQuote reviewQuote;
+
+    QuoteController(CreateQuote createQuote, GetQuote getQuote, ReviewQuote reviewQuote) {
+        this.reviewQuote = reviewQuote;
         this.createQuote = createQuote;
         this.getQuote = getQuote;
     }
@@ -37,5 +41,10 @@ class QuoteController {
     @GetMapping("/{quoteId}")
     QuoteResponse open(@PathVariable UUID quoteId) {
         return QuoteResponse.of(getQuote.byId(quoteId));
+    }
+
+    @PostMapping("/{quoteId}/review")
+    QuoteResponse review(@PathVariable UUID quoteId, @Valid @RequestBody ReviewQuoteRequest request) {
+        return QuoteResponse.of(reviewQuote.review(quoteId, request.toDecision(), request.comment()));
     }
 }

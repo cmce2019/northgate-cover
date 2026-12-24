@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.northgate.quoting.api.ConvertedQuote;
 import com.northgate.quoting.domain.Agent;
+import com.northgate.quoting.domain.HighValueCondition;
 import com.northgate.quoting.domain.IssuedPolicy;
 import com.northgate.quoting.domain.Quote;
 import com.northgate.quoting.domain.QuoteId;
@@ -13,6 +14,8 @@ import com.northgate.quoting.domain.QuoteRepository;
 import com.northgate.quoting.domain.QuoteRequest;
 import com.northgate.quoting.domain.QuoteStatus;
 import com.northgate.quoting.domain.QuotingRules;
+import com.northgate.quoting.domain.Review;
+import com.northgate.quoting.domain.ReviewDecision;
 import com.northgate.quoting.domain.ReviewRule;
 import com.northgate.rating.api.AppliedRating;
 import com.northgate.rating.api.BusinessType;
@@ -173,6 +176,39 @@ class QuoteUseCasesTest {
         var use = new ConvertQuote(quotes, at("2026-12-23T12:00:00Z"), MADRID);
 
         assertThatThrownBy(() -> use.convert(UUID.randomUUID(), UUID.randomUUID(), "NC-000001"))
+                .isInstanceOf(QuoteNotFound.class);
+    }
+
+    @Test
+    void R07_AC4_a_review_locks_the_quote_and_saves_it_with_the_agent_and_the_time() {
+        var waiting = new ReviewRule(List.of(new HighValueCondition(Money.of("1.00"))));
+        new CreateQuote(quotes, agent, () -> ID, rating, RULES, waiting, at("2026-12-23T09:00:00Z"), MADRID)
+                .create(new QuoteRequest(
+                        "Big Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.parse("2026-12-24")));
+        CurrentAgent other = new CurrentAgent() {
+            @Override
+            public String id() {
+                return "agent-b";
+            }
+
+            @Override
+            public String name() {
+                return "Agent B";
+            }
+        };
+        var use = new ReviewQuote(quotes, other, at("2026-12-23T23:30:00.123456789Z"), MADRID);
+
+        QuoteDetails reviewed = use.review(ID, ReviewDecision.APPROVED, "Seen");
+
+        assertThat(locked).containsExactly(new QuoteId(ID));
+        assertThat(reviewed.status()).isEqualTo(QuoteStatus.READY);
+        assertThat(stored.get(new QuoteId(ID)).review())
+                .contains(new Review(
+                        ReviewDecision.APPROVED,
+                        "Seen",
+                        new Agent("agent-b", "Agent B"),
+                        Instant.parse("2026-12-23T23:30:00.123456Z")));
+        assertThatThrownBy(() -> use.review(UUID.randomUUID(), ReviewDecision.APPROVED, "Seen"))
                 .isInstanceOf(QuoteNotFound.class);
     }
 }

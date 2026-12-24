@@ -1,0 +1,43 @@
+package com.northgate.quoting.application;
+
+import com.northgate.quoting.domain.Agent;
+import com.northgate.quoting.domain.Quote;
+import com.northgate.quoting.domain.QuoteId;
+import com.northgate.quoting.domain.QuoteNotFound;
+import com.northgate.quoting.domain.QuoteRepository;
+import com.northgate.quoting.domain.ReviewDecision;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class ReviewQuote {
+
+    private final QuoteRepository quotes;
+    private final CurrentAgent agent;
+    private final Clock clock;
+    private final ZoneId zone;
+
+    ReviewQuote(QuoteRepository quotes, CurrentAgent agent, Clock clock, ZoneId zone) {
+        this.quotes = quotes;
+        this.agent = agent;
+        this.clock = clock;
+        this.zone = zone;
+    }
+
+    /** The lock makes two reviews of one quote wait for each other, so the second one finds the first. */
+    @Transactional
+    public QuoteDetails review(UUID id, ReviewDecision decision, String comment) {
+        Quote quote = quotes.findForUpdate(new QuoteId(id)).orElseThrow(QuoteNotFound::new);
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        LocalDate today = LocalDate.ofInstant(now, zone);
+        quote.review(decision, comment, new Agent(agent.id(), agent.name()), now, today);
+        quotes.save(quote);
+        return new QuoteDetails(quote, quote.status(today));
+    }
+}
