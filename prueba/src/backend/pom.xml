@@ -139,6 +139,10 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <systemPropertiesFile>${project.build.directory}/test.properties</systemPropertiesFile>
+                    <!-- RISK-10: port 0 on every address can be one that another program has on 127.0.0.1. -->
+                    <systemPropertyVariables>
+                        <server.address>127.0.0.1</server.address>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
             <!-- Run by verify.sh backend. -->
