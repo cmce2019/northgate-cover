@@ -9,7 +9,6 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.northgate.acceptance.Postgres;
 import com.northgate.app.NorthgateApplication;
-import com.northgate.quoting.model.Agent;
 import java.net.http.HttpResponse;
 import java.sql.Connection;
 import java.sql.DriverManager;
