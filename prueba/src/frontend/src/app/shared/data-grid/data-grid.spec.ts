@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
+import { AgGridAngular } from 'ag-grid-angular';
 import type { GridColumn } from './columns';
 import { DataGrid } from './data-grid';
 
@@ -32,7 +34,7 @@ describe('DataGrid', () => {
     fixture.autoDetectChanges();
     await vi.waitFor(() => expect(cells().map((cell) => cell.textContent?.trim())).toHaveLength(2));
     await vi.waitFor(() => expect(cells()[1].textContent?.trim()).toBe('Active'));
-    return { grid, cells, navigate };
+    return { fixture, grid, cells, navigate };
   }
 
   it('S18_AC7_shows_the_link_and_the_status_label_of_a_row', async () => {
@@ -66,6 +68,25 @@ describe('DataGrid', () => {
     await vi.waitFor(() => expect(grid.classList).toContain('more-after'));
     viewport.scrollLeft = 110;
     viewport.dispatchEvent(new Event('scroll'));
+
+    await vi.waitFor(() => expect(grid.classList).not.toContain('more-after'));
+  });
+
+  // The grid tells its new size before it gives the columns their new widths.
+  it('S18_AC4_looks_again_for_more_to_the_side_when_the_columns_get_their_width', async () => {
+    const { fixture, grid } = await render();
+    const viewport = grid.querySelector('.ag-grid-viewport') as HTMLElement;
+    let columns = 844;
+    Object.defineProperties(viewport, {
+      scrollWidth: { get: () => columns },
+      clientWidth: { value: 734 },
+    });
+    viewport.dispatchEvent(new Event('scroll'));
+    await vi.waitFor(() => expect(grid.classList).toContain('more-after'));
+
+    columns = 734;
+    const inner = fixture.debugElement.query(By.directive(AgGridAngular));
+    (inner.componentInstance as AgGridAngular).columnResized.emit();
 
     await vi.waitFor(() => expect(grid.classList).not.toContain('more-after'));
   });

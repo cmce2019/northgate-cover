@@ -37,6 +37,7 @@ import { MODULES, OPTIONS, THEME } from './grid-setup';
           (cellKeyDown)="open($event)"
           (firstDataRendered)="markMore()"
           (gridSizeChanged)="markMore()"
+          (columnResized)="markMore()"
         />
       }
     }
