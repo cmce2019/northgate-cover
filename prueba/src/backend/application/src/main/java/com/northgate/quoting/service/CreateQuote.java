@@ -9,6 +9,7 @@ import com.northgate.quoting.port.CurrentAgent;
 import com.northgate.quoting.port.IdGenerator;
 import com.northgate.quoting.repository.QuoteRepository;
 import com.northgate.quoting.result.QuoteDetails;
+import com.northgate.quoting.review.ReviewRule;
 import com.northgate.rating.contract.PremiumRating;
 import java.time.Clock;
 import java.time.Instant;
@@ -26,6 +27,7 @@ public class CreateQuote {
     private final IdGenerator ids;
     private final PremiumRating rating;
     private final QuotingRules rules;
+    private final ReviewRule reviewRule;
     private final Clock clock;
     private final ZoneId zone;
 
@@ -35,6 +37,7 @@ public class CreateQuote {
             IdGenerator ids,
             PremiumRating rating,
             QuotingRules rules,
+            ReviewRule reviewRule,
             Clock clock,
             ZoneId zone) {
         this.quotes = quotes;
@@ -42,6 +45,7 @@ public class CreateQuote {
         this.ids = ids;
         this.rating = rating;
         this.rules = rules;
+        this.reviewRule = reviewRule;
         this.clock = clock;
         this.zone = zone;
     }
@@ -52,7 +56,8 @@ public class CreateQuote {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         LocalDate today = LocalDate.ofInstant(now, zone);
         var creator = new Agent(agent.id(), agent.name());
-        Quote quote = Quote.create(new QuoteId(ids.newId()), request, creator, now, today, rules, rating);
+        var id = new QuoteId(ids.newId());
+        Quote quote = Quote.create(id, request, creator, now, today, rules, reviewRule, rating);
         quotes.save(quote);
         return new QuoteDetails(quote, quote.status(today));
     }

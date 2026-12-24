@@ -5,9 +5,11 @@ import com.northgate.quoting.model.IssuedPolicy;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
 import com.northgate.quoting.model.QuoteTerms;
+import com.northgate.quoting.model.ReviewReason;
 import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.RatedPremium;
 import com.northgate.shared.Money;
+import java.util.List;
 
 public final class QuoteEntityMapper {
 
@@ -66,6 +68,7 @@ public final class QuoteEntityMapper {
                 entity.validUntil,
                 new Agent(entity.createdById, entity.createdByName),
                 entity.createdAt,
+                List.of(),
                 entity.policyId == null ? null : new IssuedPolicy(entity.policyId, entity.policyNumber));
     }
 }
