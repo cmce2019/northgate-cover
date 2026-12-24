@@ -1,0 +1,227 @@
+import {expect, test, type Page} from '@playwright/test';
+import {existsSync, rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {Checkout, docker, dockerLines, execute, ownSlot, projectPrefix, type Result} from './checkout';
+
+// Two copies started with run.sh from a clean checkout. Their slots are never the own one: a person may be using it.
+const slotA = ownSlot + 100;
+const slotB = ownSlot + 200;
+
+type Container = {
+  Id: string;
+  Name: string;
+  Config: {Image: string; User: string; Labels: Record<string, string>};
+  HostConfig: {ReadonlyRootfs: boolean; PortBindings: Record<string, {HostPort: string}[]> | null};
+  State: {StartedAt: string};
+};
+
+// The first start builds the images.
+test.describe.configure({mode: 'serial', timeout: 20 * 60_000});
+
+let checkout: Checkout;
+
+test.beforeAll(() => {
+  checkout = new Checkout();
+  // Only Docker: no Java, Maven or Node from the PATH of the developer.
+  checkout.link(/^docker(-credential-.*)?$/);
+});
+
+test.afterAll(async () => {
+  try {
+    for (const slot of [slotA, slotB]) {
+      const result = await run(slot, 'reset');
+      expect(result.code, result.output).toBe(0);
+    }
+  } finally {
+    checkout.delete();
+  }
+});
+
+test('E01_AC1 a clean checkout starts with only Docker, and a second time', async () => {
+  for (let time = 1; time <= 2; time++) {
+    const result = await run(slotA);
+    expect(result.code, result.output).toBe(0);
+    expect(lastLine(result)).toBe(`Northgate Cover: ${url(slotA)}`);
+    // Healthy means that the first request already works.
+    await expectHealth(slotA, 200, 'UP');
+    expect((await fetch(url(slotA))).status).toBe(200);
+  }
+});
+
+test('E01_AC4 two copies run at once and share nothing', async () => {
+  const started = await run(slotB);
+  expect(started.code, started.output).toBe(0);
+  expect(lastLine(started)).toBe(`Northgate Cover: ${url(slotB)}`);
+
+  const [projectA, projectB] = [await project(slotA), await project(slotB)];
+  expect(projectA).not.toBe(projectB);
+  for (const [slot, name] of [[slotA, projectA], [slotB, projectB]] as const) {
+    await expectHealth(slot, 200, 'UP');
+    const all = await containers(name);
+    expect(service(all, 'api')).toHaveLength(2);
+    const published = all.filter((c) => Object.values(c.HostConfig.PortBindings ?? {}).flat().length > 0);
+    expect(published.map((c) => c.Config.Labels['com.docker.compose.service'])).toEqual(['web']);
+    expect(Object.values(published[0].HostConfig.PortBindings!).flat().map((b) => b.HostPort)).toEqual([String(8080 + slot)]);
+  }
+  for (const kind of ['network', 'volume'] as const) {
+    const [ofA, ofB] = [await resources(kind, projectA), await resources(kind, projectB)];
+    expect(ofA.length, kind).toBeGreaterThan(0);
+    expect(ofB.length, kind).toBeGreaterThan(0);
+    expect(ofA.filter((name) => ofB.includes(name)), kind).toEqual([]);
+  }
+
+  await sql(projectA, "create table e01_probe (value text); insert into e01_probe values ('from A')");
+  expect(await sql(projectB, "select coalesce(to_regclass('public.e01_probe')::text, 'missing')")).toBe('missing');
+});
+
+test('E01_AC1 a second run keeps the data', async () => {
+  const again = await run(slotA);
+  expect(again.code, again.output).toBe(0);
+  expect(await sql(await project(slotA), 'select value from e01_probe')).toBe('from A');
+});
+
+test('E01_AC8 containers do not run as root and cannot write to their root filesystem', async () => {
+  const all = await containers(await project(slotA));
+  expect(new Set(all.map((c) => c.Config.Labels['com.docker.compose.service']))).toEqual(new Set(['db', 'api', 'web']));
+  for (const c of all) {
+    expect(['', '0', 'root'], `user of ${c.Name}`).not.toContain(c.Config.User.split(':')[0]);
+    const users = (await dockerLines('top', c.Id, '-eo', 'pid,uid')).slice(1).map((line) => line.trim().split(/\s+/)[1]);
+    expect(users.length, c.Name).toBeGreaterThan(0);
+    expect(users, `processes of ${c.Name}`).not.toContain('0');
+    expect(c.HostConfig.ReadonlyRootfs, `read-only root of ${c.Name}`).toBe(true);
+  }
+});
+
+test('E01_AC3 the API and the page follow the database down and up', async ({page}) => {
+  const all = await containers(await project(slotA));
+  const [db] = service(all, 'db');
+  await expectPage(page, slotA, 'Service: available');
+
+  await docker('stop', db.Id);
+  await expectHealth(slotA, 503, 'DOWN');
+  await expectPage(page, slotA, 'Service: unavailable');
+
+  await docker('start', db.Id);
+  await expect.poll(() => status(slotA), {timeout: 60_000}).toBe(200);
+  await expectHealth(slotA, 200, 'UP');
+  await expectPage(page, slotA, 'Service: available');
+
+  const started = (list: Container[]) => [...service(list, 'api'), ...service(list, 'web')].map((c) => `${c.Id} ${c.State.StartedAt}`).sort();
+  expect(started(await containers(await project(slotA))), 'nothing else was restarted').toEqual(started(all));
+});
+
+test('E01_AC4 reset removes one copy and the other still answers', async () => {
+  const name = await project(slotB);
+  const images = await ownImages(name);
+  expect(images.length).toBeGreaterThanOrEqual(2);
+
+  const reset = await run(slotB, 'reset');
+  expect(reset.code, reset.output).toBe(0);
+  await expectNothingLeft(name, images);
+
+  await expectHealth(slotA, 200, 'UP');
+  expect(await sql(await project(slotA), 'select value from e01_probe')).toBe('from A');
+
+  const nothing = await run(slotB, 'reset');
+  expect(nothing.code, nothing.output).toBe(0);
+});
+
+test('E01_AC1 a volume without its password file is not deleted', async () => {
+  const name = await project(slotA);
+  const images = await ownImages(name);
+  const volumes = await resources('volume', name);
+  const stopped = await run(slotA, 'stop');
+  expect(stopped.code, stopped.output).toBe(0);
+  const passwords = join(checkout.path, '.local', `${name}.env`);
+  expect(existsSync(passwords), passwords).toBe(true);
+  rmSync(passwords);
+
+  const result = await run(slotA);
+  expect(result.code, result.output).toBe(1);
+  expect(result.output).toContain('./run.sh reset');
+  expect(await resources('volume', name)).toEqual(volumes);
+
+  const reset = await run(slotA, 'reset');
+  expect(reset.code, reset.output).toBe(0);
+  await expectNothingLeft(name, images);
+});
+
+function run(slot: number, ...args: string[]): Promise<Result> {
+  return checkout.run('run.sh', args, {HARNESS_SLOT: String(slot), PATH: `${checkout.tools}:/usr/bin:/bin:/usr/sbin:/sbin`});
+}
+
+function url(slot: number): string {
+  return `http://localhost:${8080 + slot}`;
+}
+
+function lastLine(result: Result): string | undefined {
+  return result.stdout.trimEnd().split('\n').at(-1);
+}
+
+async function status(slot: number): Promise<number> {
+  try {
+    return (await fetch(`${url(slot)}/api/v1/health`, {signal: AbortSignal.timeout(5000)})).status;
+  } catch {
+    return 0;
+  }
+}
+
+/** The time limit is part of E01_AC3. */
+async function expectHealth(slot: number, code: number, value: string): Promise<void> {
+  const response = await fetch(`${url(slot)}/api/v1/health`, {signal: AbortSignal.timeout(5000)});
+  expect(response.status).toBe(code);
+  expect(response.headers.get('content-type')).toMatch(/^application\/json/);
+  expect(((await response.json()) as {status: string}).status).toBe(value);
+}
+
+async function expectPage(page: Page, slot: number, text: string): Promise<void> {
+  await page.goto(url(slot));
+  await expect(page.getByText(text)).toBeVisible({timeout: 10_000});
+}
+
+/** The Compose project of a slot of this checkout. */
+async function project(slot: number): Promise<string> {
+  const names = await dockerLines('ps', '--all', '--filter', `label=com.docker.compose.project.working_dir=${checkout.path}`,
+    '--format', '{{.Label "com.docker.compose.project"}}');
+  const pattern = new RegExp(`^${projectPrefix}-${slot}-[0-9a-f]{6}$`);
+  const found = [...new Set(names)].filter((name) => pattern.test(name));
+  expect(found, `one project ${pattern} in ${names}`).toHaveLength(1);
+  return found[0];
+}
+
+async function containers(name: string): Promise<Container[]> {
+  const ids = await dockerLines('ps', '--quiet', '--no-trunc', '--filter', `label=com.docker.compose.project=${name}`);
+  expect(ids.length, name).toBeGreaterThan(0);
+  return JSON.parse(await docker('inspect', ...ids)) as Container[];
+}
+
+function service(all: Container[], name: string): Container[] {
+  return all.filter((c) => c.Config.Labels['com.docker.compose.service'] === name);
+}
+
+function resources(kind: 'network' | 'volume', name: string): Promise<string[]> {
+  return dockerLines(kind, 'ls', '--filter', `label=com.docker.compose.project=${name}`, '--format', '{{.Name}}');
+}
+
+/** Images built for a copy. The one of the database may be the public one. */
+async function ownImages(name: string): Promise<string[]> {
+  const all = await containers(name);
+  return [...new Set([...service(all, 'api'), ...service(all, 'web')].map((c) => c.Config.Image))];
+}
+
+async function sql(name: string, statement: string): Promise<string> {
+  const [db] = service(await containers(name), 'db');
+  return docker('exec', db.Id, 'sh', '-c',
+    'psql -v ON_ERROR_STOP=1 -qtAX -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}" -c "$1"', 'sql', statement);
+}
+
+async function expectNothingLeft(name: string, images: string[]): Promise<void> {
+  const label = `label=com.docker.compose.project=${name}`;
+  expect(await dockerLines('ps', '--all', '--quiet', '--filter', label), 'containers').toEqual([]);
+  expect(await resources('network', name), 'networks').toEqual([]);
+  expect(await resources('volume', name), 'volumes').toEqual([]);
+  expect(await dockerLines('image', 'ls', '--quiet', '--filter', label), 'images').toEqual([]);
+  for (const image of images) {
+    expect((await execute('docker', ['image', 'inspect', image])).code, image).not.toBe(0);
+  }
+}
