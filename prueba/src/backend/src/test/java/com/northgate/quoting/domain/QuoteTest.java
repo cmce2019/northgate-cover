@@ -60,6 +60,16 @@ class QuoteTest {
         assertThat(quote.request().businessName()).isEqualTo("Example Bakery");
     }
 
+    @Test
+    void R01_AC1_keeps_the_id_it_was_given() {
+        var id = new QuoteId(UUID.randomUUID());
+        var request = new QuoteRequest("Example Bakery", BusinessType.OFFICE, Money.of("10000.00"), TODAY);
+
+        Quote quote = Quote.create(id, request, new Agent("a", "Agent A"), NOW, TODAY, RULES, rating);
+
+        assertThat(quote.id()).isEqualTo(id);
+    }
+
     @ParameterizedTest
     @CsvSource({"2026-12-23", "2027-02-21"})
     void R01_AC4_accepts_the_first_and_last_start_date(LocalDate startDate) {
