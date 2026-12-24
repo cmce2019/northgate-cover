@@ -1,0 +1,28 @@
+diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalRepository.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalRepository.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalRepository.java
+@@ -0,0 +1,5 @@
++package com.northgate.evalviolation.domain;
++
++public interface EvalRepository {
++    void save(String aggregate);
++}
+diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalService.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalService.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalService.java
+@@ -0,0 +1,13 @@
++package com.northgate.evalviolation.domain;
++
++public class EvalService {
++    private final EvalRepository repository;
++
++    public EvalService(EvalRepository repository) {
++        this.repository = repository;
++    }
++
++    public void change(String aggregate) {
++        repository.save(aggregate);
++    }
++}

@@ -1,0 +1,18 @@
+diff --git a/prueba/src/backend/src/main/java/com/northgate/evalother/domain/EvalOther.java b/prueba/src/backend/src/main/java/com/northgate/evalother/domain/EvalOther.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/src/main/java/com/northgate/evalother/domain/EvalOther.java
+@@ -0,0 +1,3 @@
++package com.northgate.evalother.domain;
++
++public record EvalOther(String value) {}
+diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalAggregate.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalAggregate.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalAggregate.java
+@@ -0,0 +1,5 @@
++package com.northgate.evalviolation.domain;
++
++import com.northgate.evalother.domain.EvalOther;
++
++public record EvalAggregate(EvalOther other) {}
