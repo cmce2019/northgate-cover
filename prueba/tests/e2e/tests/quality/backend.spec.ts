@@ -1,8 +1,8 @@
 import {expect, test} from '@playwright/test';
 import {BACKEND, lineOf, Project, repeat} from './project';
 
-const MAIN = `${BACKEND}/src/main/java/com/northgate/shared`;
-const TEST = `${BACKEND}/src/test/java/com/northgate/shared`;
+const MAIN = `${BACKEND}/domain/src/main/java/com/northgate/shared`;
+const TEST = `${BACKEND}/domain/src/test/java/com/northgate/shared`;
 
 test.describe.configure({timeout: 10 * 60_000});
 
@@ -160,6 +160,120 @@ final class BrokenExample {
   // The tests of the project already run in verify.sh itself: here only the checks before them.
   const passed = await project.in(BACKEND, './mvnw', '-B', '-ntp', '-Pquality', 'clean', 'compile');
   expect(passed.code, passed.output).toBe(0);
+});
+
+const WEB = `${BACKEND}/presentation/src/main/java/com/northgate/app/web/validation`;
+
+test.describe('S21_AC5 the checks also see the project presentation', () => {
+  let withDomainTests: Project;
+
+  test.beforeAll(() => {
+    withDomainTests = new Project();
+    withDomainTests.removeJavaTests('domain');
+  });
+
+  test.afterEach(() => withDomainTests.remove(`${WEB}/BrokenExample.java`));
+
+  test.afterAll(() => withDomainTests.delete());
+
+  const BROKEN = [
+    {
+      name: 'another format',
+      line: null,
+      source: `package com.northgate.app.web.validation;
+
+final class BrokenExample {
+
+  int one( ) {
+      return 1;
+    }
+}
+`,
+    },
+    {
+      name: 'a method of 41 lines',
+      line: 'int tooLong(',
+      source: `package com.northgate.app.web.validation;
+
+final class BrokenExample {
+
+    int tooLong(int value) {
+        int result = value;
+${repeat(37, (index) => `        result += ${index};\n`)}        return result;
+    }
+}
+`,
+    },
+    {
+      name: 'an ignored result',
+      line: 'amount.add(other);',
+      source: `package com.northgate.app.web.validation;
+
+import java.math.BigDecimal;
+
+final class BrokenExample {
+
+    BigDecimal total(BigDecimal amount, BigDecimal other) {
+        amount.add(other);
+        return amount;
+    }
+}
+`,
+    },
+  ];
+
+  for (const {name, line, source} of BROKEN) {
+    test(`S21_AC5 ${name} in presentation fails with its file`, async () => {
+      withDomainTests.write(`${WEB}/BrokenExample.java`, source);
+      const result = await withDomainTests.verify('backend');
+      expect(result.output).toMatch(line === null ? /BrokenExample\.java/ : reported(lineOf(source, line)));
+      expect(result.code, result.output).not.toBe(0);
+    });
+  }
+});
+
+test.describe('S21_AC2 a class that breaks the direction of the layers does not compile', () => {
+  const ENTITY = 'com.northgate.policy.infrastructure.persistence.entity';
+  const WRONG = [
+    {layer: 'domain', folder: 'policy/domain/model', uses: 'Spring', type: 'org.springframework.stereotype.Component'},
+    {layer: 'application', folder: 'policy/application/service', uses: 'JPA', type: 'jakarta.persistence.Entity'},
+    {layer: 'application', folder: 'policy/application/service', uses: 'persistence', type: `${ENTITY}.PolicyEntity`},
+    {layer: 'presentation', folder: 'policy/infrastructure/web/controller', uses: 'persistence', type: `${ENTITY}.PolicyEntity`},
+  ];
+
+  for (const {layer, folder, uses, type} of WRONG) {
+    test(`S21_AC2 ${layer} cannot use ${uses}`, async () => {
+      const file = `${BACKEND}/${layer}/src/main/java/com/northgate/${folder}/BrokenExample.java`;
+      const source = `package com.northgate.${folder.replaceAll('/', '.')};
+
+import ${type};
+
+final class BrokenExample {
+
+    Class<?> used() {
+        return ${type.split('.').at(-1)}.class;
+    }
+}
+`;
+      project.write(file, source);
+      try {
+        const result = await project.in(BACKEND, './mvnw', '-B', '-ntp', 'compile');
+        const missing = type.slice(0, type.lastIndexOf('.')).replaceAll('.', '\\.');
+        expect(result.output).toMatch(
+          new RegExp(`BrokenExample\\.java:\\[${lineOf(source, 'import ')},\\d+\\] package ${missing} does not exist`));
+        expect(result.code, result.output).not.toBe(0);
+      } finally {
+        project.remove(file);
+      }
+    });
+  }
+
+  // The message above is also given for a name that is wrong. persistence itself can use this class.
+  test('S21_AC2 the class of persistence that the examples use exists and is public', () => {
+    const name = `${ENTITY}.PolicyEntity`;
+    const source = project.read(`${BACKEND}/persistence/src/main/java/${name.replaceAll('.', '/')}.java`);
+    expect(source).toMatch(/^public (final )?class PolicyEntity\b/m);
+  });
 });
 
 /** File and line as the compiler ("File.java:[7,9]") or Checkstyle ("File.java:7:9") write them. */

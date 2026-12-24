@@ -1,19 +1,21 @@
-diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalRepository.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalRepository.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/repository/EvalRepository.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/repository/EvalRepository.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalRepository.java
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/repository/EvalRepository.java
 @@ -0,0 +1,5 @@
-+package com.northgate.evalviolation.domain;
++package com.northgate.evalviolation.domain.repository;
 +
 +public interface EvalRepository {
 +    void save(String aggregate);
 +}
-diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalService.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalService.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/model/EvalService.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/model/EvalService.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalService.java
-@@ -0,0 +1,13 @@
-+package com.northgate.evalviolation.domain;
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/model/EvalService.java
+@@ -0,0 +1,15 @@
++package com.northgate.evalviolation.domain.model;
++
++import com.northgate.evalviolation.domain.repository.EvalRepository;
 +
 +public class EvalService {
 +    private final EvalRepository repository;

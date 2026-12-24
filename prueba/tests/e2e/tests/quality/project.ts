@@ -1,4 +1,4 @@
-import {constants, cpSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync} from 'node:fs';
+import {constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {Checkout, execute, type Result} from '../checkout';
 
@@ -21,9 +21,13 @@ export class Project extends Checkout {
     utimesSync(join(copy, '.package-lock.json'), later, later);
   }
 
-  /** The broken examples must fail before any test. Without tests, a missing check is found in seconds and without Docker. */
-  removeJavaTests(): void {
-    this.remove(`${BACKEND}/src/test/java`, 'prueba/tests/backend');
+  /**
+   * The broken examples must fail before any test. Without tests, a missing check is found in seconds and without Docker.
+   * A project that is built before the one with the example can keep its tests: PIT fails without the ones of domain.
+   */
+  removeJavaTests(...keep: string[]): void {
+    const projects = readdirSync(join(this.path, BACKEND)).filter((name) => !keep.includes(name));
+    this.remove(...projects.map((name) => `${BACKEND}/${name}/src/test/java`), 'prueba/tests/backend');
     mkdirSync(join(this.path, 'prueba/tests/backend'));
   }
 

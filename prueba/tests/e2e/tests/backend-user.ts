@@ -353,7 +353,7 @@ export function backendUserTests(copy: Copy): void {
     test('S16_AC3 when a migration fails, run.sh fails and no new API starts', async () => {
       const apis = await containers('api');
       const data = await stored();
-      const migration = join(copy.checkout().path, 'prueba/src/backend/src/main/resources/db/migration/V299912312359__fails.sql');
+      const migration = join(copy.checkout().path, 'prueba/src/backend/migrations/src/main/resources/db/migration/V299912312359__fails.sql');
       writeFileSync(migration, 'select 1/0;\n');
       try {
         await expectStopped(await copy.run(), apis, 'division by zero');

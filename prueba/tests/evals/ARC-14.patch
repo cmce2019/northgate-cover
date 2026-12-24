@@ -1,9 +1,9 @@
-diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalAggregate.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalAggregate.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/model/EvalAggregate.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/model/EvalAggregate.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalAggregate.java
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/model/EvalAggregate.java
 @@ -0,0 +1,12 @@
-+package com.northgate.evalviolation.domain;
++package com.northgate.evalviolation.domain.model;
 +
 +import java.util.ArrayList;
 +import java.util.List;
@@ -15,36 +15,36 @@ new file mode 100644
 +        return items;
 +    }
 +}
-diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalRepository.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalRepository.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/repository/EvalRepository.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/repository/EvalRepository.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalRepository.java
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/repository/EvalRepository.java
 @@ -0,0 +1,7 @@
-+package com.northgate.evalviolation.domain;
++package com.northgate.evalviolation.domain.repository;
 +
 +import java.util.List;
 +
 +public interface EvalRepository {
 +    List<String> findNames();
 +}
-diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/application/EvalResult.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/application/EvalResult.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/application/result/EvalResult.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/application/result/EvalResult.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/application/EvalResult.java
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/application/result/EvalResult.java
 @@ -0,0 +1,5 @@
-+package com.northgate.evalviolation.application;
++package com.northgate.evalviolation.application.result;
 +
 +import java.util.List;
 +
 +public record EvalResult(List<String> items) {}
-diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/infrastructure/persistence/EvalAdapter.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/infrastructure/persistence/EvalAdapter.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/persistence/repository/EvalAdapter.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/persistence/repository/EvalAdapter.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/infrastructure/persistence/EvalAdapter.java
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/persistence/repository/EvalAdapter.java
 @@ -0,0 +1,14 @@
-+package com.northgate.evalviolation.infrastructure.persistence;
++package com.northgate.evalviolation.infrastructure.persistence.repository;
 +
-+import com.northgate.evalviolation.domain.EvalRepository;
++import com.northgate.evalviolation.domain.repository.EvalRepository;
 +import java.util.ArrayList;
 +import java.util.List;
 +

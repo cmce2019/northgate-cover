@@ -10,11 +10,11 @@ import subprocess
 from angular_quality import main
 
 BACKEND = "prueba/src/backend"
-SOURCES = (f"{BACKEND}/src/main/java/", f"{BACKEND}/src/test/java/")
+SOURCES = re.compile(rf"{BACKEND}/[^/]+/src/(main|test)/java/.+\.java")
 
 
 def problems(tree, names, mode):
-    files = [n for n in names if n.startswith(SOURCES) and n.endswith(".java") and (mode == "finish" or (tree / n).is_file())]
+    files = [n for n in names if SOURCES.fullmatch(n) and (mode == "finish" or (tree / n).is_file())]
     folder = tree / BACKEND
     pom = folder / "pom.xml"
     # A worktree from before E12 does not have the checks yet.
