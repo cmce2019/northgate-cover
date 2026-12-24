@@ -14,7 +14,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/angular_quality.py\" edit",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR/.claude/hooks/angular_quality.py\" edit",
+            "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR/.claude/hooks/java_quality.py\" edit",
             "timeout": 60
           }
         ]
@@ -25,8 +30,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/angular_quality.py\" finish",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR/.claude/hooks/angular_quality.py\" finish",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR/.claude/hooks/java_quality.py\" finish",
+            "timeout": 180
           }
         ]
       }
