@@ -1,7 +1,17 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { combineLatest, forkJoin, map, startWith, Subject, switchMap, tap, timeout } from 'rxjs';
+import {
+  combineLatest,
+  forkJoin,
+  map,
+  startWith,
+  Subject,
+  switchMap,
+  takeUntil,
+  tap,
+  timeout,
+} from 'rxjs';
 import { toApiError, type ApiError } from '../../core/errors/api-error';
 import { ErrorAlert } from '../../core/errors/error-alert';
 import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
@@ -62,12 +72,16 @@ export class QuotePage {
   /** One for each quote that is opened: every press of the button repeats the same request. */
   private key = '';
 
+  /** Another quote is opened: what was asked for the one before no longer concerns the page. */
+  private readonly left = new Subject<void>();
+
   protected readonly saving = signal(false);
   protected readonly issueError = signal<ApiError | undefined>(undefined);
   protected readonly retry = new Subject<void>();
   private readonly opened = inject(ActivatedRoute).paramMap.pipe(
     map((params) => params.get('id') ?? ''),
     tap(() => {
+      this.left.next();
       this.key = crypto.randomUUID();
       this.saving.set(false);
       this.issueError.set(undefined);
@@ -83,11 +97,15 @@ export class QuotePage {
   );
 
   protected issue(quoteId: string): void {
+    // The button is only disabled once the page is drawn again, and a second click can come first.
+    if (this.saving()) {
+      return;
+    }
     this.saving.set(true);
     this.issueError.set(undefined);
     this.api
       .issue(quoteId, this.key)
-      .pipe(timeout(ANSWER_TIMEOUT_MS), takeUntilDestroyed(this.destroyRef))
+      .pipe(timeout(ANSWER_TIMEOUT_MS), takeUntil(this.left), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         // By URL: a feature never imports another one.
         next: (policy) => void this.router.navigate(['/policies', policy.id]),
