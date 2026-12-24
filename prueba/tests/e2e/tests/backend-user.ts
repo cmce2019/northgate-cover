@@ -53,7 +53,8 @@ export function backendUserTests(copy: Copy): void {
     const text = readFileSync(await passwordFile(), 'utf8');
     const valueOf = (name: string): string => {
       const values = [...text.matchAll(new RegExp(`^${name}=(.*)$`, 'gm'))].map(([, value]) => value);
-      expect(values, `lines ${name} of the password file`).toHaveLength(1);
+      // Only the number: the message of a failure must not have a password.
+      expect(values.length, `lines ${name} of the password file`).toBe(1);
       expect(values[0].length, `length of ${name}`).toBeGreaterThanOrEqual(32);
       return values[0];
     };
@@ -64,7 +65,20 @@ export function backendUserTests(copy: Copy): void {
 
   async function start(): Promise<void> {
     const {code, output} = await copy.run();
-    expect(code, output).toBe(0);
+    expect(code, await masked(output)).toBe(0);
+  }
+
+  /** The text without the passwords, for the message of a failure. */
+  async function masked(text: string): Promise<string> {
+    const {owner, backend} = await passwords();
+    return [...parts(owner), ...parts(backend)].reduce((rest, part) => rest.replaceAll(part, '***'), text);
+  }
+
+  async function logOf(container: Container): Promise<string> {
+    const log = await execute('docker', ['logs', container.Id]);
+    expect(log.code, `docker logs ${container.Name}`).toBe(0);
+    // stdout, then stderr. Each service writes to only one of them after its first start, so new lines are at the end.
+    return log.output;
   }
 
   /** Every row of every table, as text. */
@@ -95,19 +109,21 @@ export function backendUserTests(copy: Copy): void {
       texts[c.Name] = log.output;
     }
     // Only the names: the message of a failure must not have a password either.
-    const having = (password: string) => Object.keys(texts).filter((name) => texts[name].includes(password));
+    const having = (password: string) => Object.keys(texts)
+      .filter((name) => parts(password).some((part) => texts[name].includes(part)));
     expect(having(owner), 'logs with the password of the owner').toEqual([]);
     expect(having(backend), 'logs with the password of the backend user').toEqual([]);
   }
 
   /** The step failed for the reason of the test, and no API started after it. */
   async function expectStopped(result: Result, apisBefore: Container[], cause: string): Promise<void> {
-    expect(result.code, result.output).toBe(1);
-    expect(result.output).toContain('migrations');
+    const output = await masked(result.output);
+    expect(result.code, output).toBe(1);
+    expect(output).toContain('migrations');
     const step = await migrations();
     expect(step.State.Status).toBe('exited');
     expect(step.State.ExitCode).not.toBe(0);
-    expect((await execute('docker', ['logs', step.Id])).output).toContain(cause);
+    expect(await masked(await logOf(step))).toContain(cause);
     const old = new Map(apisBefore.map((c) => [c.Id, c.State.StartedAt]));
     for (const api of await containers('api')) {
       expect(api.State.StartedAt, `start of ${api.Name}`).toBe(old.get(api.Id) ?? NEVER_STARTED);
@@ -115,10 +131,67 @@ export function backendUserTests(copy: Copy): void {
     await expectNoPasswordInLogs(result.output);
   }
 
+  /**
+   * Stops the statement that sets the password while run.sh runs, and expects that nothing was logged with it.
+   * Another session holds the row of the user, so that the statement waits: the test needs no luck with the time.
+   */
+  async function expectNoPasswordWhenStopped(stop: 'pg_cancel_backend' | 'pg_terminate_backend', cause: string): Promise<void> {
+    await start();
+    const apis = await containers('api');
+    const [db] = await containers('db');
+    const stepBefore = await migrations();
+    const logsBefore = {db: await logOf(db), step: await logOf(stepBefore)};
+    const holder = `holder-${randomUUID()}`;
+    // Now the log of PostgreSQL also has the context of an error: the statement inside the callback. With the quotes,
+    // because without them default means reset.
+    await sql(`alter role northgate set log_error_verbosity = 'default'`);
+    const holding = execute('docker', ['exec', '-e', `PGAPPNAME=${holder}`, db.Id, 'psql', '-U', 'northgate', '-d', 'northgate',
+      '-c', 'begin; alter role northgate_app connection limit -1; select pg_sleep(900)']);
+    let running: Promise<Result> | undefined;
+    try {
+      await expect.poll(() => sql(`select wait_event from pg_stat_activity where application_name = '${holder}'`),
+        {message: 'the session that holds the row of the user', timeout: 30_000}).toBe('PgSleep');
+
+      let ended = false;
+      running = copy.run().finally(() => ended = true);
+      let pid = '';
+      await expect.poll(async () => {
+        pid = await sql(`select a.pid from pg_stat_activity a, pg_stat_activity h
+          where h.application_name = '${holder}' and h.pid = any(pg_blocking_pids(a.pid))
+          and a.wait_event_type = 'Lock' and a.query like '%northgate.app_password%'`);
+        return ended || pid !== '';
+      }, {message: 'the callback waits for the row, or run.sh ended', timeout: 10 * 60_000}).toBe(true);
+      expect(pid, 'process of the callback that waits for the row').toMatch(/^\d+$/);
+      expect(await sql(`select ${stop}(${pid})`)).toBe('t');
+
+      await expectStopped(await running, apis, cause);
+      const step = await migrations();
+      const stepLog = await logOf(step);
+      // Compose starts the same container again, and its log keeps the runs before.
+      const newStepLog = step.Id === stepBefore.Id ? stepLog.slice(logsBefore.step.length) : stepLog;
+      expect(await masked(newStepLog), 'new lines of the log of the step').toContain(cause);
+
+      // Exactly this statement: in the lines of the stopped process, and with the verifier in place of the password.
+      const lines = entries((await logOf(db)).slice(logsBefore.db.length)).filter((entry) => entry.pid === pid);
+      const reason = stop === 'pg_cancel_backend' ? 'canceling statement due to user request'
+        : 'terminating connection due to administrator command';
+      expect(lines.some(({text}) => text.includes(reason)), `the log of db says of process ${pid}: ${reason}`).toBe(true);
+      const statement = lines.find(({text}) => text.includes('SQL statement "alter role northgate_app'))?.text ?? '';
+      expect(statement !== '', 'the log of db shows a stopped "alter role northgate_app"').toBe(true);
+      expect(statement.includes(`password 'SCRAM-SHA-256$`), 'the stopped statement sets the password, with a verifier').toBe(true);
+    } finally {
+      await sql(`select pg_terminate_backend(pid) from pg_stat_activity where application_name = '${holder}'`);
+      await sql('alter role northgate reset log_error_verbosity');
+      await holding;
+      await running;
+      await start();
+    }
+  }
+
   test.describe('the user of the backend', () => {
     test('S16_AC3 the service migrations creates the tables and ends before the API starts', async () => {
       const {code, output} = await copy.run();
-      expect(code, output).toBe(0);
+      expect(code, await masked(output)).toBe(0);
 
       const step = await migrations();
       expect(step.State.Status).toBe('exited');
@@ -244,6 +317,39 @@ export function backendUserTests(copy: Copy): void {
       }
     });
 
+    test('S16_AC3 when the statement that sets the password is cancelled, run.sh fails and no log has a password', async () => {
+      await expectNoPasswordWhenStopped('pg_cancel_backend', 'canceling statement due to user request');
+    });
+
+    test('S16_AC3 when the connection that sets the password is terminated, run.sh fails and no log has a password', async () => {
+      await expectNoPasswordWhenStopped('pg_terminate_backend', 'beforeMigrate.sql');
+    });
+
+    test('S16_AC3 a password with a quote works and no log has it', async () => {
+      await start();
+      const file = await passwordFile();
+      const before = readFileSync(file, 'utf8');
+      const half = () => randomUUID().replaceAll('-', '');
+      const password = `${half()}'${half()}`;
+      writeFileSync(file, before.replace(/^DB_APP_PASSWORD=.*$/m, () => `DB_APP_PASSWORD=${password}`));
+      try {
+        expect((await passwords()).backend === password, 'the password file has the new password').toBe(true);
+        const {code, output} = await copy.run();
+        await expectNoPasswordInLogs(output);
+        expect(code, await masked(output)).toBe(0);
+
+        const apis = await containers('api');
+        expect(apis).toHaveLength(2);
+        expect(apis.every((api) => api.Config.Env.includes(`DB_PASSWORD=${password}`)), 'both APIs have the new password').toBe(true);
+        await send('POST', '/quotes', 201,
+          {businessName: 'Quote Mark Shop', businessType: 'RETAIL_SHOP', insuredValue: '300000.00', startDate: day(1)});
+        await expectNoPasswordInLogs(output);
+      } finally {
+        writeFileSync(file, before);
+        await start();
+      }
+    });
+
     test('S16_AC3 when a migration fails, run.sh fails and no new API starts', async () => {
       const apis = await containers('api');
       const data = await stored();
@@ -267,6 +373,16 @@ export function backendUserTests(copy: Copy): void {
       expect((await migrations()).HostConfig.LogConfig).toEqual({Type: 'json-file', Config: {'max-size': '10m', 'max-file': '3'}});
     });
   });
+}
+
+/** What to look for in a log. SQL writes a quote twice, so a password with a quote is not in it as it is. */
+function parts(password: string): string[] {
+  return password.split(`'`).filter((part) => part.length >= 16);
+}
+
+/** The entries of a log of PostgreSQL. A line that starts with a tab continues the one before. */
+function entries(log: string): {pid: string; text: string}[] {
+  return [...log.matchAll(/^\d{4}-\d\d-\d\d \S+ \S+ \[(\d+)\] (.*(?:\n\t.*)*)/gm)].map(([, pid, text]) => ({pid, text}));
 }
 
 function serviceOf(container: Container): string {
