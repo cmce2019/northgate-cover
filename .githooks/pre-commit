@@ -11,7 +11,7 @@ angular=()
 lintable=()
 while IFS= read -r -d '' file; do
   case $file in
-    "$backend"/src/main/java/*.java | "$backend"/src/test/java/*.java) java[${#java[@]}]=$file ;;
+    "$backend"/*/src/main/java/*.java | "$backend"/*/src/test/java/*.java) java[${#java[@]}]=$file ;;
     "$frontend"/src/app/api/*) ;; # Generated from the contract.
     "$frontend"/src/*.ts | "$frontend"/src/*.html)
       angular[${#angular[@]}]=${file#"$frontend"/}
@@ -35,8 +35,9 @@ trap 'rm -rf "$copy"' EXIT
 failed=0
 
 if [ ${#java[@]} -gt 0 ]; then
-  git checkout-index --prefix="$copy/" -- \
-    "$backend/pom.xml" "$backend/mvnw" "$backend/.mvn/wrapper/maven-wrapper.properties" "${java[@]}"
+  # Maven does not start without the pom.xml of every project.
+  git ls-files -z -- "$backend/*pom.xml" | git checkout-index -z --stdin --prefix="$copy/"
+  git checkout-index --prefix="$copy/" -- "$backend/mvnw" "$backend/.mvn/wrapper/maven-wrapper.properties" "${java[@]}"
 fi
 if [ ${#angular[@]} -gt 0 ]; then
   # The whole application: the rule on imports looks for the imported file.
