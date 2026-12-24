@@ -554,6 +554,10 @@ components:
           oneOf:
             - $ref: '#/components/schemas/Amount'
             - type: 'null'
+        noPremiumReason:
+          type: string
+          description: Why there is no premium in force today. Present only when premiumInForce is null
+          enum: [NOT_STARTED, ENDED, CANCELLED]
         versions:
           type: array
           description: By number, oldest first

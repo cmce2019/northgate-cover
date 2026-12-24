@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.northgate.policy.application.PolicyDetails;
 import com.northgate.policy.domain.Agent;
 import com.northgate.policy.domain.MovementType;
+import com.northgate.policy.domain.NoPremiumReason;
 import com.northgate.policy.domain.Policy;
 import com.northgate.policy.domain.PolicyStatus;
 import com.northgate.policy.domain.PolicyVersion;
@@ -27,6 +28,7 @@ record PolicyResponse(
         LocalDate termEnd,
         @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate cancelledFrom,
         String premiumInForce,
+        @JsonInclude(JsonInclude.Include.NON_NULL) NoPremiumReason noPremiumReason,
         List<VersionResponse> versions,
         List<MovementResponse> movements) {
 
@@ -78,6 +80,7 @@ record PolicyResponse(
                 policy.cancelledFrom().orElse(null),
                 inForce.map(version -> version.premium().annualPremium().toString())
                         .orElse(null),
+                details.noPremiumReason().orElse(null),
                 policy.versions().stream()
                         .map(version -> versionOf(
                                 version, inForce.filter(version::equals).isPresent()))
