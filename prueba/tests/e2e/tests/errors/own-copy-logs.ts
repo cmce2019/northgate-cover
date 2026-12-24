@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { docker } from '../checkout';
 import { day } from '../quotes/quotes';
 import { Containers, type LogLine, type Logs } from './container-logs';
+import { answersOf, type HttpRequest } from './many-requests';
 import { expectProblem, type Answer } from './problem';
 
 type Sent = Answer & { id: string };
@@ -19,6 +20,15 @@ const quoteBody = (businessName: string, changes: Record<string, string> = {}) =
   businessName, businessType: 'RETAIL_SHOP', insuredValue: '300000.00', startDate: day(0), ...changes,
 });
 
+const requestOf = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}): HttpRequest => ({
+  method,
+  path,
+  headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+const withId = (answer: Answer): Sent => ({ ...answer, id: answer.headers['x-correlation-id'] ?? '' });
+
 /**
  * The tests of S14 that need the logs of containers. own-copy.spec.ts calls this last, because its copy of the
  * application is the only one whose containers a test may stop.
@@ -28,18 +38,18 @@ export function logTests(port: number, startAgain: () => void): void {
     const url = `http://localhost:${port}`;
     let containers: Containers;
 
-    const send: Send = async (method, path, body, headers = {}) => {
-      const response = await fetch(url + path, {
-        method,
-        headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
-        body: body === undefined ? undefined : JSON.stringify(body),
+    const sendRequest = async ({ path, ...options }: HttpRequest): Promise<Sent> => {
+      const response = await fetch(url + path, options);
+      return withId({
+        status: response.status, headers: Object.fromEntries(response.headers), body: await response.text(),
       });
-      const answer = { status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() };
-      return { ...answer, id: answer.headers['x-correlation-id'] ?? '' };
     };
+    const send: Send = (...parts) => sendRequest(requestOf(...parts));
 
     /** A search as the page sends it: the browser adds the address of the page, which can have the text too. */
-    const search = (query: string) => send('GET', `${POLICIES}?${query}`, undefined, { Referer: `${url}/policies?${query}` });
+    const searchFor = (query: string) =>
+      requestOf('GET', `${POLICIES}?${query}`, undefined, { Referer: `${url}/policies?${query}` });
+    const search = (query: string) => sendRequest(searchFor(query));
 
     test.beforeAll(async () => {
       test.setTimeout(6 * 60_000);
@@ -221,15 +231,17 @@ export function logTests(port: number, startAgain: () => void): void {
 
     // The next two are the last ones: they use up the request limit and stop the API.
 
-    test('S14_AC4 S14_AC5 a request over the limit has one line in the log of Nginx, without free text', async () => {
+    test('S14_AC4 S14_AC5 S14_AC8 a request over the limit has one line in the log of Nginx, without free text', async () => {
       const markers = { 'search over the limit': marker('search-limit'), 'name over the limit': marker('quote-limit') };
-      const answers = await Promise.all(
-        Array.from({ length: 600 }, async (_, i) =>
-          i % 4 === 0
-            ? { method: 'POST', path: QUOTES, answer: await send('POST', QUOTES, quoteBody(markers['name over the limit'])) }
-            : { method: 'GET', path: POLICIES, answer: await search(`q=${markers['search over the limit']}`) },
-        ),
+      const requests = Array.from({ length: 600 }, (_, i) =>
+        i % 4 === 0
+          ? requestOf('POST', QUOTES, quoteBody(markers['name over the limit']))
+          : searchFor(`q=${markers['search over the limit']}`),
       );
+      const answers = (await answersOf(url, requests)).map((answer, i) => ({
+        method: requests[i].method, path: requests[i].path.split('?')[0], answer: withId(answer),
+      }));
+      expect(answers).toHaveLength(600);
       const limited = answers.filter(({ answer }) => answer.status === 429);
       expect(new Set(limited.map(({ method }) => method)), 'methods over the limit').toEqual(new Set(['GET', 'POST']));
 

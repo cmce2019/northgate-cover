@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type APIResponse } from '@playwri
 import { day } from '../quotes/quotes';
 import { answerOf, expectProblem, UNAVAILABLE_MESSAGE, type Answer } from './problem';
 import { logTests } from './own-copy-logs';
+import { answersOf } from './many-requests';
 
 // These tests use up the request limit, and freeze and stop containers, so they start a copy that no other test uses.
 // Slot + 100 and + 200 belong to the tests of run.sh, which can run at the same time.
@@ -101,14 +102,11 @@ test.afterAll(() => {
   run('./run.sh', 'reset');
 });
 
-test('E02_AC1 more requests than the limit get 429 in the same format', async () => {
+test('E02_AC1 S14_AC8 more requests than the limit get 429 in the same format', async () => {
   const total = 600;
   const started = performance.now();
-  const answers = await Promise.all(
-    Array.from({ length: total }, async (): Promise<Answer> => {
-      const response = await fetch(`${URL_OF_COPY}/api/v1/nothing`);
-      return { status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() };
-    }),
+  const answers: Answer[] = await answersOf(
+    URL_OF_COPY, Array.from({ length: total }, () => ({ method: 'GET', path: '/api/v1/nothing' })),
   );
   const seconds = (performance.now() - started) / 1000;
 
@@ -126,15 +124,12 @@ test('E02_AC1 more requests than the limit get 429 in the same format', async ()
   expect(ids.size, 'each response has its own correlation ID').toBe(total);
 });
 
-test('E02_AC1 the limit is only for /api/', async () => {
-  const statuses = await Promise.all(
-    Array.from({ length: 600 }, async () => {
-      const response = await fetch(`${URL_OF_COPY}/`);
-      await response.arrayBuffer();
-      return response.status;
-    }),
-  );
+test('E02_AC1 S14_AC8 the limit is only for /api/', async () => {
+  const total = 600;
+  const answers = await answersOf(URL_OF_COPY, Array.from({ length: total }, () => ({ method: 'GET', path: '/' })));
+  const statuses = answers.map((answer) => answer.status);
 
+  expect(statuses).toHaveLength(total);
   expect(statuses.filter((status) => status !== 200)).toEqual([]);
 });
 
