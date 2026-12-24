@@ -189,8 +189,9 @@ sequenceDiagram
    `CONCURRENT_CHANGE`. The persistence adapter turns a repeated unique key into `DuplicateKeyException`, because Hibernate does not distinguish it.
 4. `ETag` is the aggregate version in quotes, for example `"1"`. It grows by one with each endorsement or cancellation. Hibernate does not do that by itself when only a version and a
    movement are added, and a forced increment can add two: see the tables in `stories/S03.md` and `stories/S04.md`.
-5. Every wait has a maximum (S13): 3 s for a lock, 5 s for a transaction, 2 s for a connection. Each API instance has 10 connections and runs at
-   most 5 saves at once, so saves that wait for one policy never stop the reads. Nginx waits at most 10 s for an instance.
+5. Every wait has a maximum (S13): 3 s for a lock, 5 s for a transaction, 2 s for a connection, 6 s for an answer of the database. Each API instance has 10
+   connections and runs at most 5 saves at once, so saves that wait for one policy never stop the reads. Nginx waits at most 10 s for an instance. A lock that
+   does not come gives `CONCURRENT_CHANGE`, every other limit `SERVICE_UNAVAILABLE`. After a 503 the save may have been stored: the same key tells.
 
 ### Data protection
 
@@ -392,6 +393,7 @@ flowchart LR
   E01 --> E02 --> E03 --> S01 --> S02 --> S03 --> S04 --> S05 --> S08
   S02 --> S06 --> S08
   S02 --> S07 --> S08
+  S07 --> S05
   S07 --> E04 --> S09
   S03 --> S13 --> S14 --> S15 --> S08
   S05 --> S16 --> S08
@@ -415,7 +417,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12 and S17 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe, and adds one field to `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12 and S17 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
@@ -466,4 +468,5 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
 | Agents behind one internet address share the limit of 50 requests per second | Enough for normal use of one office. After E04 the limit can be per agent |
 | While one policy is stuck, saves of other policies on the same API instance may get `SERVICE_UNAVAILABLE` for a few seconds | Reads keep working, nothing is lost, and the same request can be sent again. A queue per policy would be more complex |
+| A frozen API instance costs one request in about 10 s up to 10 s. A `GET` then goes to the other instance, a `POST` gets 503 | Nginx cannot know that it is frozen without asking. A `POST` is never sent twice (S13) |
 | Search with `%text%` uses a trigram index, and pages use `OFFSET` | Fine for thousands of policies. Change to keyset pages if deep pages get slow |
