@@ -99,8 +99,10 @@ From S21 each layer is a Maven project ([ADR-010](adr/010-one-project-per-layer.
 | Project | Packages |
 |---|---|
 | `domain` | `shared`, and `domain` and `api` of each module |
-| `application` | `application` |
-| `persistence` | `infrastructure/persistence`, and the migrations |
+| `application` | `application`: the services, one class for each action |
+| `infrastructure` | Settings, clock, ids and current agent, from `app` |
+| `persistence` | `infrastructure/persistence` |
+| `migrations` | The migrations |
 | `presentation` | `infrastructure/web`, and `app/web` |
 | `bootstrap` | The rest of `app`, and `infrastructure/configuration` |
 

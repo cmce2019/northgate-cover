@@ -12,12 +12,14 @@ maintain and explain this code.
 | Project | Content | May use |
 |---|---|---|
 | `domain` | `shared`, and `domain` and `api` of each module | Only Java |
-| `application` | Use cases and query ports | `domain` |
-| `persistence` | JPA, SQL and the migrations | `application`, `domain` |
-| `presentation` | Controllers, payloads, filters and the error format | `application`, `domain` |
-| `bootstrap` | The start of the application, its configuration and the adapters without another home, such as the clock and the ids | All |
+| `application` | The services: one class for each action, and the interfaces they need | `domain` |
+| `infrastructure` | What several projects share and is not business: settings, clock, ids, the current agent | `application`, `domain` |
+| `persistence` | JPA and SQL | `application`, `domain`, `infrastructure` |
+| `migrations` | The SQL files of Flyway and what runs them, nothing else | None of ours |
+| `presentation` | Controllers, payloads, filters and the error format | `application`, `domain`, `infrastructure` |
+| `bootstrap` | The start of the application. It joins the parts | All |
 
-Inside each project the code is grouped by module, and inside each module by what a class is: `model`, `error`, `repository`, `usecase`, `controller` and a few more. The complete list is in S21, and a test checks it. There is no `helpers` or `utils`.
+Inside each project the code is grouped by module, and inside each module by what a class is: `model`, `error`, `repository`, `service`, `controller` and a few more. The complete list is in S21, and a test checks it. There is no `helpers` or `utils`.
 
 ## Rejected
 
