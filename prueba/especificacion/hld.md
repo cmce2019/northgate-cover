@@ -58,6 +58,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12 |
 | RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, S07, S14 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
+| RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18 |
 
 ## Backend
 
@@ -405,6 +406,8 @@ and a history. It only informs, it never stops a merge. It gets the coverage fro
 flowchart LR
   E01 --> E02 --> E03 --> S01 --> S02 --> S03 --> S04 --> S05 --> S08
   S05 --> S06 --> S08
+  S06 --> S18 --> S08
+  S07 --> S18
   S02 --> S07 --> S08
   S07 --> S05
   S07 --> E04 --> S09
