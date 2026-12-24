@@ -268,7 +268,7 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
   are for lists.
 - Expired is never stored. Search turns a status into date conditions in the persistence adapter, and one test checks that the
   result agrees with `Policy.status` on the days around every limit.
-- Migrations are in `db/migration/quoting/` and `db/migration/policy/`, so stories of different modules do not conflict. S20 joins them in one folder. The permissions of the backend user, for both, are in `db/migration/` (S16). A migration that adds a table or a column that changes gives
+- Migrations are in one folder, `db/migration/`, with the module in the name: `V<yyyyMMddHHmm>__<module>_<description>.sql`, with `quoting`, `policy` or `app`. The ones from before S20 keep their old names, and until S20 is built those of a module are in `quoting/` or `policy/`. A migration that adds a table or a column that changes gives
   its own permission.
   Parallel stories can merge an older timestamp after a newer one, so `spring.flyway.out-of-order=true`: a database with kept data still
   gets it. A migration may depend only on migrations of stories in its `depends_on`.
