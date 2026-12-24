@@ -10,6 +10,7 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
+  catchError,
   combineLatest,
   forkJoin,
   map,
@@ -19,6 +20,7 @@ import {
   switchMap,
   takeUntil,
   tap,
+  throwError,
   timeout,
 } from 'rxjs';
 import { toApiError, type ApiError } from '../../core/errors/api-error';
@@ -37,6 +39,17 @@ interface Data {
 
 /** After these errors the quote is no longer what the page shows. */
 const QUOTE_CHANGED = ['QUOTE_ALREADY_REVIEWED', 'QUOTE_ALREADY_ISSUED', 'QUOTE_EXPIRED'];
+
+/**
+ * The API does not accept an ID that is not a UUID. When a quote is opened this means the same as an unknown one, and
+ * trying again cannot help.
+ */
+function unknownIfNotAnId(failure: unknown): Observable<never> {
+  const error = toApiError(failure);
+  return throwError(() =>
+    error.code === 'VALIDATION_FAILED' ? { ...error, code: 'QUOTE_NOT_FOUND' } : error,
+  );
+}
 
 @Component({
   selector: 'app-quote-page',
@@ -113,9 +126,10 @@ export class QuotePage {
   protected readonly state = toSignal(
     combineLatest([this.opened, this.retry.pipe(startWith(undefined))]).pipe(
       tap(() => this.reviewed.set(undefined)),
-      switchMap(([id]) =>
-        loaded(forkJoin({ quote: this.api.get(id), reference: this.references.get() })),
-      ),
+      switchMap(([id]) => {
+        const quote = this.api.get(id).pipe(catchError(unknownIfNotAnId));
+        return loaded(forkJoin({ quote, reference: this.references.get() }));
+      }),
     ),
     { initialValue: { state: 'loading' } as Loaded<Data> },
   );
