@@ -20,19 +20,42 @@ spring:
     username: ${DB_USER:northgate}
     password: ${DB_PASSWORD:}
     hikari:
-      # The health check must answer in less than 5 seconds without a database.
-      connection-timeout: 2000
+      maximum-pool-size: ${northgate.limits.connections}
+      # In milliseconds. In Hikari 0 means no limit.
+      connection-timeout: ${northgate.limits.connection-seconds}000
       validation-timeout: 1000
+      data-source-properties:
+        # The driver gives up on a database that does not answer. PostgreSQL ends a wait for a lock and a long
+        # transaction by itself.
+        socketTimeout: ${northgate.limits.database-answer-seconds}
+        options: >-
+          -c lock_timeout=${northgate.limits.lock-seconds}s
+          -c transaction_timeout=${northgate.limits.transaction-seconds}s
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
   flyway:
+    # A connection of its own, outside the pool: a migration has none of the limits and may take long.
+    url: ${spring.datasource.url}
+    user: ${spring.datasource.username}
+    password: ${spring.datasource.password}
     # Stories built in parallel can merge an older migration after a newer one.
     out-of-order: true
 
 northgate:
   time-zone: ${NORTHGATE_TIME_ZONE:Europe/Madrid}
+  # Every wait has a limit, in whole seconds or units. Nginx waits 10 s for an answer, more than the longest one here.
+  limits:
+    connections: 10
+    connection-seconds: 2
+    lock-seconds: 3
+    transaction-seconds: 5
+    # More than transaction-seconds, so that PostgreSQL stops a slow transaction first.
+    database-answer-seconds: 6
+    # Saves at once. Fewer than the connections, so reads always have some.
+    saves: 5
+    save-seconds: 2
   # The agent until there is a login.
   agent:
     id: ${NORTHGATE_AGENT_ID:agent-a}

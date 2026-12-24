@@ -12,14 +12,19 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.UncategorizedDataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
@@ -77,13 +82,55 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
         return answer(status, violation.code(), violation.getMessage(), violation.params(), errors, request);
     }
 
-    @ExceptionHandler({OptimisticLockingFailureException.class, DuplicateKeyException.class})
+    /** The last one is a lock that another transaction did not let go in time. */
+    @ExceptionHandler({
+        OptimisticLockingFailureException.class,
+        DuplicateKeyException.class,
+        PessimisticLockingFailureException.class
+    })
     ResponseEntity<Object> concurrentChange(WebRequest request) {
         return answer(
                 HttpStatus.CONFLICT,
                 "CONCURRENT_CHANGE",
                 "Another change was saved at the same time. Load the data again and retry.",
                 request);
+    }
+
+    /**
+     * No place for a save, or no connection: in time, but without a result. A failed commit ends here or below, also
+     * when the change was stored and only the answer was lost. Every repository writes in its save, so a commit only
+     * confirms and each of its failures means "try again".
+     */
+    @ExceptionHandler({
+        NoPlaceForSave.class,
+        CannotCreateTransactionException.class,
+        DataAccessResourceFailureException.class
+    })
+    ResponseEntity<Object> unavailable(Exception failure, WebRequest request) {
+        LOG.warn(
+                "Service unavailable: {}",
+                NestedExceptionUtils.getMostSpecificCause(failure).getMessage());
+        return answer(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "SERVICE_UNAVAILABLE",
+                "The service is not available. Try again in a moment.",
+                request);
+    }
+
+    /** The database also raises errors of this type, for example from a trigger. Those stay unexpected. */
+    @ExceptionHandler
+    ResponseEntity<Object> uncategorized(UncategorizedDataAccessException failure, WebRequest request) {
+        return connectionLost(failure) ? unavailable(failure, request) : unexpected(failure, request);
+    }
+
+    /**
+     * A connection that is lost inside a transaction: the database ended one that was too long, or stopped answering.
+     * The rollback then fails, and its error replaces the first one. Compared by name, because only persistence may
+     * use the types of Hibernate (ARC-11).
+     */
+    private static boolean connectionLost(UncategorizedDataAccessException failure) {
+        Throwable cause = failure.getCause();
+        return cause != null && cause.getClass().getName().equals("org.hibernate.TransactionException");
     }
 
     /** Client errors that only show when something reads the request. Their messages repeat what was sent. */
