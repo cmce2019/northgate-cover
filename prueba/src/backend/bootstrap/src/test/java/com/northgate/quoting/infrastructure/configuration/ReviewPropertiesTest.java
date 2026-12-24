@@ -3,8 +3,8 @@ package com.northgate.quoting.infrastructure.configuration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
-import com.northgate.quoting.domain.ReviewReason;
-import com.northgate.quoting.domain.ReviewReasonCode;
+import com.northgate.quoting.domain.model.ReviewReason;
+import com.northgate.quoting.domain.model.ReviewReasonCode;
 import com.northgate.rating.api.BusinessType;
 import com.northgate.shared.Money;
 import java.util.List;

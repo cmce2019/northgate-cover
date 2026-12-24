@@ -3,7 +3,7 @@ package com.northgate.quoting.infrastructure.configuration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.northgate.quoting.domain.QuotingRules;
+import com.northgate.quoting.domain.model.QuotingRules;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

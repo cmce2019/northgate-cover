@@ -1,6 +1,6 @@
 package com.northgate.quoting.infrastructure.configuration;
 
-import com.northgate.quoting.domain.ReviewRule;
+import com.northgate.quoting.domain.review.ReviewRule;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

@@ -1,8 +1,8 @@
 package com.northgate.rating.infrastructure;
 
 import com.northgate.rating.api.PremiumRating;
-import com.northgate.rating.domain.PremiumCalculator;
-import com.northgate.rating.domain.RatingTable;
+import com.northgate.rating.domain.model.RatingTable;
+import com.northgate.rating.domain.service.PremiumCalculator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
