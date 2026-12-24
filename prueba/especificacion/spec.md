@@ -104,6 +104,7 @@ shows the message of that code. "Today" is the business date in `Europe/Madrid`.
 | R04_AC7 | Retail, 300,000, with an endorsement to 600,000 scheduled with 182 of 365 days left, cancelled with 200 days left: adds an `ENDORSEMENT` movement `-376.96` and a `CANCELLATION` movement `-345.21`. All movements add up to `284.79`. The two existing movements do not change |
 | R04_AC8 | As R04_AC7, with a second endorsement back to 300,000 scheduled with 100 days left (`-207.12`): the reversals are `207.12` and then `-376.96`, the refund is `-345.21`, the total is `284.79`. An endorsement dated on the cancellation date is not reversed: its premium is the one refunded |
 | R04_AC9 | Before confirming, the page says that scheduled endorsements will be reversed. A reversal has the effective date of the endorsement it reverses, and its reason names that endorsement and the cancellation reason. If one part fails, nothing is stored |
+| R04_AC10 | An endorsement and a cancellation of the same policy version sent at the same time: exactly one is stored, the other is rejected with `POLICY_CHANGED`, whichever arrives first |
 
 ### R05 History
 
@@ -137,6 +138,7 @@ shows the message of that code. "Today" is the business date in `Europe/Madrid`.
 | R07_AC6 | Approval does not change the last valid day. Reviewing an expired quote is rejected with `QUOTE_EXPIRED` |
 | R07_AC7 | New thresholds apply to new quotes only. The API does not start with a missing, negative or non-numeric threshold |
 | R07_AC8 | Agents list quotes filtered by status, so a reviewer finds the ones waiting |
+| R07_AC9 | Two agents, neither the creator, approve and reject the same quote at the same time: exactly one decision is stored with its author and comment, the other is rejected with `QUOTE_ALREADY_REVIEWED` |
 
 ### NFR1 Traceability
 
@@ -251,8 +253,8 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, S01-S08 |
-| 2 Should | OAuth 2.0, CI, demo data | E04, E05, S09 |
+| 2 Should | Two agents on one policy, OAuth 2.0, CI, demo data | S11, E04, E05, S09 |
 | 3 Could | Kubernetes, load test, metrics and scanning | E06, E07, S10 |
 
-Concurrency tests are part of S02 and S03. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
+Concurrency tests are part of S02, S03, S04 and S07. S11 only helps the agent: the data is already safe without it. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
 in the README.

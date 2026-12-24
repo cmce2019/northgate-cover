@@ -269,6 +269,7 @@ flowchart LR
   S02 --> S06 --> S08
   S02 --> S07 --> S08
   S07 --> E04 --> S09
+  S05 --> S11
   E01 --> E05
   E04 --> E06
   E05 --> E07
@@ -276,7 +277,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. E04, E05 and S09 are level 2, E06, E07 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. E04, E05, S09 and S11 are level 2, E06, E07 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Accepted limits and risks
 
