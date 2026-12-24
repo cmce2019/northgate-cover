@@ -8,7 +8,7 @@ A reviewer must start everything with one command and may not have a cluster.
 
 ## Decision
 
-`./run.sh` starts Compose: Nginx, two API instances, PostgreSQL, and Keycloak from E04. Kubernetes is only for the production-like environment (ADR-007), at level 2, using the same images.
+`./run.sh` starts Compose: Nginx, two API instances, PostgreSQL, and Keycloak from E18. Kubernetes is only for the production-like environment (ADR-007), at level 2, using the same images.
 
 ## Rejected
 

@@ -32,6 +32,8 @@ Skills explain work that repeats and is easy to get wrong, in `.claude/skills/<n
 | `change-api` | An endpoint, a payload or an error code changes |
 | `troubleshoot-app` | The application does not start, or answers with an error |
 
+The agent `ux-reviewer`, in `.claude/agents/`, judges how clear the running application is. Only a person asks for it. It reports and blocks nothing.
+
 ## Always
 
 - Tests first. Name the requirement they cover, for example `R03_AC2`.

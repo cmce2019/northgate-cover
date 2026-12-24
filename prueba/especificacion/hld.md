@@ -16,7 +16,9 @@ flowchart LR
   A1 -->|SQL| P[(PostgreSQL)]
   A2 -->|SQL| P
   M[Migrations: runs once, then ends] -->|SQL, as the owner| P
-  N -.->|from E04| K[Keycloak]
+  N -.->|/auth, from E18| K[Keycloak]
+  A1 -.->|public keys, from E04| K
+  A2 -.->|public keys, from E04| K
 ```
 
 Each instance is the whole backend, and both are identical. Inside each one, only the persistence layer talks to the database:
@@ -41,14 +43,14 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | Backend (`api`), two instances | R01-R07. Two instances prove that it keeps no state (RISK-5) |
 | PostgreSQL | R02 once per quote, NFR1 unchangeable movements |
 | Migrations, from S16. Same image as the backend | The backend never has the password of the owner of the tables (RISK-11) |
-| Keycloak, from E04 | NFR1 reliable author (RISK-2) |
+| Keycloak, from E18 | NFR1 reliable author (RISK-2). It keeps nothing: each start reads the realm from its image |
 
 ## Risks
 
 | ID | Risk | Answer |
 |---|---|---|
 | RISK-1 | Stories cannot be built in parallel or checked without a running base | E01 |
-| RISK-2 | The author of a movement is not proven | E04 |
+| RISK-2 | The author of a movement is not proven | E18, E19, E04 |
 | RISK-3 | Checks pass only on one machine | E05 |
 | RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09 |
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, measured in S10 |
@@ -292,6 +294,14 @@ request, because an unverified header would look like proof. The port returns `i
 use the `domain` of a module. `quoting` and `policy` each declare it with the same two methods, so one class implements both. To try a review as another agent, run
 `NORTHGATE_AGENT_ID=agent-b NORTHGATE_AGENT_NAME="Agent B" ./run.sh`: data is kept. E04 replaces this class and deletes the variables.
 
+### Login, from E18
+
+- **E18** adds Keycloak behind Nginx, with two demo agents. **E19** makes the page log in and send the token. **E04** makes the API verify it. Each one leaves `main` working.
+- The issuer is the address of the browser, `http://localhost:<port>/auth/realms/northgate`. The API gets the public keys inside Docker, so it uses two addresses.
+- An agent is the `sub` of the token, a fixed UUID in the realm. Rows with an ID that is not a UUID are from before the login (A28).
+- The passwords of the demo agents are random for each copy, in the same file as the ones of the database. `./run.sh agents` shows them.
+- Java tests sign their own tokens and start no Keycloak. Browser tests use the one of their copy.
+
 ## Frontend
 
 | Path | Content |
@@ -314,6 +324,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 |---|---|
 | `./run.sh` | Builds and starts all, waits until healthy, prints the URL, exits 0. The first request then works. Runs again without losing data, and without changes it restarts nothing that works |
 | `./run.sh stop`, `./run.sh reset` | Stops, or stops and deletes the containers, network, data and images of this copy. Both exit 0 when there is nothing |
+| `./run.sh agents`, from E18 | Prints the two demo agents and their passwords in this copy |
 | `./verify.sh architecture` | Clean build, then tests tagged `architecture`. Prints the ARC ID of a broken rule. Needs Docker |
 | `./verify.sh backend` | Format, likely bugs, length and complexity (E12), then all Java tests, and PIT on `*.domain.*` with at least 85% |
 | `./verify.sh frontend` | Generated types are current, format (E12), lint, production build, unit tests |
@@ -333,7 +344,7 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 - `<checkout>` is the first 6 characters of the SHA-256 of the absolute path of the checkout. Two checkouts with the same slot share the
   port, so only one can run, but never the data.
 - A test of `run.sh` uses its own slot + 100, and + 200 for a second copy. The tests of E02 that use up the request limit or stop the API use + 300,
-  and the commands of the README + 400 (S08). The last two never run at the same time, to save memory. These are ports 8180 to 8570, which no other copy uses. Never a fixed slot, because a
+  and the commands of the README + 400 (S08). The last two never run at the same time, to save memory, and from E18 the ones of `run.sh` wait too. These are ports 8180 to 8570, which no other copy uses. Never a fixed slot, because a
   parallel story may be using it, and never its own slot, because `reset` would delete the data of a person who is using the application. It
   removes its copies at the end, also after a failure.
 - Each copy has its own PostgreSQL container and volume. Integration tests use Testcontainers with random ports. Only
@@ -341,7 +352,7 @@ Stories are built at the same time, each in its own worktree. The harness gives 
   database answers on its port (E17). A test is never retried.
 - An API started by a Java test listens only on `127.0.0.1`, with a random port. Surefire sets `server.address` in `pom.xml` for all of them (S07), because
   on every address macOS can give a port that another program has on `127.0.0.1`. The product still listens on every address of its container.
-- The database passwords, one for the owner and one for the backend (S16), are random, created on the first run in `.local/<project>.env`, which Git ignores. If the volume exists and the file
+- The database passwords, one for the owner and one for the backend (S16), are random, created on the first run in `.local/<project>.env`, which Git ignores. From E18 the ones of the two demo agents too. If the volume exists and the file
   does not, `run.sh` deletes nothing: it exits 1 and says that `./run.sh reset` deletes the data. Only `reset` deletes data of `run.sh`.
 - `web` must start after the API, or it keeps the failures of the time without one and answers 503. Compose does that when it replaces an API container (`restart: true`, E16). When no API is running, because both were stopped,
   killed, removed or never started, `run.sh` stops `web` before `compose up` (S14). With one still running, `web` stays.
@@ -369,7 +380,7 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 | E01 | ARC-1 to ARC-8, ARC-11, ARC-12, ARC-13 as commands. Empty packages must not make them fail |
 | E03 | ARC-14 applies, as a judge question: `RatingTable` and `RatingReference` have a map |
 | S02 | ARC-9 and ARC-14 as commands: the first aggregate with movements exists. A judge question until then |
-| E04 | ARC-15 as a command: tokens exist. A judge question until then |
+| E04 | ARC-15 as a command: the API verifies tokens. A judge question until then |
 | Always | ARC-10 by a judge |
 
 ARC-15 cannot pass before E04. If E04 is not built, the final report must show it as failed.
@@ -424,7 +435,7 @@ flowchart LR
   S18 --> S19
   S02 --> S07 --> S08
   S07 --> S05
-  S07 --> E04 --> S09
+  S08 --> E18 --> E19 --> E04 --> S09
   S03 --> S13 --> S14 --> S15 --> S08
   S04 --> S14
   S07 --> S14
@@ -451,7 +462,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
-start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12, S17 and S19 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. E04, E05, E06, E08, E09, E14, E18, E19, S09, S11, S12, S17 and S19 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
@@ -493,6 +504,8 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 
 | Limit | Why it is acceptable |
 |---|---|
+| From E18 a copy uses about 1 GB in place of 600 MB, and `./verify.sh` has up to 3 at once. When Keycloak restarts, everybody logs in again | It keeps no data and needs no other database (E18) |
+| From E18 only the address `http://localhost:<port>` works, not `127.0.0.1` | Tokens name their address. `./run.sh` prints the right one |
 | Endorsements above the review thresholds are not reviewed | R07 covers quotes. Declared in the README |
 | No verified author until E04 | Authentication is out of scope. Priority set in `decisions.md` |
 | In a default run nobody can approve a quote that needs review, until E04 | A restart with another agent does it (A19). The README says how |
