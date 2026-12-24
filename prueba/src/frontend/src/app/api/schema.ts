@@ -704,7 +704,7 @@ export interface operations {
     searchPolicies: {
         parameters: {
             query?: {
-                /** @description Part of the policy number or business name. Ignores case. No wildcards */
+                /** @description Part of the policy number or business name. Ignores case. No wildcards. Trimmed before the check, and blank means all. No control characters */
                 q?: string;
                 /** @description All statuses when missing */
                 status?: components["schemas"]["PolicyStatus"];
