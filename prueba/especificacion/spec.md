@@ -236,7 +236,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A8 | An issued policy is active before it starts. Changes cannot take effect before the start | Medium | `Policy` |
 | A9 | Endorsements are dated in order: a new one cannot be dated before the latest one that is not reversed. A cancellation can: it first reverses every endorsement dated after it. An agent can also undo a scheduled endorsement (S12). Each reversal is an `ENDORSEMENT` movement of the opposite amount, because the client names only three types of movement | High: amounts, and an earlier endorsement needs a later one to be undone | `Policy.endorse`, `Policy.cancel`, `Policy.undoEndorsement` |
 | A10 | A cancellation is final and blocks changes at once, even if dated in the future | High | `Policy.cancel` |
-| A11 | An endorsement with the same insured value is rejected. One that changes the value but not the premium records 0.00 | Low | `Policy.endorse` |
+| A11 | An endorsement with the insured value of the newest version, also if that one is scheduled, is rejected. One that changes the value but not the premium records 0.00 | Low | `Policy.endorse` |
 | A12 | Expired is calculated from the date. A cancelled policy stays cancelled | Low | `PolicyStatus` |
 | A13 | The premium in force is the annual premium of the version valid today | Medium | `Policy.versionInForceOn` |
 | A14 | "Today" is the date in `Europe/Madrid` | Medium: day limits | `northgate.time-zone` |

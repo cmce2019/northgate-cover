@@ -186,7 +186,8 @@ sequenceDiagram
    returns the current state of that policy, the original status and `Idempotency-Replayed: true`. Records are kept.
 3. The database is the last defence: `policy.quote_id` is unique, and aggregates have `@Version`. These errors become
    `CONCURRENT_CHANGE`. The persistence adapter turns a repeated unique key into `DuplicateKeyException`, because Hibernate does not distinguish it.
-4. `ETag` is the aggregate version in quotes, for example `"1"`.
+4. `ETag` is the aggregate version in quotes, for example `"1"`. It grows by one with each endorsement. Hibernate does not do that by itself when only a version and a
+   movement are added: see the table in `stories/S03.md`.
 5. Every wait has a maximum (S13): 3 s for a lock, 5 s for a transaction, 2 s for a connection. Each API instance has 10 connections and runs at
    most 5 saves at once, so saves that wait for one policy never stop the reads. Nginx waits at most 10 s for an instance.
 
