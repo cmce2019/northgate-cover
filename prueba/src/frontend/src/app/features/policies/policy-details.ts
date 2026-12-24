@@ -80,7 +80,7 @@ import { MOVEMENT_TEXTS, STATUS_TEXTS, STATUS_TONES } from './policy-texts';
         </div>
       }
       @if (latestMovement(); as movement) {
-        <div>
+        <div class="wide">
           <dt>Latest movement</dt>
           <dd>
             {{ movementText() }}, {{ movement.effectiveDate | day }}, {{ movement.amount | amount }}

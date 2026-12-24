@@ -88,7 +88,8 @@ function definition<Row>(column: GridColumn<Row>, fontSize: number): ColDef<Row>
     valueGetter: ({ data }) => (data ? column.text(data) : ''),
     cellRenderer: column.link ? LinkCell : column.tone ? StatusCell : undefined,
     cellRendererParams: { column },
-    minWidth: (column.amount ? 7 : 6.5) * fontSize,
+    minWidth: (column.minRem ?? 6.5) * fontSize,
+    flex: column.grow ?? 1,
     cellClass: column.amount ? 'amount-cell' : undefined,
     headerClass: column.amount ? 'amount-header' : undefined,
   };

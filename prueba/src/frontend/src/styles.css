@@ -5,6 +5,8 @@
 
 html {
   color-scheme: light;
+  /* Keeps a field that gets the focus, or an element that is scrolled to, away from the edge of the window. */
+  scroll-padding-block: 4rem;
   --app-font: system-ui, sans-serif;
   --mat-sys-body-large-font: var(--app-font);
   --mat-sys-body-medium-font: var(--app-font);
@@ -183,7 +185,7 @@ h2 {
 /* Terms and values of a quote or policy. */
 .summary {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
   gap: 0.75rem 1rem;
   margin: 0;
 }

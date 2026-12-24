@@ -7,7 +7,12 @@ export interface GridColumn<Row> {
   link?: (row: Row) => string[];
   /** Shows the text as a status label. */
   tone?: (row: Row) => Tone;
+  /** Aligned to the right. */
   amount?: boolean;
+  /** Narrowest width, in the font size of the page. */
+  minRem?: number;
+  /** Share of the room that is left, compared with the other columns. */
+  grow?: number;
   /** At the start of a narrow grid, so that a phone shows it without scrolling. */
   first?: boolean;
 }

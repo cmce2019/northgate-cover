@@ -26,16 +26,17 @@ import { QuotesApi, type QuoteInput } from './quotes-api';
           <button matButton="outlined" type="button" (click)="retry.next()">Try again</button>
         }
         @case ('ready') {
-          @if (error(); as error) {
-            <app-error-alert [error]="error" />
-          }
-          <app-quote-form
-            class="narrow-page"
-            [referenceData]="reference.data"
-            [saving]="saving()"
-            [error]="error()"
-            (submitted)="create($event)"
-          />
+          <div class="narrow-page">
+            @if (error(); as error) {
+              <app-error-alert [error]="error" />
+            }
+            <app-quote-form
+              [referenceData]="reference.data"
+              [saving]="saving()"
+              [error]="error()"
+              (submitted)="create($event)"
+            />
+          </div>
         }
       }
     </main>

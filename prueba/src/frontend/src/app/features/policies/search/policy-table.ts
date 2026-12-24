@@ -28,7 +28,7 @@ export class PolicyTable {
         link: (policy) => ['/policies', policy.id],
         first: true,
       },
-      { header: 'Business name', text: (policy) => policy.businessName },
+      { header: 'Business name', text: (policy) => policy.businessName, grow: 2 },
       {
         header: 'Business type',
         text: (policy) => typeNames.get(policy.businessType) ?? policy.businessType,

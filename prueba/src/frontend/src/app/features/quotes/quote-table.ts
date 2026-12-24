@@ -28,6 +28,8 @@ export class QuoteTable {
         text: (quote) => quote.businessName,
         link: (quote) => ['/quotes', quote.id],
         first: true,
+        minRem: 7.5,
+        grow: 2,
       },
       {
         header: 'Business type',
@@ -37,11 +39,13 @@ export class QuoteTable {
         header: 'Insured value',
         text: (quote) => formatAmount(quote.insuredValue),
         amount: true,
+        minRem: 6.75,
       },
       {
         header: 'Annual premium',
         text: (quote) => formatAmount(quote.annualPremium),
         amount: true,
+        minRem: 6.75,
         first: true,
       },
       { header: 'Start date', text: (quote) => formatDay(quote.startDate) },
@@ -51,6 +55,7 @@ export class QuoteTable {
         text: (quote) => STATUS_TEXTS[quote.status],
         tone: (quote) => STATUS_TONES[quote.status],
         first: true,
+        minRem: 6,
       },
       { header: 'Created by', text: (quote) => quote.createdBy.name },
     ];
