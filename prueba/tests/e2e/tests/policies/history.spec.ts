@@ -160,6 +160,13 @@ const FUTURE = {
 const [future] = FUTURE.versions;
 const [, second] = ENDORSED.versions;
 
+/** ENDORSED after its cancellation from the day version 2 starts, which reverses nothing. */
+const NEVER_REACHED = {
+  ...CANCELLED, cancelledFrom: '2027-06-24',
+  movements: CANCELLED.movements.map((movement) =>
+    movement.type === 'CANCELLATION' ? {...movement, effectiveDate: '2027-06-24', amount: '-691.10'} : movement),
+};
+
 for (const {criterion, name, policy, premium, scheduled, states} of [
   {
     criterion: 'R05_AC2', name: 'before the second version starts', policy: ENDORSED,
@@ -178,6 +185,10 @@ for (const {criterion, name, policy, premium, scheduled, states} of [
     criterion: 'R05_AC2', name: 'with a reversed version, after the cancellation',
     policy: {...REVERSED, premiumInForce: null, noPremiumReason: 'CANCELLED', versions: inForce(REVERSED, 0)},
     premium: 'None. The policy is cancelled from 6 Jun 2027.', scheduled: [], states: ['Not in force', 'Reversed'],
+  },
+  {
+    criterion: 'R05_AC2', name: 'with a version from the day of the cancellation, which is not reversed and never starts',
+    policy: NEVER_REACHED, premium: '€630.00', scheduled: [], states: ['In force', 'Not in force'],
   },
   {
     criterion: 'R05_AC2', name: 'with two later versions, oldest first',
@@ -203,6 +214,13 @@ for (const {criterion, name, policy, premium, scheduled, states} of [
     criterion: 'R05_AC3', name: 'before the term, cancelled from a later day',
     policy: {...FUTURE, status: 'CANCELLED', cancelledFrom: '2027-02-01'},
     premium: 'None. The term starts on 10 Jan 2027.', scheduled: ['€630.00 from 10 Jan 2027'], states: ['Scheduled'],
+  },
+  {
+    criterion: 'R05_AC3', name: 'before the term, with a second version from the day of the cancellation',
+    policy: {
+      ...FUTURE, status: 'CANCELLED', cancelledFrom: '2027-02-01', versions: [future, {...second, effectiveFrom: '2027-02-01'}],
+    },
+    premium: 'None. The term starts on 10 Jan 2027.', scheduled: ['€630.00 from 10 Jan 2027'], states: ['Scheduled', 'Not in force'],
   },
   {
     criterion: 'R05_AC3', name: 'before the term, cancelled from its first day',

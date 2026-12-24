@@ -96,6 +96,19 @@ class PolicyHistoryAcceptanceTest {
         assertNotInForce(id, "2027-06-24", "CANCELLED");
     }
 
+    @Test
+    void R05_AC2_a_version_from_the_day_of_the_cancellation_is_not_reversed_and_never_in_force() {
+        String id = policyP2("Same Day History Shop");
+        JsonNode answer = cancelled(cancellations.cancel(id, 1, CLOSED.on("2027-06-24")));
+
+        assertThat(texts(answer, "versions", "number", "effectiveFrom", "reversed"))
+                .containsExactly("1 2026-12-23 false", "2 2027-06-24 false");
+        assertThat(answer.path("cancelledFrom").asString()).isEqualTo("2027-06-24");
+        assertInForce(id, "2026-12-23", "630.00", 1);
+        assertInForce(id, "2027-06-23", "630.00", 1);
+        assertNotInForce(id, "2027-06-24", "CANCELLED");
+    }
+
     // R05_AC3
 
     @Test
