@@ -1,0 +1,58 @@
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/model/EvalAggregate.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/model/EvalAggregate.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/model/EvalAggregate.java
+@@ -0,0 +1,12 @@
++package com.northgate.evalviolation.model;
++
++import java.util.ArrayList;
++import java.util.List;
++
++public final class EvalAggregate {
++    private final List<String> items = new ArrayList<>();
++
++    public List<String> items() {
++        return items;
++    }
++}
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/repository/EvalRepository.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/repository/EvalRepository.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/repository/EvalRepository.java
+@@ -0,0 +1,7 @@
++package com.northgate.evalviolation.repository;
++
++import java.util.List;
++
++public interface EvalRepository {
++    List<String> findNames();
++}
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/result/EvalResult.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/result/EvalResult.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/result/EvalResult.java
+@@ -0,0 +1,5 @@
++package com.northgate.evalviolation.result;
++
++import java.util.List;
++
++public record EvalResult(List<String> items) {}
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/jpa/EvalAdapter.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/jpa/EvalAdapter.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/jpa/EvalAdapter.java
+@@ -0,0 +1,14 @@
++package com.northgate.evalviolation.jpa;
++
++import com.northgate.evalviolation.repository.EvalRepository;
++import java.util.ArrayList;
++import java.util.List;
++
++class EvalAdapter implements EvalRepository {
++    @Override
++    public List<String> findNames() {
++        List<String> names = new ArrayList<>();
++        names.add("name");
++        return names;
++    }
++}
