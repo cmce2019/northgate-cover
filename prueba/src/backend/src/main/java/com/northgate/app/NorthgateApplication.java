@@ -1,6 +1,7 @@
 package com.northgate.app;
 
 import java.time.Clock;
+import java.time.ZoneId;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -22,5 +23,11 @@ public class NorthgateApplication {
     @Bean
     Clock clock() {
         return Clock.systemUTC();
+    }
+
+    /** The business time zone: "today" is the date there. */
+    @Bean
+    ZoneId businessZone(NorthgateProperties properties) {
+        return properties.zone();
     }
 }
