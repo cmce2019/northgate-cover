@@ -28,6 +28,10 @@ const STATUS_TEXTS: Record<Policy['status'], string> = {
       <dd>{{ typeName() }}</dd>
       <dt>Status</dt>
       <dd>{{ statusText() }}</dd>
+      @if (policy().cancelledFrom; as date) {
+        <dt>Cancelled from</dt>
+        <dd>{{ date | day }}</dd>
+      }
       <dt>Term start</dt>
       <dd>{{ policy().termStart | day }}</dd>
       <dt>Term end</dt>
@@ -59,8 +63,12 @@ export class PolicyDetails {
       this.policy().businessType,
   );
   protected readonly statusText = computed(() => STATUS_TEXTS[this.policy().status]);
-  /** The API sends the versions oldest first. */
-  protected readonly newest = computed(() => this.policy().versions.at(-1));
+  /** The API sends the versions oldest first. A reversed one no longer says what is insured. */
+  protected readonly newest = computed(() =>
+    this.policy()
+      .versions.filter((version) => !version.reversed)
+      .at(-1),
+  );
   /** The API sends the movements in the order they were recorded. */
   protected readonly latestMovement = computed(() => this.policy().movements.at(-1));
   protected readonly movementText = computed(() => {
