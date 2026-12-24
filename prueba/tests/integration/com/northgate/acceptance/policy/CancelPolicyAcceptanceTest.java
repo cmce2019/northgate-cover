@@ -504,9 +504,10 @@ class CancelPolicyAcceptanceTest {
         assertThat(after.path("movements").valueStream().map(movement -> movement.path("id").asString()).distinct())
                 .hasSize(4);
 
-        // Of the versions, only reversed of the second one changes.
+        // Of the versions, only the state of the second one changes.
+        assertThat(states(before)).containsExactly("IN_FORCE", "SCHEDULED");
         ArrayNode versions = (ArrayNode) before.path("versions").deepCopy();
-        ((ObjectNode) versions.get(1)).put("reversed", true);
+        ((ObjectNode) versions.get(1)).put("state", "REVERSED");
         assertThat(after.path("versions")).isEqualTo(versions);
         for (int old : new int[] {0, 1}) {
             assertThat(after.path("movements").path(old)).isEqualTo(before.path("movements").path(old));
@@ -542,7 +543,7 @@ class CancelPolicyAcceptanceTest {
         assertThat(reason(after, 4)).isEqualTo("Reversal of the endorsement from 2027-09-14 (version 3): Shop closed");
         assertThat(reason(after, 5)).isEqualTo("Reversal of the endorsement from 2027-06-24 (version 2): Shop closed");
         assertThat(reason(after, 6)).isEqualTo("Shop closed");
-        assertThat(reversed(after)).containsExactly(false, true, true);
+        assertThat(states(after)).containsExactly("IN_FORCE", "REVERSED", "REVERSED");
         assertThat(sum(after)).isEqualTo("284.79");
         assertStored(id, after, 3);
     }
@@ -554,7 +555,7 @@ class CancelPolicyAcceptanceTest {
         JsonNode after = cancelled(api.cancel(id, 2, CLOSED.on("2027-06-24")));
 
         assertMovements(after, 3, "ENDORSEMENT 2027-09-14 207.12", "CANCELLATION 2027-06-24 -691.10");
-        assertThat(reversed(after)).containsExactly(false, false, true);
+        assertThat(states(after)).containsExactly("IN_FORCE", "NOT_IN_FORCE", "REVERSED");
         assertThat(sum(after)).isEqualTo("315.86");
         assertStored(id, after, 3);
     }
@@ -763,8 +764,8 @@ class CancelPolicyAcceptanceTest {
         return policy.path("movements").path(number - 1).path("reason").asString();
     }
 
-    private static List<Boolean> reversed(JsonNode policy) {
-        return policy.path("versions").valueStream().map(version -> version.path("reversed").asBoolean()).toList();
+    private static List<String> states(JsonNode policy) {
+        return policy.path("versions").valueStream().map(version -> version.path("state").asString()).toList();
     }
 
     /** The policy is cancelled, and only this version is in force. */
@@ -783,7 +784,8 @@ class CancelPolicyAcceptanceTest {
     }
 
     private static List<Integer> versionsInForce(JsonNode policy) {
-        return policy.path("versions").valueStream().filter(version -> version.path("inForceToday").asBoolean())
+        return policy.path("versions").valueStream()
+                .filter(version -> version.required("state").asString().equals("IN_FORCE"))
                 .map(version -> version.path("number").asInt()).toList();
     }
 

@@ -93,7 +93,7 @@ class EndorsePolicyAcceptanceTest {
         ObjectNode expected = (ObjectNode) before.deepCopy();
         ((ArrayNode) expected.get("versions")).add(JSON.readTree("""
                 {"number": 2, "insuredValue": "600000.00", "annualPremium": "1386.00", "effectiveFrom": "2027-06-24",
-                 "inForceToday": false, "reversed": false,
+                 "state": "SCHEDULED",
                  "rating": {"ratePerThousand": "2.10", "loadingThreshold": "500000.00", "loadingFactor": "1.10",
                    "minimumPremium": "150.00", "loadingApplied": true, "minimumApplied": false}}
                 """));
@@ -666,7 +666,8 @@ class EndorsePolicyAcceptanceTest {
     /** Only this version is in force. */
     private static void assertInForce(JsonNode policy, String premium, int number) {
         assertThat(policy.path("premiumInForce").asString()).isEqualTo(premium);
-        assertThat(policy.path("versions").valueStream().filter(version -> version.path("inForceToday").asBoolean())
+        assertThat(policy.path("versions").valueStream()
+                .filter(version -> version.required("state").asString().equals("IN_FORCE"))
                 .map(version -> version.path("number").asInt()).toList()).containsExactly(number);
     }
 

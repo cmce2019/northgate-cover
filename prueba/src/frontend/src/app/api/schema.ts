@@ -333,9 +333,11 @@ export interface components {
             annualPremium: components["schemas"]["Amount"];
             /** Format: date */
             effectiveFrom: string;
-            inForceToday: boolean;
-            /** @description Reversed before it took effect, so it is never in force */
-            reversed: boolean;
+            /**
+             * @description State today. One version is IN_FORCE when premiumInForce is not null, and none when it is null. SCHEDULED comes into force later. NOT_IN_FORCE is over, was replaced by a later change from the same day, or starts when the policy is already cancelled. REVERSED was undone before it took effect
+             * @enum {string}
+             */
+            state: "IN_FORCE" | "SCHEDULED" | "NOT_IN_FORCE" | "REVERSED";
             rating: components["schemas"]["AppliedRating"];
         };
         PremiumMovement: {

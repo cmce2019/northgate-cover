@@ -7,8 +7,7 @@ const VERSION = {
   insuredValue: '300000.00',
   annualPremium: '630.00',
   effectiveFrom: '2026-12-23',
-  inForceToday: true,
-  reversed: false,
+  state: 'IN_FORCE' as const,
   rating: {
     ratePerThousand: '2.10',
     loadingThreshold: '500000.00',
@@ -67,6 +66,20 @@ describe('PolicyHistory', () => {
     expect(rows(render(), 'Versions')).toEqual([
       ['Version', 'From', 'Insured value', 'Annual premium', 'State'],
       ['1', '23 Dec 2026', '€300,000.00', '€630.00', 'In force'],
+    ]);
+  });
+
+  it('R05_AC2_shows_the_state_that_the_api_gives_each_version', () => {
+    const states = ['IN_FORCE', 'SCHEDULED', 'NOT_IN_FORCE', 'REVERSED'] as const;
+    const versions = states.map((state, index) => ({ ...VERSION, number: index + 1, state }));
+
+    const shown = rows(render({ ...POLICY, versions }), 'Versions').slice(1);
+
+    expect(shown.map((cells) => cells.at(-1))).toEqual([
+      'In force',
+      'Scheduled',
+      'Not in force',
+      'Reversed',
     ]);
   });
 

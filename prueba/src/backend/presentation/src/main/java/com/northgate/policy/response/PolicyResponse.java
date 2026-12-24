@@ -8,6 +8,7 @@ import com.northgate.policy.model.Policy;
 import com.northgate.policy.model.PolicyStatus;
 import com.northgate.policy.model.PolicyVersion;
 import com.northgate.policy.model.PremiumMovement;
+import com.northgate.policy.model.VersionState;
 import com.northgate.policy.result.PolicyDetails;
 import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.BusinessType;
@@ -15,6 +16,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /** {@code Policy} in the contract. {@code premiumInForce} is always written, also when it is null. */
 public record PolicyResponse(
@@ -42,8 +44,7 @@ public record PolicyResponse(
             String insuredValue,
             String annualPremium,
             LocalDate effectiveFrom,
-            boolean inForceToday,
-            boolean reversed,
+            VersionState state,
             RatingResponse rating) {}
 
     record RatingResponse(
@@ -81,14 +82,19 @@ public record PolicyResponse(
                 inForce.map(version -> version.premium().annualPremium().toString())
                         .orElse(null),
                 details.noPremiumReason().orElse(null),
-                policy.versions().stream()
-                        .map(version -> versionOf(
-                                version, inForce.filter(version::equals).isPresent()))
-                        .toList(),
+                versionsOf(details),
                 policy.movements().stream().map(PolicyResponse::movementOf).toList());
     }
 
-    private static VersionResponse versionOf(PolicyVersion version, boolean inForceToday) {
+    private static List<VersionResponse> versionsOf(PolicyDetails details) {
+        List<PolicyVersion> versions = details.policy().versions();
+        return IntStream.range(0, versions.size())
+                .mapToObj(index ->
+                        versionOf(versions.get(index), details.versionStates().get(index)))
+                .toList();
+    }
+
+    private static VersionResponse versionOf(PolicyVersion version, VersionState state) {
         AppliedRating applied = version.premium().applied();
         var rating = new RatingResponse(
                 applied.ratePerThousand().toPlainString(),
@@ -102,8 +108,7 @@ public record PolicyResponse(
                 version.insuredValue().toString(),
                 version.premium().annualPremium().toString(),
                 version.effectiveFrom(),
-                inForceToday,
-                version.reversed(),
+                state,
                 rating);
     }
 

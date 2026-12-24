@@ -9,6 +9,7 @@ import static com.northgate.acceptance.policy.PolicyClient.problem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.northgate.app.NorthgateApplication;
+import com.northgate.policy.model.Term;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -89,7 +90,7 @@ class PolicyHistoryAcceptanceTest {
         String id = policyP2("Reversed History Shop");
         JsonNode answer = cancelled(cancellations.cancel(id, 1, CLOSED.on("2027-06-06")));
 
-        assertThat(texts(answer, "versions", "number", "reversed")).containsExactly("1 false", "2 true");
+        assertThat(texts(answer, "versions", "number", "state")).containsExactly("1 IN_FORCE", "2 REVERSED");
         assertInForce(id, "2026-12-23", "630.00", 1);
         assertInForce(id, "2027-06-05", "630.00", 1);
         assertNotInForce(id, "2027-06-06", "CANCELLED");
@@ -101,12 +102,60 @@ class PolicyHistoryAcceptanceTest {
         String id = policyP2("Same Day History Shop");
         JsonNode answer = cancelled(cancellations.cancel(id, 1, CLOSED.on("2027-06-24")));
 
-        assertThat(texts(answer, "versions", "number", "effectiveFrom", "reversed"))
-                .containsExactly("1 2026-12-23 false", "2 2027-06-24 false");
+        assertThat(texts(answer, "versions", "number", "effectiveFrom", "state"))
+                .containsExactly("1 2026-12-23 IN_FORCE", "2 2027-06-24 NOT_IN_FORCE");
         assertThat(answer.path("cancelledFrom").asString()).isEqualTo("2027-06-24");
         assertInForce(id, "2026-12-23", "630.00", 1);
         assertInForce(id, "2027-06-23", "630.00", 1);
         assertNotInForce(id, "2027-06-24", "CANCELLED");
+    }
+
+    /** Versions 2 and 3 are changes to 600,000.00 and then to 700,000.00. An empty date: there is no such change. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            # Term start | Version 2  | Version 3  | Cancelled  | Today      | States
+            2026-12-23   | 2027-06-24 |            |            | 2026-12-23 | IN_FORCE SCHEDULED
+            2026-12-23   | 2027-06-24 |            |            | 2027-06-23 | IN_FORCE SCHEDULED
+            2026-12-23   | 2027-06-24 |            |            | 2027-06-24 | NOT_IN_FORCE IN_FORCE
+            2026-12-23   | 2027-06-24 |            |            | 2027-12-22 | NOT_IN_FORCE IN_FORCE
+            2026-12-23   | 2027-06-24 |            |            | 2027-12-23 | NOT_IN_FORCE NOT_IN_FORCE
+            2026-12-23   | 2027-06-24 | 2027-09-14 |            | 2026-12-23 | IN_FORCE SCHEDULED SCHEDULED
+            2026-12-23   | 2027-06-24 | 2027-06-24 |            | 2026-12-23 | IN_FORCE NOT_IN_FORCE SCHEDULED
+            2026-12-23   | 2027-06-24 | 2027-06-24 |            | 2027-06-24 | NOT_IN_FORCE NOT_IN_FORCE IN_FORCE
+            2026-12-23   | 2027-06-24 | 2027-06-24 | 2027-06-24 | 2026-12-23 | IN_FORCE NOT_IN_FORCE NOT_IN_FORCE
+            2026-12-23   | 2027-06-24 |            | 2027-06-06 | 2026-12-23 | IN_FORCE REVERSED
+            2026-12-23   | 2027-06-24 |            | 2027-06-06 | 2027-06-05 | IN_FORCE REVERSED
+            2026-12-23   | 2027-06-24 |            | 2027-06-06 | 2027-06-06 | NOT_IN_FORCE REVERSED
+            2026-12-23   | 2027-06-24 |            | 2027-06-06 | 2027-06-24 | NOT_IN_FORCE REVERSED
+            2026-12-23   | 2027-06-24 |            | 2027-06-24 | 2026-12-23 | IN_FORCE NOT_IN_FORCE
+            2026-12-23   | 2027-06-24 |            | 2027-06-24 | 2027-06-23 | IN_FORCE NOT_IN_FORCE
+            2026-12-23   | 2027-06-24 |            | 2027-06-24 | 2027-06-24 | NOT_IN_FORCE NOT_IN_FORCE
+            2026-12-23   | 2027-06-24 |            | 2027-09-14 | 2026-12-23 | IN_FORCE SCHEDULED
+            2026-12-23   | 2027-06-24 |            | 2027-09-14 | 2027-09-13 | NOT_IN_FORCE IN_FORCE
+            2026-12-23   | 2027-06-24 |            | 2027-09-14 | 2027-09-14 | NOT_IN_FORCE NOT_IN_FORCE
+            2026-12-23   | 2027-06-24 |            | 2027-09-14 | 2027-12-23 | NOT_IN_FORCE NOT_IN_FORCE
+            2027-01-10   |            |            |            | 2027-01-09 | SCHEDULED
+            2027-01-10   | 2027-01-10 |            |            | 2027-01-09 | NOT_IN_FORCE SCHEDULED
+            2027-01-10   | 2027-02-01 |            | 2027-02-01 | 2027-01-09 | SCHEDULED NOT_IN_FORCE
+            2027-01-10   |            |            | 2027-01-10 | 2027-01-09 | NOT_IN_FORCE
+            """)
+    void R05_AC2_each_version_has_its_state_today(
+            String start, String second, String third, String cancelled, String today, String expected) {
+        String id = policyFrom("States Shop", start);
+        int revision = 0;
+        if (second != null) {
+            endorsed(endorsements.endorse(id, revision++, FIRST.on(second)));
+        }
+        if (third != null) {
+            endorsed(endorsements.endorse(id, revision++, FIRST.withValue("700000.00").on(third)));
+        }
+        if (cancelled != null) {
+            cancelled(cancellations.cancel(id, revision, CLOSED.on(cancelled)));
+        }
+
+        for (Instant now : firstAndLastSecondOf(today)) {
+            assertStates(openedAt(id, now), expected.split(" "));
+        }
     }
 
     // R05_AC3
@@ -167,15 +216,22 @@ class PolicyHistoryAcceptanceTest {
         JsonNode issued = policies.issued(policies.retailQuote("Answers Shop", "2027-01-10"));
         String id = issued.path("id").asString();
         assertReason(issued, "NOT_STARTED");
+        assertStates(issued, "SCHEDULED");
 
         String endorseKey = newKey();
-        assertReason(endorsed(endorsements.endorse(id, endorseKey, 0, FIRST.on("2027-01-10"))), "NOT_STARTED");
-        assertReason(endorsed(endorsements.endorse(id, endorseKey, 0, FIRST.on("2027-01-10"))), "NOT_STARTED");
+        for (int send = 1; send <= 2; send++) {
+            JsonNode answer = endorsed(endorsements.endorse(id, endorseKey, 0, FIRST.on("2027-01-10")));
+            assertReason(answer, "NOT_STARTED");
+            assertStates(answer, "NOT_IN_FORCE", "SCHEDULED");
+        }
 
         clock.set("2027-01-10T09:00:00Z");
         String cancelKey = newKey();
-        assertReason(cancelled(cancellations.cancel(id, cancelKey, 1, CLOSED.on("2027-01-10"))), "CANCELLED");
-        assertReason(cancelled(cancellations.cancel(id, cancelKey, 1, CLOSED.on("2027-01-10"))), "CANCELLED");
+        for (int send = 1; send <= 2; send++) {
+            JsonNode answer = cancelled(cancellations.cancel(id, cancelKey, 1, CLOSED.on("2027-01-10")));
+            assertReason(answer, "CANCELLED");
+            assertStates(answer, "NOT_IN_FORCE", "NOT_IN_FORCE");
+        }
     }
 
     @Test
@@ -184,6 +240,28 @@ class PolicyHistoryAcceptanceTest {
 
         assertPremium(endorsed(endorsements.endorse(id, 0, FIRST)), "630.00");
         assertPremium(cancelled(cancellations.cancel(id, 1, CLOSED)), "630.00");
+    }
+
+    @Test
+    void R05_AC2_an_issue_an_endorsement_a_cancellation_and_their_retries_answer_with_the_states() {
+        String quote = policies.retailQuote("State Answers Shop", "2026-12-23");
+        String issueKey = newKey();
+        String id = "";
+        for (int send = 1; send <= 2; send++) {
+            HttpResponse<String> response = policies.issue(quote, issueKey);
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+            assertStates(body(response), "IN_FORCE");
+            id = body(response).path("id").asString();
+        }
+        String endorseKey = newKey();
+        for (int send = 1; send <= 2; send++) {
+            assertStates(endorsed(endorsements.endorse(id, endorseKey, 0, FIRST)), "IN_FORCE", "SCHEDULED");
+        }
+        String cancelKey = newKey();
+        for (int send = 1; send <= 2; send++) {
+            JsonNode answer = cancelled(cancellations.cancel(id, cancelKey, 1, CLOSED.on("2027-06-06")));
+            assertStates(answer, "IN_FORCE", "REVERSED");
+        }
     }
 
     // R05_AC4
@@ -258,8 +336,15 @@ class PolicyHistoryAcceptanceTest {
         assertThat(policy.path("noPremiumReason").asString()).isEqualTo(reason);
     }
 
+    /** Of every version, oldest first. One is in force exactly when there is a premium in force. */
+    private static void assertStates(JsonNode policy, String... states) {
+        assertThat(texts(policy, "versions", "state")).as("states in %s", policy).containsExactly(states);
+        assertThat(versionsInForce(policy)).hasSize(policy.path("premiumInForce").isNull() ? 0 : 1);
+    }
+
     private static List<Integer> versionsInForce(JsonNode policy) {
-        return policy.path("versions").valueStream().filter(version -> version.path("inForceToday").asBoolean())
+        return policy.path("versions").valueStream()
+                .filter(version -> version.required("state").asString().equals("IN_FORCE"))
                 .map(version -> version.path("number").asInt()).toList();
     }
 

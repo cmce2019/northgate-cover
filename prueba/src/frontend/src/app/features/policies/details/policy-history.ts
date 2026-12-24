@@ -1,10 +1,9 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { AmountPipe } from '../../../shared/amount.pipe';
 import { DateTimePipe } from '../../../shared/date-time.pipe';
 import { DayPipe } from '../../../shared/day.pipe';
 import type { Policy } from '../policies-api';
-import { versionStates } from '../change/policy-state';
-import { MOVEMENT_TEXTS } from '../policy-texts';
+import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from '../policy-texts';
 
 @Component({
   selector: 'app-policy-history',
@@ -29,7 +28,7 @@ import { MOVEMENT_TEXTS } from '../policy-texts';
               <td>{{ version.effectiveFrom | day }}</td>
               <td class="amount">{{ version.insuredValue | amount }}</td>
               <td class="amount">{{ version.annualPremium | amount }}</td>
-              <td>{{ states()[$index] }}</td>
+              <td>{{ versionStateTexts[version.state] }}</td>
             </tr>
           }
         </tbody>
@@ -87,6 +86,6 @@ import { MOVEMENT_TEXTS } from '../policy-texts';
 export class PolicyHistory {
   readonly policy = input.required<Policy>();
 
-  protected readonly states = computed(() => versionStates(this.policy()));
+  protected readonly versionStateTexts = VERSION_STATE_TEXTS;
   protected readonly movementTexts = MOVEMENT_TEXTS;
 }
