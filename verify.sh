@@ -16,6 +16,18 @@ fi
 
 root=$(cd "$(dirname "$0")" && pwd -P)
 
+# The Java tests do not read the context of the Docker CLI, so with Colima or Docker Desktop they may not find Docker.
+find_docker() {
+  if [ -z "${DOCKER_HOST:-}" ]; then
+    host=$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null) || host=
+    if [ -n "$host" ]; then export DOCKER_HOST=$host; fi
+  fi
+  # On a Mac Docker runs in a virtual machine, where the socket has its usual place.
+  if [ "$(uname -s)" = Darwin ]; then
+    export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=${TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE:-/var/run/docker.sock}
+  fi
+}
+
 # npm ci only when the lock file is newer than what is installed, to keep the run fast.
 install() {
   if [ ! node_modules/.package-lock.json -nt package-lock.json ]; then
@@ -70,6 +82,7 @@ browser() {
   (cd "$root/prueba/tests/e2e" && BASE_URL="http://localhost:$((18080 + ${HARNESS_SLOT:-0}))" npx playwright test)
 }
 
+find_docker
 if [ "$part" = all ]; then
   architecture
   backend

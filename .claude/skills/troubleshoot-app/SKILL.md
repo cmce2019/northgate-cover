@@ -23,6 +23,9 @@ Look before you change anything. From the root of your checkout or worktree:
 | `its password file ... does not` | The database of this copy exists without its password | Only a new copy works, and that deletes its data: ask first |
 | `port is already allocated` | Another copy or program has the port | Set another `HARNESS_SLOT` |
 | `Could not find a valid Docker environment`, in a Java test | Testcontainers does not know where Docker is, as with Colima | Set `DOCKER_HOST` as in `.claude/commands/test.md` |
+| `web-1 is unhealthy` | `web` asks the API for its health, so the fault is often in `api` or `db` | Read the logs of `db`, then `api`, then `web` |
+| `read ECONNRESET` with many requests at once | The port forwarder of Colima has at most 1,024 open files, shared by every copy | Fewer at once, for example 50. It is not a fault of the application |
+| The address answers, but with another page | A program of the Mac has the same port | `lsof -nP -iTCP:<port> -sTCP:LISTEN`, and another `HARNESS_SLOT` |
 | `503` for a few seconds after the database starts | Each API finds the database by itself | Wait 10 s. It is a fault only if it stays |
 
 - Find the cause, write a test that fails because of it, and then correct it. Starting again is not a correction.

@@ -24,3 +24,13 @@ paths:
   `UnsupportedOperationException`.
 - Mock only external systems. Never mock domain classes.
 - Mutation testing with PIT on `domain`: at least 85%. Coverage alone proves nothing.
+
+## Learned in this project
+
+Each of these made a test fail with correct code.
+
+- A test server listens on `127.0.0.1`, not on every address.
+- A port is free only if nothing answers on it. A program of the Mac can have a port that Docker also gives.
+- After a restart, wait for each of the two API instances. One `200` through Nginx speaks for one of them.
+- Keep few connections open at once from the Mac to a container, for example 50. Colima forwards them with at most 1,024 open files, shared by every copy that runs.
+- Wait for a state, never for a time, and never run a failed test again to make it pass.
