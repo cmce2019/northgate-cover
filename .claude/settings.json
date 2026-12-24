@@ -6,5 +6,30 @@
       "Bash(git push*)",
       "Bash(gh *)"
     ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/angular_quality.py\" edit",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/angular_quality.py\" finish",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
   }
 }
