@@ -3,7 +3,10 @@ import {request as httpRequest} from 'node:http';
 import {docker, execute} from '../checkout';
 import {Containers} from '../errors/container-logs';
 import {expectProblem, type Answer} from '../errors/problem';
-import {AGENT_NAMES, codeGrant, DISCOVERY, expectAccessToken, login, LoginPage, OIDC, passwordsOf, REALM, refusal, CLIENT} from './login';
+import {
+  AGENT_NAMES, CLIENT, codeGrant, DISCOVERY, expectAccessToken, login, loginWithAnswer, LoginPage, OIDC, passwordsOf, REALM, refusal, renew,
+  type TokenAnswer, type Tokens,
+} from './login';
 
 // The copy that every test shares: nothing here stops a container. The tests of Keycloak that do are in own-copy-login.ts.
 const url = process.env['BASE_URL']!;
@@ -133,6 +136,52 @@ test('E18_AC3 the grant password gives no token with the correct password', asyn
   expect([400, 401]).toContain(status);
   // The password is correct.
   await new LoginPage(url).codeFor('agent-a', password);
+});
+
+/** E18_AC7. Keycloak counts whole seconds, and one can end between the token and the answer. E18_AC2 checks the exact 300 in the token. */
+function expectTimes({status, expiresIn, refreshExpiresIn}: TokenAnswer): void {
+  expect(status, 'status of the answer with the tokens').toBe(200);
+  expect([299, 300], 'expires_in').toContain(expiresIn);
+  expect(refreshExpiresIn, 'refresh_expires_in').toBeGreaterThanOrEqual(1795);
+  expect(refreshExpiresIn, 'refresh_expires_in').toBeLessThanOrEqual(1800);
+}
+
+async function renewed(tokens: Tokens): Promise<Tokens> {
+  const {answer, tokens: next} = await renew(url, tokens);
+  expectTimes(answer);
+  expect(next !== undefined && next.refresh !== tokens.refresh, 'a new renewal token').toBe(true);
+  return next!;
+}
+
+test('E18_AC7 a session is valid for 30 minutes from the login and from each renewal, which gives a new renewal token', async () => {
+  const first = await loginWithAnswer(url, 'agent-b', (await passwordsOf(url))['agent-b']);
+  expectTimes(first.answer);
+  const second = await renewed(first.tokens);
+  await expectAccessToken(url, 'agent-b', second);
+  await expectAccessToken(url, 'agent-b', await renewed(second));
+});
+
+test('E18_AC7 a renewal token that was already used gives invalid_grant and ends the session', async () => {
+  const password = (await passwordsOf(url))['agent-a'];
+  const [first, other] = [await login(url, 'agent-a', password), await login(url, 'agent-a', password)];
+  // The last one that was used: a server that lets a token be used twice still refuses the ones before it.
+  const used = await renewed(first);
+  const newest = await renewed(used);
+  const refused = {answer: {status: 400, error: 'invalid_grant', expiresIn: undefined, refreshExpiresIn: undefined}, hasTokens: false};
+  for (const [name, tokens] of [['the used one', used], ['the newest one, which nobody used', newest]] as const) {
+    const {answer, tokens: next} = await renew(url, tokens);
+    expect({answer, hasTokens: next !== undefined}, name).toEqual(refused);
+  }
+  // Only this session ended: the agent has another one, from its own login.
+  await renewed(other);
+});
+
+test('E18_AC7 a session ends after at most 10 hours', async () => {
+  const {ids} = await Containers.of(Number(new URL(url).port));
+  // No test can wait for them. This is the file that the server reads at each start, with names in the place of the passwords.
+  const realm = JSON.parse(await docker('exec', ids.keycloak[0], 'cat', '/opt/keycloak/data/import/northgate-realm.json')) as Record<string, unknown>;
+  expect(realm['realm']).toBe('northgate');
+  expect(realm['ssoSessionMaxLifespan'], 'seconds').toBe(36_000);
 });
 
 const CLOSED = [

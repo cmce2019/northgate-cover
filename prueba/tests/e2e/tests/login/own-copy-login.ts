@@ -174,11 +174,7 @@ export function loginTestsOfOneCopy(copy: Copy): void {
     for (let request = 1; request <= 20; request++) {
       expect(await answerTo('/api/v1/health'), `health check ${request} of 20`).toMatchObject({status: 200});
     }
-    const created = await fetch(`${copy.url}/api/v1/quotes`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({businessName: 'No Login Shop', businessType: 'RETAIL_SHOP', insuredValue: '300000.00', startDate: day(1)}),
-    });
-    expect(created.status, await created.text()).toBe(201);
+    await createQuote('No Login Shop');
     await page.goto(copy.url);
     await expect(page.getByText('Service: available')).toBeVisible({timeout: 10_000});
     const logs = await (await Containers.of(Number(new URL(copy.url).port))).complete();
@@ -190,16 +186,20 @@ export function loginTestsOfOneCopy(copy: Copy): void {
     expect(await starts('db', 'api'), 'the API and the database were not restarted').toEqual(before);
   });
 
-  test('E18_AC4 a copy with a password file from before this story gets agents who can log in', async () => {
+  test('E18_AC4 a copy with a password file from before this story keeps its data and gets agents who can log in', async () => {
     test.setTimeout(10 * 60_000);
     const file = join(copy.folder(), '.local', `${await copy.project()}.env`);
     const old = readFileSync(file, 'utf8').replace(/^AGENT_.*\n/gm, '');
     expect(old.trimEnd().split('\n').map((line) => line.replace(/=.*/, ''))).toEqual(['DB_PASSWORD', 'DB_APP_PASSWORD']);
     const before = await passwordsOf(copy.url);
+    const quote = await createQuote('Older Than The Login');
     writeFileSync(file, old);
 
     await start();
 
+    const kept = await answerTo(`/api/v1/quotes/${quote.id}`);
+    expect(kept.status, kept.body).toBe(200);
+    expect(JSON.parse(kept.body), 'the quote from before').toEqual(quote);
     expect(readFileSync(file, 'utf8').startsWith(old), 'the lines from before are the same').toBe(true);
     const after = await passwordsOf(copy.url);
     for (const agent of AGENT_NAMES) {
@@ -207,6 +207,16 @@ export function loginTestsOfOneCopy(copy: Copy): void {
       await expectAccessToken(copy.url, agent, await login(copy.url, agent, after[agent]));
     }
   });
+
+  async function createQuote(businessName: string): Promise<{id: string}> {
+    const created = await fetch(`${copy.url}/api/v1/quotes`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({businessName, businessType: 'RETAIL_SHOP', insuredValue: '300000.00', startDate: day(1)}),
+    });
+    const body = await created.text();
+    expect(created.status, body).toBe(201);
+    return JSON.parse(body) as {id: string};
+  }
 
   async function answerTo(path: string) {
     const response = await fetch(copy.url + path, {redirect: 'manual', signal: AbortSignal.timeout(15_000)});

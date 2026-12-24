@@ -6,7 +6,7 @@ import { day } from '../quotes/quotes';
 import { answerOf, expectProblem, UNAVAILABLE_MESSAGE, type Answer } from './problem';
 import { logTests } from './own-copy-logs';
 import { answersOf } from './many-requests';
-import { DISCOVERY } from '../login/login';
+import { CLIENT, DISCOVERY, login, OIDC, passwordsOf } from '../login/login';
 
 // These tests use up the request limit, and freeze and stop containers, so they start a copy that no other test uses.
 // Slot + 100 and + 200 belong to the tests of run.sh, which can run at the same time.
@@ -134,20 +134,30 @@ test('E02_AC1 S14_AC8 the limit is only for /api/', async () => {
   expect(statuses.filter((status) => status !== 200)).toEqual([]);
 });
 
-test('E02_AC1 the login has the same limit of its own, so it never uses up the requests of the API', async ({ request }) => {
-  test.setTimeout(2 * 60_000);
-  await expectWorksAgain(30, async (timeout) => (await request.get('/api/v1/health', { timeout })).ok());
-  const answers = await answersOf(URL_OF_COPY, Array.from({ length: 600 }, () => ({ method: 'GET', path: DISCOVERY })));
-  // At once: the API would need seconds to accept requests again if these had counted.
-  const ofTheApi = await answersOf(URL_OF_COPY, Array.from({ length: 50 }, () => ({ method: 'GET', path: '/api/v1/health' })));
+/** Uses up one limit, which must be unused, and at once sends requests that count for the other one. */
+async function expectOwnLimit(used: string, other: string): Promise<void> {
+  const started = performance.now();
+  const answers = await answersOf(URL_OF_COPY, Array.from({ length: 600 }, () => ({ method: 'GET', path: used })));
+  const seconds = (performance.now() - started) / 1000;
+  // They would need seconds to be accepted again if the ones before had counted.
+  const others = await answersOf(URL_OF_COPY, Array.from({ length: 50 }, () => ({ method: 'GET', path: other })));
 
   const limited = answers.filter((answer) => answer.status === 429);
+  const accepted = answers.filter((answer) => answer.status === 200);
   expect(limited.length).toBeGreaterThan(0);
   for (const answer of limited) {
     expectProblem(answer, 429, 'RATE_LIMITED');
   }
-  expect(answers.filter((answer) => answer.status === 200).length).toBeGreaterThanOrEqual(BURST);
-  expect(ofTheApi.filter((answer) => answer.status !== 200)).toEqual([]);
+  expect(limited.length + accepted.length, 'answers with 200 or 429').toBe(answers.length);
+  expect(accepted.length).toBeGreaterThanOrEqual(BURST);
+  expect(accepted.length).toBeLessThanOrEqual(BURST + 1 + Math.ceil(LIMIT_PER_SECOND * seconds));
+  expect(others.map((answer) => answer.status).filter((status) => status !== 200), other).toEqual([]);
+}
+
+test('E18_AC8 the login has the same limit of its own, and never uses up the one of the API', async ({ request }) => {
+  test.setTimeout(2 * 60_000);
+  await expectWorksAgain(30, async (timeout) => (await request.get('/api/v1/health', { timeout })).ok());
+  await expectOwnLimit(DISCOVERY, '/api/v1/health');
 });
 
 test('S13_AC6 with the database frozen every request gets 503 in less than 10 s and works again afterwards', async ({
@@ -209,6 +219,44 @@ test('S13_AC7 with both API instances frozen Nginx answers 503 and they work aga
     return answers.map((answer) => answer.status()).join() === '200,201';
   });
   expect(startsOfAllContainers()).toBe(starts);
+});
+
+test('E18_AC8 with Keycloak frozen only the login gives 503, and it works again without a restart', async ({ request }) => {
+  test.setTimeout(4 * 60_000);
+  const password = (await passwordsOf(URL_OF_COPY))['agent-a'];
+  await login(URL_OF_COPY, 'agent-a', password);
+  const starts = startsOfAllContainers();
+  const timeout = 15_000;
+
+  await whileFrozen(containersOf('keycloak'), async () => {
+    // At the same time: after one of them, Nginx could know that Keycloak is frozen. A slower answer is an error of the request.
+    const ofTheLogin = Promise.all([
+      request.get(DISCOVERY, { timeout }),
+      request.post(`${OIDC}/token`, { timeout, form: { grant_type: 'refresh_token', client_id: CLIENT, refresh_token: 'none' } }),
+    ]);
+    // Meanwhile the API works as before.
+    const ofTheApi = (async () => {
+      for (let call = 1; call <= 20; call++) {
+        expect((await request.get('/api/v1/health', { timeout: 5_000 })).status(), `health check ${call} of 20`).toBe(200);
+      }
+      expect((await createQuote(request, 5_000)).status(), 'a new quote').toBe(201);
+    })();
+    const [[read, token]] = await Promise.all([ofTheLogin, ofTheApi]);
+    expectProblem(await answerOf(read), 503, 'SERVICE_UNAVAILABLE');
+    expectProblem(await answerOf(token), 503, 'SERVICE_UNAVAILABLE');
+  });
+
+  // A complete login, with the page, the password and the tokens.
+  await expectWorksAgain(30, async (left) => {
+    const works = (await request.get(DISCOVERY, { timeout: left })).ok();
+    return works && (await login(URL_OF_COPY, 'agent-a', password)).access !== '';
+  });
+  expect(startsOfAllContainers()).toBe(starts);
+});
+
+// After the test above, which leaves both limits unused.
+test('E18_AC8 requests to the API never use up the limit of the login', async () => {
+  await expectOwnLimit('/api/v1/health', DISCOVERY);
 });
 
 test('NFR2_AC6 with both API containers stopped the answer is a problem and the page says it', async ({

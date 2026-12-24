@@ -26,6 +26,8 @@ export type Tokens = {code: string; access: string; id: string; refresh: string}
 /** A value replaces the one of a correct request, and `undefined` leaves it out. */
 export type Changes = Record<string, string | undefined>;
 export type Refused = {status: number; hasToken: boolean};
+/** Without a token in it, so that a test can compare it. The seconds say how long each token is valid. */
+export type TokenAnswer = {status: number; error: unknown; expiresIn: unknown; refreshExpiresIn: unknown};
 
 /** The passwords in a file of `.local`. Only the number of lines reaches the message of a failure. */
 export function passwordsIn(file: string): Passwords {
@@ -116,18 +118,28 @@ export class LoginPage {
 
 /** A complete login: page, form and tokens. */
 export async function login(url: string, agent: Agent, password: string): Promise<Tokens> {
+  return (await loginWithAnswer(url, agent, password)).tokens;
+}
+
+export async function loginWithAnswer(url: string, agent: Agent, password: string): Promise<{answer: TokenAnswer; tokens: Tokens}> {
   const page = new LoginPage(url);
   const code = await page.codeFor(agent, password);
   const {status, body} = await askForToken(url, codeGrant(url, code, page.verifier));
   expect(status, `status of the tokens of ${agent}`).toBe(200);
   expect(body['token_type']).toBe('Bearer');
-  return {code, access: String(body['access_token']), id: String(body['id_token']), refresh: String(body['refresh_token'])};
+  return {answer: answerOf(status, body), tokens: tokensOf(code, body)};
+}
+
+/** Sends a renewal token. `tokens` are the new ones, and without them the login server refused it. */
+export async function renew(url: string, {code, refresh}: Tokens): Promise<{answer: TokenAnswer; tokens: Tokens | undefined}> {
+  const {status, body} = await askForToken(url, {grant_type: 'refresh_token', client_id: CLIENT, refresh_token: refresh});
+  return {answer: answerOf(status, body), tokens: hasToken(body) ? tokensOf(code, body) : undefined};
 }
 
 /** For a request that must not give a token. */
 export async function refusal(url: string, form: Changes): Promise<Refused> {
   const {status, body} = await askForToken(url, form);
-  return {status, hasToken: ['access_token', 'id_token', 'refresh_token'].some((name) => name in body)};
+  return {status, hasToken: hasToken(body)};
 }
 
 export const codeGrant = (url: string, code: string, verifier: string): Changes =>
@@ -168,6 +180,14 @@ async function askForToken(url: string, form: Changes): Promise<{status: number;
   const response = await fetch(`${url}${OIDC}/token`, {method: 'POST', body: parameters({}, form)});
   return {status: response.status, body: (await response.json()) as Record<string, unknown>};
 }
+
+const hasToken = (body: Record<string, unknown>): boolean => ['access_token', 'id_token', 'refresh_token'].some((name) => name in body);
+
+const tokensOf = (code: string, body: Record<string, unknown>): Tokens =>
+  ({code, access: String(body['access_token']), id: String(body['id_token']), refresh: String(body['refresh_token'])});
+
+const answerOf = (status: number, body: Record<string, unknown>): TokenAnswer =>
+  ({status, error: body['error'], expiresIn: body['expires_in'], refreshExpiresIn: body['refresh_expires_in']});
 
 function parameters(values: Changes, changes: Changes): URLSearchParams {
   const all = Object.entries({...values, ...changes}).filter((entry): entry is [string, string] => entry[1] !== undefined);

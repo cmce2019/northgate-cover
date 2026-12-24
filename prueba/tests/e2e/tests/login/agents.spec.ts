@@ -128,9 +128,14 @@ for (const [name, kept] of Object.entries({
     await copy.start();
     const old = copy.text().split('\n').filter((line) => kept.test(line)).map((line) => `${line}\n`).join('');
     writeFileSync(copy.file(), old);
-    // It has no passwords to show yet.
+    // Without both agents it shows none, also not the one that the file has. No failure here shows the output or the file.
     const none = await copy.run('agents');
     expect(none.code, 'exit code of ./run.sh agents without both agents').toBe(1);
+    expect(none.stdout === '', 'nothing on the standard output').toBe(true);
+    expect(none.output.includes('./run.sh'), 'the message names ./run.sh').toBe(true);
+    const values = old.trimEnd().split('\n').map((line) => line.replace(/^[^=]*=/, ''));
+    expect(values.filter((value) => none.output.includes(value)).length, 'passwords in the message').toBe(0);
+    expect(copy.text() === old, 'agents leaves the file the same').toBe(true);
 
     await copy.start();
     const text = copy.text();
