@@ -61,6 +61,40 @@ depends on it. ArchUnit allows exactly that: `app` may use `application` ports o
 | `quoting` | `QuoteConversion`, `ConvertedQuote` | `Quote`, review rule, `quote*` tables, reference data endpoint |
 | `policy` | none | `Policy`, versions, movements, idempotency, search, `policy*` tables |
 
+### Layers inside a module
+
+| Layer | Package | Example | Its only job |
+|---|---|---|---|
+| Controller | `infrastructure/web` | `PolicyController` | Receive HTTP, check the format, call one use case, turn the result into the response |
+| Use case (service) | `application` | `EndorsePolicy` | Open the transaction, load, call the domain, save |
+| Business rules | `domain` | `Policy`, `Term` | Decide what is allowed and calculate the amounts. No Spring, no JPA |
+| Database | `infrastructure/persistence` | `JpaPolicyRepository` | Implement the repository interface that `domain` owns |
+
+The package `api` of a module is **not** the REST API and not a service layer. It has the few interfaces and records that other modules may use.
+`rating` has no controller and no database, and `policy` has no `api`. The names are examples: a story may choose a better one.
+
+An endorsement goes through every layer:
+
+```mermaid
+sequenceDiagram
+  participant C as PolicyController
+  participant U as EndorsePolicy
+  participant R as PolicyRepository
+  participant P as Policy
+  participant T as PremiumRating (rating.api)
+  C->>U: command
+  U->>R: load and lock the policy
+  U->>P: endorse(insuredValue, date, reason, author, today, rating)
+  P->>T: rate(type, insuredValue)
+  T-->>P: annual premium
+  P->>P: new version and movement
+  U->>R: save
+  U-->>C: updated policy
+```
+
+The use case also checks the repeated key and `If-Match`, see Concurrency. ArchUnit fails the build if a controller uses a repository (ARC-4), `domain` uses
+a framework (ARC-2), a transaction is opened outside `application` (ARC-5), or a dependency points outward (ARC-1).
+
 Interfaces between modules, fixed so that stories can be built separately:
 
 ```java
