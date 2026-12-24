@@ -4,7 +4,7 @@ import {issueButton} from '../policies/policies';
 import {day, detail, QuoteForm} from '../quotes/quotes';
 import {measure} from './measure';
 import {
-  dataRows, doubleText, header, LIST_OF_QUOTES, LISTS, LONG_NAME, NEW_QUOTE, openList, openView, PHONE, SEARCH, settled, SIZES,
+  dataRows, doubleText, grid, header, LIST_OF_QUOTES, LISTS, LONG_NAME, NEW_QUOTE, openList, openView, PHONE, SEARCH, settled, SIZES,
   VIEWS,
 } from './pages';
 
@@ -50,6 +50,39 @@ for (const list of LISTS) {
     const missing = expected.filter((text) => hidden.includes(`"${text.slice(0, 40)}"`));
     expect(missing).toEqual([]);
   });
+}
+
+/** The headings with a line that is not whole inside the header, with the pixels that it is out. */
+function cutHeadings(page: Page): Promise<string[]> {
+  return grid(page).getByRole('columnheader').evaluateAll((headings) => headings.flatMap((heading) => {
+    const text = document.createRange();
+    text.selectNodeContents(heading);
+    const lines = Array.from(text.getClientRects()).filter(({width, height}) => width > 0 && height > 0);
+    const room = heading.getBoundingClientRect();
+    const out = Math.max(...lines.map(({top, bottom}) => Math.max(room.top - top, bottom - room.bottom)));
+    // Half a pixel is only how the browser rounds.
+    return out <= 0.5 ? [] : [`${heading.textContent!.trim()}: ${out} px`];
+  }));
+}
+
+// `measure` forgives 12% of a line at each edge, and a heading of three lines in a header for two is out by less.
+for (const list of LISTS) {
+  for (const text of [100, 200]) {
+    test(`S18_AC4 ${list.heading}, text at ${text}%: the header has room for every line of each heading`, async ({page}) => {
+      if (text === 200) {
+        await doubleText(page);
+      }
+      await openList(page, list, 6);
+      const cut: Record<number, string[]> = {};
+      for (const size of SIZES) {
+        await page.setViewportSize(size);
+        await settled(page);
+        await expect(grid(page).getByRole('columnheader')).toHaveCount(list.columns.length);
+        cut[size.width] = await cutHeadings(page);
+      }
+      expect(cut).toEqual({360: [], 768: [], 1280: []});
+    });
+  }
 }
 
 /** The options that a closed `select` would cut, with the pixels that they need and have. */
