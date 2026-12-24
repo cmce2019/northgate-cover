@@ -138,7 +138,7 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
 
 | Type | Behaviour |
 |---|---|
-| `Quote` | `Quote.create(id, request, creator, now, today, rules, PremiumRating rating)`, `review(decision, comment, agent, now, today)`, `convert(policyId, number, today)`, `status(today)` |
+| `Quote` | `Quote.create(id, request, creator, now, today, rules, ReviewRule reviewRule, PremiumRating rating)` (`reviewRule` from S07), `review(decision, comment, agent, now, today)`, `convert(policyId, number, today)`, `status(today)` |
 | `Policy` | `Policy.issueFrom(id, number, convertedQuote, author, now, movementIds)`, `endorse(insuredValue, effectiveDate, reason, author, now, today, movementIds, PremiumRating rating)`, `cancel(effectiveDate, reason, author, now, today, movementIds)`, `status(today)`, `versionInForceOn(date)`, `versions()`, `movements()` |
 | `Term` | `startingOn`, `days`, `daysRemainingFrom`, `proRata(Money, LocalDate)` |
 
@@ -385,7 +385,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, S09, S11 and S12 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, S09, S11 and S12 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
