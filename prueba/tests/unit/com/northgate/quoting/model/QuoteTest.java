@@ -2,6 +2,7 @@ package com.northgate.quoting.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.northgate.quoting.error.QuoteNotFound;
 import com.northgate.rating.contract.AppliedRating;
@@ -105,11 +106,13 @@ class QuoteTest {
                 PREMIUM,
                 LocalDate.parse("2027-03-01"),
                 new Agent("z", "Agent Z"),
-                NOW);
+                NOW,
+                new IssuedPolicy(POLICY_ID, "NC-000007"));
 
         assertThat(quote.premium()).isEqualTo(PREMIUM);
         assertThat(quote.validUntil()).isEqualTo(LocalDate.parse("2027-03-01"));
         assertThat(rated).isEmpty();
+        assertThat(quote.policy()).contains(new IssuedPolicy(POLICY_ID, "NC-000007"));
     }
 
     @Test
@@ -119,5 +122,68 @@ class QuoteTest {
         assertThat(violation.code()).isEqualTo("QUOTE_NOT_FOUND");
         assertThat(violation.kind()).isEqualTo(ViolationKind.NOT_FOUND);
         assertThat(violation.field()).isEmpty();
+    }
+
+    private static final UUID POLICY_ID = UUID.randomUUID();
+
+    private static BusinessRuleViolation rejection(Quote quote, LocalDate today) {
+        return catchThrowableOfType(BusinessRuleViolation.class, () -> quote.convert(POLICY_ID, "NC-000001", today));
+    }
+
+    @Test
+    void R02_AC3_a_converted_quote_keeps_its_policy_and_is_issued_also_after_its_last_valid_day() {
+        Quote quote = create(TODAY);
+        assertThat(quote.policy()).isEmpty();
+
+        quote.convert(POLICY_ID, "NC-000001", TODAY);
+
+        assertThat(quote.policy()).contains(new IssuedPolicy(POLICY_ID, "NC-000001"));
+        assertThat(quote.status(TODAY)).isEqualTo(QuoteStatus.ISSUED);
+        assertThat(quote.status(TODAY.plusDays(100))).isEqualTo(QuoteStatus.ISSUED);
+    }
+
+    @Test
+    void R02_AC3_an_issued_quote_is_not_converted_again_whatever_the_date() {
+        Quote quote = create(TODAY);
+        quote.convert(POLICY_ID, "NC-000001", TODAY);
+
+        BusinessRuleViolation violation = rejection(quote, TODAY.plusDays(100));
+
+        assertThat(violation.code()).isEqualTo("QUOTE_ALREADY_ISSUED");
+        assertThat(violation.kind()).isEqualTo(ViolationKind.CONFLICT);
+        assertThat(violation.params()).isEmpty();
+    }
+
+    @Test
+    void R02_AC2_a_quote_is_converted_on_its_last_valid_day_but_not_after_it() {
+        LocalDate start = LocalDate.parse("2027-02-21");
+        Quote last = create(start);
+        last.convert(POLICY_ID, "NC-000001", LocalDate.parse("2027-01-22"));
+        assertThat(last.policy()).isPresent();
+
+        Quote late = create(start);
+        BusinessRuleViolation violation = rejection(late, LocalDate.parse("2027-01-23"));
+
+        assertThat(violation.code()).isEqualTo("QUOTE_EXPIRED");
+        assertThat(violation.kind()).isEqualTo(ViolationKind.RULE);
+        assertThat(violation.params()).isEqualTo(Map.of("validUntil", "2027-01-22"));
+        assertThat(late.policy()).isEmpty();
+    }
+
+    @Test
+    void R02_AC5_a_quote_is_not_converted_after_its_start_date() {
+        Quote quote = create(TODAY);
+
+        BusinessRuleViolation violation = rejection(quote, TODAY.plusDays(1));
+
+        assertThat(violation.code()).isEqualTo("QUOTE_START_DATE_PASSED");
+        assertThat(violation.kind()).isEqualTo(ViolationKind.RULE);
+        assertThat(violation.params()).isEqualTo(Map.of("startDate", "2026-12-23"));
+        assertThat(quote.policy()).isEmpty();
+    }
+
+    @Test
+    void R02_AC5_an_expired_quote_is_expired_even_if_its_start_date_passed() {
+        assertThat(rejection(create(TODAY), TODAY.plusDays(31)).code()).isEqualTo("QUOTE_EXPIRED");
     }
 }

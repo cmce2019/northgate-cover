@@ -1,12 +1,17 @@
 package com.northgate.quoting.model;
 
+import com.northgate.quoting.error.QuoteAlreadyIssued;
+import com.northgate.quoting.error.QuoteExpired;
+import com.northgate.quoting.error.QuoteStartDatePassed;
 import com.northgate.quoting.error.StartDateOutOfRange;
 import com.northgate.rating.contract.PremiumRating;
 import com.northgate.rating.contract.RatedPremium;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Optional;
+import java.util.UUID;
 
-/** An offer. Its premium and last valid day are fixed when it is created. */
+/** An offer. Its premium and last valid day are fixed when it is created. It becomes at most one policy. */
 public final class Quote {
 
     private final QuoteId id;
@@ -15,6 +20,7 @@ public final class Quote {
     private final LocalDate validUntil;
     private final Agent createdBy;
     private final Instant createdAt;
+    private IssuedPolicy policy;
 
     private Quote(
             QuoteId id,
@@ -50,19 +56,52 @@ public final class Quote {
         return new Quote(id, request, premium, today.plusDays(rules.validityDays()), creator, now);
     }
 
-    /** A stored quote. Nothing is checked or calculated again. */
+    /**
+     * A stored quote. Nothing is checked or calculated again.
+     *
+     * @param policy {@code null} when the quote was not issued
+     */
     public static Quote restore(
             QuoteId id,
             QuoteTerms request,
             RatedPremium premium,
             LocalDate validUntil,
             Agent createdBy,
-            Instant createdAt) {
-        return new Quote(id, request, premium, validUntil, createdBy, createdAt);
+            Instant createdAt,
+            IssuedPolicy policy) {
+        Quote quote = new Quote(id, request, premium, validUntil, createdBy, createdAt);
+        quote.policy = policy;
+        return quote;
+    }
+
+    /**
+     * Turns the quote into the policy with this ID and number.
+     *
+     * @throws com.northgate.shared.BusinessRuleViolation {@code QUOTE_ALREADY_ISSUED}, {@code QUOTE_EXPIRED} or
+     *     {@code QUOTE_START_DATE_PASSED}, checked in this order
+     */
+    public void convert(UUID policyId, String policyNumber, LocalDate today) {
+        if (policy != null) {
+            throw new QuoteAlreadyIssued();
+        }
+        if (today.isAfter(validUntil)) {
+            throw new QuoteExpired(validUntil);
+        }
+        if (today.isAfter(request.startDate())) {
+            throw new QuoteStartDatePassed(request.startDate());
+        }
+        policy = new IssuedPolicy(policyId, policyNumber);
     }
 
     public QuoteStatus status(LocalDate today) {
+        if (policy != null) {
+            return QuoteStatus.ISSUED;
+        }
         return today.isAfter(validUntil) ? QuoteStatus.EXPIRED : QuoteStatus.READY;
+    }
+
+    public Optional<IssuedPolicy> policy() {
+        return Optional.ofNullable(policy);
     }
 
     public QuoteId id() {

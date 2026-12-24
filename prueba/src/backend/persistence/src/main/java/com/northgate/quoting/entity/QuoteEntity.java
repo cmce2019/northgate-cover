@@ -67,6 +67,12 @@ public class QuoteEntity {
     @Column(name = "created_at", nullable = false)
     public Instant createdAt;
 
+    @Column(name = "policy_id")
+    public UUID policyId;
+
+    @Column(name = "policy_number", length = 20)
+    public String policyNumber;
+
     /** A wrapper, so that Spring Data sees a new entity as new. */
     @Version
     @Column(nullable = false)

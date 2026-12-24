@@ -9,4 +9,7 @@ public interface QuoteRepository {
     void save(Quote quote);
 
     Optional<Quote> findById(QuoteId id);
+
+    /** Also locks the quote until the transaction ends, so that nobody else changes it meanwhile. */
+    Optional<Quote> findForUpdate(QuoteId id);
 }

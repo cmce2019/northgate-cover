@@ -1,6 +1,7 @@
 package com.northgate.quoting.entity;
 
 import com.northgate.quoting.model.Agent;
+import com.northgate.quoting.model.IssuedPolicy;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
 import com.northgate.quoting.model.QuoteTerms;
@@ -25,6 +26,15 @@ public final class QuoteEntityMapper {
         entity.createdById = quote.createdBy().id();
         entity.createdByName = quote.createdBy().name();
         entity.createdAt = quote.createdAt();
+        return update(quote, entity);
+    }
+
+    /** Copies what can change after the quote was created. */
+    public static QuoteEntity update(Quote quote, QuoteEntity entity) {
+        quote.policy().ifPresent(policy -> {
+            entity.policyId = policy.id();
+            entity.policyNumber = policy.number();
+        });
         return entity;
     }
 
@@ -55,6 +65,7 @@ public final class QuoteEntityMapper {
                 new RatedPremium(new Money(entity.annualPremium), applied),
                 entity.validUntil,
                 new Agent(entity.createdById, entity.createdByName),
-                entity.createdAt);
+                entity.createdAt,
+                entity.policyId == null ? null : new IssuedPolicy(entity.policyId, entity.policyNumber));
     }
 }
