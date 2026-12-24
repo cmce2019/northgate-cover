@@ -14,9 +14,18 @@ describe('messageFor', () => {
   it('NFR2_AC7_uses_the_values_of_the_params_when_there_are_any', () => {
     expect(
       messageFor(error('INSURED_VALUE_OUT_OF_RANGE', { min: '10000.00', max: '2000000.00' })),
-    ).toBe('The insured value must be between 10000.00 and 2000000.00 euros.');
+    ).toBe('The insured value must be from €10,000.00 to €2,000,000.00.');
     expect(messageFor(error('INSURED_VALUE_OUT_OF_RANGE'))).toBe(
       'The insured value is outside the allowed range.',
+    );
+  });
+
+  it('R01_AC4_shows_the_first_and_last_start_date', () => {
+    expect(
+      messageFor(error('START_DATE_OUT_OF_RANGE', { min: '2026-12-23', max: '2027-02-21' })),
+    ).toBe('The start date must be from 23 Dec 2026 to 21 Feb 2027.');
+    expect(messageFor(error('START_DATE_OUT_OF_RANGE'))).toBe(
+      'The start date is outside the allowed range.',
     );
   });
 
