@@ -24,17 +24,23 @@ class JpaQuoteRepository implements QuoteRepository {
         this.ids = ids;
     }
 
-    /** A stored quote only changes when it is reviewed or issued: its reasons are written with the new quote. */
+    /**
+     * A stored quote only changes when it is reviewed or issued: its reasons are written with the new quote.
+     *
+     * <p>It writes before it returns. A write that is left to the commit and fails there is answered as an unexpected
+     * error, not as a lost connection.
+     */
     @Override
     public void save(Quote quote) {
         Optional<QuoteEntity> stored = rows.findById(quote.id().value());
         if (stored.isPresent()) {
             rows.save(QuoteEntityMapper.update(quote, stored.get()));
-            return;
+        } else {
+            rows.save(QuoteEntityMapper.toEntity(quote));
+            quote.reviewReasons()
+                    .forEach(reason -> entities.persist(QuoteEntityMapper.toEntity(ids.newId(), quote.id(), reason)));
         }
-        rows.save(QuoteEntityMapper.toEntity(quote));
-        quote.reviewReasons()
-                .forEach(reason -> entities.persist(QuoteEntityMapper.toEntity(ids.newId(), quote.id(), reason)));
+        entities.flush();
     }
 
     @Override

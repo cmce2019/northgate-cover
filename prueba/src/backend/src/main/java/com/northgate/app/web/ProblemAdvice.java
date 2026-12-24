@@ -96,7 +96,11 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
                 request);
     }
 
-    /** No place for a save, or no connection: in time, but without a result. */
+    /**
+     * No place for a save, or no connection: in time, but without a result. A failed commit ends here or below, also
+     * when the change was stored and only the answer was lost. Every repository writes in its save, so a commit only
+     * confirms and each of its failures means "try again".
+     */
     @ExceptionHandler({
         NoPlaceForSave.class,
         CannotCreateTransactionException.class,
