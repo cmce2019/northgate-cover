@@ -8,8 +8,11 @@ usage() {
 }
 
 [ $# -le 1 ] || usage
-part=${1-all}
-case $part in all | architecture | backend | frontend) ;; *) usage ;; esac
+# "all" is not an argument: it only stands for no argument.
+part=all
+if [ $# -eq 1 ]; then
+  case $1 in architecture | backend | frontend) part=$1 ;; *) usage ;; esac
+fi
 
 root=$(cd "$(dirname "$0")" && pwd -P)
 
