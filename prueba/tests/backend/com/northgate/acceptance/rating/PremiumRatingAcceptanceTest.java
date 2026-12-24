@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import com.northgate.rating.api.AppliedRating;
 import com.northgate.rating.api.BusinessType;
 import com.northgate.rating.api.PremiumRating;
+import com.northgate.rating.api.RatedPremium;
 import com.northgate.rating.api.RatingReference;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.Money;
@@ -107,6 +108,20 @@ class PremiumRatingAcceptanceTest {
 
         assertThat(applied).isEqualTo(new AppliedRating(new BigDecimal(rate), Money.of("500000.00"),
                 new BigDecimal("1.10"), Money.of("150.00"), loading, minimum));
+    }
+
+    /** Before rounding, the last two premiums are below the minimum. After it, they are equal to it. */
+    @ParameterizedTest(name = "{0} {1} -> {2}, minimum {3}")
+    @CsvSource({
+        "OFFICE, 124995.83, 150.00, true",
+        "OFFICE, 124995.84, 150.00, false",
+        "OFFICE, 124999.99, 150.00, false"
+    })
+    void E03_AC3_compares_the_rounded_premium_with_the_minimum(
+            BusinessType type, String insuredValue, String premium, boolean minimum) {
+        assertThat(rating.rate(type, Money.of(insuredValue))).isEqualTo(new RatedPremium(Money.of(premium),
+                new AppliedRating(new BigDecimal("1.20"), Money.of("500000.00"), new BigDecimal("1.10"),
+                        Money.of("150.00"), false, minimum)));
     }
 
     @Test
