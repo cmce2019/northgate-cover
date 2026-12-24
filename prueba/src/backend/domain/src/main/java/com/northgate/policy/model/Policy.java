@@ -1,9 +1,15 @@
 package com.northgate.policy.model;
 
+import com.northgate.policy.error.ChangeBeforeLatest;
+import com.northgate.policy.error.EffectiveDateOutOfRange;
+import com.northgate.policy.error.InsuredValueUnchanged;
+import com.northgate.policy.error.PolicyCancelled;
+import com.northgate.policy.error.PolicyExpired;
 import com.northgate.quoting.contract.ConvertedQuote;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.rating.contract.PremiumRating;
 import com.northgate.rating.contract.RatedPremium;
+import com.northgate.shared.Money;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -69,6 +75,62 @@ public final class Policy {
             List<PremiumMovement> movements,
             long revision) {
         return new Policy(header, cancelledFrom, versions, movements, revision);
+    }
+
+    /**
+     * Insures another value from a date on. The premium of the days left changes by the difference to the newest
+     * version. The rating is asked last: it rejects a value outside the limits, and every other rule comes first.
+     *
+     * @throws com.northgate.shared.BusinessRuleViolation the first rule that the change breaks
+     */
+    public void endorse(
+            Money insuredValue,
+            LocalDate effectiveDate,
+            String reason,
+            Agent author,
+            Instant now,
+            LocalDate today,
+            Supplier<MovementId> movementIds,
+            PremiumRating rating) {
+        requireActive(today);
+        PolicyVersion newest = versions.getLast();
+        requireDateOfAChange(effectiveDate, today, newest);
+        if (insuredValue.compareTo(newest.insuredValue()) == 0) {
+            throw new InsuredValueUnchanged();
+        }
+        RatedPremium premium = rating.rate(businessType(), insuredValue);
+        Money difference = premium.annualPremium().minus(newest.premium().annualPremium());
+        var movement = new PremiumMovement(
+                movementIds.get(),
+                MovementType.ENDORSEMENT,
+                effectiveDate,
+                term().proRata(difference, effectiveDate),
+                reason,
+                author,
+                now);
+        versions.add(new PolicyVersion(newest.number() + 1, insuredValue, premium, effectiveDate));
+        movements.add(movement);
+    }
+
+    private void requireActive(LocalDate today) {
+        PolicyStatus status = status(today);
+        if (status == PolicyStatus.CANCELLED) {
+            throw new PolicyCancelled();
+        }
+        if (status == PolicyStatus.EXPIRED) {
+            throw new PolicyExpired();
+        }
+    }
+
+    /** Within the term, not in the past and not before the change that was made last. */
+    private void requireDateOfAChange(LocalDate date, LocalDate today, PolicyVersion newest) {
+        LocalDate first = today.isAfter(term().start()) ? today : term().start();
+        if (date.isBefore(first) || date.isAfter(term().end())) {
+            throw new EffectiveDateOutOfRange(first, term().end());
+        }
+        if (date.isBefore(newest.effectiveFrom())) {
+            throw new ChangeBeforeLatest(newest.effectiveFrom());
+        }
     }
 
     public PolicyStatus status(LocalDate today) {
