@@ -4,6 +4,7 @@ import com.northgate.rating.api.PremiumRating;
 import com.northgate.rating.api.RatedPremium;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -16,6 +17,7 @@ public final class Quote {
     private final LocalDate validUntil;
     private final Agent createdBy;
     private final Instant createdAt;
+    private final List<ReviewReason> reviewReasons;
     private IssuedPolicy policy;
 
     private Quote(
@@ -24,13 +26,15 @@ public final class Quote {
             RatedPremium premium,
             LocalDate validUntil,
             Agent createdBy,
-            Instant createdAt) {
+            Instant createdAt,
+            List<ReviewReason> reviewReasons) {
         this.id = id;
         this.request = request;
         this.premium = premium;
         this.validUntil = validUntil;
         this.createdBy = createdBy;
         this.createdAt = createdAt;
+        this.reviewReasons = List.copyOf(reviewReasons);
     }
 
     /**
@@ -43,13 +47,16 @@ public final class Quote {
             Instant now,
             LocalDate today,
             QuotingRules rules,
+            ReviewRule reviewRule,
             PremiumRating rating) {
         LocalDate latestStart = today.plusDays(rules.maxStartDaysAhead());
         if (request.startDate().isBefore(today) || request.startDate().isAfter(latestStart)) {
             throw new StartDateOutOfRange(today, latestStart);
         }
         RatedPremium premium = rating.rate(request.businessType(), request.insuredValue());
-        return new Quote(id, request, premium, today.plusDays(rules.validityDays()), creator, now);
+        // The quote keeps what the rule says today and never asks it again (A26).
+        List<ReviewReason> reasons = reviewRule.reasons(request.businessType(), request.insuredValue());
+        return new Quote(id, request, premium, today.plusDays(rules.validityDays()), creator, now, reasons);
     }
 
     /**
@@ -64,8 +71,9 @@ public final class Quote {
             LocalDate validUntil,
             Agent createdBy,
             Instant createdAt,
+            List<ReviewReason> reviewReasons,
             IssuedPolicy policy) {
-        Quote quote = new Quote(id, request, premium, validUntil, createdBy, createdAt);
+        Quote quote = new Quote(id, request, premium, validUntil, createdBy, createdAt, reviewReasons);
         quote.policy = policy;
         return quote;
     }
@@ -94,6 +102,11 @@ public final class Quote {
             return QuoteStatus.ISSUED;
         }
         return today.isAfter(validUntil) ? QuoteStatus.EXPIRED : QuoteStatus.READY;
+    }
+
+    /** Empty when the quote needs no review. */
+    public List<ReviewReason> reviewReasons() {
+        return List.copyOf(reviewReasons);
     }
 
     public Optional<IssuedPolicy> policy() {
