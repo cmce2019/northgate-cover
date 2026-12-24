@@ -1,0 +1,202 @@
+import {expect, test} from '@playwright/test';
+import {type Result} from '../checkout';
+import {FRONTEND, lineOf, Project, repeat} from './project';
+
+const APP = `${FRONTEND}/src/app`;
+
+test.describe.configure({timeout: 10 * 60_000});
+
+let project: Project;
+let added: string[] = [];
+
+test.beforeAll(() => {
+  project = new Project();
+  project.installFrontend();
+});
+
+test.afterEach(() => {
+  project.remove(...added);
+  added = [];
+});
+
+test.afterAll(() => project.delete());
+
+test('E12_AC3 a function of 61 lines fails, and one of 60 or a long test does not', async () => {
+  const body = (lines: number) => `  let result = value;\n${repeat(lines - 4, (index) => `  result += ${index};\n`)}  return result;\n}\n`;
+  const source = `export function allowed(value: number): number {
+${body(60)}
+export function tooLong(value: number): number {
+${body(61)}`;
+  add('shared/broken-length.ts', source);
+  add('shared/long-test.spec.ts', `describe('a long test', () => {
+  it('has many lines', () => {
+${repeat(70, (index) => `    expect(${index}).toBe(${index});\n`)}  });
+});
+`);
+  const result = await project.verify('frontend');
+  expect(problems(result, 'shared/broken-length.ts'), result.output).toEqual([
+    {line: lineOf(source, 'function tooLong('), rule: 'max-lines-per-function'},
+  ]);
+  expect(problems(result, 'shared/long-test.spec.ts')).toEqual([]);
+  expect(result.code, result.output).not.toBe(0);
+});
+
+test('E12_AC3 a complexity of 11 fails and 10 does not', async () => {
+  const ifs = (times: number) => repeat(times, (index) => `  if (value === ${index}) {\n    return ${index + 1};\n  }\n`);
+  const source = `export function allowed(value: number): number {
+${ifs(9)}  return 0;
+}
+
+export function tooComplex(value: number): number {
+${ifs(10)}  return 0;
+}
+`;
+  add('shared/broken-complexity.ts', source);
+  const result = await project.verify('frontend');
+  expect(problems(result, 'shared/broken-complexity.ts'), result.output).toEqual([
+    {line: lineOf(source, 'function tooComplex('), rule: 'complexity'},
+  ]);
+  expect(result.code, result.output).not.toBe(0);
+});
+
+test('E12_AC3 a possibly null value used without a check fails in TypeScript, also in a file that nothing uses', async () => {
+  add('shared/broken-null.ts', `export function textOf(element: Element): string {
+  return element.querySelector('p').innerHTML;
+}
+`);
+  const result = await project.verify('frontend');
+  expect(result.output).toMatch(/broken-null\.ts:2\b/);
+  expect(result.output).toMatch(/possibly 'null'/);
+  expect(result.code, result.output).not.toBe(0);
+});
+
+test('E12_AC3 a possibly null value used without a check fails in a template', async () => {
+  add('shared/broken-template.ts', `import { Component, signal } from '@angular/core';
+
+@Component({
+  selector: 'app-broken-template',
+  templateUrl: './broken-template.html',
+})
+export class BrokenTemplate {
+  protected readonly name = signal<string | null>(null);
+}
+`);
+  add('shared/broken-template.html', `<p>Name</p>
+<p>{{ name().length }}</p>
+`);
+  const result = await project.verify('frontend');
+  expect(result.output).toMatch(/broken-template\.html:2\b/);
+  expect(result.output).toMatch(/possibly 'null'/);
+  expect(result.code, result.output).not.toBe(0);
+});
+
+test('E12_AC3 the checks of null values are written in tsconfig.json', () => {
+  const config = project.read(`${FRONTEND}/tsconfig.json`);
+  expect(config).toMatch(/^\s*"strict": true/m);
+  expect(config).toMatch(/^\s*"strictTemplates": true/m);
+});
+
+test('E12_AC4 forbidden imports between folders fail and the others do not', async () => {
+  const value = (name: string) => `export const ${name} = '${name}';\n`;
+  add('features/alpha/alpha.ts', value('alpha'));
+  add('features/beta/beta.ts', value('beta'));
+  add('shared/label.ts', value('label'));
+  add('core/session.ts', value('session'));
+
+  const forbidden = {
+    'features/alpha/static-import.ts': `import { beta } from '../beta/beta';\n\nexport const used = beta;\n`,
+    'features/alpha/lazy-import.ts': `export const load = () => import('../beta/beta');\n`,
+    'features/alpha/type-import.ts': `import type { beta } from '../beta/beta';\n\nexport type Used = typeof beta;\n`,
+    'features/beta/export-from.ts': `export { alpha } from '../alpha/alpha';\n`,
+    'shared/shared-to-core.ts': `export { session } from '../core/session';\n`,
+    'shared/shared-to-feature.ts': `export { alpha } from '../features/alpha/alpha';\n`,
+    'core/core-to-feature.ts': `export { alpha } from '../features/alpha/alpha';\n`,
+  };
+  const allowed = {
+    'features/alpha/own-folder.ts': `export { alpha } from './alpha';\n`,
+    'features/alpha/feature-to-shared.ts': `export { label } from '../../shared/label';\n`,
+    'features/alpha/feature-to-core.ts': `export { session } from '../../core/session';\n`,
+    'core/core-to-shared.ts': `export { label } from '../shared/label';\n`,
+  };
+  for (const [file, text] of Object.entries({...forbidden, ...allowed})) {
+    add(file, text);
+  }
+  const routes = project.read(`${APP}/app.routes.ts`);
+  project.write(`${APP}/app.routes.ts`, `import { Routes } from '@angular/router';
+
+export const routes: Routes = [
+  { path: '', loadComponent: () => import('./core/home/home').then((m) => m.Home) },
+  { path: 'alpha', loadChildren: () => import('./features/alpha/routes').then((m) => m.routes) },
+];
+`);
+  add('features/alpha/routes.ts', `import { Routes } from '@angular/router';
+
+export const routes: Routes = [];
+`);
+  try {
+    const result = await project.verify('frontend');
+    for (const [file, text] of Object.entries(forbidden)) {
+      expect(problems(result, file), `${file}\n${result.output}`).toEqual([
+        {line: lineOf(text, /import\('|from '/.exec(text)![0]), rule: expect.stringMatching(/no-restricted-paths$/)},
+      ]);
+    }
+    for (const file of [...Object.keys(allowed), 'app.routes.ts', 'features/alpha/routes.ts']) {
+      expect(problems(result, file), file).toEqual([]);
+    }
+    expect(result.code, result.output).not.toBe(0);
+  } finally {
+    project.write(`${APP}/app.routes.ts`, routes);
+  }
+});
+
+test('E12_AC5 E12_AC6 Angular code with another format fails, the documented command corrects it and then everything passes', async () => {
+  const files = {
+    'shared/broken-format.ts': [`export const label = "label"\n`, `export const label = 'label';\n`],
+    'shared/broken-format.html': ['<p   >Text</p>\n', '<p>Text</p>\n'],
+    'shared/broken-format.css': ['p{color:red}\n', 'p {\n  color: red;\n}\n'],
+  };
+  for (const [file, [bad]] of Object.entries(files)) {
+    add(file, bad);
+  }
+  const failed = await project.verify('frontend');
+  for (const file of Object.keys(files)) {
+    expect(failed.output).toContain(file);
+  }
+  expect(failed.code, failed.output).not.toBe(0);
+
+  expect(project.read('README.md')).toContain('npm run format');
+  const generated = project.read(`${APP}/api/schema.ts`);
+  const corrected = await project.in(FRONTEND, 'npm', 'run', 'format');
+  expect(corrected.code, corrected.output).toBe(0);
+  for (const [file, [, good]] of Object.entries(files)) {
+    expect(project.read(`${APP}/${file}`), file).toBe(good);
+  }
+  expect(project.read(`${APP}/api/schema.ts`), 'generated code').toBe(generated);
+
+  const passed = await project.verify('frontend');
+  expect(passed.code, passed.output).toBe(0);
+});
+
+/** A file in src/app, removed after the test. */
+function add(file: string, text: string): void {
+  added.push(`${APP}/${file}`);
+  project.write(`${APP}/${file}`, text);
+}
+
+/** What ESLint says about one file: the path in a line, and then one line for each problem. */
+function problems(result: Result, file: string): {line: number; rule: string}[] {
+  const lines = result.output.replace(/\u001b\[[0-9;]*m/g, '').split('\n');
+  const start = lines.findIndex((line) => line.trim().startsWith('/') && line.trim().endsWith(`/src/app/${file}`));
+  if (start < 0) {
+    return [];
+  }
+  const found: {line: number; rule: string}[] = [];
+  for (const line of lines.slice(start + 1)) {
+    const problem = /^\s+(\d+):\d+\s+(?:error|warning)\s.*\s(\S+)\s*$/.exec(line);
+    if (!problem) {
+      break;
+    }
+    found.push({line: Number(problem[1]), rule: problem[2]});
+  }
+  return found;
+}
