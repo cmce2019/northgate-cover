@@ -5,12 +5,7 @@ import { AmountPipe } from '../../../shared/amount.pipe';
 import { DayPipe } from '../../../shared/day.pipe';
 import type { Policy } from '../policies-api';
 import { versionStates } from '../change/policy-state';
-
-const MOVEMENT_TEXTS: Record<Policy['movements'][number]['type'], string> = {
-  ISSUE: 'Issue',
-  ENDORSEMENT: 'Endorsement',
-  CANCELLATION: 'Cancellation',
-};
+import { MOVEMENT_TEXTS } from '../policy-texts';
 
 const STATUS_TEXTS: Record<Policy['status'], string> = {
   ACTIVE: 'Active',
