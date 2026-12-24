@@ -29,7 +29,7 @@ import type { ReviewInput } from './quotes-api';
           [attr.aria-invalid]="message() ? true : null"
           [attr.aria-describedby]="message() ? 'comment-hint comment-error' : 'comment-hint'"
         ></textarea>
-        <span class="hint" id="comment-hint">Do not write personal data.</span>
+        <span class="hint" id="comment-hint">Do not write personal or health data.</span>
         @if (message(); as text) {
           <span class="field-error" id="comment-error">{{ text }}</span>
         }
