@@ -13,6 +13,7 @@ import com.northgate.quoting.domain.QuoteRepository;
 import com.northgate.quoting.domain.QuoteRequest;
 import com.northgate.quoting.domain.QuoteStatus;
 import com.northgate.quoting.domain.QuotingRules;
+import com.northgate.quoting.domain.ReviewRule;
 import com.northgate.rating.api.AppliedRating;
 import com.northgate.rating.api.BusinessType;
 import com.northgate.rating.api.PremiumRating;
@@ -78,7 +79,7 @@ class QuoteUseCasesTest {
     }
 
     private QuoteDetails create(String now) {
-        var use = new CreateQuote(quotes, agent, () -> ID, rating, RULES, at(now), MADRID);
+        var use = new CreateQuote(quotes, agent, () -> ID, rating, RULES, new ReviewRule(List.of()), at(now), MADRID);
         return use.create(new QuoteRequest(
                 "Night Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.parse("2026-12-24")));
     }
