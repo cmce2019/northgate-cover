@@ -134,6 +134,7 @@ class ErrorFormatAcceptanceTest {
             {"code":"ABC","amount":3,"ratio":12}              | ratio INVALID_VALUE
             {"code":"ABC","amount":3,"date":"2027-02-30"}     | date INVALID_VALUE
             {"code":"ABC","amount":3,"colour":"BLUE"}         | colour INVALID_VALUE
+            {"code":"ABC","amount":3,"quoteId":"not-a-uuid"}  | quoteId INVALID_VALUE
             """)
     void NFR2_AC2_each_field_has_one_entry_with_the_first_code_in_the_order(String body, String expected) {
         JsonNode problem = validationFailed(postJson("/bodies", body));
@@ -164,7 +165,9 @@ class ErrorFormatAcceptanceTest {
 
     @Test
     void NFR2_AC2_an_id_in_the_path_that_is_not_a_uuid_names_the_parameter() {
-        assertOnlyField(validationFailed(get(PROBE + "/items/not-a-uuid")), "itemId");
+        JsonNode problem = validationFailed(get(PROBE + "/items/not-a-uuid"));
+
+        assertThat(fieldsAndCodes(problem)).containsExactly("itemId INVALID_VALUE");
     }
 
     @Test
@@ -172,7 +175,7 @@ class ErrorFormatAcceptanceTest {
         HttpResponse<String> response = send(request(PROBE + "/keys").header("Idempotency-Key", "not-a-uuid")
                 .POST(HttpRequest.BodyPublishers.noBody()));
 
-        assertOnlyField(validationFailed(response), "Idempotency-Key");
+        assertThat(fieldsAndCodes(validationFailed(response))).containsExactly("Idempotency-Key INVALID_VALUE");
     }
 
     @Test
@@ -321,11 +324,6 @@ class ErrorFormatAcceptanceTest {
 
     private static JsonNode validationFailed(HttpResponse<String> response) {
         return problem(response, 400, "VALIDATION_FAILED");
-    }
-
-    private static void assertOnlyField(JsonNode problem, String field) {
-        assertThat(problem.path("errors").size()).isEqualTo(1);
-        assertThat(problem.path("errors").get(0).path("field").asString()).isEqualTo(field);
     }
 
     private static List<String> fieldsAndCodes(JsonNode problem) {

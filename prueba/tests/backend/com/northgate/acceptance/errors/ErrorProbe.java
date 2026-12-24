@@ -50,7 +50,8 @@ class ErrorProbe {
             @Pattern(regexp = "[a-z]+") @Email String reference,
             @Digits(integer = 1, fraction = 0) @Max(5) BigDecimal ratio,
             LocalDate date,
-            Colour colour) {}
+            Colour colour,
+            UUID quoteId) {}
 
     record Filter(
             @NotNull Colour colour,
