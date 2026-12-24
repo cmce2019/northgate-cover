@@ -67,7 +67,7 @@ test('R04_AC7 a cancellation reverses the endorsement that takes effect later', 
   });
   const policy = await (await request.get(`/api/v1/policies/${id}`)).json();
   expect(policy.movements.map(({amount}: {amount: string}) => amount)).toEqual(['630.00', '2.07', '-2.07', '-630.00']);
-  expect(policy.versions.map(({reversed}: {reversed: boolean}) => reversed)).toEqual([false, true]);
+  expect(policy.versions.map(({state}: {state: string}) => state)).toEqual(['NOT_IN_FORCE', 'REVERSED']);
 });
 
 test('R04_AC3 a date outside the limits shows both of them and keeps the form', async ({page, request}) => {
@@ -260,7 +260,7 @@ for (const {criterion, name, versions, value, premium} of [
   },
   {
     criterion: 'R04_AC8', name: 'only the newest version',
-    versions: [first, {...second, reversed: false}, third],
+    versions: [first, {...second, state: 'NOT_IN_FORCE'}, third],
     value: '€600,000.00', premium: '€1,386.00',
   },
 ]) {

@@ -14,9 +14,9 @@ const ISSUE_ROW = ['Issue', '23 Dec 2026', '€630.00'];
 const ENDORSEMENT_ROW = ['Endorsement', '24 Jun 2027', '€376.96'];
 const CANCELLATION_ROW = ['Cancellation', '14 Sep 2027', '-€379.73'];
 
-/** The versions as the API sends them when only this one is in force. None with 0. */
-const inForce = (policy: typeof ENDORSED, number: number) =>
-  policy.versions.map((version) => ({...version, inForceToday: version.number === number}));
+/** The versions as the API sends them on another day, with one state for each. */
+const withStates = (policy: typeof ENDORSED, ...states: string[]) =>
+  policy.versions.map((version, index) => ({...version, state: states[index]}));
 
 const expectStates = (page: Page, states: string[]) =>
   expectRows(versionsTable(page), ['State'], states.map((state) => [state]));
@@ -154,7 +154,7 @@ test('R05_AC1 after an endorsement and a cancellation both tables and the terms 
 
 const FUTURE = {
   ...POLICY, termStart: '2027-01-10', termEnd: '2028-01-09', premiumInForce: null, noPremiumReason: 'NOT_STARTED',
-  versions: [{...POLICY.versions[0], effectiveFrom: '2027-01-10', inForceToday: false}],
+  versions: [{...POLICY.versions[0], effectiveFrom: '2027-01-10', state: 'SCHEDULED'}],
   movements: [{...POLICY.movements[0], effectiveDate: '2027-01-10'}],
 };
 const [future] = FUTURE.versions;
@@ -162,7 +162,7 @@ const [, second] = ENDORSED.versions;
 
 /** ENDORSED after its cancellation from the day version 2 starts, which reverses nothing. */
 const NEVER_REACHED = {
-  ...CANCELLED, cancelledFrom: '2027-06-24',
+  ...CANCELLED, cancelledFrom: '2027-06-24', versions: withStates(CANCELLED, 'IN_FORCE', 'NOT_IN_FORCE'),
   movements: CANCELLED.movements.map((movement) =>
     movement.type === 'CANCELLATION' ? {...movement, effectiveDate: '2027-06-24', amount: '-691.10'} : movement),
 };
@@ -174,7 +174,7 @@ for (const {criterion, name, policy, premium, scheduled, states} of [
   },
   {
     criterion: 'R05_AC2', name: 'on the day the second version starts',
-    policy: {...ENDORSED, premiumInForce: '1386.00', versions: inForce(ENDORSED, 2)},
+    policy: {...ENDORSED, premiumInForce: '1386.00', versions: withStates(ENDORSED, 'NOT_IN_FORCE', 'IN_FORCE')},
     premium: '€1,386.00', scheduled: [], states: ['Not in force', 'In force'],
   },
   {
@@ -183,7 +183,7 @@ for (const {criterion, name, policy, premium, scheduled, states} of [
   },
   {
     criterion: 'R05_AC2', name: 'with a reversed version, after the cancellation',
-    policy: {...REVERSED, premiumInForce: null, noPremiumReason: 'CANCELLED', versions: inForce(REVERSED, 0)},
+    policy: {...REVERSED, premiumInForce: null, noPremiumReason: 'CANCELLED', versions: withStates(REVERSED, 'NOT_IN_FORCE', 'REVERSED')},
     premium: 'None. The policy is cancelled from 6 Jun 2027.', scheduled: [], states: ['Not in force', 'Reversed'],
   },
   {
@@ -202,9 +202,18 @@ for (const {criterion, name, policy, premium, scheduled, states} of [
   {
     criterion: 'R05_AC2', name: 'with two later versions from the same day, of which only the newest starts',
     policy: {
-      ...ENDORSED, versions: [...ENDORSED.versions, {...second, number: 3, insuredValue: '700000.00', annualPremium: '1617.00'}],
+      ...ENDORSED,
+      versions: [
+        ...withStates(ENDORSED, 'IN_FORCE', 'NOT_IN_FORCE'), {...second, number: 3, insuredValue: '700000.00', annualPremium: '1617.00'},
+      ],
     },
     premium: '€630.00', scheduled: ['€1,617.00 from 24 Jun 2027'], states: ['In force', 'Not in force', 'Scheduled'],
+  },
+  {
+    // No API sends this. The dates alone say `Scheduled`, so the page shows the state that it gets and decides nothing.
+    criterion: 'R05_AC2', name: 'exactly as the API sends it, whatever the dates say',
+    policy: {...ENDORSED, versions: withStates(ENDORSED, 'IN_FORCE', 'NOT_IN_FORCE')},
+    premium: '€630.00', scheduled: [], states: ['In force', 'Not in force'],
   },
   {
     criterion: 'R05_AC3', name: 'before the term', policy: FUTURE,
@@ -218,26 +227,30 @@ for (const {criterion, name, policy, premium, scheduled, states} of [
   {
     criterion: 'R05_AC3', name: 'before the term, with a second version from the day of the cancellation',
     policy: {
-      ...FUTURE, status: 'CANCELLED', cancelledFrom: '2027-02-01', versions: [future, {...second, effectiveFrom: '2027-02-01'}],
+      ...FUTURE, status: 'CANCELLED', cancelledFrom: '2027-02-01',
+      versions: [future, {...second, effectiveFrom: '2027-02-01', state: 'NOT_IN_FORCE'}],
     },
     premium: 'None. The term starts on 10 Jan 2027.', scheduled: ['€630.00 from 10 Jan 2027'], states: ['Scheduled', 'Not in force'],
   },
   {
     criterion: 'R05_AC3', name: 'before the term, cancelled from its first day',
-    policy: {...FUTURE, status: 'CANCELLED', cancelledFrom: '2027-01-10', noPremiumReason: 'CANCELLED'},
+    policy: {
+      ...FUTURE, status: 'CANCELLED', cancelledFrom: '2027-01-10', noPremiumReason: 'CANCELLED',
+      versions: [{...future, state: 'NOT_IN_FORCE'}],
+    },
     premium: 'None. The policy is cancelled from 10 Jan 2027.', scheduled: [], states: ['Not in force'],
   },
   {
     criterion: 'R05_AC3', name: 'after the term',
     policy: {
       ...POLICY, status: 'EXPIRED', premiumInForce: null, noPremiumReason: 'ENDED',
-      versions: [{...future, effectiveFrom: '2026-12-23'}],
+      versions: [{...future, effectiveFrom: '2026-12-23', state: 'NOT_IN_FORCE'}],
     },
     premium: 'None. The term ended on 22 Dec 2027.', scheduled: [], states: ['Not in force'],
   },
   {
     criterion: 'R05_AC3', name: 'from the day of the cancellation',
-    policy: {...CANCELLED, premiumInForce: null, noPremiumReason: 'CANCELLED', versions: inForce(CANCELLED, 0)},
+    policy: {...CANCELLED, premiumInForce: null, noPremiumReason: 'CANCELLED', versions: withStates(CANCELLED, 'NOT_IN_FORCE', 'NOT_IN_FORCE')},
     premium: 'None. The policy is cancelled from 14 Sep 2027.', scheduled: [], states: ['Not in force', 'Not in force'],
   },
 ]) {

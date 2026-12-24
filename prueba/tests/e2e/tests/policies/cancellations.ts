@@ -21,7 +21,7 @@ export const CANCELLED = {
 export const REVERSED = {
   ...CANCELLED,
   cancelledFrom: '2027-06-06',
-  versions: [firstVersion, {...secondVersion, reversed: true}],
+  versions: [firstVersion, {...secondVersion, state: 'REVERSED'}],
   movements: [
     issue,
     endorsement,
