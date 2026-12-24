@@ -27,9 +27,28 @@ import { toApiError, type ApiError } from '../../core/errors/api-error';
 import { ErrorAlert } from '../../core/errors/error-alert';
 import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
 import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
+import { CancelForm } from './cancel-form';
 import { EndorseForm } from './endorse-form';
-import { PoliciesApi, type EndorsementInput, type VersionedPolicy } from './policies-api';
+import {
+  PoliciesApi,
+  type CancellationInput,
+  type EndorsementInput,
+  type VersionedPolicy,
+} from './policies-api';
 import { PolicyDetails } from './policy-details';
+
+type Change = 'endorse' | 'cancel';
+
+const SAVED_TEXTS: Record<Change, string> = {
+  endorse: 'Endorsement saved.',
+  cancel: 'Policy cancelled.',
+};
+
+/** The error of the page, and the form that sent the request, if one did. */
+interface Failure {
+  error: ApiError;
+  from?: Change;
+}
 
 interface Data {
   current: VersionedPolicy;
@@ -41,9 +60,13 @@ const RELOAD_OFFERED = ['POLICY_CHANGED', 'CONCURRENT_CHANGE', 'IDEMPOTENCY_KEY_
 /** After these errors the policy is no longer what the page shows. */
 const POLICY_OVER = ['POLICY_CANCELLED', 'POLICY_EXPIRED'];
 
+function newKeys(): Record<Change, string> {
+  return { endorse: crypto.randomUUID(), cancel: crypto.randomUUID() };
+}
+
 @Component({
   selector: 'app-policy-page',
-  imports: [EndorseForm, ErrorAlert, PolicyDetails, RouterLink],
+  imports: [CancelForm, EndorseForm, ErrorAlert, PolicyDetails, RouterLink],
   template: `
     <main>
       @let page = state();
@@ -66,11 +89,11 @@ const POLICY_OVER = ['POLICY_CANCELLED', 'POLICY_EXPIRED'];
             [policy]="policy"
             [businessTypes]="page.data.reference.businessTypes"
           />
-          @if (saved()) {
-            <p #savedMessage role="status" tabindex="-1">Endorsement saved.</p>
+          @if (saved(); as change) {
+            <p #savedMessage role="status" tabindex="-1">{{ savedTexts[change] }}</p>
           }
-          @if (error(); as error) {
-            <app-error-alert [error]="error" />
+          @if (failure(); as failure) {
+            <app-error-alert [error]="failure.error" />
           }
           @if (reloadOffered()) {
             <button type="button" (click)="reload(policy.id)">Reload policy</button>
@@ -81,8 +104,15 @@ const POLICY_OVER = ['POLICY_CANCELLED', 'POLICY_EXPIRED'];
               [referenceData]="page.data.reference"
               [saving]="saving()"
               [saves]="saves()"
-              [error]="error()"
+              [error]="errorOf('endorse')"
               (submitted)="endorse(page.data.current, $event)"
+            />
+            <app-cancel-form
+              [policy]="policy"
+              [referenceData]="page.data.reference"
+              [saving]="saving()"
+              [error]="errorOf('cancel')"
+              (confirmed)="cancel(page.data.current, $event)"
             />
           }
         }
@@ -97,8 +127,11 @@ export class PolicyPage {
   private readonly injector = inject(Injector);
   private readonly savedMessage = viewChild<ElementRef<HTMLElement>>('savedMessage');
 
-  /** The same for every press until a change is saved, so that a lost answer saves nothing twice. */
-  private key = '';
+  /**
+   * One for each form, and the same for every press until its change is saved, so that a lost answer saves nothing
+   * twice.
+   */
+  private keys = newKeys();
 
   /** Another policy is opened: what was asked for the one before no longer concerns the page. */
   private readonly left = new Subject<void>();
@@ -107,8 +140,10 @@ export class PolicyPage {
 
   protected readonly saving = signal(false);
   protected readonly saves = signal(0);
-  protected readonly saved = signal(false);
-  protected readonly error = signal<ApiError | undefined>(undefined);
+  /** The change that was saved last, until another is sent. */
+  protected readonly saved = signal<Change | undefined>(undefined);
+  protected readonly savedTexts = SAVED_TEXTS;
+  protected readonly failure = signal<Failure | undefined>(undefined);
   protected readonly reloadOffered = signal(false);
   protected readonly retry = new Subject<void>();
 
@@ -127,21 +162,20 @@ export class PolicyPage {
   /** What was opened, with the policy of the last answer. A change keeps the page and its form. */
   protected readonly state = linkedSignal(() => this.opening());
 
+  /** The error of a request of this form, for its fields. */
+  protected errorOf(change: Change): ApiError | undefined {
+    const failure = this.failure();
+    return failure?.from === change ? failure.error : undefined;
+  }
+
   protected endorse(current: VersionedPolicy, input: EndorsementInput): void {
-    // The button is only disabled once the page is drawn again, and a second click can come first.
-    if (this.saving()) {
-      return;
-    }
-    this.pressed.next();
-    this.saving.set(true);
-    this.saved.set(false);
-    this.error.set(undefined);
-    this.reloadOffered.set(false);
-    const { id } = current.policy;
-    this.answered(this.api.endorse(id, input, this.key, current.etag)).subscribe({
-      next: (changed) => this.endorsed(changed),
-      error: (failure: unknown) => this.rejected(id, toApiError(failure)),
-    });
+    this.send('endorse', current, (id, etag) =>
+      this.api.endorse(id, input, this.keys.endorse, etag),
+    );
+  }
+
+  protected cancel(current: VersionedPolicy, input: CancellationInput): void {
+    this.send('cancel', current, (id, etag) => this.api.cancel(id, input, this.keys.cancel, etag));
   }
 
   protected reload(id: string): void {
@@ -150,26 +184,49 @@ export class PolicyPage {
       .subscribe({
         next: (current) => {
           this.show(current);
-          this.key = crypto.randomUUID();
-          this.error.set(undefined);
+          this.keys = newKeys();
+          this.failure.set(undefined);
           this.reloadOffered.set(false);
         },
-        error: (failure: unknown) => this.error.set(toApiError(failure)),
+        error: (failure: unknown) => this.failure.set({ error: toApiError(failure) }),
       });
   }
 
-  private endorsed(changed: VersionedPolicy): void {
+  private send(
+    change: Change,
+    current: VersionedPolicy,
+    request: (id: string, etag: string) => Observable<VersionedPolicy>,
+  ): void {
+    // The buttons are only disabled once the page is drawn again, and a second click can come first.
+    if (this.saving()) {
+      return;
+    }
+    this.pressed.next();
+    this.saving.set(true);
+    this.saved.set(undefined);
+    this.failure.set(undefined);
+    this.reloadOffered.set(false);
+    const { id } = current.policy;
+    this.answered(request(id, current.etag)).subscribe({
+      next: (changed) => this.changed(change, changed),
+      error: (failure: unknown) => this.rejected(change, id, toApiError(failure)),
+    });
+  }
+
+  private changed(change: Change, changed: VersionedPolicy): void {
     this.show(changed);
-    this.key = crypto.randomUUID();
+    this.keys[change] = crypto.randomUUID();
     this.saving.set(false);
-    this.saves.update((count) => count + 1);
-    this.saved.set(true);
+    if (change === 'endorse') {
+      this.saves.update((count) => count + 1);
+    }
+    this.saved.set(change);
     afterNextRender(() => this.savedMessage()?.nativeElement.focus(), { injector: this.injector });
   }
 
-  private rejected(id: string, error: ApiError): void {
+  private rejected(from: Change, id: string, error: ApiError): void {
     this.saving.set(false);
-    this.error.set(error);
+    this.failure.set({ error, from });
     this.reloadOffered.set(RELOAD_OFFERED.includes(error.code ?? ''));
     if (POLICY_OVER.includes(error.code ?? '')) {
       // The message stays. Without an answer, the page shows what it had.
@@ -196,10 +253,10 @@ export class PolicyPage {
 
   private forget(): void {
     this.left.next();
-    this.key = crypto.randomUUID();
+    this.keys = newKeys();
     this.saving.set(false);
-    this.saved.set(false);
-    this.error.set(undefined);
+    this.saved.set(undefined);
+    this.failure.set(undefined);
     this.reloadOffered.set(false);
   }
 }
