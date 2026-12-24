@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class EndorsePolicy {
 
-    private static final String OPERATION = "ENDORSE_POLICY";
+    private static final OperationLog.Operation OPERATION = OperationLog.Operation.ENDORSE_POLICY;
 
     private final ChangeTransactions transactions;
     private final CurrentAgent agent;
