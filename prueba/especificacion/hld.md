@@ -11,18 +11,33 @@ Input: `spec.md`, `openapi.yaml`, `decisions.md`, `.claude/rules/`. This file ad
 ```mermaid
 flowchart LR
   B[Browser: Angular] -->|one published port| N[Nginx: SPA, /api, limits, balancing]
-  N --> A1[API 1]
-  N --> A2[API 2]
-  A1 --> P[(PostgreSQL)]
-  A2 --> P
+  N -->|REST /api/v1| A1[Backend, instance 1<br/>Spring Boot]
+  N -->|REST /api/v1| A2[Backend, instance 2<br/>Spring Boot]
+  A1 -->|SQL| P[(PostgreSQL)]
+  A2 -->|SQL| P
   N -.->|from E04| K[Keycloak]
 ```
+
+Each instance is the whole backend, and both are identical. Inside each one, only the persistence layer talks to the database:
+
+```mermaid
+flowchart LR
+  N[Nginx] -->|HTTP| C[Controllers<br/>infrastructure/web]
+  subgraph backend [One backend instance]
+    C --> U[Use cases<br/>application]
+    U --> D[Business rules<br/>domain]
+    U -->|repository interface| R[Persistence<br/>infrastructure/persistence]
+  end
+  R -->|SQL| P[(PostgreSQL)]
+```
+
+The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In this file "API" means this backend, called `api` in `compose.yaml`.
 
 | Component | Covers |
 |---|---|
 | Angular application | Goal, R01-R07, NFR2 |
 | Nginx | One origin, errors in one format when the API is down (NFR2), request limits (RISK-7) |
-| API, two instances | R01-R07. Two instances prove that it keeps no state (RISK-5) |
+| Backend (`api`), two instances | R01-R07. Two instances prove that it keeps no state (RISK-5) |
 | PostgreSQL | R02 once per quote, NFR1 unchangeable movements |
 | Keycloak, from E04 | NFR1 reliable author (RISK-2) |
 
