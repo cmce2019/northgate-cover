@@ -33,6 +33,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -260,6 +261,7 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
             Map<String, String> params,
             List<Problem.FieldProblem> errors,
             WebRequest request) {
+        request.setAttribute(RequestLog.ERROR_CODE, code, RequestAttributes.SCOPE_REQUEST);
         String instance = request instanceof ServletWebRequest servlet
                 ? servlet.getRequest().getRequestURI()
                 : null;
