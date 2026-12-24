@@ -4,7 +4,12 @@ import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.PortBinding;
 import com.github.dockerjava.api.model.Ports;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.UnknownHostException;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntSupplier;
@@ -21,6 +26,8 @@ public final class PostgresContainers {
     // No system gives ports of this range to anybody, so a fixed port is also safe while its container is stopped.
     private static final int FIRST_FIXED_PORT = 20_000;
     private static final int AFTER_LAST_FIXED_PORT = 30_000;
+
+    private static final int CONNECT_TIMEOUT_MILLIS = 1_000;
 
     private PostgresContainers() {}
 
@@ -58,9 +65,33 @@ public final class PostgresContainers {
     }
 
     // Also needed because with Colima, Docker does not notice a port taken by a program of the Mac.
-    private static boolean canOpen(int port) {
+    static boolean canOpen(int port) {
         try (ServerSocket socket = new ServerSocket(port)) {
-            return socket.isBound();
+            // Not enough alone: macOS lets it open next to a program that listens on 127.0.0.1, 0.0.0.0 or ::1.
+        } catch (IOException e) {
+            return false;
+        }
+        return !answersOnLocalhost(port);
+    }
+
+    private static boolean answersOnLocalhost(int port) {
+        try {
+            // Every address of localhost: a program can listen on only one of them.
+            for (InetAddress address : InetAddress.getAllByName("localhost")) {
+                if (accepts(new InetSocketAddress(address, port))) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (UnknownHostException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static boolean accepts(InetSocketAddress address) {
+        try (Socket socket = new Socket()) {
+            socket.connect(address, CONNECT_TIMEOUT_MILLIS);
+            return true;
         } catch (IOException e) {
             return false;
         }
