@@ -25,13 +25,18 @@ export function toApiError(failure: unknown): ApiError {
     // No answer, or none in time: for the agent the service is not available.
     return apiError(0, 'SERVICE_UNAVAILABLE');
   }
+  return fromAnswer(answer);
+}
+
+function fromAnswer(answer: HttpErrorResponse): ApiError {
   const body = answer.error as Partial<Problem> | null;
-  const problem = typeof body?.code === 'string' ? body : null;
+  // Without a code the body is not a problem, and nothing in it is used.
+  const problem: Partial<Problem> = typeof body?.code === 'string' ? body : {};
   return {
-    ...apiError(answer.status, problem?.code ?? null),
-    correlationId: problem?.correlationId ?? answer.headers.get('X-Correlation-Id') ?? '',
-    params: problem?.params ?? {},
-    errors: problem?.errors ?? [],
+    ...apiError(answer.status, problem.code ?? null),
+    correlationId: problem.correlationId ?? answer.headers.get('X-Correlation-Id') ?? '',
+    params: problem.params ?? {},
+    errors: problem.errors ?? [],
   };
 }
 
