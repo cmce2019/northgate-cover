@@ -94,6 +94,18 @@ depends on it. ArchUnit allows exactly that: `app` may use `application` ports o
 The package `api` of a module is **not** the REST API and not a service layer. It has the few interfaces and records that other modules may use.
 `rating` has no controller and no database, and `policy` has no `api`. The names are examples: a story may choose a better one.
 
+Each layer is a Maven project ([ADR-010](adr/010-one-project-per-layer.md)), so the compiler checks its direction. Inside a layer, the classes are in folders by what they are, such as `model`, `error` and `repository`:
+
+| Project | Packages |
+|---|---|
+| `domain` | `shared`, and `domain` and `api` of each module |
+| `application` | `application`: the services, one class for each action |
+| `infrastructure` | Settings, clock, ids and current agent, from `app` |
+| `persistence` | `infrastructure/persistence` |
+| `migrations` | The migrations |
+| `presentation` | `infrastructure/web`, and `app/web` |
+| `bootstrap` | The rest of `app`, and `infrastructure/configuration` |
+
 An endorsement goes through every layer:
 
 ```mermaid
@@ -287,7 +299,7 @@ use the `domain` of a module. `quoting` and `policy` each declare it with the sa
 | `api/` | `schema.ts`, generated from `openapi.yaml` with `openapi-typescript`. `verify.sh frontend` fails if it is outdated |
 | `core/errors/` | `error-messages.ts`: `Record<ErrorCode, ...>`, so a code without a message does not compile. HTTP interceptor and alert |
 | `core/reference-data/` | Business types and limits from the API, for both features |
-| `shared/` | Format of amounts and dates |
+| `shared/` | Format of amounts and dates. From S18 also the status label and the wrapper of AG Grid for the two lists |
 | `features/quotes/` | `/quotes`, `/quotes/new`, `/quotes/:id` with review and issue |
 | `features/policies/` | `/policies` search, `/policies/:id` with history, endorse and cancel |
 
@@ -320,8 +332,8 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 
 - `<checkout>` is the first 6 characters of the SHA-256 of the absolute path of the checkout. Two checkouts with the same slot share the
   port, so only one can run, but never the data.
-- A test of `run.sh` uses its own slot + 100, and + 200 for a second copy. The tests of E02 that use up the request limit or stop the API use + 300.
-  These are ports 8180 to 8470, which no other copy uses. Never a fixed slot, because a
+- A test of `run.sh` uses its own slot + 100, and + 200 for a second copy. The tests of E02 that use up the request limit or stop the API use + 300,
+  and the commands of the README + 400 (S08). The last two never run at the same time, to save memory. These are ports 8180 to 8570, which no other copy uses. Never a fixed slot, because a
   parallel story may be using it, and never its own slot, because `reset` would delete the data of a person who is using the application. It
   removes its copies at the end, also after a failure.
 - Each copy has its own PostgreSQL container and volume. Integration tests use Testcontainers with random ports. Only
@@ -408,6 +420,7 @@ flowchart LR
   S05 --> S06 --> S08
   S06 --> S18 --> S08
   S07 --> S18
+  S16 --> S18
   S18 --> S19
   S02 --> S07 --> S08
   S07 --> S05
@@ -438,7 +451,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
-start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12, S17 and S19 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12, S17 and S19 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 

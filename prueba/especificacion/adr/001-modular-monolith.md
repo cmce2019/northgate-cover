@@ -1,6 +1,6 @@
 # ADR-001: Modular monolith with hexagonal modules
 
-**Status:** accepted
+**Status:** accepted. [ADR-010](010-one-project-per-layer.md) puts each layer in its own Maven project
 
 ## Context
 
