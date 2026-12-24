@@ -5,3 +5,10 @@ export const MOVEMENT_TEXTS: Record<Policy['movements'][number]['type'], string>
   ENDORSEMENT: 'Endorsement',
   CANCELLATION: 'Cancellation',
 };
+
+export const VERSION_STATE_TEXTS: Record<Policy['versions'][number]['state'], string> = {
+  IN_FORCE: 'In force',
+  SCHEDULED: 'Scheduled',
+  NOT_IN_FORCE: 'Not in force',
+  REVERSED: 'Reversed',
+};

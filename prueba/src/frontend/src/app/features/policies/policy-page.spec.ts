@@ -22,16 +22,14 @@ const POLICY = {
       insuredValue: '300000.00',
       annualPremium: '630.00',
       effectiveFrom: '2026-12-23',
-      inForceToday: false,
-      reversed: false,
+      state: 'NOT_IN_FORCE',
     },
     {
       number: 2,
       insuredValue: '600000.00',
       annualPremium: '1386.00',
       effectiveFrom: '2027-06-24',
-      inForceToday: false,
-      reversed: false,
+      state: 'NOT_IN_FORCE',
     },
   ],
   movements: [],
@@ -428,7 +426,7 @@ describe('PolicyPage endorsing', () => {
     ...ENDORSED,
     status: 'CANCELLED',
     cancelledFrom: '2027-06-06',
-    versions: [POLICY.versions[0], { ...POLICY.versions[1], reversed: true }],
+    versions: [POLICY.versions[0], { ...POLICY.versions[1], state: 'REVERSED' }],
   };
 
   it('R04_AC1_shows_the_date_of_the_cancellation_after_the_status', () => {

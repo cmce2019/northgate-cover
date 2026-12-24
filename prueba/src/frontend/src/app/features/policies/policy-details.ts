@@ -4,7 +4,6 @@ import type { ReferenceData } from '../../core/reference-data/reference-data';
 import { AmountPipe } from '../../shared/amount.pipe';
 import { DayPipe } from '../../shared/day.pipe';
 import type { Policy } from './policies-api';
-import { versionStates } from './policy-state';
 import { MOVEMENT_TEXTS } from './policy-texts';
 
 const STATUS_TEXTS: Record<Policy['status'], string> = {
@@ -89,14 +88,13 @@ export class PolicyDetails {
   /** The API sends the versions oldest first. A reversed one no longer says what is insured. */
   protected readonly newest = computed(() =>
     this.policy()
-      .versions.filter((version) => !version.reversed)
+      .versions.filter((version) => version.state !== 'REVERSED')
       .at(-1),
   );
   /** Oldest first, like the versions. */
-  protected readonly scheduled = computed(() => {
-    const states = versionStates(this.policy());
-    return this.policy().versions.filter((_, index) => states[index] === 'Scheduled');
-  });
+  protected readonly scheduled = computed(() =>
+    this.policy().versions.filter((version) => version.state === 'SCHEDULED'),
+  );
   /** The API sends the movements in the order they were recorded. */
   protected readonly latestMovement = computed(() => this.policy().movements.at(-1));
   protected readonly movementText = computed(() => {

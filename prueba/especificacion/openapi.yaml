@@ -514,14 +514,19 @@ components:
 
     PolicyVersion:
       type: object
-      required: [number, insuredValue, annualPremium, effectiveFrom, inForceToday, reversed, rating]
+      required: [number, insuredValue, annualPremium, effectiveFrom, state, rating]
       properties:
         number: {type: integer, minimum: 1}
         insuredValue: {$ref: '#/components/schemas/Amount'}
         annualPremium: {$ref: '#/components/schemas/Amount'}
         effectiveFrom: {type: string, format: date}
-        inForceToday: {type: boolean}
-        reversed: {type: boolean, description: 'Reversed before it took effect, so it is never in force'}
+        state:
+          type: string
+          description: >-
+            State today. One version is IN_FORCE when premiumInForce is not null, and none when it is null. SCHEDULED comes into force
+            later. NOT_IN_FORCE is over, was replaced by a later change from the same day, or starts when the policy is already cancelled.
+            REVERSED was undone before it took effect
+          enum: [IN_FORCE, SCHEDULED, NOT_IN_FORCE, REVERSED]
         rating: {$ref: '#/components/schemas/AppliedRating'}
 
     PremiumMovement:

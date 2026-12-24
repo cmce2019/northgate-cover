@@ -16,8 +16,7 @@ const FIRST = {
   insuredValue: '300000.00',
   annualPremium: '630.00',
   effectiveFrom: '2026-12-23',
-  inForceToday: true,
-  reversed: false,
+  state: 'IN_FORCE' as const,
   rating: RATING,
 };
 const SECOND = {
@@ -26,7 +25,7 @@ const SECOND = {
   insuredValue: '600000.00',
   annualPremium: '1386.00',
   effectiveFrom: '2027-06-24',
-  inForceToday: false,
+  state: 'SCHEDULED' as const,
 };
 const POLICY: Policy = {
   id: 'p1',
