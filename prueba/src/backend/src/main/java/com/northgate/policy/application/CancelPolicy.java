@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class CancelPolicy {
 
-    private static final String OPERATION = "CANCEL_POLICY";
+    private static final OperationLog.Operation OPERATION = OperationLog.Operation.CANCEL_POLICY;
 
     private final ChangeTransactions transactions;
     private final CurrentAgent agent;
