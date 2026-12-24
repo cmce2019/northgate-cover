@@ -111,12 +111,18 @@ test('E12_AC4 forbidden imports between folders fail and the others do not', asy
     'shared/shared-to-core.ts': `export { session } from '../core/session';\n`,
     'shared/shared-to-feature.ts': `export { alpha } from '../features/alpha/alpha';\n`,
     'core/core-to-feature.ts': `export { alpha } from '../features/alpha/alpha';\n`,
+    // TypeScript and the Angular build accept the .js extension for a .ts file.
+    'features/alpha/feature-to-feature-js.ts': `export { beta } from '../beta/beta.js';\n`,
+    'shared/shared-to-core-js.ts': `export { session } from '../core/session.js';\n`,
+    'shared/shared-to-feature-js.ts': `export { alpha } from '../features/alpha/alpha.js';\n`,
+    'core/core-to-feature-js.ts': `export { alpha } from '../features/alpha/alpha.js';\n`,
   };
   const allowed = {
     'features/alpha/own-folder.ts': `export { alpha } from './alpha';\n`,
     'features/alpha/feature-to-shared.ts': `export { label } from '../../shared/label';\n`,
     'features/alpha/feature-to-core.ts': `export { session } from '../../core/session';\n`,
     'core/core-to-shared.ts': `export { label } from '../shared/label';\n`,
+    'features/alpha/own-folder-js.ts': `export { alpha } from './alpha.js';\n`,
   };
   for (const [file, text] of Object.entries({...forbidden, ...allowed})) {
     add(file, text);
@@ -136,7 +142,7 @@ export const routes: Routes = [];
   try {
     const result = await project.verify('frontend');
     for (const [file, text] of Object.entries(forbidden)) {
-      expect(problems(result, file), `${file}\n${result.output}`).toEqual([
+      expect.soft(problems(result, file), `${file}\n${result.output}`).toEqual([
         {line: lineOf(text, /import\('|from '/.exec(text)![0]), rule: expect.stringMatching(/no-restricted-paths$/)},
       ]);
     }
