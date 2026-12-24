@@ -60,7 +60,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12 |
 | RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, S07, S14 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
-| RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18 |
+| RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18, S22, S23 |
 
 ## Backend
 
@@ -454,6 +454,8 @@ flowchart LR
   S16 --> S20
   S15 --> S21
   S20 --> S21 --> S08
+  S18 --> S22 --> S23 --> S08
+  S21 --> S22
   E01 --> E16
   S04 --> S17
   S07 --> S17
