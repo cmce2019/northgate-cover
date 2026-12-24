@@ -68,10 +68,10 @@ export function logTests(port: number, startAgain: () => void): void {
       }
     });
 
-    test('S14_AC4 no log has a free text of a request', async () => {
+    test('S14_AC4 S06_AC2 no log has a free text of a request', async () => {
       const [db] = containers.ids.db;
       const markers = {
-        'name of a valid quote': marker('quote'),
+        'name of a valid quote, and text of a valid search': marker('quote'),
         'name of a wrong quote': marker('wrong-quote'),
         'name of a quote that the database rejects': marker('rejected-quote'),
         'reason of a valid endorsement': marker('endorsement'),
@@ -80,7 +80,6 @@ export function logTests(port: number, startAgain: () => void): void {
         'reason of a wrong cancellation': marker('wrong-cancellation'),
         'comment of a valid review': marker('review'),
         'comment of a wrong review': marker('wrong-review'),
-        'valid search': marker('search'),
         'wrong search': marker('wrong-search'),
         'search with a character that is not allowed': marker('search-character'),
       };
@@ -100,10 +99,11 @@ export function logTests(port: number, startAgain: () => void): void {
         return answer;
       };
       /** Only the other field is wrong, so the API read the one with the marker and accepted it. */
-      const wrong = async (request: Promise<Sent>, field: string): Promise<void> => {
+      const wrong = async (request: Promise<Sent>, field: string): Promise<Sent> => {
         const answer = await rejected(request, 400, 'VALIDATION_FAILED');
         const { errors } = JSON.parse(answer.body) as { errors: { field: string }[] };
         expect(errors.map((error) => error.field)).toEqual([field]);
+        return answer;
       };
       const idOf = (answer: Sent) => (JSON.parse(answer.body) as { id: string }).id;
       const issued = async (name: string): Promise<string> => {
@@ -117,7 +117,7 @@ export function logTests(port: number, startAgain: () => void): void {
       await wrong(
         send('POST', QUOTES, quoteBody(markers['name of a wrong quote'], { businessType: 'NOTHING' })), 'businessType',
       );
-      const endorsed = await issued(markers['name of a valid quote']);
+      const endorsed = await issued(markers['name of a valid quote, and text of a valid search']);
       const endorsement = { insuredValue: '600000.00', effectiveDate: day(30) };
       await wrong(
         change(endorsed, 'endorsements', {
@@ -146,9 +146,11 @@ export function logTests(port: number, startAgain: () => void): void {
       await wrong(review({ decision: 'NOTHING', comment: markers['comment of a wrong review'] }), 'decision');
       await accepted(review({ decision: 'APPROVED', comment: markers['comment of a valid review'] }), 200);
 
-      // The search does not exist until S06. S06_AC2 changes these two to 200 and to 400 VALIDATION_FAILED.
-      await rejected(search(`q=${markers['valid search']}`), 405, 'METHOD_NOT_ALLOWED');
-      await rejected(search(`q=${markers['wrong search']}&size=101`), 405, 'METHOD_NOT_ALLOWED');
+      // The API read both texts: one finds the policy with that name, and in the other only the size is wrong.
+      const valid = await accepted(search(`q=${markers['name of a valid quote, and text of a valid search']}`), 200);
+      const { items } = JSON.parse(valid.body) as { items: { id: string }[] };
+      expect(items.map((item) => item.id)).toEqual([endorsed]);
+      const searches = [valid, await wrong(search(`q=${markers['wrong search']}&size=101`), 'size')];
 
       // The name of the constraint is in the log of PostgreSQL, so it must not have a marker.
       await sql('alter table quote drop constraint if exists rejected_by_the_test');
@@ -168,6 +170,10 @@ export function logTests(port: number, startAgain: () => void): void {
         expect(ofTheApi, `lines of the API for ${id}`).toHaveLength(1);
         expect(ofTheApi[0]).toMatchObject({ status, ...(code === undefined ? {} : { errorCode: code }) });
         expectOneLineOfNginx(logs, id, { status });
+      }
+      for (const { id, status } of searches) {
+        expect(logs.requestLines('api', id)).toMatchObject([{ status, method: 'GET', route: POLICIES }]);
+        expectOneLineOfNginx(logs, id, { status, method: 'GET', path: POLICIES });
       }
       // Tomcat rejects this one itself, so the API has no line of it (S14_AC7).
       expectOneLineOfNginx(logs, forbidden.id, { status: 400, method: 'GET', path: POLICIES });
