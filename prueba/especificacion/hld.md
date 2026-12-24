@@ -181,12 +181,17 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
 | Request completed or rejected by a rule | `INFO`, with the error code if there is one | Request log filter in `app/web` (S14) |
 | Request answered with 409, 412 or 5xx | `WARN`, with the error code | The same filter |
 | Unexpected error | `ERROR`, once, with the cause | `ProblemAdvice` (E02) |
+| Transaction that saves ends | `INFO` if committed or rejected by a rule, else `WARN`. With `outcome` and the IDs it changed | Adapter of `OperationLog` in `app` (S15) |
 | Request answered by Nginx itself, such as 429 | Line of the Nginx access log | Nginx (S14) |
 
 - JSON on the console, one object per line. `correlationId` joins the line of Nginx, the lines of the API and the error the agent sees.
-- `domain`, `application` and controllers do not log. An error is thrown, and logged once where it is answered.
+- To follow one change: `correlationId` joins all the transactions of a request, `idempotencyKey` joins a request and its retries, and `policyId` or
+  `quoteId` joins everything that happened to one policy or quote. `movementIds` leads to the audit trail in the database.
+- `domain` and controllers do not log. A use case that saves reports its operation and IDs to the port `OperationLog`, and never uses a logger. The line is
+  written after the transaction ends, so a log never says that something was saved when it was rolled back.
+- An error is thrown, and logged once where it is answered.
 - Never in a log: request bodies, query strings, business names, reasons, comments, agent names or tokens.
-- No log server: any tool that reads the console output of containers can collect them.
+- No log server in this delivery. Splunk, or any tool that collects the console output of containers, can index the JSON without a change in the code.
 
 ### Data
 
@@ -327,7 +332,9 @@ flowchart LR
   S02 --> S06 --> S08
   S02 --> S07 --> S08
   S07 --> E04 --> S09
-  S03 --> S13 --> S14 --> S08
+  S03 --> S13 --> S14 --> S15 --> S08
+  S05 --> S15
+  S07 --> S15
   S05 --> S11 --> S12
   E01 --> E05
   E04 --> E06
@@ -336,7 +343,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. E04, E05, S09, S11 and S12 are level 2, E06, E07 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, S09, S11 and S12 are level 2, E06, E07 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Accepted limits and risks
 
