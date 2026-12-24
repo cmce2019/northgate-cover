@@ -53,6 +53,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-6 | Vulnerable dependencies or failures nobody sees | E07 |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
 | RISK-8 | A reviewer cannot run or understand the delivery | S08, S09 |
+| RISK-9 | Several agents write the code, and its quality and style drift apart | E12 |
 
 ## Backend
 
@@ -339,6 +340,20 @@ Tested on the development machine on 2026-12-23, so that E01 does not have to fi
 | The PostgreSQL 18 image keeps its data under `/var/lib/postgresql`, not `/var/lib/postgresql/data` | The volume goes there. It runs with `user: postgres`, a read-only root and `tmpfs` in `/tmp` and `/var/run/postgresql` |
 | Nginx 1.30 without root finds the API again after a stop and a start, and answers `503` in about 2 s meanwhile | `resolver 127.0.0.11 valid=5s`, `zone`, `resolve`, `proxy_connect_timeout 2s`, temporary paths in `/tmp` |
 
+## Code quality
+
+`./verify.sh` stops a merge when one of these fails. No other tool gives an opinion on the code.
+
+| Question | Java | Angular |
+|---|---|---|
+| Are the layers and modules respected? | ArchUnit (E01) | Lint rule on imports (E12) |
+| Is there a likely bug? | Error Prone, and compiler warnings are errors (E12) | Strict TypeScript, strict templates, strict lint (E01, E12) |
+| Is a method too long or complex? | At most 40 lines and complexity 10 (E12) | At most 60 lines and complexity 10 (E12) |
+| Is the format the same everywhere? | Spotless (E12) | Prettier (E12) |
+| Do the tests find real errors? | PIT, 85% in `domain` (E01) | The independent reviewer |
+
+There is no coverage target: weak tests can reach it. There is no SonarQube: one more server, for mostly the same checks.
+
 ## Work plan
 
 ```mermaid
@@ -352,6 +367,7 @@ flowchart LR
   S07 --> S15
   S05 --> S11 --> S12
   E01 --> E05
+  E01 --> E12
   E05 --> E08 --> E09
   E04 --> E06 --> E09 --> E10 --> E11
   E05 --> E07
