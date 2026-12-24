@@ -7,12 +7,14 @@ export type Measured = {
   hidden: string[];
   /** Pairs that are drawn one over the other. */
   overlaps: string[];
+  /** Boxes that scroll to the side, where S18 does not accept it. What they hide is not in `hidden`, because they are scrolled first. */
+  scrolled: string[];
 };
 
 /**
  * Looks at every text and control by its position, because a box can cut its content without having anything to scroll.
  * `inside` limits it to one element, and `scrollBoxes: false` leaves the boxes with a scroll of their own, such as the
- * grid, as they are. The text that a native `select` shows is not measured here: the browser draws it.
+ * grid, as they are, so what they hide counts as hidden. The text that a native `select` shows is not measured here: the browser draws it.
  */
 export function measure(page: Page, {inside = 'body', scrollBoxes = true} = {}): Promise<Measured> {
   return page.evaluate(async ({inside, scrollBoxes}) => {
@@ -154,9 +156,15 @@ export function measure(page: Page, {inside = 'body', scrollBoxes = true} = {}):
 
     const page = document.scrollingElement!;
     const scrolls = (overflow: string) => overflow === 'auto' || overflow === 'scroll';
-    const boxes = scrollBoxes ? Array.from(root.querySelectorAll('*')).concat(root).filter((box) => box !== document.body
-      && box !== document.documentElement && !box.matches('input, select, textarea')) : [];
-    const wide = boxes.filter((box) => scrolls(styleOf(box).overflowX) && box.scrollWidth > box.clientWidth + 1);
+    const all = Array.from(root.querySelectorAll('*')).concat(root).filter((box) => box !== document.body
+      && box !== document.documentElement && !box.matches('input, select, textarea'));
+    const boxes = scrollBoxes ? all : [];
+    const wider = (box: Element) => scrolls(styleOf(box).overflowX) && box.scrollWidth > box.clientWidth + 1;
+    // The grid of a list, with the scrollbar that it draws itself, and the tables of a policy may scroll inside their box.
+    // Nothing else may.
+    const scrolled = all.filter((box) => wider(box) && !box.closest('ag-grid-angular') && !box.querySelector('ag-grid-angular, table'))
+      .map((box) => `${box.tagName.toLowerCase()}.${box.className}: ${box.scrollWidth - box.clientWidth} px`);
+    const wide = boxes.filter(wider);
     const high = boxes.filter((box) => scrolls(styleOf(box).overflowY) && box.scrollHeight > box.clientHeight + 1);
     const steps = (sizes: [number, number][]) => Math.max(1, ...sizes.map(([all, part]) => Math.ceil((all - part) / (part / 2)) + 1));
     const down = steps([[page.scrollHeight, innerHeight]]);
@@ -189,6 +197,6 @@ export function measure(page: Page, {inside = 'body', scrollBoxes = true} = {}):
     scrollTo(10_000, 0);
     const sideways = Math.max(scrollX, page.scrollWidth - page.clientWidth);
     scrollTo(0, 0);
-    return {sideways, hidden: Array.from(pending.keys(), ({name}) => name), overlaps};
+    return {sideways, hidden: Array.from(pending.keys(), ({name}) => name), overlaps, scrolled};
   }, {inside, scrollBoxes});
 }

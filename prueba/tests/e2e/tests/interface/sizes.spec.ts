@@ -8,7 +8,7 @@ import {
   VIEWS,
 } from './pages';
 
-const NOTHING_LOST = {sideways: 0, hidden: [], overlaps: []};
+const NOTHING_LOST = {sideways: 0, hidden: [], overlaps: [], scrolled: []};
 
 for (const size of SIZES) {
   for (const text of [100, 200]) {
