@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { docker } from '../checkout';
 import { day } from '../quotes/quotes';
-import { Containers, type Logs } from './container-logs';
+import { Containers, type LogLine, type Logs } from './container-logs';
 import { expectProblem, type Answer } from './problem';
 
 type Sent = Answer & { id: string };
@@ -76,67 +76,76 @@ export function logTests(port: number, startAgain: () => void): void {
       };
       const sql = (command: string) =>
         docker('exec', db, 'psql', '-U', 'northgate', '-d', 'northgate', '-v', 'ON_ERROR_STOP=1', '-c', command);
-      const reachTheApi: Sent[] = [];
-      const answered = async (request: Promise<Sent>, status?: number): Promise<Sent> => {
+      const reachTheApi: { answer: Sent; code?: string }[] = [];
+      const accepted = async (request: Promise<Sent>, status: number): Promise<Sent> => {
         const answer = await request;
-        if (status !== undefined) {
-          expect(answer.status, answer.body).toBe(status);
-        }
-        reachTheApi.push(answer);
+        expect(answer.status, answer.body).toBe(status);
+        reachTheApi.push({ answer });
         return answer;
+      };
+      const rejected = async (request: Promise<Sent>, status: number, code: string): Promise<Sent> => {
+        const answer = await request;
+        expectProblem(answer, status, code);
+        reachTheApi.push({ answer, code });
+        return answer;
+      };
+      /** Only the other field is wrong, so the API read the one with the marker and accepted it. */
+      const wrong = async (request: Promise<Sent>, field: string): Promise<void> => {
+        const answer = await rejected(request, 400, 'VALIDATION_FAILED');
+        const { errors } = JSON.parse(answer.body) as { errors: { field: string }[] };
+        expect(errors.map((error) => error.field)).toEqual([field]);
       };
       const idOf = (answer: Sent) => (JSON.parse(answer.body) as { id: string }).id;
       const issued = async (name: string): Promise<string> => {
-        const quote = await answered(send('POST', QUOTES, quoteBody(name)), 201);
+        const quote = await accepted(send('POST', QUOTES, quoteBody(name)), 201);
         const policy = send('POST', POLICIES, { quoteId: idOf(quote) }, { 'Idempotency-Key': randomUUID() });
-        return idOf(await answered(policy, 201));
+        return idOf(await accepted(policy, 201));
       };
       const change = (policy: string, kind: string, body: unknown) =>
         send('POST', `${POLICIES}/${policy}/${kind}`, body, { 'Idempotency-Key': randomUUID(), 'If-Match': '"0"' });
 
+      await wrong(
+        send('POST', QUOTES, quoteBody(markers['name of a wrong quote'], { businessType: 'NOTHING' })), 'businessType',
+      );
       const endorsed = await issued(markers['name of a valid quote']);
-      await answered(
-        send('POST', QUOTES, quoteBody(markers['name of a wrong quote'], { businessType: 'NOTHING' })), 400,
-      );
       const endorsement = { insuredValue: '600000.00', effectiveDate: day(30) };
-      await answered(
-        change(endorsed, 'endorsements', { ...endorsement, reason: markers['reason of a valid endorsement'] }), 200,
-      );
-      await answered(
+      await wrong(
         change(endorsed, 'endorsements', {
           ...endorsement, insuredValue: 'nothing', reason: markers['reason of a wrong endorsement'],
-        }), 400,
+        }), 'insuredValue',
+      );
+      await accepted(
+        change(endorsed, 'endorsements', { ...endorsement, reason: markers['reason of a valid endorsement'] }), 200,
       );
 
-      // The three requests of S04, S07 and S06 follow the contract, and their status is not checked: until those stories
-      // are merged it is 404 or 405, and this test proves less. The output says which answer it was.
       const cancelled = await issued('Cancelled Shop');
-      const cancellation = await answered(
-        change(cancelled, 'cancellation', { effectiveDate: day(30), reason: markers['reason of a valid cancellation'] }),
-      );
-      await answered(
+      await wrong(
         change(cancelled, 'cancellation', { effectiveDate: 'nothing', reason: markers['reason of a wrong cancellation'] }),
+        'effectiveDate',
       );
-      const waiting = idOf(await answered(
+      await accepted(
+        change(cancelled, 'cancellation', { effectiveDate: day(30), reason: markers['reason of a valid cancellation'] }), 200,
+      );
+
+      const waiting = idOf(await accepted(
         send('POST', QUOTES, quoteBody('Reviewed Shop', { businessType: 'WORKSHOP', insuredValue: '1500000.00' })), 201,
       ));
       // Nobody can review a quote of their own (R07_AC4), and this copy has one agent.
-      await sql(`update quote set created_by_id = 'agent-of-another-copy' where id = '${waiting}'`);
-      await answered(
-        send('POST', `${QUOTES}/${waiting}/review`, { decision: 'NOTHING', comment: markers['comment of a wrong review'] }),
-      );
-      const review = await answered(
-        send('POST', `${QUOTES}/${waiting}/review`, { decision: 'APPROVED', comment: markers['comment of a valid review'] }),
-      );
-      const found = await answered(search(`q=${markers['valid search']}`));
-      await answered(search(`q=${markers['wrong search']}&size=101`));
-      console.log(`S14_AC4 valid cancellation ${cancellation.status}, review ${review.status}, search ${found.status}`);
+      expect(await sql(`update quote set created_by_id = 'agent-of-another-copy' where id = '${waiting}'`)).toBe('UPDATE 1');
+      const review = (body: unknown) => send('POST', `${QUOTES}/${waiting}/review`, body);
+      await wrong(review({ decision: 'NOTHING', comment: markers['comment of a wrong review'] }), 'decision');
+      await accepted(review({ decision: 'APPROVED', comment: markers['comment of a valid review'] }), 200);
+
+      // The search does not exist until S06. S06_AC2 changes these two to 200 and to 400 VALIDATION_FAILED.
+      await rejected(search(`q=${markers['valid search']}`), 405, 'METHOD_NOT_ALLOWED');
+      await rejected(search(`q=${markers['wrong search']}&size=101`), 405, 'METHOD_NOT_ALLOWED');
 
       // The name of the constraint is in the log of PostgreSQL, so it must not have a marker.
       await sql('alter table quote drop constraint if exists rejected_by_the_test');
       await sql(`alter table quote add constraint rejected_by_the_test check (business_name not like 'marker-rejected-quote-%')`);
-      const rejected = send('POST', QUOTES, quoteBody(markers['name of a quote that the database rejects']));
-      expectProblem(await answered(rejected, 500), 500, 'INTERNAL_ERROR');
+      await rejected(
+        send('POST', QUOTES, quoteBody(markers['name of a quote that the database rejects'])), 500, 'INTERNAL_ERROR',
+      );
 
       const forbidden = await search(`q=${markers['search with a character that is not allowed']}{`);
       expectProblem(forbidden, 400, 'MALFORMED_REQUEST');
@@ -144,29 +153,43 @@ export function logTests(port: number, startAgain: () => void): void {
       const logs = await containers.complete();
       expect(logs.linesWith(markers)).toEqual([]);
       // Without these lines, an empty log would pass.
-      for (const { id } of reachTheApi) {
-        expect(logs.requestLines('api', id), `lines of the API for ${id}`).toHaveLength(1);
-        expect(logs.requestLines('web', id), `lines of Nginx for ${id}`).toHaveLength(1);
+      for (const { answer: { id, status }, code } of reachTheApi) {
+        const ofTheApi = logs.requestLines('api', id);
+        expect(ofTheApi, `lines of the API for ${id}`).toHaveLength(1);
+        expect(ofTheApi[0]).toMatchObject({ status, ...(code === undefined ? {} : { errorCode: code }) });
+        expectOneLineOfNginx(logs, id, { status });
       }
-      // Tomcat rejects it before it reads the headers, so its answer has another correlation ID than the line of Nginx.
-      const known = new Set(reachTheApi.map(({ id }) => id));
-      const unknown = logs.requestLines('web').filter((line) => !known.has(String(line['correlationId'])));
-      expect(
-        unknown.filter((line) => line['path'] === POLICIES && line['status'] === 400),
-        'lines of Nginx for the character that is not allowed',
-      ).toHaveLength(1);
+      // Tomcat rejects this one itself, so the API has no line of it (S14_AC7).
+      expectOneLineOfNginx(logs, forbidden.id, { status: 400, method: 'GET', path: POLICIES });
       expect(logs.text('db')).toContain('violates check constraint "rejected_by_the_test"');
       expect(logs.text('api')).toContain('rejected_by_the_test');
     });
+
+    for (const { when, path, end } of [
+      { when: 'before it reads the headers', path: POLICIES, end: '{' },
+      { when: 'after it reads the headers', path: '/api/v1/a%2Fb', end: '' },
+    ]) {
+      test(`S14_AC7 the reference of a request that Tomcat rejects ${when} is in one line of Nginx`, async () => {
+        const markers = { query: marker('rejected-query'), 'ID that the client sent': marker('client') };
+        const answer = await send('GET', `${path}?q=${markers.query}${end}`, undefined, {
+          'X-Correlation-Id': markers['ID that the client sent'],
+        });
+        // It also checks that the ID of the header is the one of the body.
+        expectProblem(answer, 400, 'MALFORMED_REQUEST');
+
+        const logs = await containers.complete();
+        expectOneLineOfNginx(logs, answer.id, { event: 'request', status: 400, method: 'GET', path });
+        expect(logs.text('api').split('\n').filter((line) => line.includes(answer.id)), 'lines of the API').toEqual([]);
+        expect(logs.linesWith(markers)).toEqual([]);
+      });
+    }
 
     test('S14_AC5 the line of Nginx and the one of the API have the same correlation ID', async () => {
       const answer = await send('GET', `${QUOTES}/${NOWHERE}?view=short`);
       expectProblem(answer, 404, 'QUOTE_NOT_FOUND');
 
       const logs = await containers.complete();
-      const [ofNginx, ...othersOfNginx] = logs.requestLines('web', answer.id);
-      expect(ofNginx).toMatchObject({ event: 'request', status: 404, method: 'GET', path: `${QUOTES}/${NOWHERE}` });
-      expect(othersOfNginx).toEqual([]);
+      expectOneLineOfNginx(logs, answer.id, { event: 'request', status: 404, method: 'GET', path: `${QUOTES}/${NOWHERE}` });
       expect(logs.requestLines('api', answer.id)).toEqual([
         expect.objectContaining({ event: 'request', status: 404, method: 'GET', errorCode: 'QUOTE_NOT_FOUND' }),
       ]);
@@ -213,9 +236,7 @@ export function logTests(port: number, startAgain: () => void): void {
       const logs = await containers.complete();
       for (const { method, path, answer } of limited) {
         expectProblem(answer, 429, 'RATE_LIMITED');
-        const lines = logs.requestLines('web', answer.id);
-        expect(lines, `lines of Nginx for ${answer.id}`).toHaveLength(1);
-        expect(lines[0]).toMatchObject({ event: 'request', status: 429, method, path, correlationId: answer.id });
+        expectOneLineOfNginx(logs, answer.id, { event: 'request', status: 429, method, path });
       }
       expect(logs.linesWith(markers)).toEqual([]);
     });
@@ -255,4 +276,10 @@ export function logTests(port: number, startAgain: () => void): void {
 function expectLines(logs: Logs, answer: Sent, total: number): void {
   expect(logs.requestLines('api', answer.id), `lines of the API for ${answer.id}`).toHaveLength(total);
   expect(logs.requestLines('web', answer.id), `lines of Nginx for ${answer.id}`).toHaveLength(total);
+}
+
+function expectOneLineOfNginx(logs: Logs, correlationId: string, line: LogLine): void {
+  const lines = logs.requestLines('web', correlationId);
+  expect(lines, `lines of Nginx for ${correlationId}`).toHaveLength(1);
+  expect(lines[0]).toMatchObject(line);
 }
