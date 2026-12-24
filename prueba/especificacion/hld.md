@@ -1,0 +1,268 @@
+# High-level design
+
+- One Spring Boot application with three modules (`quoting`, `policy`, `rating`), one PostgreSQL database, one Angular application.
+- Every rule and amount lives in the Java domain. The database protects what must never change: movements and one policy per quote.
+- Built for change, not for scale. Growth paths are written as triggers in the [ADRs](adr/), not implemented.
+
+Input: `spec.md`, `openapi.yaml`, `decisions.md`, `.claude/rules/`. This file adds only what they leave open.
+
+## Containers
+
+```mermaid
+flowchart LR
+  B[Browser: Angular] -->|one published port| N[Nginx: SPA, /api, limits, balancing]
+  N --> A1[API 1]
+  N --> A2[API 2]
+  A1 --> P[(PostgreSQL)]
+  A2 --> P
+  N -.->|from E04| K[Keycloak]
+```
+
+| Component | Covers |
+|---|---|
+| Angular application | Goal, R01-R07, NFR2 |
+| Nginx | One origin, errors in one format when the API is down (NFR2), request limits (RISK-7) |
+| API, two instances | R01-R07. Two instances prove that it keeps no state (RISK-5) |
+| PostgreSQL | R02 once per quote, NFR1 unchangeable movements |
+| Keycloak, from E04 | NFR1 reliable author (RISK-2) |
+
+## Risks
+
+| ID | Risk | Answer |
+|---|---|---|
+| RISK-1 | Stories cannot be built in parallel or checked without a running base | E01 |
+| RISK-2 | The author of a movement is not proven | E04 |
+| RISK-3 | Checks pass only on one machine | E05 |
+| RISK-4 | The deployment is tied to Compose | E06 |
+| RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, measured in S10 |
+| RISK-6 | Vulnerable dependencies or failures nobody sees | E07 |
+| RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
+| RISK-8 | A reviewer cannot run or understand the delivery | S08, S09 |
+
+## Backend
+
+```mermaid
+flowchart TD
+  app[app: composition root] --> policy
+  app --> quoting
+  policy -->|quoting.api| quoting
+  policy -->|rating.api| rating
+  quoting -->|rating.api| rating
+```
+
+`com.northgate.app` is the composition root, not a module. It holds what belongs to no module: main class, `Clock` bean, error
+advice, correlation filter, and the adapters of `CurrentAgent` and `IdGenerator`. It may implement ports of the modules. Nothing
+depends on it. ArchUnit allows exactly that: `app` may use `application` ports of a module, never its `domain` or `infrastructure`.
+`shared` stays limited to `Money` and error types, so `quoting` and `policy` each declare the small ports they need.
+
+| Module | Public `api` | Owns |
+|---|---|---|
+| `rating` | `PremiumRating`, `RatedPremium`, `AppliedRating`, `RatingReference`, `BusinessType` | Rates, loading, minimum, insured value limits |
+| `quoting` | `QuoteConversion`, `ConvertedQuote` | `Quote`, review rule, `quote*` tables, reference data endpoint |
+| `policy` | none | `Policy`, versions, movements, idempotency, search, `policy*` tables |
+
+Interfaces between modules, fixed so that stories can be built separately:
+
+```java
+// rating.api
+interface PremiumRating { RatedPremium rate(BusinessType type, Money insuredValue); }  // INSURED_VALUE_OUT_OF_RANGE
+record RatedPremium(Money annualPremium, AppliedRating applied) {}
+record AppliedRating(BigDecimal ratePerThousand, Money loadingThreshold, BigDecimal loadingFactor, Money minimumPremium,
+                     boolean loadingApplied, boolean minimumApplied) {}
+interface RatingReference { Map<BusinessType, BigDecimal> ratesPerThousand(); Money minInsuredValue(); Money maxInsuredValue(); }
+
+// quoting.api: joins the caller's transaction, locks the quote, checks it, marks it as issued
+interface QuoteConversion { ConvertedQuote convert(UUID quoteId, UUID policyId, String policyNumber); }
+record ConvertedQuote(UUID quoteId, String businessName, BusinessType businessType, Money insuredValue, LocalDate startDate,
+                      RatedPremium premium) {}
+
+// shared
+record Money(BigDecimal amount) { /* scale 2, HALF_UP. static of(String), plus, minus, negate, compareTo */ }
+abstract class BusinessRuleViolation extends RuntimeException {
+  // String code(), ViolationKind kind(), Optional<String> field(), Map<String, String> params()
+}
+enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412. Only the web layer knows the status
+```
+
+### Domain
+
+| Type | Behaviour |
+|---|---|
+| `Quote` | `Quote.create(..., startDate, insuredValue, today, PremiumRating rating)`, `review(decision, comment, agent, now, today)`, `convert(policyId, number, today)`, `status(today)` |
+| `Policy` | `Policy.issueFrom(...)`, `endorse(insuredValue, effectiveDate, reason, author, today, PremiumRating rating)`, `cancel(...)`, `status(today)`, `versionInForceOn(date)`, `versions()`, `movements()` |
+| `Term` | `startingOn`, `days`, `daysRemainingFrom`, `proRata(Money, LocalDate)` |
+
+- The version in force on a date is the one with the highest number whose `effectiveFrom` is not after it. This also decides between
+  two changes on the same day.
+- `Quote.create` and `Policy.endorse` receive the `PremiumRating` interface, not a premium, and call it only after their own checks of
+  state and dates. `rate` rejects a value outside the limits, so calling it earlier would return the wrong error. The use case passes
+  the interface and never calls it.
+- Proportional amounts start from annual premiums already rounded to two decimals. They multiply first and divide once: `amount x days remaining / days in term`, `HALF_UP`, two decimals.
+- `reference/DomainReference.java` gives the expected results. It is an example, not product code.
+
+### Issuing
+
+The only use case that changes two aggregates, because a quote must become at most one policy.
+
+```mermaid
+sequenceDiagram
+  participant W as Web
+  participant I as IssuePolicy (policy)
+  participant Q as QuoteConversion (quoting)
+  participant D as PostgreSQL
+  W->>I: quoteId, key
+  I->>D: begin, look for the key
+  I->>Q: convert(quoteId, policyId, number)
+  Q->>D: select quote for update
+  Q->>Q: Quote.convert checks its state and dates
+  Q-->>I: ConvertedQuote
+  I->>D: save policy, version 1, movement, key. commit
+```
+
+### Concurrency and repeated requests
+
+1. The use case locks the aggregate (`select ... for update`), then looks for the idempotency key, then checks `If-Match`, then the
+   rules. A retry has an old `If-Match`, so the key must be checked first. For an issue, `QuoteConversion` fails with
+   `QUOTE_ALREADY_ISSUED` after waiting for the lock: the use case then looks for the key again in a new transaction before
+   answering, so two simultaneous requests with the same key get the same policy.
+2. `idempotency_record` is unique by agent and key, and stores the operation, a hash of path and body, and the policy ID. A repeat
+   returns the current state of that policy, the original status and `Idempotency-Replayed: true`. Records are kept.
+3. The database is the last defence: `policy.quote_id` is unique, and aggregates have `@Version`. These errors become
+   `CONCURRENT_CHANGE`.
+4. `ETag` is the aggregate version in quotes, for example `"1"`.
+
+### Data
+
+| Table | Content |
+|---|---|
+| `quote` | Input, premium, applied rating, creator, `valid_until`, review state and result, policy ID and number, `version` |
+| `quote_review_reason` | Code and threshold used for that quote |
+| `policy` | Number, unique `quote_id`, name, type, term, `cancelled_from`, `version` |
+| `policy_version` | Number, insured value, annual premium, applied rating, `effective_from` |
+| `premium_movement` | Type, effective date, signed amount, reason, author ID and name, `recorded_at`. Insert-only by trigger |
+| `idempotency_record` | See above |
+
+- No foreign key from `policy.quote_id` to `quote`: modules do not read each other's tables. Sequence `policy_number_seq` gives the number.
+- The trigger blocks `UPDATE` and `DELETE` per row and `TRUNCATE` per statement. Someone who owns the table can still remove it.
+- Expired is never stored. Search turns a status into date conditions in the persistence adapter, and one test checks that the
+  result agrees with `Policy.status` on the days around every limit.
+- Migrations are in `db/migration/quoting/` and `db/migration/policy/`, so stories of different modules do not conflict.
+  Parallel stories can merge an older timestamp after a newer one, so `spring.flyway.out-of-order=true`: a database with kept data still
+  gets it. A migration may depend only on migrations of stories in its `depends_on`.
+
+### Configuration
+
+| File in `resources/config/` | Content |
+|---|---|
+| `rating.yaml` | `northgate.rating`: rates, threshold 500000, factor 1.10, minimum 150.00, insured value limits |
+| `quoting.yaml` | `northgate.quoting`: 30 days of validity, 60 days ahead |
+| `review.yaml` | `northgate.review`: `high-value-threshold: 1000000`, `high-risk-threshold: 500000`, `high-risk-types: RESTAURANT, WORKSHOP` |
+
+`application.yaml` imports the three from E01 as optional files. Their properties are validated at startup, so a missing value stops
+the API. Environment: `DB_*`, `NORTHGATE_TIME_ZONE` (default `Europe/Madrid`), `NORTHGATE_AGENT_ID`, `NORTHGATE_AGENT_NAME`.
+
+### Agent before OAuth
+
+`ConfiguredAgent` in `app` implements `CurrentAgent` from the two agent variables (default `agent-a`, `Agent A`). It never reads the
+request, because an unverified header would look like proof. To try a review as another agent, run
+`NORTHGATE_AGENT_ID=agent-b NORTHGATE_AGENT_NAME="Agent B" ./run.sh`: data is kept. E04 replaces this class and deletes the variables.
+
+## Frontend
+
+| Path | Content |
+|---|---|
+| `api/` | `schema.ts`, generated from `openapi.yaml` with `openapi-typescript`. `verify.sh frontend` fails if it is outdated |
+| `core/errors/` | `error-messages.ts`: `Record<ErrorCode, ...>`, so a code without a message does not compile. HTTP interceptor and alert |
+| `features/quotes/` | `/quotes`, `/quotes/new`, `/quotes/:id` with review and issue |
+| `features/policies/` | `/policies` search, `/policies/:id` with history, endorse and cancel |
+
+The home page `/` shows the state of the service in E01. It is `core/home/`, and it
+uses `core/layout/service-status`. S06 deletes the page, redirects `/` to `/policies` in `app.routes.ts` and shows the same component in the
+footer of `core/layout/`. The text `Service: available` stays visible at `/`, so the tests of E01 and E02 keep passing.
+After issuing, the quote page navigates to the policy by URL, so the features do not import each other.
+
+## Run and verify
+
+| Command | Does |
+|---|---|
+| `./run.sh` | Builds and starts all, waits until healthy, prints the URL, exits 0. Runs again without losing data |
+| `./run.sh stop`, `./run.sh reset` | Stops, or stops and deletes the data |
+| `./verify.sh architecture` | Clean build, then tests tagged `architecture`. Prints the ARC ID of a broken rule. Needs Docker |
+| `./verify.sh backend` | All Java tests, and PIT on `*.domain.*` with at least 85% |
+| `./verify.sh frontend` | Generated types are current, lint, unit tests, production build |
+| `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application |
+
+`HARNESS_SLOT` is 0 when missing. Two copies never share anything:
+
+| | `run.sh` | Browser tests in `verify.sh` |
+|---|---|---|
+| Compose project | `northgate-<slot>-<checkout>` | `northgate-verify-<slot>-<checkout>` |
+| Port, Nginx only | 8080 + slot | 18080 + slot |
+| Image tag | `<commit>-<slot>-<checkout>` | `<commit>-verify-<slot>-<checkout>` |
+| Data | Kept | Deleted before and after |
+
+- `<checkout>` is the first 6 characters of the SHA-256 of the absolute path of the checkout. Two checkouts with the same slot share the
+  port, so only one can run, but never the data.
+- The database password is random, created on the first run in `.local/<project>.env`, which Git ignores. If the volume exists and the file
+  does not, `run.sh` deletes nothing: it exits 1 and says that `./run.sh reset` deletes the data. Only `reset` deletes data of `run.sh`.
+- Clean build in `architecture`: evals apply and remove files in one folder, and an old `.class` file would hide the change.
+
+### Where tests live
+
+| Path | Owner | Content |
+|---|---|---|
+| `prueba/src/backend/src/test/java/` | Developer | Domain, application, integration |
+| `prueba/src/frontend/src/**/*.spec.ts` | Developer | Components and services |
+| `prueba/tests/backend/` | Verifier | Java package `com.northgate.acceptance`, HTTP tests of the API. `architecture/` has the ARC tests |
+| `prueba/tests/e2e/` | Verifier | Own `package.json`. Run with `npm ci`, `npx playwright install chromium`, `BASE_URL=... npx playwright test` |
+| `prueba/tests/evals/` | Verifier | `evals.json` and violation patches |
+
+- `pom.xml` adds `prueba/tests/backend` as a second test source folder (`build-helper-maven-plugin`).
+- Java acceptance tests start the application with Testcontainers on a random port and use only HTTP and SQL. They replace two beans:
+  `java.time.Clock` and the `CurrentAgent` adapter.
+- Browser tests cannot change the date. They reach "182 days left" by choosing a future effective date.
+
+### When each ARC rule can be checked
+
+| From | Rules |
+|---|---|
+| E01 | ARC-1 to ARC-8, ARC-11, ARC-12, ARC-13 as commands. Empty packages must not make them fail |
+| E03 | ARC-14 applies, as a judge question: `RatingTable` and `RatingReference` have a map |
+| S02 | ARC-9 and ARC-14 as commands: the first aggregate with movements exists. A judge question until then |
+| E04 | ARC-15 as a command: tokens exist. A judge question until then |
+| Always | ARC-10 by a judge |
+
+ARC-15 cannot pass before E04. If E04 is not built, the final report must show it as failed.
+
+## Versions
+
+Java 25. Latest stable Spring Boot 4, Angular, PostgreSQL and Nginx on the day E01 is built, then locked: Maven wrapper and parent version,
+`package-lock.json`, images by version and digest.
+
+## Work plan
+
+```mermaid
+flowchart LR
+  E01 --> E02 --> E03 --> S01 --> S02 --> S03 --> S04 --> S05 --> S08
+  S02 --> S06 --> S08
+  S02 --> S07 --> S08
+  S07 --> E04 --> S09
+  E01 --> E05
+  E04 --> E06
+  E05 --> E07
+  S09 --> S10
+```
+
+S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. E04, E05 and S09 are level 2, E06, E07 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+
+## Accepted limits and risks
+
+| Limit | Why it is acceptable |
+|---|---|
+| Endorsements above the review thresholds are not reviewed | R07 covers quotes. Declared in the README |
+| No verified author until E04 | Authentication is out of scope. Priority set in `decisions.md` |
+| In a default run nobody can approve a quote that needs review, until E04 | A restart with another agent does it (A19). The README says how |
+| Criteria that need another date, such as an expired quote, are tested through the API and in component tests, not in the browser | `testing.md` asks for the browser. A way to change the date of the running application would be a bigger risk |
+| Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
+| Search with `%text%` uses a trigram index, and pages use `OFFSET` | Fine for thousands of policies. Change to keyset pages if deep pages get slow |

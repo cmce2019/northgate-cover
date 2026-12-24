@@ -1,0 +1,28 @@
+# ADR-001: Modular monolith with hexagonal modules
+
+**Status:** accepted
+
+## Context
+
+One team and one database. The rules change more often than the technology, and we do not know if the product will grow.
+
+## Decision
+
+One deployable with modules `quoting`, `policy` and `rating`. Each has `domain`, `application`, `infrastructure` and a public `api`. `com.northgate.app` connects them and belongs to no module: it may use their `application` ports, never their `domain` or `infrastructure`, and nothing depends on it.
+
+## Rejected
+
+| Option | Why |
+|---|---|
+| Microservices | One team and one database. Issuing a policy would need a distributed transaction |
+| Layers without modules | Nothing stops one area from using the tables of another |
+
+## Consequences
+
+- Issuing a policy is one local transaction
+- ArchUnit must check the limits (ARC-1 to ARC-4), because the compiler does not
+- `quoting` and `policy` each declare small ports such as `CurrentAgent`. This repeats a few lines and keeps `shared` small
+
+## Reconsider when
+
+Teams need to deploy separately.

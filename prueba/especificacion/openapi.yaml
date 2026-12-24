@@ -1,0 +1,658 @@
+openapi: 3.1.0
+info:
+  title: Northgate Cover API
+  version: 1.0.0
+  description: |
+    - Amounts are strings with two decimals in euros, so JavaScript never rounds them.
+    - Dates are calendar dates in the business time zone. Instants are UTC.
+    - Every error is `application/problem+json` with a stable `code`.
+    - Every response has `X-Correlation-Id`. Every response except reference data sends `Cache-Control: no-store`.
+    - Story E04 adds the bearer token security scheme and the 401 and 403 responses before its code.
+# No authentication until story E04.
+security: []
+servers:
+  - url: /api/v1
+tags:
+  - name: system
+  - name: quotes
+  - name: policies
+
+paths:
+  /health:
+    get:
+      tags: [system]
+      operationId: getHealth
+      summary: Tell whether the API and its database are available
+      responses:
+        '200':
+          description: Available
+          headers: {X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Health'}
+              example: {status: UP}
+        '503':
+          description: The database is not available, or no API instance is running
+          headers: {X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Health'}
+              example: {status: DOWN}
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+
+  /reference-data:
+    get:
+      tags: [quotes]
+      operationId: getReferenceData
+      summary: Business types, rates and limits for the forms
+      responses:
+        '200':
+          description: Reference data
+          headers:
+            X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}
+            Cache-Control:
+              schema: {type: string, const: max-age=300}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReferenceData'}
+        default: {$ref: '#/components/responses/Problem'}
+
+  /quotes:
+    post:
+      tags: [quotes]
+      operationId: createQuote
+      summary: Create a quote (R01)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateQuoteRequest'}
+            example: {businessName: Example Bakery, businessType: RETAIL_SHOP, insuredValue: '300000.00', startDate: '2027-01-01'}
+      responses:
+        '201':
+          description: Created
+          headers:
+            X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Quote'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+    get:
+      tags: [quotes]
+      operationId: listQuotes
+      summary: List quotes, newest first (R07)
+      parameters:
+        - name: status
+          in: query
+          description: All statuses when missing
+          schema: {$ref: '#/components/schemas/QuoteStatus'}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: One page
+          headers: {X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuotePage'}
+        '400': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+
+  /quotes/{quoteId}:
+    parameters:
+      - $ref: '#/components/parameters/QuoteId'
+    get:
+      tags: [quotes]
+      operationId: getQuote
+      summary: Open a quote (R01)
+      responses:
+        '200':
+          description: The quote
+          headers: {X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Quote'}
+        '404': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+
+  /quotes/{quoteId}/review:
+    parameters:
+      - $ref: '#/components/parameters/QuoteId'
+    post:
+      tags: [quotes]
+      operationId: reviewQuote
+      summary: Approve or reject a quote that needs review (R07)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReviewQuoteRequest'}
+      responses:
+        '200':
+          description: The reviewed quote
+          headers: {X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Quote'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+
+  /policies:
+    post:
+      tags: [policies]
+      operationId: issuePolicy
+      summary: Issue a policy from a quote (R02)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IssuePolicyRequest'}
+      responses:
+        '201':
+          description: Issued, or already issued by a request with the same key
+          headers:
+            X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}
+            Location: {$ref: '#/components/headers/Location'}
+            ETag: {$ref: '#/components/headers/ETag'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Policy'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+    get:
+      tags: [policies]
+      operationId: searchPolicies
+      summary: Search policies, newest first (R06)
+      parameters:
+        - name: q
+          in: query
+          description: Part of the policy number or business name. Ignores case. No wildcards
+          schema: {type: string, maxLength: 200}
+        - name: status
+          in: query
+          description: All statuses when missing
+          schema: {$ref: '#/components/schemas/PolicyStatus'}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: One page
+          headers: {X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PolicyPage'}
+        '400': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+
+  /policies/{policyId}:
+    parameters:
+      - $ref: '#/components/parameters/PolicyId'
+    get:
+      tags: [policies]
+      operationId: getPolicy
+      summary: Open a policy with its versions and premium movements (R05)
+      responses:
+        '200':
+          description: The policy
+          headers:
+            X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Policy'}
+        '404': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+
+  /policies/{policyId}/endorsements:
+    parameters:
+      - $ref: '#/components/parameters/PolicyId'
+    post:
+      tags: [policies]
+      operationId: endorsePolicy
+      summary: Change the insured value (R03)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EndorsePolicyRequest'}
+      responses:
+        '200': {$ref: '#/components/responses/ChangedPolicy'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '412': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '428': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+
+  /policies/{policyId}/cancellation:
+    parameters:
+      - $ref: '#/components/parameters/PolicyId'
+    post:
+      tags: [policies]
+      operationId: cancelPolicy
+      summary: Cancel a policy (R04)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CancelPolicyRequest'}
+      responses:
+        '200': {$ref: '#/components/responses/ChangedPolicy'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '412': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '428': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+
+components:
+  headers:
+    CorrelationId:
+      description: Identifies the request in the logs
+      schema: {type: string}
+    Location:
+      description: Path of the new resource
+      schema: {type: string}
+    ETag:
+      description: Revision of the policy, for `If-Match`
+      schema: {type: string, examples: ['"1"']}
+    IdempotencyReplayed:
+      description: Present with value true when an earlier request with the same key did the work
+      schema: {type: string, const: 'true'}
+
+  parameters:
+    QuoteId:
+      name: quoteId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PolicyId:
+      name: policyId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    Page:
+      name: page
+      in: query
+      description: Starts at 0
+      schema: {type: integer, minimum: 0, default: 0}
+    Size:
+      name: size
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: New for each action of the agent, the same for its retries. Missing gives 400 IDEMPOTENCY_KEY_REQUIRED
+      schema: {type: string, format: uuid}
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: ETag of the policy the agent saw. Missing gives 428 IF_MATCH_REQUIRED, outdated gives 412 POLICY_CHANGED
+      schema: {type: string, examples: ['"1"']}
+
+  responses:
+    Problem:
+      description: Error. See `code`
+      headers: {X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    ChangedPolicy:
+      description: The changed policy
+      headers:
+        X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}
+        ETag: {$ref: '#/components/headers/ETag'}
+        Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Policy'}
+
+  schemas:
+    Amount:
+      type: string
+      description: Euros with two decimals. Negative when it is returned to the customer
+      pattern: '^-?\d+\.\d{2}$'
+      examples: ['1050.00']
+    AmountInput:
+      type: string
+      description: Euros, up to two decimals. The limits are a business rule
+      pattern: '^\d{1,9}(\.\d{1,2})?$'
+      examples: ['300000.00']
+    BusinessType:
+      type: string
+      enum: [OFFICE, RETAIL_SHOP, RESTAURANT, WORKSHOP]
+    QuoteStatus:
+      type: string
+      description: |
+        READY can be issued if its start date has not passed. PENDING_REVIEW waits for another agent.
+        The first that applies is shown: ISSUED, REJECTED, EXPIRED, PENDING_REVIEW, READY.
+      enum: [READY, PENDING_REVIEW, REJECTED, EXPIRED, ISSUED]
+    PolicyStatus:
+      type: string
+      enum: [ACTIVE, CANCELLED, EXPIRED]
+    MovementType:
+      type: string
+      enum: [ISSUE, ENDORSEMENT, CANCELLATION]
+    ReviewDecision:
+      type: string
+      enum: [APPROVED, REJECTED]
+    ReviewReasonCode:
+      type: string
+      enum: [HIGH_VALUE, HIGH_RISK_BUSINESS]
+
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [UP, DOWN]}
+
+    Agent:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string}
+        name: {type: string}
+
+    ReferenceData:
+      type: object
+      required: [businessTypes, minInsuredValue, maxInsuredValue, maxStartDaysAhead, quoteValidityDays, businessTimeZone]
+      properties:
+        businessTypes:
+          type: array
+          items:
+            type: object
+            required: [code, name, ratePerThousand]
+            properties:
+              code: {$ref: '#/components/schemas/BusinessType'}
+              name: {type: string, examples: [Retail shop]}
+              ratePerThousand: {type: string, examples: ['2.10']}
+        minInsuredValue: {$ref: '#/components/schemas/Amount'}
+        maxInsuredValue: {$ref: '#/components/schemas/Amount'}
+        maxStartDaysAhead: {type: integer, examples: [60]}
+        quoteValidityDays: {type: integer, examples: [30]}
+        businessTimeZone: {type: string, examples: [Europe/Madrid]}
+
+    CreateQuoteRequest:
+      type: object
+      required: [businessName, businessType, insuredValue, startDate]
+      properties:
+        businessName: {type: string, minLength: 1, maxLength: 200, description: Trimmed before the check}
+        businessType: {$ref: '#/components/schemas/BusinessType'}
+        insuredValue: {$ref: '#/components/schemas/AmountInput'}
+        startDate: {type: string, format: date}
+
+    ReviewQuoteRequest:
+      type: object
+      required: [decision, comment]
+      properties:
+        decision: {$ref: '#/components/schemas/ReviewDecision'}
+        comment: {type: string, minLength: 1, maxLength: 500}
+
+    Quote:
+      type: object
+      required: [id, businessName, businessType, insuredValue, startDate, annualPremium, validUntil, status, createdAt, createdBy, reviewReasons]
+      properties:
+        id: {type: string, format: uuid}
+        businessName: {type: string}
+        businessType: {$ref: '#/components/schemas/BusinessType'}
+        insuredValue: {$ref: '#/components/schemas/Amount'}
+        startDate: {type: string, format: date}
+        annualPremium: {$ref: '#/components/schemas/Amount'}
+        validUntil: {type: string, format: date, description: Last valid day}
+        status: {$ref: '#/components/schemas/QuoteStatus'}
+        createdAt: {type: string, format: date-time}
+        createdBy: {$ref: '#/components/schemas/Agent'}
+        reviewReasons:
+          type: array
+          description: Empty when no review is needed
+          items:
+            type: object
+            required: [code, threshold]
+            properties:
+              code: {$ref: '#/components/schemas/ReviewReasonCode'}
+              threshold: {$ref: '#/components/schemas/Amount'}
+        review:
+          type: object
+          description: Present after the review
+          required: [decision, comment, reviewedBy, reviewedAt]
+          properties:
+            decision: {$ref: '#/components/schemas/ReviewDecision'}
+            comment: {type: string}
+            reviewedBy: {$ref: '#/components/schemas/Agent'}
+            reviewedAt: {type: string, format: date-time}
+        policy:
+          type: object
+          description: Present after issuing
+          required: [id, number]
+          properties:
+            id: {type: string, format: uuid}
+            number: {type: string}
+
+    QuoteSummary:
+      type: object
+      required: [id, businessName, businessType, insuredValue, annualPremium, startDate, validUntil, status, createdBy]
+      properties:
+        id: {type: string, format: uuid}
+        businessName: {type: string}
+        businessType: {$ref: '#/components/schemas/BusinessType'}
+        insuredValue: {$ref: '#/components/schemas/Amount'}
+        annualPremium: {$ref: '#/components/schemas/Amount'}
+        startDate: {type: string, format: date}
+        validUntil: {type: string, format: date}
+        status: {$ref: '#/components/schemas/QuoteStatus'}
+        createdBy: {$ref: '#/components/schemas/Agent'}
+
+    QuotePage:
+      type: object
+      required: [items, page, size, totalItems, totalPages]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/QuoteSummary'}}
+        page: {type: integer}
+        size: {type: integer}
+        totalItems: {type: integer}
+        totalPages: {type: integer}
+
+    IssuePolicyRequest:
+      type: object
+      required: [quoteId]
+      properties:
+        quoteId: {type: string, format: uuid}
+
+    EndorsePolicyRequest:
+      type: object
+      required: [insuredValue, effectiveDate, reason]
+      properties:
+        insuredValue: {$ref: '#/components/schemas/AmountInput'}
+        effectiveDate: {type: string, format: date}
+        reason: {type: string, minLength: 1, maxLength: 500}
+
+    CancelPolicyRequest:
+      type: object
+      required: [effectiveDate, reason]
+      properties:
+        effectiveDate: {type: string, format: date}
+        reason: {type: string, minLength: 1, maxLength: 500}
+
+    AppliedRating:
+      type: object
+      description: Rate and rules used to price this version
+      required: [ratePerThousand, loadingThreshold, loadingFactor, minimumPremium, loadingApplied, minimumApplied]
+      properties:
+        ratePerThousand: {type: string, examples: ['2.10']}
+        loadingThreshold: {$ref: '#/components/schemas/Amount'}
+        loadingFactor: {type: string, examples: ['1.10']}
+        minimumPremium: {$ref: '#/components/schemas/Amount'}
+        loadingApplied: {type: boolean}
+        minimumApplied: {type: boolean}
+
+    PolicyVersion:
+      type: object
+      required: [number, insuredValue, annualPremium, effectiveFrom, inForceToday, rating]
+      properties:
+        number: {type: integer, minimum: 1}
+        insuredValue: {$ref: '#/components/schemas/Amount'}
+        annualPremium: {$ref: '#/components/schemas/Amount'}
+        effectiveFrom: {type: string, format: date}
+        inForceToday: {type: boolean}
+        rating: {$ref: '#/components/schemas/AppliedRating'}
+
+    PremiumMovement:
+      type: object
+      required: [id, type, effectiveDate, amount, reason, recordedBy, recordedAt]
+      properties:
+        id: {type: string, format: uuid}
+        type: {$ref: '#/components/schemas/MovementType'}
+        effectiveDate: {type: string, format: date}
+        amount: {$ref: '#/components/schemas/Amount'}
+        reason: {type: string}
+        recordedBy: {$ref: '#/components/schemas/Agent'}
+        recordedAt: {type: string, format: date-time}
+
+    Policy:
+      type: object
+      required: [id, number, quoteId, businessName, businessType, status, termStart, termEnd, premiumInForce, versions, movements]
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: string, pattern: '^NC-\d{6,}$'}
+        quoteId: {type: string, format: uuid}
+        businessName: {type: string}
+        businessType: {$ref: '#/components/schemas/BusinessType'}
+        status: {$ref: '#/components/schemas/PolicyStatus'}
+        termStart: {type: string, format: date}
+        termEnd: {type: string, format: date, description: Last covered day}
+        cancelledFrom: {type: string, format: date, description: Effective date of the cancellation. Absent if not cancelled}
+        premiumInForce:
+          description: Annual premium of the version valid today. Null before the start, after the end and from the cancellation date
+          oneOf:
+            - $ref: '#/components/schemas/Amount'
+            - type: 'null'
+        versions:
+          type: array
+          description: By number, oldest first
+          items: {$ref: '#/components/schemas/PolicyVersion'}
+        movements:
+          type: array
+          description: In the order they were recorded
+          items: {$ref: '#/components/schemas/PremiumMovement'}
+
+    PolicySummary:
+      type: object
+      required: [id, number, businessName, businessType, status, termStart, termEnd]
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: string}
+        businessName: {type: string}
+        businessType: {$ref: '#/components/schemas/BusinessType'}
+        status: {$ref: '#/components/schemas/PolicyStatus'}
+        termStart: {type: string, format: date}
+        termEnd: {type: string, format: date}
+
+    PolicyPage:
+      type: object
+      required: [items, page, size, totalItems, totalPages]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PolicySummary'}}
+        page: {type: integer}
+        size: {type: integer}
+        totalItems: {type: integer}
+        totalPages: {type: integer}
+
+    ErrorCode:
+      type: string
+      enum:
+        - VALIDATION_FAILED
+        - MALFORMED_REQUEST
+        - IDEMPOTENCY_KEY_REQUIRED
+        - NOT_FOUND
+        - QUOTE_NOT_FOUND
+        - POLICY_NOT_FOUND
+        - METHOD_NOT_ALLOWED
+        - UNSUPPORTED_MEDIA_TYPE
+        - QUOTE_ALREADY_ISSUED
+        - QUOTE_ALREADY_REVIEWED
+        - CONCURRENT_CHANGE
+        - POLICY_CHANGED
+        - IF_MATCH_REQUIRED
+        - INSURED_VALUE_OUT_OF_RANGE
+        - START_DATE_OUT_OF_RANGE
+        - QUOTE_EXPIRED
+        - QUOTE_START_DATE_PASSED
+        - QUOTE_REVIEW_PENDING
+        - QUOTE_REJECTED
+        - REVIEW_NOT_REQUIRED
+        - REVIEWER_IS_CREATOR
+        - POLICY_CANCELLED
+        - POLICY_EXPIRED
+        - EFFECTIVE_DATE_OUT_OF_RANGE
+        - CHANGE_BEFORE_LATEST
+        - INSURED_VALUE_UNCHANGED
+        - IDEMPOTENCY_KEY_REUSED
+        - RATE_LIMITED
+        - INTERNAL_ERROR
+        - SERVICE_UNAVAILABLE
+
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field: {type: string, description: Name in the request, examples: [insuredValue]}
+        code: {type: string, enum: [REQUIRED, TOO_LONG, INVALID_FORMAT, INVALID_VALUE, OUT_OF_RANGE]}
+        message: {type: string}
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details
+      required: [type, title, status, detail, code, correlationId, params]
+      properties:
+        type: {type: string, format: uri-reference, examples: ['urn:northgate:error:QUOTE_EXPIRED']}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        instance: {type: string, format: uri-reference}
+        code: {$ref: '#/components/schemas/ErrorCode'}
+        correlationId: {type: string}
+        params:
+          type: object
+          description: Values for the message, for example the limits. Empty when there are none
+          additionalProperties: {type: string}
+        errors:
+          type: array
+          description: |
+            One entry per wrong field for VALIDATION_FAILED. Also one entry when a business rule is about
+            one field of the request, so the page can show it there.
+          items: {$ref: '#/components/schemas/FieldError'}
+      example:
+        type: urn:northgate:error:INSURED_VALUE_OUT_OF_RANGE
+        title: Business rule violation
+        status: 422
+        detail: The insured value must be between 10000.00 and 2000000.00.
+        instance: /api/v1/quotes
+        code: INSURED_VALUE_OUT_OF_RANGE
+        correlationId: 3f2b8c5e9d0a4c1f
+        params: {min: '10000.00', max: '2000000.00'}
+        errors:
+          - {field: insuredValue, code: OUT_OF_RANGE, message: Must be between 10000.00 and 2000000.00.}

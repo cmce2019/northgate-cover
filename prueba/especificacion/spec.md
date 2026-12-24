@@ -1,0 +1,253 @@
+# Specification
+
+- Agents quote, issue, endorse and cancel policies in one web application. The API calculates every amount.
+- R01-R07, NFR1 and NFR2 are built first. OAuth, CI and demo data follow. Kubernetes and load tests are last.
+- What the client did not define is listed under [Assumptions](#assumptions), with its impact and how to change it.
+
+Sources: `../ENUNCIADO.md` wins, then `decisions.md`, then this file. Design: `hld.md`. Contract: `openapi.yaml`.
+
+## Scope
+
+| In | Out |
+|---|---|
+| Quote, review, issue, endorse, cancel, history, search | Payments, invoices, documents, email |
+| One agent role | Customer access, several roles |
+| Insured value as the only change to a policy | Changing name, type or dates. Renewal. Undoing a cancellation |
+| | Previewing the premium of a change before confirming it |
+
+## Rating
+
+1. Annual premium = insured value / 1,000 x rate.
+2. Insured value **above** 500,000: the result increases by 10%.
+3. Never lower than 150.00.
+
+| Business type | API value | Rate per 1,000 |
+|---|---|---:|
+| Office | `OFFICE` | 1.20 |
+| Retail shop | `RETAIL_SHOP` | 2.10 |
+| Restaurant | `RESTAURANT` | 3.40 |
+| Workshop | `WORKSHOP` | 4.50 |
+
+Insured value is from 10,000 to 2,000,000, both included. Amounts are euros with two decimals. A term starts on the
+start date and ends the day before the same calendar date one year later.
+
+### Reference amounts
+
+| Case | Result |
+|---|---:|
+| Office, 10,000 (minimum applies) | 150.00 |
+| Retail, 500,000 (no loading) | 1,050.00 |
+| Retail, 500,000.01 (loading) | 1,155.00 |
+| Workshop, 2,000,000 | 9,900.00 |
+| Retail, 300,000 to 600,000, 182 of 365 days left | +376.96 |
+| Then cancel with 100 of 365 days left | -379.73 |
+| Term starting 2027-03-01 | 366 days |
+
+Derived with the same rules: Retail 300,000 = 630.00. Retail 600,000 = 1,386.00. Restaurant 500,007 = 1,870.03, which is
+1,870.02 if the loading is applied to a rounded amount. Workshop 100,010 = 450.05, which is 450.04 with half-even rounding.
+
+Restaurant, 300,000 to 500,004 with 364 of 365 days left = +847.68, from the annual premiums 1,020.00 and 1,870.01. It would be
+847.69 with annual premiums that are not rounded.
+
+## Acceptance criteria
+
+"Rejected with X" means the API returns error code X with the status in [Errors](#errors), nothing is stored, and the page
+shows the message of that code. "Today" is the business date in `Europe/Madrid`.
+
+### R01 Quote
+
+| ID | Criterion |
+|---|---|
+| R01_AC1 | Retail, 300,000, starting today: `201`, annual premium `630.00`, last valid day = today + 30 days. The page shows both |
+| R01_AC2 | The four annual reference amounts are returned exactly |
+| R01_AC3 | 10,000 and 2,000,000 are accepted. 9,999.99 and 2,000,000.01 are rejected with `INSURED_VALUE_OUT_OF_RANGE` |
+| R01_AC4 | Start today and today + 60 are accepted. Yesterday and today + 61 are rejected with `START_DATE_OUT_OF_RANGE` |
+| R01_AC5 | Blank name, name over 200 characters, unknown type or more than two decimals: `VALIDATION_FAILED` with one entry per wrong field, shown next to it |
+| R01_AC6 | A quote opened by its URL shows its data and status. After its last valid day the status is `EXPIRED`. An unknown ID gives `QUOTE_NOT_FOUND` |
+| R01_AC7 | Business types and limits in the form come from `GET /api/v1/reference-data`, the only response that may be cached (`max-age=300`). All others send `no-store` |
+
+### R02 Issue
+
+| ID | Criterion |
+|---|---|
+| R02_AC1 | Issuing a valid quote gives `201`, a number like `NC-000123`, the premium of the quote, version 1, and one `ISSUE` movement of that amount dated on the term start, whose reason names the quote |
+| R02_AC2 | Issuing works on the last valid day. One day later it is rejected with `QUOTE_EXPIRED` |
+| R02_AC3 | Issuing again is rejected with `QUOTE_ALREADY_ISSUED`. Two simultaneous requests with different keys create exactly one policy |
+| R02_AC4 | The same `Idempotency-Key` and body returns the same policy with `Idempotency-Replayed: true`, also when both arrive together. The same key with another body: `IDEMPOTENCY_KEY_REUSED`. No key: `IDEMPOTENCY_KEY_REQUIRED` |
+| R02_AC5 | A quote whose start date is before today is rejected with `QUOTE_START_DATE_PASSED` |
+| R02_AC6 | Start 2027-03-01 ends 2028-02-29 and has 366 days. Start 2027-01-01 ends 2027-12-31 and has 365 |
+| R02_AC7 | After a change of the configured rates, a policy issued from an older quote keeps the premium and rates of the quote |
+
+### R03 Endorsement
+
+| ID | Criterion |
+|---|---|
+| R03_AC1 | Retail, 300,000 to 600,000 with 182 of 365 days left: version 2, new annual premium `1386.00`, `ENDORSEMENT` movement `376.96` |
+| R03_AC2 | 600,000 to 300,000 with 182 of 365 days left: movement `-376.96`. Office, 10,000 to 20,000: movement `0.00`. Restaurant, 300,000 to 500,004 with 364 of 365 days left: movement `847.68` |
+| R03_AC3 | The first possible day (today, or the term start if later) and the last day of the term are accepted. The day before and the day after are rejected with `EFFECTIVE_DATE_OUT_OF_RANGE` |
+| R03_AC4 | An outdated `If-Match` is rejected with `POLICY_CHANGED` and the page offers to reload. A missing one: `IF_MATCH_REQUIRED`. Two simultaneous endorsements of one version store exactly one |
+| R03_AC5 | A date before the latest change is rejected with `CHANGE_BEFORE_LATEST`. The same day is accepted |
+| R03_AC6 | The current insured value is rejected with `INSURED_VALUE_UNCHANGED`. A value outside the limits: `INSURED_VALUE_OUT_OF_RANGE` |
+| R03_AC7 | A blank reason, or one over 500 characters, is rejected with `VALIDATION_FAILED` on `reason` |
+| R03_AC8 | Repeating the request with the same key adds nothing and returns the policy. An expired policy is rejected with `POLICY_EXPIRED` |
+
+### R04 Cancellation
+
+| ID | Criterion |
+|---|---|
+| R04_AC1 | The policy of R03_AC1, cancelled with 100 of 365 days left: `CANCELLATION` movement `-379.73`, status `CANCELLED` |
+| R04_AC2 | Cancelling a 630.00 policy on its term start gives `-630.00`. On the last of 365 days it gives `-1.73` |
+| R04_AC3 | The dates of R03_AC3 and R03_AC5 apply, with the same errors |
+| R04_AC4 | Endorsing or cancelling a cancelled policy is rejected with `POLICY_CANCELLED`. The page offers neither action |
+| R04_AC5 | With a future effective date the status is `CANCELLED` at once, the page shows the date, and the premium stays in force until the day before it |
+| R04_AC6 | Reason, `If-Match` and `Idempotency-Key` behave as in R03_AC4, R03_AC7 and R03_AC8. An expired policy is rejected with `POLICY_EXPIRED` |
+
+### R05 History
+
+| ID | Criterion |
+|---|---|
+| R05_AC1 | After R03_AC1 and R04_AC1 the page shows 2 versions and 3 movements in order: issue `630.00`, endorsement `376.96`, cancellation `-379.73`, each with type, effective date and amount |
+| R05_AC2 | The premium in force is the one of the version valid today. A version that starts later is shown separately with its date |
+| R05_AC3 | There is no premium in force before the term starts, after it ends, or from the cancellation date. The page says which |
+| R05_AC4 | An unknown policy gives `POLICY_NOT_FOUND` and the page offers a way back to the search |
+
+### R06 Search
+
+| ID | Criterion |
+|---|---|
+| R06_AC1 | Part of a business name or policy number finds the policy, ignoring case |
+| R06_AC2 | `ACTIVE`, `CANCELLED` and `EXPIRED` filter correctly. The last day of the term is active, the next day is expired, and a cancelled policy never becomes expired |
+| R06_AC3 | 45 results with size 20 give pages of 20, 20 and 5, and a total of 45. Newest first, with no repeated or missing row. A size over 100 is rejected with `VALIDATION_FAILED` |
+| R06_AC4 | `%`, `_` and `\` in the text are searched literally |
+| R06_AC5 | Text, status and page stay in the URL and survive a reload. A slow older answer never replaces a newer one |
+| R06_AC6 | Loading, no results and error each have their own visible state |
+
+### R07 Review of quotes
+
+| ID | Criterion |
+|---|---|
+| R07_AC1 | Needs review: any type at 1,000,000.01, Restaurant or Workshop at 500,000.01. Does not: Office at 1,000,000, Restaurant or Workshop at 500,000. Workshop at 1,500,000 has both reasons |
+| R07_AC2 | The quote page shows that a review is needed and every reason with its threshold |
+| R07_AC3 | Issuing a quote waiting for review is rejected with `QUOTE_REVIEW_PENDING`, a rejected one with `QUOTE_REJECTED`. An approved one is issued |
+| R07_AC4 | Another agent approves or rejects with a comment. Reviewer, time and comment are shown. The creator is rejected with `REVIEWER_IS_CREATOR` |
+| R07_AC5 | A blank comment: `VALIDATION_FAILED`. A second review: `QUOTE_ALREADY_REVIEWED`. A quote that needs none: `REVIEW_NOT_REQUIRED` |
+| R07_AC6 | Approval does not change the last valid day. Reviewing an expired quote is rejected with `QUOTE_EXPIRED` |
+| R07_AC7 | New thresholds apply to new quotes only. The API does not start with a missing, negative or non-numeric threshold |
+| R07_AC8 | Agents list quotes filtered by status, so a reviewer finds the ones waiting |
+
+### NFR1 Traceability
+
+| ID | Criterion |
+|---|---|
+| NFR1_AC1 | Every movement stores and shows its author, UTC time and reason |
+| NFR1_AC2 | PostgreSQL rejects `UPDATE`, `DELETE` and `TRUNCATE` on premium movements, also for the application's user |
+| NFR1_AC3 | The author is the verified identity of the access token. No request field or header can change it (level 2, story E04) |
+
+### NFR2 Errors
+
+| ID | Criterion |
+|---|---|
+| NFR2_AC1 | A business-rule violation returns `application/problem+json` with `status`, `code`, `detail`, `correlationId` and `params` |
+| NFR2_AC2 | A validation failure returns `400`, `VALIDATION_FAILED` and one `errors` entry (`field`, `code`, `message`) per wrong field |
+| NFR2_AC3 | Unknown path, wrong method and malformed JSON use the same format: `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `MALFORMED_REQUEST` |
+| NFR2_AC4 | An unexpected failure returns `500` and `INTERNAL_ERROR` without internal detail. The log holds the cause with the same correlation ID |
+| NFR2_AC5 | Every `/api` response has `X-Correlation-Id`, equal to `correlationId` in an error |
+| NFR2_AC6 | With no API instance running, `/api` returns `503` and `SERVICE_UNAVAILABLE` in the same format |
+| NFR2_AC7 | The page shows a specific message for every code in the contract. An unknown code gives a general message with the correlation ID. Messages are announced to screen readers |
+
+## Review rule (R07)
+
+A quote needs review if **either** condition is true:
+
+| Reason code | Condition | Why |
+|---|---|---|
+| `HIGH_VALUE` | Insured value above 1,000,000 | One mistake costs the most here |
+| `HIGH_RISK_BUSINESS` | Restaurant or Workshop above 500,000 | Highest rates, so the highest expected damage |
+
+Another agent approves or rejects, with a comment. The decision is final: after a rejection the agent creates a new quote.
+
+**To change it:** edit `northgate.review` in `prueba/src/backend/src/main/resources/config/review.yaml`, or set the environment
+variable for one environment, and restart. Thresholds and business types need no code. A new kind of condition is one new
+specification class. Existing quotes keep the decision and thresholds they were created with.
+
+**Known gap:** an endorsement can raise a policy above the thresholds without review, because R07 only covers quotes.
+
+## Interface contract
+
+`openapi.yaml` has every payload. All paths start with `/api/v1`.
+
+| Method and path | Purpose | Requirement |
+|---|---|---|
+| `GET /health` | API and database are available | RISK-1 |
+| `GET /reference-data` | Business types, rates, limits | R01 |
+| `POST /quotes`, `GET /quotes`, `GET /quotes/{id}` | Create, list, open | R01, R07 |
+| `POST /quotes/{id}/review` | Approve or reject | R07 |
+| `POST /policies` | Issue from a quote | R02 |
+| `GET /policies`, `GET /policies/{id}` | Search, open with history | R05, R06 |
+| `POST /policies/{id}/endorsements` | Change the insured value | R03 |
+| `POST /policies/{id}/cancellation` | Cancel | R04 |
+
+- Amounts are strings with two decimals. Dates are `YYYY-MM-DD`. Instants are UTC.
+- `Idempotency-Key`, a UUID, is required to issue, endorse and cancel. `If-Match` is required to endorse and cancel.
+
+### Errors
+
+| Status | Codes |
+|---|---|
+| 400 | `VALIDATION_FAILED`, `MALFORMED_REQUEST`, `IDEMPOTENCY_KEY_REQUIRED` |
+| 404 | `NOT_FOUND`, `QUOTE_NOT_FOUND`, `POLICY_NOT_FOUND` |
+| 405, 415 | `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE` |
+| 409 | `QUOTE_ALREADY_ISSUED`, `QUOTE_ALREADY_REVIEWED`, `CONCURRENT_CHANGE` |
+| 412, 428 | `POLICY_CHANGED`, `IF_MATCH_REQUIRED` |
+| 422 | `INSURED_VALUE_OUT_OF_RANGE`, `START_DATE_OUT_OF_RANGE`, `QUOTE_EXPIRED`, `QUOTE_START_DATE_PASSED`, `QUOTE_REVIEW_PENDING`, `QUOTE_REJECTED`, `REVIEW_NOT_REQUIRED`, `REVIEWER_IS_CREATOR`, `POLICY_CANCELLED`, `POLICY_EXPIRED`, `EFFECTIVE_DATE_OUT_OF_RANGE`, `CHANGE_BEFORE_LATEST`, `INSURED_VALUE_UNCHANGED`, `IDEMPOTENCY_KEY_REUSED` |
+| 429, 500, 503 | `RATE_LIMITED`, `INTERNAL_ERROR`, `SERVICE_UNAVAILABLE` |
+
+When several rules fail, the first in this order is returned: format, not found, repeated key, `If-Match`, state of the quote or
+policy, dates, insured value. For a quote the state order is issued, rejected, expired, start date passed, waiting for review. For a
+policy it is cancelled, expired. Dates: `EFFECTIVE_DATE_OUT_OF_RANGE`, then `CHANGE_BEFORE_LATEST`. Insured value:
+`INSURED_VALUE_UNCHANGED`, then `INSURED_VALUE_OUT_OF_RANGE`. So a cancelled policy endorsed to 5,000 gives `POLICY_CANCELLED`, and a new
+quote with a wrong start date and a value of 5,000 gives `START_DATE_OUT_OF_RANGE`.
+
+## Assumptions
+
+None of these is in the requirements. **High** impact means a different answer changes amounts or what an agent can do.
+
+| # | Assumption | Impact | How to change it |
+|---|---|---|---|
+| A1 | `HALF_UP`. Each amount is rounded once, at the end of its own calculation: first the annual premium, then each proportional amount | High: amounts | `Money`, `Term` |
+| A2 | Real days, 365 or 366, both ends included. The effective date counts as remaining | High: amounts | `Term` |
+| A3 | Additional or return premium = (new annual - annual in force) x days remaining / days in term. Both annual premiums are the ones shown to the agent, already rounded to two decimals | High: amounts | `Policy.endorse` |
+| A4 | Refund = annual in force on the effective date, already rounded, x days remaining / days in term. No fee or retained minimum | High: amounts | `Policy.cancel` |
+| A5 | A term starting on 29 February ends on 27 February | Low | `Term.startingOn` |
+| A6 | The last valid day of a quote is its creation date + 30 days | Medium | `config/quoting.yaml` |
+| A7 | A quote whose start date passed cannot be issued, even if still valid | High: a new quote is needed | `Quote.convert` |
+| A8 | An issued policy is active before it starts. Changes cannot take effect before the start | Medium | `Policy` |
+| A9 | Changes are dated in order. **With an endorsement scheduled for next month, the policy cannot be cancelled before that date** | High: blocks an agent | `Policy`, plus a rule to reverse later movements |
+| A10 | A cancellation is final and blocks changes at once, even if dated in the future | High | `Policy.cancel` |
+| A11 | An endorsement with the same insured value is rejected. One that changes the value but not the premium records 0.00 | Low | `Policy.endorse` |
+| A12 | Expired is calculated from the date. A cancelled policy stays cancelled | Low | `PolicyStatus` |
+| A13 | The premium in force is the annual premium of the version valid today | Medium | `Policy.versionInForceOn` |
+| A14 | "Today" is the date in `Europe/Madrid` | Medium: day limits | `northgate.time-zone` |
+| A15 | A reason is required to endorse and cancel, and a comment to approve or reject a quote, 1 to 500 characters. The reason of an issue is its quote | Low | Contract and domain |
+| A16 | Insured value accepts two decimals | Low | Contract |
+| A17 | The review rule above, and a reviewer different from the creator | High: what needs a second person | `config/review.yaml` |
+| A18 | A movement is dated on its effective date. The recording time is separate. The issue is dated on the term start | Medium: reports | `Policy` |
+| A19 | Until OAuth is built (E04), the agent is one name configured in the API. To review as another agent, restart with another `NORTHGATE_AGENT_ID` | High: no real authorship at level 1 | Story E04 |
+| A20 | Search ignores case but not accents | Low | Search query |
+| A21 | Business name has 1 to 200 characters after trimming, and is copied to the policy | Low | Contract |
+| A22 | A changed rate applies to new quotes and to later endorsements of existing policies | High: amounts | Rate with the version stored in the policy |
+| A23 | Quotes can be listed. Needed so that a reviewer finds them | Low | Remove `GET /quotes` |
+| A24 | A review is final and happens once. After a rejection the agent creates a new quote | High: a mistaken rejection cannot be undone | `Quote.review` |
+| A25 | Approval does not extend the validity of a quote, and an expired quote cannot be reviewed | High: a late review means a new quote | `Quote.review` |
+| A26 | New thresholds apply to new quotes only. Existing quotes keep their decision and thresholds | Medium: old quotes can be issued under the old rule | `Quote`, evaluate again in `convert` |
+
+## Priorities
+
+| Level | Content | Stories |
+|---|---|---|
+| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, S01-S08 |
+| 2 Should | OAuth 2.0, CI, demo data | E04, E05, S09 |
+| 3 Could | Kubernetes, load test, metrics and scanning | E06, E07, S10 |
+
+Concurrency tests are part of S02 and S03. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
+in the README.
