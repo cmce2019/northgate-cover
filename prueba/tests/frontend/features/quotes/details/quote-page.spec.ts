@@ -5,6 +5,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angul
 import { BehaviorSubject } from 'rxjs';
 import { apiErrorInterceptor } from '../../../../../src/frontend/src/app/core/errors/api-error';
 import { QuotePage } from '../../../../../src/frontend/src/app/features/quotes/details/quote-page';
+import { aboveTheWindow, restoreTheWindow } from '../../../testing/in-sight';
 
 const QUOTE = {
   id: 'q1',

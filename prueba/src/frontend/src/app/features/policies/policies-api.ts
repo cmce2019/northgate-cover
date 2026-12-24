@@ -2,6 +2,7 @@ import { HttpClient, type HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, type Observable } from 'rxjs';
 import type { components } from '../../api/schema';
+import type { CancellationPreview, EndorsementPreview } from './change/change-texts';
 
 export type Policy = components['schemas']['Policy'];
 

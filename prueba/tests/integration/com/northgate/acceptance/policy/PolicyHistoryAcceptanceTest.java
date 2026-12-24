@@ -9,7 +9,6 @@ import static com.northgate.acceptance.policy.PolicyClient.problem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.northgate.app.NorthgateApplication;
-import com.northgate.policy.model.Term;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.time.LocalDate;

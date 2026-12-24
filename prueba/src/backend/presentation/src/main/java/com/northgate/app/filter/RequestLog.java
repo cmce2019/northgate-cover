@@ -1,6 +1,6 @@
 package com.northgate.app.filter;
 
-import com.northgate.quoting.port.CurrentAgent;
+import com.northgate.quoting.application.port.CurrentAgent;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import java.util.Objects;
@@ -26,7 +26,7 @@ public class RequestLog {
 
     private final CurrentAgent agent;
 
-    public RequestLog(CurrentAgent agent) {
+    RequestLog(CurrentAgent agent) {
         this.agent = agent;
     }
 

@@ -4,7 +4,7 @@ argument-hint: "<TestClass[#method]> | page | architecture | backend | frontend 
 ---
 Run the tests `$ARGUMENTS`. Docker must run. From the root of your checkout or worktree:
 
-- a Java class: `(cd prueba/src/backend && ./mvnw -B -ntp test -Dtest='<TestClass>')`
+- a Java class: `(cd prueba/src/backend && find . -path '*/surefire-reports/*' -delete && ./mvnw -B -ntp test -Dtest='<TestClass>' -Dsurefire.failIfNoSpecifiedTests=false && ls */target/surefire-reports/TEST-*.xml)`. `ls` fails when no project has that class
 - `page`: `(cd prueba/src/frontend && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci; } && npm test)`
 - `architecture`, `backend` or `frontend`: `./verify.sh <part>`
 - `all`: `./verify.sh`, with the longest timeout. If you were given an environment file, load it in the same command

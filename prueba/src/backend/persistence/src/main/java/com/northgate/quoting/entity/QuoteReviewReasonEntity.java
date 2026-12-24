@@ -16,15 +16,15 @@ import java.util.UUID;
 public class QuoteReviewReasonEntity {
 
     @Id
-    public UUID id;
+    UUID id;
 
     @Column(name = "quote_id", nullable = false)
-    public UUID quoteId;
+    UUID quoteId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
-    public ReviewReasonCode code;
+    ReviewReasonCode code;
 
     @Column(nullable = false, precision = 12, scale = 2)
-    public BigDecimal threshold;
+    BigDecimal threshold;
 }

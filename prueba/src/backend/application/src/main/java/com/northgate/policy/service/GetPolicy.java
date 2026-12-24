@@ -19,7 +19,7 @@ public class GetPolicy {
     private final Clock clock;
     private final ZoneId zone;
 
-    public GetPolicy(PolicyRepository policies, Clock clock, ZoneId zone) {
+    GetPolicy(PolicyRepository policies, Clock clock, ZoneId zone) {
         this.policies = policies;
         this.clock = clock;
         this.zone = zone;

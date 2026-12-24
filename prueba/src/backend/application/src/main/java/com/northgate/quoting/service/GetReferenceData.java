@@ -15,7 +15,7 @@ public class GetReferenceData {
     private final QuotingRules rules;
     private final ZoneId zone;
 
-    public GetReferenceData(RatingReference rating, QuotingRules rules, ZoneId zone) {
+    GetReferenceData(RatingReference rating, QuotingRules rules, ZoneId zone) {
         this.rating = rating;
         this.rules = rules;
         this.zone = zone;

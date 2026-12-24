@@ -1,10 +1,10 @@
 import { Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { ReferenceData } from '../../../core/reference-data/reference-data';
-import { AmountPipe } from '../../../shared/amount.pipe';
-import { DayPipe } from '../../../shared/day.pipe';
-import type { QuotePage } from '../quotes-api';
-import { STATUS_TEXTS } from '../status-texts';
+import type { ReferenceData } from '../../core/reference-data/reference-data';
+import { AmountPipe } from '../../shared/amount.pipe';
+import { DayPipe } from '../../shared/day.pipe';
+import type { QuotePage } from './quotes-api';
+import { STATUS_TEXTS } from './status-texts';
 
 @Component({
   selector: 'app-quote-table',

@@ -268,7 +268,7 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
   are for lists.
 - Expired is never stored. Search turns a status into date conditions in the persistence adapter, and one test checks that the
   result agrees with `Policy.status` on the days around every limit.
-- Migrations are in `db/migration/quoting/` and `db/migration/policy/`, so stories of different modules do not conflict. The permissions of the backend user, for both, are in `db/migration/` (S16). A migration that adds a table or a column that changes gives
+- Migrations are in one folder, `db/migration/`, with the module in the name: `V<yyyyMMddHHmm>__<module>_<description>.sql`, with `quoting`, `policy` or `app`. A migration that adds a table or a column that changes gives
   its own permission.
   Parallel stories can merge an older timestamp after a newer one, so `spring.flyway.out-of-order=true`: a database with kept data still
   gets it. A migration may depend only on migrations of stories in its `depends_on`.
@@ -351,13 +351,13 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 
 | Path | Owner | Content |
 |---|---|---|
-| `prueba/src/backend/src/test/java/` | Developer | Domain, application, integration |
+| `src/test/java/` of the backend | Developer | Domain, application, integration |
 | `prueba/src/frontend/src/**/*.spec.ts` | Developer | Components and services |
 | `prueba/tests/backend/` | Verifier | Java package `com.northgate.acceptance`, HTTP tests of the API. `architecture/` has the ARC tests |
 | `prueba/tests/e2e/` | Verifier | Own `package.json`. Run with `npm ci`, `npx playwright install chromium`, `BASE_URL=... npx playwright test` |
 | `prueba/tests/evals/` | Verifier | `evals.json` and violation patches |
 
-- `pom.xml` adds `prueba/tests/backend` as a second test source folder (`build-helper-maven-plugin`).
+- The `pom.xml` of the backend of `bootstrap` adds `prueba/tests/backend` as a second test source folder (`build-helper-maven-plugin`).
 - Java acceptance tests start the application with Testcontainers on a random port and use only HTTP and SQL. They replace two beans:
   `java.time.Clock` and the `CurrentAgent` adapter.
 - Browser tests cannot change the date. They reach "182 days left" by choosing a future effective date.

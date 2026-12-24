@@ -21,14 +21,15 @@ import {
   tap,
   timeout,
 } from 'rxjs';
-import { toApiError, type ApiError } from '../../../core/errors/api-error';
-import { ErrorAlert } from '../../../core/errors/error-alert';
-import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../../core/loading/loaded';
-import { ReferenceDataService, type ReferenceData } from '../../../core/reference-data/reference-data';
+import { toApiError, type ApiError } from '../../core/errors/api-error';
+import { ErrorAlert } from '../../core/errors/error-alert';
+import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
+import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
 import { QuoteDetails } from './quote-details';
 import { QuoteReview } from './quote-review';
 import { QuotesApi, type Quote, type ReviewInput } from '../quotes-api';
 import { ReviewForm } from './review-form';
+import { STATUS_TEXTS, STATUS_TONES } from '../status-texts';
 
 interface Data {
   quote: Quote;

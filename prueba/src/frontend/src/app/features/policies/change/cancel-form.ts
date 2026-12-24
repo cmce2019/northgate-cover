@@ -13,6 +13,7 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import type { ApiError } from '../../../core/errors/api-error';
 import type { ReferenceData } from '../../../core/reference-data/reference-data';
 import { DayPipe } from '../../../shared/day.pipe';
+import { focusInPlace } from '../../../shared/in-sight';
 import { formErrors } from './form-errors';
 import type { CancellationInput, Policy } from '../policies-api';
 

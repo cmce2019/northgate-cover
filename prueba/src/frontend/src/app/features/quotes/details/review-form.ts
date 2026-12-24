@@ -12,6 +12,7 @@ import {
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import type { ApiError } from '../../../core/errors/api-error';
 import { applyFieldErrors } from '../../../core/errors/field-errors';
+import { focusInPlace } from '../../../shared/in-sight';
 import type { ReviewInput } from '../quotes-api';
 
 /** Has no rules of its own: the API checks the comment. */

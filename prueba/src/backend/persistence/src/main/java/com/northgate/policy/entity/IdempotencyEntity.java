@@ -13,23 +13,23 @@ import java.util.UUID;
 public class IdempotencyEntity {
 
     @Id
-    public UUID id;
+    UUID id;
 
     @Column(name = "agent_id", nullable = false)
-    public String agentId;
+    String agentId;
 
     @Column(name = "idempotency_key", nullable = false)
-    public UUID idempotencyKey;
+    UUID idempotencyKey;
 
     @Column(nullable = false, length = 30)
-    public String operation;
+    String operation;
 
     @Column(name = "request_hash", nullable = false, length = 64)
-    public String requestHash;
+    String requestHash;
 
     @Column(name = "policy_id", nullable = false)
-    public UUID policyId;
+    UUID policyId;
 
     @Column(name = "created_at", nullable = false)
-    public Instant createdAt;
+    Instant createdAt;
 }
