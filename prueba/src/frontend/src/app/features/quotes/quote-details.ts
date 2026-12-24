@@ -3,35 +3,54 @@ import { RouterLink } from '@angular/router';
 import type { ReferenceData } from '../../core/reference-data/reference-data';
 import { AmountPipe } from '../../shared/amount.pipe';
 import { DayPipe } from '../../shared/day.pipe';
+import { StatusLabel } from '../../shared/status-label';
 import type { Quote } from './quotes-api';
-import { STATUS_TEXTS } from './status-texts';
+import { STATUS_TEXTS, STATUS_TONES } from './status-texts';
 
 @Component({
   selector: 'app-quote-details',
-  imports: [AmountPipe, DayPipe, RouterLink],
+  imports: [AmountPipe, DayPipe, RouterLink, StatusLabel],
   template: `
-    <dl>
-      <dt>Business name</dt>
-      <dd>{{ quote().businessName }}</dd>
-      <dt>Business type</dt>
-      <dd>{{ typeName() }}</dd>
-      <dt>Insured value</dt>
-      <dd>{{ quote().insuredValue | amount }}</dd>
-      <dt>Start date</dt>
-      <dd>{{ quote().startDate | day }}</dd>
-      <dt>Annual premium</dt>
-      <dd>{{ quote().annualPremium | amount }}</dd>
-      <dt>Valid until</dt>
-      <dd>{{ quote().validUntil | day }}</dd>
-      <dt>Status</dt>
-      <dd>{{ statusText() }}</dd>
-      <dt>Created by</dt>
-      <dd>{{ quote().createdBy.name }}</dd>
+    <dl class="summary">
+      <div class="wide">
+        <dt>Business name</dt>
+        <dd>{{ quote().businessName }}</dd>
+      </div>
+      <div>
+        <dt>Business type</dt>
+        <dd>{{ typeName() }}</dd>
+      </div>
+      <div>
+        <dt>Insured value</dt>
+        <dd>{{ quote().insuredValue | amount }}</dd>
+      </div>
+      <div>
+        <dt>Start date</dt>
+        <dd>{{ quote().startDate | day }}</dd>
+      </div>
+      <div class="premium wide">
+        <dt>Annual premium</dt>
+        <dd>{{ quote().annualPremium | amount }}</dd>
+      </div>
+      <div>
+        <dt>Valid until</dt>
+        <dd>{{ quote().validUntil | day }}</dd>
+      </div>
+      <div>
+        <dt>Status</dt>
+        <dd><app-status-label [text]="statusText()" [tone]="statusTone()" /></dd>
+      </div>
+      <div>
+        <dt>Created by</dt>
+        <dd>{{ quote().createdBy.name }}</dd>
+      </div>
       @if (quote().policy; as policy) {
-        <dt>Policy</dt>
-        <dd>
-          <a [routerLink]="['/policies', policy.id]">{{ policy.number }}</a>
-        </dd>
+        <div>
+          <dt>Policy</dt>
+          <dd>
+            <a [routerLink]="['/policies', policy.id]">{{ policy.number }}</a>
+          </dd>
+        </div>
       }
     </dl>
   `,
@@ -46,4 +65,5 @@ export class QuoteDetails {
       this.quote().businessType,
   );
   protected readonly statusText = computed(() => STATUS_TEXTS[this.quote().status]);
+  protected readonly statusTone = computed(() => STATUS_TONES[this.quote().status]);
 }

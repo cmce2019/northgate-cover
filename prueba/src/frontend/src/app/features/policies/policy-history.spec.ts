@@ -103,4 +103,17 @@ describe('PolicyHistory', () => {
     expect(page.querySelectorAll('table[aria-labelledby]')).toHaveLength(2);
     expect(page.querySelectorAll('th:not([scope="col"])')).toHaveLength(0);
   });
+
+  it('S18_AC5_the_keyboard_reaches_the_box_that_scrolls_each_table', () => {
+    const boxes = Array.from(render().querySelectorAll('[role=region]'), (box) => [
+      box.getAttribute('tabindex'),
+      box.getAttribute('aria-labelledby'),
+      box.querySelector('table') !== null,
+    ]);
+
+    expect(boxes).toEqual([
+      ['0', 'versions-heading', true],
+      ['0', 'movements-heading', true],
+    ]);
+  });
 });

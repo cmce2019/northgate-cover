@@ -3,69 +3,94 @@ import { RouterLink } from '@angular/router';
 import type { ReferenceData } from '../../core/reference-data/reference-data';
 import { AmountPipe } from '../../shared/amount.pipe';
 import { DayPipe } from '../../shared/day.pipe';
+import { StatusLabel } from '../../shared/status-label';
 import type { Policy } from './policies-api';
-import { MOVEMENT_TEXTS, STATUS_TEXTS } from './policy-texts';
+import { MOVEMENT_TEXTS, STATUS_TEXTS, STATUS_TONES } from './policy-texts';
 
 @Component({
   selector: 'app-policy-details',
-  imports: [AmountPipe, DayPipe, RouterLink],
+  imports: [AmountPipe, DayPipe, RouterLink, StatusLabel],
   template: `
-    <dl>
-      <dt>Business name</dt>
-      <dd>{{ policy().businessName }}</dd>
-      <dt>Business type</dt>
-      <dd>{{ typeName() }}</dd>
-      <dt>Status</dt>
-      <dd>{{ statusText() }}</dd>
+    <dl class="summary">
+      <div class="wide">
+        <dt>Business name</dt>
+        <dd>{{ policy().businessName }}</dd>
+      </div>
+      <div>
+        <dt>Business type</dt>
+        <dd>{{ typeName() }}</dd>
+      </div>
+      <div>
+        <dt>Status</dt>
+        <dd><app-status-label [text]="statusText()" [tone]="statusTone()" /></dd>
+      </div>
       @if (policy().cancelledFrom; as date) {
-        <dt>Cancelled from</dt>
-        <dd>{{ date | day }}</dd>
+        <div>
+          <dt>Cancelled from</dt>
+          <dd>{{ date | day }}</dd>
+        </div>
       }
-      <dt>Term start</dt>
-      <dd>{{ policy().termStart | day }}</dd>
-      <dt>Term end</dt>
-      <dd>{{ policy().termEnd | day }}</dd>
+      <div>
+        <dt>Term start</dt>
+        <dd>{{ policy().termStart | day }}</dd>
+      </div>
+      <div>
+        <dt>Term end</dt>
+        <dd>{{ policy().termEnd | day }}</dd>
+      </div>
       @if (newest(); as version) {
-        <dt>Insured value</dt>
-        <dd>{{ version.insuredValue | amount }}</dd>
-        <dt>Annual premium</dt>
-        <dd>{{ version.annualPremium | amount }}</dd>
+        <div>
+          <dt>Insured value</dt>
+          <dd>{{ version.insuredValue | amount }}</dd>
+        </div>
+        <div>
+          <dt>Annual premium</dt>
+          <dd>{{ version.annualPremium | amount }}</dd>
+        </div>
       }
-      <dt>Premium in force</dt>
-      <dd>
-        @if (policy().premiumInForce; as premium) {
-          {{ premium | amount }}
-        } @else {
-          @switch (policy().noPremiumReason) {
-            @case ('NOT_STARTED') {
-              None. The term starts on {{ policy().termStart | day }}.
-            }
-            @case ('CANCELLED') {
-              None. The policy is cancelled from {{ policy().cancelledFrom! | day }}.
-            }
-            @case ('ENDED') {
-              None. The term ended on {{ policy().termEnd | day }}.
-            }
-            @default {
-              None.
+      <div class="wide" [class.premium]="policy().premiumInForce">
+        <dt>Premium in force</dt>
+        <dd>
+          @if (policy().premiumInForce; as premium) {
+            {{ premium | amount }}
+          } @else {
+            @switch (policy().noPremiumReason) {
+              @case ('NOT_STARTED') {
+                None. The term starts on {{ policy().termStart | day }}.
+              }
+              @case ('CANCELLED') {
+                None. The policy is cancelled from {{ policy().cancelledFrom! | day }}.
+              }
+              @case ('ENDED') {
+                None. The term ended on {{ policy().termEnd | day }}.
+              }
+              @default {
+                None.
+              }
             }
           }
-        }
-      </dd>
+        </dd>
+      </div>
       @if (scheduled().length) {
-        <dt>Scheduled premium</dt>
-        @for (version of scheduled(); track version.number) {
-          <dd>{{ version.annualPremium | amount }} from {{ version.effectiveFrom | day }}</dd>
-        }
+        <div class="wide">
+          <dt>Scheduled premium</dt>
+          @for (version of scheduled(); track version.number) {
+            <dd>{{ version.annualPremium | amount }} from {{ version.effectiveFrom | day }}</dd>
+          }
+        </div>
       }
       @if (latestMovement(); as movement) {
-        <dt>Latest movement</dt>
-        <dd>
-          {{ movementText() }}, {{ movement.effectiveDate | day }}, {{ movement.amount | amount }}
-        </dd>
+        <div class="wide">
+          <dt>Latest movement</dt>
+          <dd>
+            {{ movementText() }}, {{ movement.effectiveDate | day }}, {{ movement.amount | amount }}
+          </dd>
+        </div>
       }
-      <dt>Quote</dt>
-      <dd><a [routerLink]="['/quotes', policy().quoteId]">Open quote</a></dd>
+      <div>
+        <dt>Quote</dt>
+        <dd><a [routerLink]="['/quotes', policy().quoteId]">Open quote</a></dd>
+      </div>
     </dl>
   `,
 })
@@ -79,6 +104,7 @@ export class PolicyDetails {
       this.policy().businessType,
   );
   protected readonly statusText = computed(() => STATUS_TEXTS[this.policy().status]);
+  protected readonly statusTone = computed(() => STATUS_TONES[this.policy().status]);
   /** The API sends the versions oldest first. A reversed one no longer says what is insured. */
   protected readonly newest = computed(() =>
     this.policy()

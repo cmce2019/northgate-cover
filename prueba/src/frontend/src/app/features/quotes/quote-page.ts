@@ -8,6 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { MatButton } from '@angular/material/button';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   catchError,
@@ -53,7 +54,7 @@ function unknownIfNotAnId(failure: unknown): Observable<never> {
 
 @Component({
   selector: 'app-quote-page',
-  imports: [ErrorAlert, QuoteDetails, QuoteReview, ReviewForm, RouterLink],
+  imports: [ErrorAlert, MatButton, QuoteDetails, QuoteReview, ReviewForm, RouterLink],
   template: `
     <main>
       <h1>Quote</h1>
@@ -68,30 +69,52 @@ function unknownIfNotAnId(failure: unknown): Observable<never> {
         @case ('failed') {
           <app-error-alert [error]="page.error" />
           @if (page.error.code !== 'QUOTE_NOT_FOUND') {
-            <button type="button" (click)="retry.next()">Try again</button>
+            <button matButton="outlined" type="button" (click)="retry.next()">Try again</button>
           }
         }
         @case ('ready') {
           @let quote = reviewed() ?? page.data.quote;
-          <app-quote-details [quote]="quote" [businessTypes]="page.data.reference.businessTypes" />
-          @if (quote.reviewReasons.length) {
-            <app-quote-review [quote]="quote" [businessTypes]="page.data.reference.businessTypes" />
-          }
-          @if (quote.status === 'PENDING_REVIEW') {
-            <app-review-form
-              [saving]="saving()"
-              [error]="actionError()"
-              (decided)="review(quote.id, $event)"
-            />
-          }
-          @if (quote.status === 'READY') {
-            <button type="button" [disabled]="saving()" (click)="issue(quote.id)">
-              Issue policy
-            </button>
-          }
+          <div class="split">
+            <div class="columns">
+              <app-quote-details
+                class="card"
+                [quote]="quote"
+                [businessTypes]="page.data.reference.businessTypes"
+              />
+              @if (quote.reviewReasons.length || quote.status === 'READY') {
+                <div>
+                  @if (quote.reviewReasons.length) {
+                    <app-quote-review
+                      [quote]="quote"
+                      [businessTypes]="page.data.reference.businessTypes"
+                    />
+                  }
+                  @if (quote.status === 'PENDING_REVIEW') {
+                    <app-review-form
+                      [saving]="saving()"
+                      [error]="actionError()"
+                      (decided)="review(quote.id, $event)"
+                    />
+                  }
+                  @if (quote.status === 'READY') {
+                    <div class="card">
+                      <button
+                        matButton="filled"
+                        type="button"
+                        [disabled]="saving()"
+                        (click)="issue(quote.id)"
+                      >
+                        Issue policy
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </div>
         }
       }
-      <p><a routerLink="/quotes/new">New quote</a></p>
+      <p><a matButton="outlined" routerLink="/quotes/new">New quote</a></p>
     </main>
   `,
 })
