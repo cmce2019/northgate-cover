@@ -11,10 +11,13 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 
 /** A row of {@code policy}. Only the mapper reads and writes its fields. */
 @Entity
 @Table(name = "policy")
+// The user of the backend may update only some columns, and PostgreSQL rejects an update that names another one.
+@DynamicUpdate
 class PolicyEntity {
 
     @Id

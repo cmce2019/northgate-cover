@@ -328,6 +328,32 @@ class PolicyPersistenceTest {
         assertThat(unknown).isEmpty();
     }
 
+    /** A trigger of columns fires when an update names one of them, also with the value that it had. */
+    @Test
+    void S16_AC2_an_update_of_a_policy_names_only_the_columns_that_the_backend_may_update() {
+        Policy policy = policy(numbers.next(), UUID.randomUUID(), "Narrow Shop");
+        save(policy);
+        String others = database.sql("select string_agg(column_name, ', ') from information_schema.columns"
+                        + " where table_schema = 'public' and table_name = 'policy'"
+                        + " and column_name not in ('cancelled_from', 'version')")
+                .query(String.class)
+                .single();
+        database.sql("create function reject_column() returns trigger language plpgsql as"
+                        + " $$ begin raise exception 'the update names another column'; end $$")
+                .update();
+        database.sql("create trigger other_column before update of " + others
+                        + " on policy for each row execute function reject_column()")
+                .update();
+        try {
+            change(policy.id(), "600000.00", "1386.00");
+            cancel(policy.id(), "2027-09-14");
+        } finally {
+            database.sql("drop function reject_column() cascade").update();
+        }
+
+        assertThat(storedRevision(policy.id())).isEqualTo(2);
+    }
+
     @Test
     void R02_AC4_another_integrity_failure_is_not_a_duplicate_key() {
         assertThatThrownBy(() -> save(policy(numbers.next(), UUID.randomUUID(), null)))

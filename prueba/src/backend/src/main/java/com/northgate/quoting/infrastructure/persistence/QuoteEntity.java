@@ -13,10 +13,13 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 
 /** A row of {@code quote}. Only the mapper reads and writes its fields. */
 @Entity
 @Table(name = "quote")
+// The user of the backend may update only some columns, and PostgreSQL rejects an update that names another one.
+@DynamicUpdate
 class QuoteEntity {
 
     @Id
