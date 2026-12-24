@@ -330,8 +330,8 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 
 - `<checkout>` is the first 6 characters of the SHA-256 of the absolute path of the checkout. Two checkouts with the same slot share the
   port, so only one can run, but never the data.
-- A test of `run.sh` uses its own slot + 100, and + 200 for a second copy. The tests of E02 that use up the request limit or stop the API use + 300.
-  These are ports 8180 to 8470, which no other copy uses. Never a fixed slot, because a
+- A test of `run.sh` uses its own slot + 100, and + 200 for a second copy. The tests of E02 that use up the request limit or stop the API use + 300,
+  and the commands of the README + 400 (S08). The last two never run at the same time, to save memory. These are ports 8180 to 8570, which no other copy uses. Never a fixed slot, because a
   parallel story may be using it, and never its own slot, because `reset` would delete the data of a person who is using the application. It
   removes its copies at the end, also after a failure.
 - Each copy has its own PostgreSQL container and volume. Integration tests use Testcontainers with random ports. Only
