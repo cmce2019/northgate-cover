@@ -7,6 +7,7 @@ import {
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { AgGridAngular } from 'ag-grid-angular';
@@ -22,6 +23,7 @@ import { MODULES, OPTIONS, THEME } from './grid-setup';
   selector: 'app-data-grid',
   imports: [AgGridAngular],
   template: `
+    <div #ruler class="ruler" aria-hidden="true"></div>
     @if (size(); as size) {
       <!-- Drawn again when it becomes narrow or wide: a moved column keeps its old place for a screen reader. -->
       @for (narrow of [size.narrow]; track narrow) {
@@ -31,6 +33,7 @@ import { MODULES, OPTIONS, THEME } from './grid-setup';
           [gridOptions]="options"
           [columnDefs]="columnDefs()"
           [rowData]="rows()"
+          [headerHeight]="3 * size.fontSize"
           (cellKeyDown)="open($event)"
           (firstDataRendered)="markMore()"
           (gridSizeChanged)="markMore()"
@@ -43,6 +46,18 @@ import { MODULES, OPTIONS, THEME } from './grid-setup';
     :host,
     ag-grid-angular {
       display: block;
+    }
+
+    :host {
+      position: relative;
+    }
+
+    /* As wide as the grid and as high as the text. It never grows with the rows. */
+    .ruler {
+      position: absolute;
+      width: 100%;
+      height: 1rem;
+      visibility: hidden;
     }
   `,
 })
@@ -70,6 +85,12 @@ export class DataGrid<Row> {
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
+  /**
+   * What tells us of a new width or size of the text. Not the host: its height follows the grid, and a size that changes
+   * again inside a `ResizeObserver` writes an error in the console.
+   */
+  private readonly ruler = viewChild.required<ElementRef<HTMLElement>>('ruler');
+
   constructor() {
     const host = this.host;
     // The grid scrolls inside itself, and a scroll event does not come up to the host by itself.
@@ -82,7 +103,7 @@ export class DataGrid<Row> {
     const observer = new ResizeObserver(measure);
     afterNextRender(() => {
       measure();
-      observer.observe(host);
+      observer.observe(this.ruler().nativeElement);
     });
     inject(DestroyRef).onDestroy(() => {
       observer.disconnect();

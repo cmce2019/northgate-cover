@@ -15,6 +15,11 @@ const COLUMNS: GridColumn<Row>[] = [
 ];
 
 describe('DataGrid', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.documentElement.style.fontSize = '';
+  });
+
   async function render() {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -63,5 +68,42 @@ describe('DataGrid', () => {
     viewport.dispatchEvent(new Event('scroll'));
 
     await vi.waitFor(() => expect(grid.classList).not.toContain('more-after'));
+  });
+
+  // A header that AG Grid measures and changes by itself writes `ResizeObserver loop` in the console at a large text.
+  it.each([
+    // 48 and 96 px, and the border that AG Grid adds below them.
+    [16, '49px'],
+    [32, '97px'],
+  ])('S18_AC6_gives_the_header_room_for_two_lines_of_a_%i_px_font', async (font, height) => {
+    document.documentElement.style.fontSize = `${font}px`;
+    const { grid } = await render();
+
+    const header = grid.querySelector<HTMLElement>('.ag-header') as HTMLElement;
+    await vi.waitFor(() => expect(header.style.height).toBe(height));
+  });
+
+  // The grid makes the host higher, and a size that changes inside a ResizeObserver is the loop again.
+  it('S18_AC6_watches_an_element_of_its_own_and_not_the_host_that_grows_with_the_rows', async () => {
+    const watched: Element[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(element: Element): void {
+          watched.push(element);
+        }
+        unobserve(): void {}
+        disconnect(): void {}
+      },
+    );
+
+    const { grid } = await render();
+
+    // The ones inside the grid are its own.
+    const ours = watched.filter((element) => !element.closest('ag-grid-angular'));
+    expect(ours).toHaveLength(1);
+    expect(ours[0].parentElement).toBe(grid);
+    expect(ours[0].childNodes).toHaveLength(0);
+    expect(ours[0].getAttribute('aria-hidden')).toBe('true');
   });
 });

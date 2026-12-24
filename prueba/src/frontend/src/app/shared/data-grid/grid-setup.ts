@@ -42,7 +42,8 @@ export const OPTIONS: GridOptions = {
     editable: false,
     wrapText: true,
     autoHeight: true,
+    // The wrapper gives the header room for two lines. `autoHeaderHeight` would measure it and change it in a
+    // `ResizeObserver`, which writes an error in the console with a large text.
     wrapHeaderText: true,
-    autoHeaderHeight: true,
   },
 };
