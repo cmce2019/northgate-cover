@@ -10,10 +10,9 @@ Sources: `../ENUNCIADO.md` wins, then `decisions.md`, then this file. Design: `h
 
 | In | Out |
 |---|---|
-| Quote, review, issue, endorse, cancel, history, search | Payments, invoices, documents, email |
+| Quote, review, issue, endorse, cancel, history, search. The money of a change before confirming it | Payments, invoices, documents, email |
 | One agent role | Customer access, several roles |
 | Insured value as the only change to a policy | Changing name, type or dates. Renewal. Undoing a cancellation |
-| | Previewing the premium of a change before confirming it |
 
 ## Rating
 
@@ -103,7 +102,7 @@ shows the message of that code. "Today" is the business date in `Europe/Madrid`.
 | R04_AC6 | Reason, `If-Match` and `Idempotency-Key` behave as in R03_AC4, R03_AC7 and R03_AC8. An expired policy is rejected with `POLICY_EXPIRED` |
 | R04_AC7 | Retail, 300,000, with an endorsement to 600,000 scheduled with 182 of 365 days left, cancelled with 200 days left: adds an `ENDORSEMENT` movement `-376.96` and a `CANCELLATION` movement `-345.21`. All movements add up to `284.79`. The two existing movements do not change |
 | R04_AC8 | As R04_AC7, with a second endorsement back to 300,000 scheduled with 100 days left (`-207.12`): the reversals are `207.12` and then `-376.96`, the refund is `-345.21`, the total is `284.79`. An endorsement dated on the cancellation date is not reversed: its premium is the one refunded |
-| R04_AC9 | Before confirming, the page says that scheduled endorsements will be reversed. A reversal has the effective date of the endorsement it reverses, and its reason names that endorsement and the cancellation reason. If one part fails, nothing is stored |
+| R04_AC9 | Before confirming, the page names the scheduled endorsements that will be reversed. A reversal has the effective date of the endorsement it reverses, and its reason names that endorsement and the cancellation reason. If one part fails, nothing is stored |
 | R04_AC10 | An endorsement and a cancellation of the same policy version sent at the same time: exactly one is stored, the other is rejected with `POLICY_CHANGED`, whichever arrives first |
 
 ### R05 History
@@ -192,9 +191,11 @@ specification class. Existing quotes keep the decision and thresholds they were 
 | `GET /policies`, `GET /policies/{id}` | Search, open with history | R05, R06 |
 | `POST /policies/{id}/endorsements` | Change the insured value | R03 |
 | `POST /policies/{id}/cancellation` | Cancel | R04 |
+| `POST` to either of these two + `/preview` | The money of that change, without saving it (S23) | R03, R04 |
+| `GET /agent` | Who is working, for the header (S22) | RISK-12 |
 
 - Amounts are strings with two decimals. Dates are `YYYY-MM-DD`. Instants are UTC.
-- `Idempotency-Key`, a UUID, is required to issue, endorse and cancel. `If-Match` is required to endorse and cancel.
+- `Idempotency-Key`, a UUID, is required to issue, endorse and cancel. `If-Match` is required to endorse and cancel, also for their previews, which need no key.
 
 ### Errors
 
@@ -261,7 +262,7 @@ None of these is in the requirements. **High** impact means a different answer c
 
 | Level | Content | Stories |
 |---|---|---|
-| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18 |
+| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S22, S23 |
 | 2 Should | Undoing a scheduled endorsement, two agents on one policy, sorted lists, OAuth 2.0 (E18, E19, E04), CI, demo data, published images, local production-like environment with Argo CD | S12, S11, S17, S19, E18, E19, E04, E05, E14, S09, E08, E06, E09 |
 | 3 Could | Backend on Azure, AKS with Terraform, load test, metrics and scanning | E13, E10, E11, E07, S10 |
 

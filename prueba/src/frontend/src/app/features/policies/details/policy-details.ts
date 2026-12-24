@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { ReferenceData } from '../../core/reference-data/reference-data';
-import { MOVEMENT_TEXTS, STATUS_TEXTS } from './policy-texts';
+import type { ReferenceData } from '../../../core/reference-data/reference-data';
+import { MOVEMENT_TEXTS, STATUS_TEXTS } from '../policy-texts';
 import { AmountPipe } from '../../../shared/amount.pipe';
 import { DayPipe } from '../../../shared/day.pipe';
 import type { Policy } from '../policies-api';

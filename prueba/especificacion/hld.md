@@ -60,7 +60,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12 |
 | RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, S07, S14 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
-| RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18 |
+| RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18, S22, S23 |
 
 ## Backend
 
@@ -292,7 +292,7 @@ the API. Environment: `DB_*`, `NORTHGATE_TIME_ZONE` (default `Europe/Madrid`), `
 `ConfiguredAgent` in `app` implements `CurrentAgent` from the two agent variables (default `agent-a`, `Agent A`). It never reads the
 request, because an unverified header would look like proof. The port returns `id()` and `name()` as text, not a domain type, because `app` may not
 use the `domain` of a module. `quoting` and `policy` each declare it with the same two methods, so one class implements both. To try a review as another agent, run
-`NORTHGATE_AGENT_ID=agent-b NORTHGATE_AGENT_NAME="Agent B" ./run.sh`: data is kept. E04 replaces this class and deletes the variables.
+`NORTHGATE_AGENT_ID=agent-b NORTHGATE_AGENT_NAME="Agent B" ./run.sh`: data is kept. E04 replaces this class and deletes the variables. `GET /agent` (S22) shows this agent, and from E04 the one of the token. From E19 the header takes the name from the login.
 
 ### Login, from E18
 
@@ -450,6 +450,7 @@ flowchart LR
   E01 --> E12
   E03 --> E15
   E15 --> E17
+  S18 --> S22 --> S23 --> S08
   E01 --> E16
   S04 --> S17
   S07 --> S17
@@ -504,7 +505,7 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 
 | Limit | Why it is acceptable |
 |---|---|
-| From E18 a copy uses about 1 GB in place of 600 MB, and `./verify.sh` has up to 3 at once. When Keycloak restarts, everybody logs in again | It keeps no data and needs no other database (E18) |
+| From E18 a copy uses about 1 GB in place of 600 MB, and `./verify.sh` has up to 3 at once, 2,950 MiB. So with 8 GB for Docker only one story is verified at a time. When Keycloak restarts, everybody logs in again | It keeps no data and needs no other database (E18) |
 | From E18 only the address `http://localhost:<port>` works, not `127.0.0.1` | Tokens name their address. `./run.sh` prints the right one |
 | Endorsements above the review thresholds are not reviewed | R07 covers quotes. Declared in the README |
 | No verified author until E04 | Authentication is out of scope. Priority set in `decisions.md` |
