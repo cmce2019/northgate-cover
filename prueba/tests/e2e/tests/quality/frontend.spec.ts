@@ -131,7 +131,7 @@ test('E12_AC4 forbidden imports between folders fail and the others do not', asy
   project.write(`${APP}/app.routes.ts`, `import { Routes } from '@angular/router';
 
 export const routes: Routes = [
-  { path: '', loadComponent: () => import('./core/home/home').then((m) => m.Home) },
+  { path: '', loadComponent: () => import('./core/layout/navigation').then((m) => m.Navigation) },
   { path: 'alpha', loadChildren: () => import('./features/alpha/routes').then((m) => m.routes) },
 ];
 `);
