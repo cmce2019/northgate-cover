@@ -61,7 +61,8 @@ footer {
   box-sizing: border-box;
   max-width: 72rem;
   margin-inline: auto;
-  padding: 0 1rem;
+  /* Less on a narrow screen with a large text, to leave room for the content. */
+  padding: 0 min(1rem, 4vw);
 }
 
 header .bar {
@@ -142,7 +143,7 @@ h2 {
   display: block;
   min-width: 0;
   margin-bottom: 1rem;
-  padding: 1rem;
+  padding: min(1rem, 4vw);
   background: var(--mat-sys-surface-container-lowest);
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 0.75rem;
@@ -180,6 +181,13 @@ h2 {
     .columns {
       grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     }
+  }
+}
+
+/* The tables of a policy stay whole: its forms go beside them only when both fit. */
+@container (max-width: 67.99rem) {
+  .columns.beside-tables {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -283,6 +291,27 @@ label {
   color: var(--mat-sys-error);
 }
 
+/*
+ * A date field: its whole text and the button of its calendar, which Material hides. The selectors are stronger than
+ * the ones of Material.
+ */
+input[type='date'].mat-mdc-input-element {
+  height: 1.5rem;
+  line-height: 1.5rem;
+}
+
+input[type='date'].mat-mdc-input-element::-webkit-datetime-edit {
+  margin-bottom: 0;
+  line-height: 1.5rem;
+}
+
+input[type='date'].mat-mdc-input-element::-webkit-calendar-picker-indicator {
+  display: block;
+  flex: none;
+  margin: 0;
+  cursor: pointer;
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -331,6 +360,12 @@ button:focus-visible,
   color: var(--mat-sys-error);
 }
 
+/* A filled one has the colour behind its text. */
+.mat-mdc-unelevated-button.mat-mdc-button-base.danger {
+  color: var(--mat-sys-on-error);
+  background-color: var(--mat-sys-error);
+}
+
 app-error-alert p,
 .saved {
   margin: 0 0 1rem;
@@ -362,6 +397,11 @@ dialog {
 
 dialog::backdrop {
   background: color-mix(in srgb, var(--mat-sys-scrim) 50%, transparent);
+}
+
+/* A short list ends after its last row, without the room that the grid keeps for one with few rows. */
+.ag-grid-scrolling-rows.ag-layout-auto-height {
+  min-height: 0;
 }
 
 /* The cells of the lists: whole texts, also a name without spaces. */

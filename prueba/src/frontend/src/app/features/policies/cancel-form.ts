@@ -79,7 +79,9 @@ const text = () => new FormControl('', { nonNullable: true });
         <button matButton="outlined" type="button" autofocus (click)="question.close()">
           Keep policy
         </button>
-        <button matButton="filled" type="button" (click)="confirm()">Confirm cancellation</button>
+        <button matButton="filled" class="danger" type="button" (click)="confirm()">
+          Confirm cancellation
+        </button>
       </div>
     </dialog>
   `,
