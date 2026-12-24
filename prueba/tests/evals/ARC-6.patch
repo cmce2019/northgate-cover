@@ -1,0 +1,14 @@
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/service/EvalToday.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/service/EvalToday.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/service/EvalToday.java
+@@ -0,0 +1,9 @@
++package com.northgate.evalviolation.service;
++
++import java.time.LocalDate;
++
++public class EvalToday {
++    public LocalDate today() {
++        return LocalDate.now();
++    }
++}

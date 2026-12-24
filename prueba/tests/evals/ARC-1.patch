@@ -1,0 +1,18 @@
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/service/EvalUseCase.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/service/EvalUseCase.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/service/EvalUseCase.java
+@@ -0,0 +1,3 @@
++package com.northgate.evalviolation.service;
++
++public class EvalUseCase {}
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/model/EvalAggregate.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/model/EvalAggregate.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/model/EvalAggregate.java
+@@ -0,0 +1,5 @@
++package com.northgate.evalviolation.model;
++
++import com.northgate.evalviolation.service.EvalUseCase;
++
++public record EvalAggregate(EvalUseCase useCase) {}

@@ -1,0 +1,8 @@
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/model/EvalAmount.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/model/EvalAmount.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/model/EvalAmount.java
+@@ -0,0 +1,3 @@
++package com.northgate.evalviolation.model;
++
++public record EvalAmount(double value) {}

@@ -1,0 +1,21 @@
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/entity/EvalEntity.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/entity/EvalEntity.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/entity/EvalEntity.java
+@@ -0,0 +1,16 @@
++package com.northgate.evalviolation.entity;
++
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.util.UUID;
++
++/** No migration creates this table. */
++@Entity
++@Table(name = "eval_violation")
++class EvalEntity {
++    @Id
++    private UUID id;
++
++    protected EvalEntity() {}
++}

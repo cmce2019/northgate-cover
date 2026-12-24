@@ -1,0 +1,35 @@
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/repository/EvalRepository.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/repository/EvalRepository.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/repository/EvalRepository.java
+@@ -0,0 +1,7 @@
++package com.northgate.evalviolation.repository;
++
++import java.util.Optional;
++
++public interface EvalRepository {
++    Optional<String> findByName(String name);
++}
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/controller/EvalController.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/controller/EvalController.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/controller/EvalController.java
+@@ -0,0 +1,18 @@
++package com.northgate.evalviolation.controller;
++
++import com.northgate.evalviolation.repository.EvalRepository;
++import org.springframework.beans.factory.ObjectProvider;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++class EvalController {
++    private final ObjectProvider<EvalRepository> repositories;
++
++    EvalController(ObjectProvider<EvalRepository> repositories) {
++        this.repositories = repositories;
++    }
++
++    String find(String name) {
++        return repositories.getObject().findByName(name).orElse("");
++    }
++}
