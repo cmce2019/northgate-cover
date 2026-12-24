@@ -1,0 +1,6 @@
+# A quote above a threshold needs a review by another agent. Numbers are text, as in rating.yaml.
+northgate:
+  review:
+    high-value-threshold: "1000000.00"
+    high-risk-threshold: "500000.00"
+    high-risk-types: RESTAURANT, WORKSHOP

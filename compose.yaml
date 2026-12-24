@@ -37,6 +37,10 @@ services:
       NORTHGATE_TIME_ZONE: ${NORTHGATE_TIME_ZONE:-Europe/Madrid}
       NORTHGATE_AGENT_ID: ${NORTHGATE_AGENT_ID:-agent-a}
       NORTHGATE_AGENT_NAME: ${NORTHGATE_AGENT_NAME:-Agent A}
+      # Without a value: only the ones that are set reach the API, and the defaults stay in config/review.yaml.
+      NORTHGATE_REVIEW_HIGHVALUETHRESHOLD:
+      NORTHGATE_REVIEW_HIGHRISKTHRESHOLD:
+      NORTHGATE_REVIEW_HIGHRISKTYPES:
     depends_on:
       db:
         condition: service_healthy
