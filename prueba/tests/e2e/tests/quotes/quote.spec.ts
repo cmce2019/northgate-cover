@@ -19,7 +19,7 @@ test('R01_AC6 a quote opened by its address shows its data', async ({page, reque
     'Start date': shown(day(60)),
     'Annual premium': '€1,870.03',
     'Valid until': shown(day(30)),
-    Status: 'Ready',
+    Status: 'Waiting for review',
   });
   await expect(detail(page, 'Created by')).toContainText(quote.createdBy.name);
   await page.getByRole('link', {name: 'New quote', exact: true}).click();
