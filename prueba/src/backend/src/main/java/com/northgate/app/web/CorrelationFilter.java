@@ -31,8 +31,11 @@ class CorrelationFilter extends OncePerRequestFilter {
 
     private final HandlerExceptionResolver exceptions;
 
-    CorrelationFilter(@Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptions) {
+    private final RequestLog requests;
+
+    CorrelationFilter(@Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptions, RequestLog requests) {
         this.exceptions = exceptions;
+        this.requests = requests;
     }
 
     /** The identifier that was sent if it can be trusted in a header and a log, else a new one. */
@@ -48,7 +51,18 @@ class CorrelationFilter extends OncePerRequestFilter {
         String id = idFor(request.getHeader(HEADER));
         response.setHeader(HEADER, id);
         try (var _ = MDC.putCloseable(LOG_KEY, id)) {
-            passOn(request, new NotStoredByDefault(response), chain);
+            long start = System.nanoTime();
+            boolean answered = false;
+            try {
+                passOn(request, new NotStoredByDefault(response), chain);
+                answered = true;
+            } finally {
+                // What nothing here could answer, Tomcat answers with 500, unless the answer has already left.
+                int status = answered || response.isCommitted()
+                        ? response.getStatus()
+                        : HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
+                requests.write(request, status, start);
+            }
         }
     }
 

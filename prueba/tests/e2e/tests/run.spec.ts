@@ -155,6 +155,31 @@ test('E16_AC3 run.sh replaces the API while web is still unhealthy from a databa
   expectNewApi(before, await containers(name));
 });
 
+test('S14_AC9 run.sh starts both stopped API containers at once and the next request works', async () => {
+  const before = await startWithDefaultAgent();
+  await docker('stop', ...before);
+  await expectRunRepairs();
+  expect(await apiIds(), 'the same API containers').toEqual(before);
+});
+
+test('S14_AC9 run.sh starts both stopped API containers while web is unhealthy and the next request works', async () => {
+  const before = await startWithDefaultAgent();
+  await docker('stop', ...before);
+  const name = await project(slotA);
+  await expect.poll(async () => service(await containers(name), 'web')[0].State.Health.Status, {timeout: 120_000}).toBe('unhealthy');
+  await expectRunRepairs();
+  expect(await apiIds(), 'the same API containers').toEqual(before);
+});
+
+test('S14_AC9 run.sh creates both removed API containers and the next request works', async () => {
+  const before = await startWithDefaultAgent();
+  await docker('rm', '-f', ...before);
+  await expectRunRepairs();
+  const after = await apiIds();
+  expect(after).toHaveLength(2);
+  expect(after.filter((id) => before.includes(id)), 'removed containers').toEqual([]);
+});
+
 test('E01_AC4 reset removes one copy and the other still answers', async () => {
   const name = await project(slotB);
   const images = await ownImages(name);
@@ -196,6 +221,37 @@ function run(slot: number, args: string[] = [], env: NodeJS.ProcessEnv = {}): Pr
   return checkout.run('run.sh', args, {
     HARNESS_SLOT: String(slot), PATH: `${checkout.tools}:/usr/bin:/bin:/usr/sbin:/sbin`, NORTHGATE_AGENT_ID: undefined, ...env,
   });
+}
+
+/**
+ * The test before may have left another agent. Compose would then replace the API and restart web, and the tests of
+ * S14_AC9 would prove nothing. Returns the IDs of both API containers.
+ */
+async function startWithDefaultAgent(): Promise<string[]> {
+  const result = await run(slotA);
+  expect(result.code, result.output).toBe(0);
+  const ids = await apiIds();
+  expect(ids).toHaveLength(2);
+  return ids;
+}
+
+async function apiIds(): Promise<string[]> {
+  return service(await containers(await project(slotA)), 'api').map((c) => c.Id).sort();
+}
+
+/** run.sh without changes, while an open page keeps asking. Then every request works, without a wait, and the data is there. */
+async function expectRunRepairs(): Promise<void> {
+  // Without these requests, Nginx only sometimes remembers that the instances failed. Their answers do not count.
+  const ask = () => void fetch(`${url(slotA)}/api/v1/health`, {signal: AbortSignal.timeout(5000)})
+    .then((response) => response.text()).catch(() => undefined);
+  const page = setInterval(ask, 200);
+  ask();
+  const result = await run(slotA).finally(() => clearInterval(page));
+  expect(result.code, result.output).toBe(0);
+  for (let call = 1; call <= 21; call++) {
+    await test.step(`request ${call} of 21`, () => expectHealth(slotA, 200, 'UP'));
+  }
+  expect(await sql(await project(slotA), 'select value from e01_probe')).toBe('from A');
 }
 
 function url(slot: number): string {

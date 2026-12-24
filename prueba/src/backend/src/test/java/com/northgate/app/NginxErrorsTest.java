@@ -6,6 +6,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -13,10 +16,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
+import org.testcontainers.containers.output.OutputFrame;
 import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The configuration of Nginx in its image, in front of a fake API that answers with the Host header it received. */
 class NginxErrorsTest {
@@ -25,6 +30,8 @@ class NginxErrorsTest {
     private static final String FAKE_API = """
             server { listen 8080; location / { return 200 "host=$http_host"; } }
             """;
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private static Network network;
     private static GenericContainer<?> api;
@@ -110,6 +117,79 @@ class NginxErrorsTest {
         RawHttp.Answer answer = send(RawHttp.request("GET /api/v1/health HTTP/1.1", "Host: cover.test:1234"));
 
         assertThat(answer.body()).isEqualTo("host=cover.test:1234");
+    }
+
+    /**
+     * {@code é} is sent as one byte, which is not UTF-8 and so cannot be in a line of JSON as it is. Nginx keeps no
+     * address at all when it cannot decode one.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            GET /api/v1/%zz?q=secret HTTP/1.1     | 400 | unreadable
+            GET /api/v1/a%00b?q=secret HTTP/1.1   | 400 | unreadable
+            GET /api?q=secret HTTP/1.1            | 404 | /api
+            TRACE /api/v1/health HTTP/1.1         | 405 | /api/v1/health
+            GET /api/v1/é?q=secret HTTP/1.1       | 200 | unreadable
+            GET /api/v1/a"b\\c?q=secret HTTP/1.1   | 200 | /api/v1/a"b\\c
+            GET /api/v1/healthy?q=secret HTTP/1.1 | 200 | /api/v1/healthy
+            """)
+    void S14_AC5_an_unusual_request_has_one_line_of_valid_json_without_its_query(String line, int status, String path)
+            throws InterruptedException {
+        RawHttp.Answer answer = send(RawHttp.request(line, "Host: localhost", "Referer: http://cover.test/?q=secret"));
+
+        assertThat(answer.status()).as(answer.body()).isEqualTo(status);
+        List<JsonNode> lines = requestLinesUntil(written -> written.stream()
+                .anyMatch(entry -> entry.path("path").asString().equals(path)
+                        && entry.path("status").asInt() == status));
+        assertThat(lines).allSatisfy(entry -> {
+            assertThat(entry.path("event").asString()).isEqualTo("request");
+            assertThat(entry.path("service.name").asString()).isEqualTo("nginx");
+            assertThat(entry.path("correlationId").asString()).isNotBlank();
+            assertThat(entry.path("status").isIntegralNumber()).isTrue();
+            assertThat(entry.toString()).doesNotContain("secret");
+        });
+    }
+
+    @Test
+    void S14_AC5_a_health_check_with_200_has_no_line() throws InterruptedException {
+        send(RawHttp.request("GET /api/v1/health?q=1 HTTP/1.1", "Host: localhost"));
+        send(RawHttp.request("GET /api/v1/after-health HTTP/1.1", "Host: localhost"));
+
+        List<JsonNode> lines = requestLinesUntil(written ->
+                written.stream().anyMatch(entry -> entry.path("path").asString().equals("/api/v1/after-health")));
+
+        assertThat(lines)
+                .noneMatch(entry -> entry.path("path").asString().equals("/api/v1/health")
+                        && entry.path("status").asInt() == 200);
+    }
+
+    @Test
+    void S14_AC4_the_error_log_has_no_request() throws InterruptedException {
+        // More than the limit, so Nginx would write each rejected request into its error log.
+        for (int i = 0; i < 200; i++) {
+            send(RawHttp.request("GET /api/v1/limit?q=secret HTTP/1.1", "Host: localhost"));
+        }
+        requestLinesUntil(written ->
+                written.stream().anyMatch(entry -> entry.path("status").asInt() == 429));
+
+        assertThat(nginx.getLogs()).doesNotContain("secret", "limiting requests");
+    }
+
+    /** The lines are written after the answers, so this waits until the expected one is there. */
+    private static List<JsonNode> requestLinesUntil(Predicate<List<JsonNode>> complete) throws InterruptedException {
+        long limit = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (true) {
+            List<JsonNode> lines = nginx.getLogs(OutputFrame.OutputType.STDOUT)
+                    .lines()
+                    .filter(line -> line.startsWith("{"))
+                    .map(JSON::readTree)
+                    .toList();
+            if (complete.test(lines)) {
+                return lines;
+            }
+            assertThat(System.nanoTime()).as("the expected line in %s", lines).isLessThan(limit);
+            Thread.sleep(50);
+        }
     }
 
     private static void assertProblem(RawHttp.Answer answer, int status, String code) {
