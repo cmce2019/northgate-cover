@@ -14,8 +14,8 @@ implementation. Every component names the requirement or risk it covers, or it i
 | Priority | Items |
 |---|---|
 | Must | R01-R07, NFR1, NFR2, exact premiums, README, gradual commits, one command to start |
-| Should | OAuth 2.0, architecture and concurrency tests, CI running `verify.sh`, demo data |
-| Could | Kubernetes, k6 load test, metrics, dependency and image scanning |
+| Should | OAuth 2.0, architecture and concurrency tests, CI running `verify.sh`, demo data, images published by CI, a production-like environment on local Kubernetes, deployment with Argo CD |
+| Could | Temporary AKS environment created with Terraform, k6 load test, metrics, dependency and image scanning |
 | Won't | Kafka, Redis, microservices, Cosmos DB, event sourcing, full API gateway |
 
 Finish each level before starting the next.
@@ -32,7 +32,10 @@ Finish each level before starting the next.
 | Quote validity | The creation date plus 30 days is the last valid day |
 | Start date already passed when issuing | Reject and ask for a new quote. Avoids backdated cover |
 | Issued but not started | Active, with its start date visible. Changes cannot take effect before the start |
-| Order of changes | An endorsement or cancellation cannot be dated before the latest change. Same day is allowed |
+| Order of endorsements | An endorsement cannot be dated before the latest one. Same day is allowed |
+| Cancellation before a scheduled endorsement | Allowed, because R04 accepts any date from today to the end of the term. The system reverses every endorsement dated after the cancellation, then refunds the premium in force |
+| Undoing a scheduled endorsement | Allowed until the day before it takes effect, newest first. The system adds the opposite movement. Without it, one endorsement scheduled for month 11 blocks every earlier one |
+| Limits on waiting | Every wait of a save has a maximum, and saves cannot use all the database connections. The number of agents on one policy is not limited: only one save can win anyway |
 | Endorsement with the same insured value | Reject |
 | Future-dated cancellation | Status is cancelled at once and further changes are blocked. The effective date is shown |
 | Expired | Calculated from the date, never stored. A cancelled policy stays cancelled |
@@ -96,7 +99,9 @@ requirements only cover quotes.
 | 002 | PostgreSQL | Cosmos DB: transactions and unique keys limited to a partition, no database protection for past movements | Writes in several regions |
 | 003 | OAuth 2.0 and OpenID Connect, PKCE, Keycloak locally, single role `agent` | Own login, unverified header, Entra ID locally | Tokens must not reach the browser: backend-for-frontend |
 | 004 | Direct calls in one transaction | Event-driven: nothing consumes the events | Another system needs policy changes: transactional outbox |
-| 005 | Docker Compose as the main way to run, Kubernetes as an addition | Kubernetes only: a reviewer may not have a cluster | Production deployment |
+| 005 | Docker Compose as the main way to run, Kubernetes for the local production-like environment | Kubernetes only: a reviewer may not have a cluster | Production deployment |
+| 007 | GitHub Actions tests and publishes, Argo CD deploys from Git | A deploy command: nothing corrects a manual change. A GitHub runner on the Mac: a public repository could run foreign code on it | A cluster that GitHub can reach, or several environments |
+| 008 | AKS created with Terraform, temporary and without public access | Bicep: only for Azure. Clicking in the portal: cannot be repeated or reviewed | It must stay on, or real users need it |
 
 ADR-003 is a deliberate addition: authentication is out of scope, but NFR1 needs a reliable author. Build it
 after R01-R07 and declare it in the README.
