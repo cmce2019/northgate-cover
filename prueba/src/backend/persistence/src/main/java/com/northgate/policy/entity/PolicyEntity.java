@@ -11,41 +11,44 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 
 /** A row of {@code policy}. Only the mapper reads and writes its fields. */
 @Entity
 @Table(name = "policy")
+// The user of the backend may update only some columns, and PostgreSQL rejects an update that names another one.
+@DynamicUpdate
 public class PolicyEntity {
 
     @Id
-    public UUID id;
+    UUID id;
 
     @Column(nullable = false, length = 20)
-    public String number;
+    String number;
 
     @Column(name = "quote_id", nullable = false)
-    public UUID quoteId;
+    UUID quoteId;
 
     @Column(name = "business_name", nullable = false, length = 200)
-    public String businessName;
+    String businessName;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "business_type", nullable = false, length = 20)
-    public BusinessType businessType;
+    BusinessType businessType;
 
     @Column(name = "term_start", nullable = false)
-    public LocalDate termStart;
+    LocalDate termStart;
 
     @Column(name = "term_end", nullable = false)
-    public LocalDate termEnd;
+    LocalDate termEnd;
 
     @Column(name = "cancelled_from")
-    public LocalDate cancelledFrom;
+    LocalDate cancelledFrom;
 
     @Column(name = "created_at", nullable = false)
-    public Instant createdAt;
+    Instant createdAt;
 
     @Version
     @Column(nullable = false)
-    public Long version;
+    Long version;
 }

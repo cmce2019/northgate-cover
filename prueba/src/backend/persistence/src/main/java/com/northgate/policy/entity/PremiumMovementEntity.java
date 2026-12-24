@@ -18,33 +18,33 @@ import java.util.UUID;
 public class PremiumMovementEntity {
 
     @Id
-    public UUID id;
+    UUID id;
 
     @Column(name = "policy_id", nullable = false)
-    public UUID policyId;
+    UUID policyId;
 
     @Column(nullable = false)
-    public int number;
+    int number;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    public MovementType type;
+    MovementType type;
 
     @Column(name = "effective_date", nullable = false)
-    public LocalDate effectiveDate;
+    LocalDate effectiveDate;
 
     @Column(nullable = false, precision = 12, scale = 2)
-    public BigDecimal amount;
+    BigDecimal amount;
 
     @Column(nullable = false, length = 1000)
-    public String reason;
+    String reason;
 
     @Column(name = "recorded_by_id", nullable = false)
-    public String recordedById;
+    String recordedById;
 
     @Column(name = "recorded_by_name", nullable = false)
-    public String recordedByName;
+    String recordedByName;
 
     @Column(name = "recorded_at", nullable = false)
-    public Instant recordedAt;
+    Instant recordedAt;
 }

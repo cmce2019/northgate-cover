@@ -17,15 +17,15 @@ com.northgate.shared/            # Money and error types only
 |---|---|---|
 | ARC-1 | Dependencies point inward: `infrastructure` -> `application` -> `domain` | ArchUnit |
 | ARC-2 | `domain` does not depend on Spring, JPA, Jackson or Bean Validation | ArchUnit |
-| ARC-3 | A module uses another module only through its `api` package. No cycles | ArchUnit |
+| ARC-3 | A module uses another module only through its `contract` package. No cycles | ArchUnit |
 | ARC-4 | Controllers call use cases only, never repositories | ArchUnit |
 | ARC-5 | `@Transactional` appears only in `application` | ArchUnit |
 | ARC-6 | Nothing calls `now()` without a `Clock` | ArchUnit |
-| ARC-7 | No `double` or `float` in `domain`, `application` or `api` | ArchUnit |
+| ARC-7 | No `double` or `float` in `domain`, `application` or `contract` | ArchUnit |
 | ARC-8 | Constructor injection only | ArchUnit |
 | ARC-9 | Premium movements cannot be updated or deleted | Database trigger and integration test |
 | ARC-10 | Business rules live in `domain`, not in services, controllers or SQL | Independent review |
-| ARC-11 | JPA, Spring Data, JDBC and SQL are used only in `infrastructure/persistence` | ArchUnit |
+| ARC-11 | JPA, Spring Data, JDBC and SQL are used only in `persistence` | ArchUnit |
 | ARC-12 | The schema is created only by migrations and matches the entities | `ddl-auto=validate` in integration tests |
 | ARC-13 | Data is written only through a repository's `save`, called from `application` | ArchUnit |
 | ARC-14 | Collections returned by repositories, aggregates and records are immutable | Unit and integration tests |

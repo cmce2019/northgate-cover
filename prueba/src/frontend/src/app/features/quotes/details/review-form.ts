@@ -12,6 +12,7 @@ import {
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import type { ApiError } from '../../../core/errors/api-error';
 import { applyFieldErrors } from '../../../core/errors/field-errors';
+import { focusInPlace } from '../../../shared/in-sight';
 import type { ReviewInput } from '../quotes-api';
 
 /** Has no rules of its own: the API checks the comment. */
@@ -29,7 +30,7 @@ import type { ReviewInput } from '../quotes-api';
           [attr.aria-invalid]="message() ? true : null"
           [attr.aria-describedby]="message() ? 'comment-hint comment-error' : 'comment-hint'"
         ></textarea>
-        <span class="hint" id="comment-hint">Do not write personal data.</span>
+        <span class="hint" id="comment-hint">Do not write personal or health data.</span>
         @if (message(); as text) {
           <span class="field-error" id="comment-error">{{ text }}</span>
         }

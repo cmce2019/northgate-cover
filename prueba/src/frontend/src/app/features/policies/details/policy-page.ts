@@ -25,12 +25,12 @@ import {
   timeout,
   type Observable,
 } from 'rxjs';
-import { toApiError, type ApiError } from '../../../core/errors/api-error';
-import { ErrorAlert } from '../../../core/errors/error-alert';
-import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../../core/loading/loaded';
-import { ReferenceDataService, type ReferenceData } from '../../../core/reference-data/reference-data';
-import { CancelForm } from '../change/cancel-form';
-import { EndorseForm } from '../change/endorse-form';
+import { toApiError, type ApiError } from '../../core/errors/api-error';
+import { ErrorAlert } from '../../core/errors/error-alert';
+import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
+import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
+import { CancelForm } from './cancel-form';
+import { EndorseForm } from './endorse-form';
 import {
   PoliciesApi,
   type CancellationInput,
@@ -39,6 +39,7 @@ import {
 } from '../policies-api';
 import { PolicyDetails } from './policy-details';
 import { PolicyHistory } from './policy-history';
+import { STATUS_TEXTS, STATUS_TONES } from '../policy-texts';
 
 type Change = 'endorse' | 'cancel';
 

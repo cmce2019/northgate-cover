@@ -37,6 +37,10 @@ compose() {
   docker compose --project-name "$project" --file "$root/compose.yaml" "$@"
 }
 
+random_password() {
+  od -An -N24 -tx1 /dev/urandom | tr -d ' \n'
+}
+
 start() {
   if [ ! -f "$passwords" ]; then
     if docker volume inspect "${project}_db-data" >/dev/null 2>&1; then
@@ -45,11 +49,17 @@ start() {
       exit 1
     fi
     mkdir -p "$root/.local"
-    password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+    password=$(random_password)
     (umask 077 && echo "DB_PASSWORD=$password" >"$passwords")
   fi
+  # The password of the user of the backend. A file from before that user has no line for it.
+  if ! grep -q '^DB_APP_PASSWORD=' "$passwords"; then
+    password=$(random_password)
+    echo "DB_APP_PASSWORD=$password" >>"$passwords"
+  fi
   DB_PASSWORD=$(sed -n 's/^DB_PASSWORD=//p' "$passwords")
-  export DB_PASSWORD
+  DB_APP_PASSWORD=$(sed -n 's/^DB_APP_PASSWORD=//p' "$passwords")
+  export DB_PASSWORD DB_APP_PASSWORD
 
   # Without a running API, web still remembers the instances it could not reach, and Compose restarts it only when it
   # replaces an API container. Stopped here, it starts again once both instances are healthy.

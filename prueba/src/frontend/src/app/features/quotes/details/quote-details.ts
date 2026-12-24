@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { STATUS_TEXTS } from '../status-texts';
+import { STATUS_TEXTS } from './status-texts';
 import type { ReferenceData } from '../../../core/reference-data/reference-data';
 import { AmountPipe } from '../../../shared/amount.pipe';
 import { DayPipe } from '../../../shared/day.pipe';

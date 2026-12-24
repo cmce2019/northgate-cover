@@ -13,6 +13,7 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import type { ApiError } from '../../../core/errors/api-error';
 import type { ReferenceData } from '../../../core/reference-data/reference-data';
 import { DayPipe } from '../../../shared/day.pipe';
+import { focusInPlace } from '../../../shared/in-sight';
 import { formErrors } from './form-errors';
 import type { CancellationInput, Policy } from '../policies-api';
 
@@ -50,8 +51,9 @@ const text = () => new FormControl('', { nonNullable: true });
           id="cancellationReason"
           formControlName="reason"
           [attr.aria-invalid]="errors.invalid('reason')"
-          [attr.aria-describedby]="errors.describedBy('reason', 'cancellationReason')"
+          [attr.aria-describedby]="errors.describedBy('reason', 'cancellationReason', true)"
         ></textarea>
+        <span class="hint" id="cancellationReason-hint">Do not write personal or health data.</span>
         @if (errors.errorOf('reason'); as message) {
           <span class="field-error" id="cancellationReason-error">{{ message }}</span>
         }

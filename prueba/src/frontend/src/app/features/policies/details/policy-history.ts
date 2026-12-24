@@ -1,9 +1,9 @@
 import { Component, input } from '@angular/core';
-import { AmountPipe } from '../../../shared/amount.pipe';
-import { DateTimePipe } from '../../../shared/date-time.pipe';
-import { DayPipe } from '../../../shared/day.pipe';
-import type { Policy } from '../policies-api';
-import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from '../policy-texts';
+import { AmountPipe } from '../../shared/amount.pipe';
+import { DateTimePipe } from '../../shared/date-time.pipe';
+import { DayPipe } from '../../shared/day.pipe';
+import type { Policy } from './policies-api';
+import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
 
 @Component({
   selector: 'app-policy-history',

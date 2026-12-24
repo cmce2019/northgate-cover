@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.northgate.policy.command.CancelPolicyCommand;
+import com.northgate.policy.command.PreviewCancellationCommand;
 import com.northgate.policy.error.PolicyChanged;
 import com.northgate.policy.error.PolicyNotFound;
 import com.northgate.policy.model.Agent;
@@ -16,6 +17,7 @@ import com.northgate.policy.port.CurrentAgent;
 import com.northgate.policy.port.IdempotencyRecord;
 import com.northgate.policy.port.IdempotencyRepository;
 import com.northgate.policy.repository.PolicyRepository;
+import com.northgate.policy.result.CancellationPreview;
 import com.northgate.policy.result.Changed;
 import com.northgate.quoting.contract.ConvertedQuote;
 import com.northgate.rating.contract.AppliedRating;

@@ -17,41 +17,41 @@ import org.hibernate.annotations.DynamicUpdate;
 public class PolicyVersionEntity {
 
     @Id
-    public UUID id;
+    UUID id;
 
     @Column(name = "policy_id", nullable = false)
-    public UUID policyId;
+    UUID policyId;
 
     @Column(nullable = false)
-    public int number;
+    int number;
 
     @Column(name = "insured_value", nullable = false, precision = 12, scale = 2)
-    public BigDecimal insuredValue;
+    BigDecimal insuredValue;
 
     @Column(name = "annual_premium", nullable = false, precision = 12, scale = 2)
-    public BigDecimal annualPremium;
+    BigDecimal annualPremium;
 
     @Column(name = "loading_threshold", nullable = false, precision = 12, scale = 2)
-    public BigDecimal loadingThreshold;
+    BigDecimal loadingThreshold;
 
     @Column(name = "minimum_premium", nullable = false, precision = 12, scale = 2)
-    public BigDecimal minimumPremium;
+    BigDecimal minimumPremium;
 
     @Column(name = "rate_per_thousand", nullable = false)
-    public BigDecimal ratePerThousand;
+    BigDecimal ratePerThousand;
 
     @Column(name = "loading_factor", nullable = false)
-    public BigDecimal loadingFactor;
+    BigDecimal loadingFactor;
 
     @Column(name = "loading_applied", nullable = false)
-    public boolean loadingApplied;
+    boolean loadingApplied;
 
     @Column(name = "minimum_applied", nullable = false)
-    public boolean minimumApplied;
+    boolean minimumApplied;
 
     @Column(name = "effective_from", nullable = false)
-    public LocalDate effectiveFrom;
+    LocalDate effectiveFrom;
 
     @Column(nullable = false)
-    public boolean reversed;
+    boolean reversed;
 }

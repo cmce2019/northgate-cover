@@ -1,4 +1,4 @@
-# Started by run.sh, which gives the project name, the port, the image tag and the password.
+# Started by run.sh, which gives the project name, the port, the image tag and the passwords.
 # Docker keeps at most 3 files of 10 MB for each container. The driver is written because the default one of another
 # machine may not know these options. A new service uses it too.
 x-logging: &logging
@@ -33,6 +33,31 @@ services:
       start_period: 60s
       start_interval: 1s
 
+  # Creates the tables and prepares the user of the backend, as their owner, then ends. No API has that password (S16).
+  migrations:
+    # The image that api builds. Without build: two builds of one image give it another ID on each run of run.sh,
+    # which would replace the API.
+    image: northgate-api:${IMAGE_TAG:-local}
+    pull_policy: never
+    entrypoint: [java, -XX:MaxRAMPercentage=70, -Dloader.main=com.northgate.app.Migrations, -cp, app.jar,
+      org.springframework.boot.loader.launch.PropertiesLauncher]
+    logging: *logging
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 512m
+    environment:
+      DB_HOST: db
+      DB_USER: northgate
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      # The step gives PostgreSQL only its SCRAM verifier. Not SPRING_FLYWAY_INITSQLS, which would hold it in clear.
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-}
+      # Without the detail, an error of a migration does not put a rejected row, such as a business name, into the log.
+      SPRING_FLYWAY_URL: jdbc:postgresql://db:5432/northgate?logServerErrorDetail=false
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     image: northgate-api:${IMAGE_TAG:-local}
     build: prueba/src/backend
@@ -45,7 +70,10 @@ services:
       replicas: 2
     environment:
       DB_HOST: db
-      DB_PASSWORD: ${DB_PASSWORD:-}
+      # Not the owner of the tables: it has only the permissions of the migrations, which the step runs before.
+      DB_USER: northgate_app
+      DB_PASSWORD: ${DB_APP_PASSWORD:-}
+      SPRING_FLYWAY_ENABLED: "false"
       NORTHGATE_TIME_ZONE: ${NORTHGATE_TIME_ZONE:-Europe/Madrid}
       NORTHGATE_AGENT_ID: ${NORTHGATE_AGENT_ID:-agent-a}
       NORTHGATE_AGENT_NAME: ${NORTHGATE_AGENT_NAME:-Agent A}
@@ -56,6 +84,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/health"]
       interval: 5s

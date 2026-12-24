@@ -33,7 +33,7 @@ public class CorrelationFilter extends OncePerRequestFilter {
 
     private final RequestLog requests;
 
-    public CorrelationFilter(@Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptions, RequestLog requests) {
+    CorrelationFilter(@Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptions, RequestLog requests) {
         this.exceptions = exceptions;
         this.requests = requests;
     }

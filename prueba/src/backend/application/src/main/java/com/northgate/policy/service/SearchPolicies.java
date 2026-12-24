@@ -16,7 +16,7 @@ public class SearchPolicies {
     private final Clock clock;
     private final ZoneId zone;
 
-    public SearchPolicies(PolicySearchQuery policies, Clock clock, ZoneId zone) {
+    SearchPolicies(PolicySearchQuery policies, Clock clock, ZoneId zone) {
         this.policies = policies;
         this.clock = clock;
         this.zone = zone;

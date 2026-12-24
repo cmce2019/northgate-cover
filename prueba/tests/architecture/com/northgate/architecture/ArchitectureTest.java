@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import com.northgate.acceptance.Postgres;
 import com.northgate.app.NorthgateApplication;
-import com.northgate.policy.result.Issued;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -22,6 +21,11 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
@@ -43,6 +47,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 class ArchitectureTest {
 
     private static final Path PATCHES = Path.of("../../tests/evals");
+    private static final Pattern SOURCE = Pattern.compile("(?:.*/)?src/main/java/(.+)\\.java");
     private static final JavaClasses PRODUCT = new ClassFileImporter()
             .withImportOption(new ImportOption.DoNotIncludeTests()).importPackages("com.northgate");
 
@@ -62,6 +67,41 @@ class ArchitectureTest {
     @Test
     void E01_AC6_rules_see_the_product() {
         assertThat(PRODUCT.contain(NorthgateApplication.class)).isTrue();
+    }
+
+    @Test
+    void rules_see_every_class_of_every_project() throws IOException {
+        List<String> notSeen = new ArrayList<>();
+        for (String type : sourceTypes()) {
+            if (!PRODUCT.contain(type)) {
+                notSeen.add(type);
+            }
+        }
+        assertThat(notSeen).as("classes that no rule checks").isEmpty();
+    }
+
+    /** The rules know a layer by its folders. A class that they put in no layer, or in another one, would be checked by fewer rules. */
+    @Test
+    void the_rules_put_every_class_in_the_layer_of_its_project() throws IOException {
+        Map<String, Set<String>> layers = Map.of(
+                "domain", Set.of("domain", "contract"), "application", Set.of("application"), "persistence", Set.of("persistence"),
+                "presentation", Set.of("web"), "bootstrap", Set.of("configuration"));
+        List<String> wrong = new ArrayList<>();
+        Set<String> seen = new TreeSet<>();
+        for (String file : ProjectLayoutTest.files(ProjectLayoutTest.BACKEND, ".java")) {
+            Matcher source = SOURCE.matcher(file);
+            if (!source.matches() || source.group(1).matches("com/northgate/(app|shared)/.*")) {
+                continue;
+            }
+            String layer = ArchitectureRules.layerOf(PRODUCT.get(source.group(1).replace('/', '.')));
+            seen.add(layer);
+            if (!layers.getOrDefault(file.substring(0, file.indexOf('/')), Set.of()).contains(layer)) {
+                wrong.add(file + " is in the layer \"" + layer + "\"");
+            }
+        }
+
+        assertThat(wrong).isEmpty();
+        assertThat(seen).containsExactly("application", "configuration", "contract", "domain", "persistence", "web");
     }
 
     /** The harness adds each patch to the product. This is the fast version of that proof, on every run. */
@@ -174,7 +214,19 @@ class ArchitectureTest {
         return found;
     }
 
-    private static Path compilePatch(Path patch, Path folder) throws IOException {
+    private static List<String> sourceTypes() throws IOException {
+        List<String> types = new ArrayList<>();
+        for (String file : ProjectLayoutTest.files(ProjectLayoutTest.BACKEND, ".java")) {
+            Matcher source = SOURCE.matcher(file);
+            if (source.matches()) {
+                types.add(source.group(1).replace('/', '.'));
+            }
+        }
+        assertThat(types).contains(NorthgateApplication.class.getName());
+        return types;
+    }
+
+    static Path compilePatch(Path patch, Path folder) throws IOException {
         List<String> sources = new ArrayList<>();
         StringBuilder content = new StringBuilder();
         Path file = null;
