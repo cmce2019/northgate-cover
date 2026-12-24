@@ -124,9 +124,7 @@ class TransactionLog implements OperationLog, com.northgate.quoting.application.
             if (committed && needsPolicy && policyId == null) {
                 return;
             }
-            // Once a commit was sent, Spring reports a rollback also when the database stored the change and only
-            // its answer was lost.
-            String outcome = committed ? "COMMITTED" : commitStarted ? "UNKNOWN" : "ROLLED_BACK";
+            String outcome = outcome(committed);
             LoggingEventBuilder line = (committed || expected() ? LOG.atInfo() : LOG.atWarn())
                     .addKeyValue("event", "transaction")
                     .addKeyValue("operation", operation)
@@ -136,6 +134,21 @@ class TransactionLog implements OperationLog, com.northgate.quoting.application.
                     .addKeyValue(
                             "durationMs",
                             Duration.ofNanos(System.nanoTime() - startNanos).toMillis());
+            addFieldsWithAValue(line, outcome).log("Transaction ended");
+        }
+
+        /**
+         * Once a commit was sent, Spring reports a rollback also when the database stored the change and only its answer
+         * was lost.
+         */
+        private String outcome(boolean committed) {
+            if (committed) {
+                return "COMMITTED";
+            }
+            return commitStarted ? "UNKNOWN" : "ROLLED_BACK";
+        }
+
+        private LoggingEventBuilder addFieldsWithAValue(LoggingEventBuilder line, String outcome) {
             line = add(line, "quoteId", quoteId);
             line = add(line, "policyId", policyId);
             line = add(line, "idempotencyKey", idempotencyKey);
@@ -144,8 +157,7 @@ class TransactionLog implements OperationLog, com.northgate.quoting.application.
                 line = add(line, "movementIds", movementIds);
             }
             line = add(line, "errorCode", rejection == null ? null : rejection.code());
-            line = add(line, "replayed", replayed ? Boolean.TRUE : null);
-            line.log("Transaction ended");
+            return add(line, "replayed", replayed ? Boolean.TRUE : null);
         }
 
         /** A rejection that is no surprise. It has the level of the line of its request. */
