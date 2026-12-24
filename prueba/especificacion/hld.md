@@ -139,9 +139,10 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
 | Type | Behaviour |
 |---|---|
 | `Quote` | `Quote.create(id, request, creator, now, today, rules, PremiumRating rating)`, `review(decision, comment, agent, now, today)`, `convert(policyId, number, today)`, `status(today)` |
-| `Policy` | `Policy.issueFrom(...)`, `endorse(insuredValue, effectiveDate, reason, author, today, PremiumRating rating)`, `cancel(...)`, `status(today)`, `versionInForceOn(date)`, `versions()`, `movements()` |
+| `Policy` | `Policy.issueFrom(id, number, convertedQuote, author, now, movementIds)`, `endorse(insuredValue, effectiveDate, reason, author, now, today, movementIds, PremiumRating rating)`, `cancel(effectiveDate, reason, author, now, today, movementIds)`, `status(today)`, `versionInForceOn(date)`, `versions()`, `movements()` |
 | `Term` | `startingOn`, `days`, `daysRemainingFrom`, `proRata(Money, LocalDate)` |
 
+- `now` is the recording time in UTC. `movementIds` is a `Supplier<MovementId>`, because a cancellation can add several movements.
 - The version in force on a date is the one with the highest number whose `effectiveFrom` is not after it. This also decides between
   two changes on the same day.
 - `Quote.create` and `Policy.endorse` receive the `PremiumRating` interface, not a premium, and call it only after their own checks of
@@ -177,10 +178,10 @@ sequenceDiagram
 ### Concurrency and repeated requests
 
 1. The use case locks the aggregate (`select ... for update`), then looks for the idempotency key, then checks `If-Match`, then the
-   rules. A retry has an old `If-Match`, so the key must be checked first. For an issue, `QuoteConversion` fails with
+   rules. A retry has an old `If-Match`, so the key must be checked first. An issue looks for the key before it locks the quote. `QuoteConversion` fails with
    `QUOTE_ALREADY_ISSUED` after waiting for the lock: the use case then looks for the key again in a new transaction before
    answering, so two simultaneous requests with the same key get the same policy.
-2. `idempotency_record` is unique by agent and key, and stores the operation, a hash of path and body, and the policy ID. A repeat
+2. `idempotency_record` is unique by agent and key, and stores the operation, a hash of the path and the values of the body, and the policy ID. A repeat
    returns the current state of that policy, the original status and `Idempotency-Replayed: true`. Records are kept.
 3. The database is the last defence: `policy.quote_id` is unique, and aggregates have `@Version`. These errors become
    `CONCURRENT_CHANGE`. The persistence adapter turns a repeated unique key into `DuplicateKeyException`, because Hibernate does not distinguish it.
@@ -217,11 +218,13 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
 | `quote_review_reason` | Code and threshold used for that quote |
 | `policy` | Number, unique `quote_id`, name, type, term, `cancelled_from`, `version` |
 | `policy_version` | Number, insured value, annual premium, applied rating, `effective_from`, `reversed` (added by S04) |
-| `premium_movement` | Type, effective date, signed amount, reason, author ID and name, `recorded_at`. Insert-only by trigger |
+| `premium_movement` | Number (order in which it was recorded), type, effective date, signed amount, reason, author ID and name, `recorded_at`. Insert-only by trigger |
 | `idempotency_record` | See above |
 
 - No foreign key from `policy.quote_id` to `quote`: modules do not read each other's tables. Sequence `policy_number_seq` gives the number.
 - The trigger blocks `UPDATE` and `DELETE` per row and `TRUNCATE` per statement. Someone who owns the table can still remove it.
+- `GET /policies/{id}` loads the aggregate, not a query port: it returns the same body as a change, and `Policy` decides which version is in force. Query ports
+  are for lists.
 - Expired is never stored. Search turns a status into date conditions in the persistence adapter, and one test checks that the
   result agrees with `Policy.status` on the days around every limit.
 - Migrations are in `db/migration/quoting/` and `db/migration/policy/`, so stories of different modules do not conflict.

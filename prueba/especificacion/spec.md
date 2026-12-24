@@ -213,6 +213,8 @@ policy it is cancelled, expired. Dates: `EFFECTIVE_DATE_OUT_OF_RANGE`, then `CHA
 `INSURED_VALUE_UNCHANGED`, then `INSURED_VALUE_OUT_OF_RANGE`. So a cancelled policy endorsed to 5,000 gives `POLICY_CANCELLED`, and a new
 quote with a wrong start date and a value of 5,000 gives `START_DATE_OUT_OF_RANGE`.
 
+When issuing, a repeated key is checked before the quote is looked for: a used key with an unknown quote gives `IDEMPOTENCY_KEY_REUSED`.
+
 An ID in the path that is not a UUID gives `VALIDATION_FAILED`. A valid one that does not exist gives the not found error.
 
 ## Assumptions
