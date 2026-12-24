@@ -256,7 +256,7 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
   are for lists.
 - Expired is never stored. Search turns a status into date conditions in the persistence adapter, and one test checks that the
   result agrees with `Policy.status` on the days around every limit.
-- Migrations are in `db/migration/quoting/` and `db/migration/policy/`, so stories of different modules do not conflict. The permissions of the backend user, for both, are in `db/migration/` (S16). A migration that adds a table or a column that changes gives
+- Migrations are in `db/migration/quoting/` and `db/migration/policy/`, so stories of different modules do not conflict. S20 joins them in one folder. The permissions of the backend user, for both, are in `db/migration/` (S16). A migration that adds a table or a column that changes gives
   its own permission.
   Parallel stories can merge an older timestamp after a newer one, so `spring.flyway.out-of-order=true`: a database with kept data still
   gets it. A migration may depend only on migrations of stories in its `depends_on`.
@@ -426,6 +426,8 @@ flowchart LR
   E01 --> E12
   E03 --> E15
   E15 --> E17
+  S06 --> S20
+  S16 --> S20
   E01 --> E16
   S04 --> S17
   S07 --> S17
