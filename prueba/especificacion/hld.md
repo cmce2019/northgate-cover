@@ -50,7 +50,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-3 | Checks pass only on one machine | E05 |
 | RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09 |
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, measured in S10 |
-| RISK-6 | Vulnerable dependencies or failures nobody sees | E07 |
+| RISK-6 | Vulnerable dependencies or failures nobody sees | S14, S15, E07 |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
 | RISK-8 | A reviewer cannot run or understand the delivery | S08, S09 |
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12 |
@@ -215,13 +215,13 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
 
 | What happens | Level | Written by |
 |---|---|---|
-| Request completed or rejected by a rule | `INFO`, with the error code if there is one | Request log filter in `app/web` (S14) |
-| Request answered with 409, 412 or 5xx | `WARN`, with the error code | The same filter |
+| Request completed or rejected by a rule | `INFO`, with the error code if there is one | `RequestLog` in `app/web`, called by `CorrelationFilter` (S14) |
+| Request answered with 409, 412 or 5xx | `WARN`, with the error code | The same |
 | Unexpected error | `ERROR`, once, with the cause | `ProblemAdvice` (E02) |
 | Transaction that saves ends | `INFO` if committed or rejected by a rule, else `WARN`. With `outcome` and the IDs it changed | Adapter of `OperationLog` in `app` (S15) |
 | Request answered by Nginx itself, such as 429 | Line of the Nginx access log | Nginx (S14) |
 
-- JSON on the console, one object per line. `correlationId` joins the line of Nginx, the lines of the API and the error the agent sees.
+- JSON on the console, one object per line, except the start messages of Nginx and the log of PostgreSQL. `correlationId` joins the line of Nginx, the lines of the API and the error the agent sees.
 - To follow one change: `correlationId` joins all the transactions of a request, `idempotencyKey` joins a request and its retries, and `policyId` or
   `quoteId` joins everything that happened to one policy or quote. `movementIds` leads to the audit trail in the database.
 - `domain` and controllers do not log. A use case that saves reports its operation and IDs to the port `OperationLog`, and never uses a logger. The line is
@@ -417,7 +417,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe, and adds one field to `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12 and S17 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe, and adds one field to `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml`. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12 and S17 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
