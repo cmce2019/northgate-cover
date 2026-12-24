@@ -189,14 +189,54 @@ public final class Policy {
         return today.isAfter(term().end()) ? PolicyStatus.EXPIRED : PolicyStatus.ACTIVE;
     }
 
+    /**
+     * Empty exactly when a version is in force on the date. A cancellation that is effective before the term starts is
+     * the reason also then, because the policy never starts.
+     */
+    public Optional<NoPremiumReason> noPremiumReasonOn(LocalDate date) {
+        LocalDate fromStart = date.isBefore(term().start()) ? term().start() : date;
+        if (cancelledFrom != null && !fromStart.isBefore(cancelledFrom)) {
+            return Optional.of(NoPremiumReason.CANCELLED);
+        }
+        if (date.isBefore(term().start())) {
+            return Optional.of(NoPremiumReason.NOT_STARTED);
+        }
+        return date.isAfter(term().end()) ? Optional.of(NoPremiumReason.ENDED) : Optional.empty();
+    }
+
     /** Empty outside the term and from the date of the cancellation. */
     public Optional<PolicyVersion> versionInForceOn(LocalDate date) {
-        if (!term().contains(date) || (cancelledFrom != null && !date.isBefore(cancelledFrom))) {
+        if (noPremiumReasonOn(date).isPresent()) {
             return Optional.empty();
         }
         return versions.stream()
-                .filter(version -> !version.effectiveFrom().isAfter(date))
+                .filter(version ->
+                        !version.reversed() && !version.effectiveFrom().isAfter(date))
                 .max(Comparator.comparingInt(PolicyVersion::number));
+    }
+
+    /** One state for each version, in the order of {@link #versions()}. */
+    public List<VersionState> versionStatesOn(LocalDate date) {
+        return versions.stream().map(version -> stateOn(version, date)).toList();
+    }
+
+    /**
+     * A change never starts before an earlier one that is not reversed, so a version that is ever in force is so on its
+     * first day.
+     */
+    private VersionState stateOn(PolicyVersion version, LocalDate date) {
+        if (version.reversed()) {
+            return VersionState.REVERSED;
+        }
+        if (isInForceOn(version, date)) {
+            return VersionState.IN_FORCE;
+        }
+        boolean comesLater = version.effectiveFrom().isAfter(date) && isInForceOn(version, version.effectiveFrom());
+        return comesLater ? VersionState.SCHEDULED : VersionState.NOT_IN_FORCE;
+    }
+
+    private boolean isInForceOn(PolicyVersion version, LocalDate date) {
+        return versionInForceOn(date).filter(version::equals).isPresent();
     }
 
     public PolicyId id() {

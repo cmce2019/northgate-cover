@@ -28,8 +28,8 @@ test('R02_AC1 the page shows the premium of the newest version, also before the 
     ...POLICY,
     premiumInForce: null,
     versions: [
-      {...first, inForceToday: false},
-      {...first, number: 2, insuredValue: '600000.00', annualPremium: '1386.00', inForceToday: false},
+      {...first, state: 'NOT_IN_FORCE'},
+      {...first, number: 2, insuredValue: '600000.00', annualPremium: '1386.00', state: 'SCHEDULED'},
     ],
   })));
   await page.goto(`/policies/${POLICY_ID}`);

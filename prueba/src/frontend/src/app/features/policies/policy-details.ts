@@ -4,12 +4,7 @@ import type { ReferenceData } from '../../core/reference-data/reference-data';
 import { AmountPipe } from '../../shared/amount.pipe';
 import { DayPipe } from '../../shared/day.pipe';
 import type { Policy } from './policies-api';
-
-const MOVEMENT_TEXTS: Record<Policy['movements'][number]['type'], string> = {
-  ISSUE: 'Issue',
-  ENDORSEMENT: 'Endorsement',
-  CANCELLATION: 'Cancellation',
-};
+import { MOVEMENT_TEXTS } from './policy-texts';
 
 const STATUS_TEXTS: Record<Policy['status'], string> = {
   ACTIVE: 'Active',
@@ -42,6 +37,33 @@ const STATUS_TEXTS: Record<Policy['status'], string> = {
         <dt>Annual premium</dt>
         <dd>{{ version.annualPremium | amount }}</dd>
       }
+      <dt>Premium in force</dt>
+      <dd>
+        @if (policy().premiumInForce; as premium) {
+          {{ premium | amount }}
+        } @else {
+          @switch (policy().noPremiumReason) {
+            @case ('NOT_STARTED') {
+              None. The term starts on {{ policy().termStart | day }}.
+            }
+            @case ('CANCELLED') {
+              None. The policy is cancelled from {{ policy().cancelledFrom! | day }}.
+            }
+            @case ('ENDED') {
+              None. The term ended on {{ policy().termEnd | day }}.
+            }
+            @default {
+              None.
+            }
+          }
+        }
+      </dd>
+      @if (scheduled().length) {
+        <dt>Scheduled premium</dt>
+        @for (version of scheduled(); track version.number) {
+          <dd>{{ version.annualPremium | amount }} from {{ version.effectiveFrom | day }}</dd>
+        }
+      }
       @if (latestMovement(); as movement) {
         <dt>Latest movement</dt>
         <dd>
@@ -66,8 +88,12 @@ export class PolicyDetails {
   /** The API sends the versions oldest first. A reversed one no longer says what is insured. */
   protected readonly newest = computed(() =>
     this.policy()
-      .versions.filter((version) => !version.reversed)
+      .versions.filter((version) => version.state !== 'REVERSED')
       .at(-1),
+  );
+  /** Oldest first, like the versions. */
+  protected readonly scheduled = computed(() =>
+    this.policy().versions.filter((version) => version.state === 'SCHEDULED'),
   );
   /** The API sends the movements in the order they were recorded. */
   protected readonly latestMovement = computed(() => this.policy().movements.at(-1));

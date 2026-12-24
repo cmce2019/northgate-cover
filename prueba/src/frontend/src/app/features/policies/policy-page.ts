@@ -12,6 +12,7 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
+  catchError,
   combineLatest,
   forkJoin,
   map,
@@ -20,6 +21,7 @@ import {
   switchMap,
   takeUntil,
   tap,
+  throwError,
   timeout,
   type Observable,
 } from 'rxjs';
@@ -36,6 +38,7 @@ import {
   type VersionedPolicy,
 } from './policies-api';
 import { PolicyDetails } from './policy-details';
+import { PolicyHistory } from './policy-history';
 
 type Change = 'endorse' | 'cancel';
 
@@ -60,13 +63,24 @@ const RELOAD_OFFERED = ['POLICY_CHANGED', 'CONCURRENT_CHANGE', 'IDEMPOTENCY_KEY_
 /** After these errors the policy is no longer what the page shows. */
 const POLICY_OVER = ['POLICY_CANCELLED', 'POLICY_EXPIRED'];
 
+/**
+ * The API does not accept an ID that is not a UUID. When a policy is opened this means the same as an unknown one,
+ * and trying again cannot help.
+ */
+function unknownIfNotAnId(failure: unknown): Observable<never> {
+  const error = toApiError(failure);
+  return throwError(() =>
+    error.code === 'VALIDATION_FAILED' ? { ...error, code: 'POLICY_NOT_FOUND' } : error,
+  );
+}
+
 function newKeys(): Record<Change, string> {
   return { endorse: crypto.randomUUID(), cancel: crypto.randomUUID() };
 }
 
 @Component({
   selector: 'app-policy-page',
-  imports: [CancelForm, EndorseForm, ErrorAlert, PolicyDetails, RouterLink],
+  imports: [CancelForm, EndorseForm, ErrorAlert, PolicyDetails, PolicyHistory, RouterLink],
   template: `
     <main>
       @let page = state();
@@ -79,6 +93,7 @@ function newKeys(): Record<Change, string> {
           <app-error-alert [error]="page.error" />
           @if (page.error.code === 'POLICY_NOT_FOUND') {
             <p><a routerLink="/quotes/new">New quote</a></p>
+            <p><a routerLink="/policies">Search policies</a></p>
           } @else {
             <button type="button" (click)="retry.next()">Try again</button>
           }
@@ -89,6 +104,7 @@ function newKeys(): Record<Change, string> {
             [policy]="policy"
             [businessTypes]="page.data.reference.businessTypes"
           />
+          <app-policy-history [policy]="policy" />
           @if (saved(); as change) {
             <p #savedMessage role="status" tabindex="-1">{{ savedTexts[change] }}</p>
           }
@@ -153,9 +169,10 @@ export class PolicyPage {
   );
   private readonly opening = toSignal(
     combineLatest([this.opened, this.retry.pipe(startWith(undefined))]).pipe(
-      switchMap(([id]) =>
-        loaded(forkJoin({ current: this.api.get(id), reference: this.references.get() })),
-      ),
+      switchMap(([id]) => {
+        const current = this.api.get(id).pipe(catchError(unknownIfNotAnId));
+        return loaded(forkJoin({ current, reference: this.references.get() }));
+      }),
     ),
     { initialValue: { state: 'loading' } as Loaded<Data> },
   );

@@ -4,16 +4,19 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.northgate.policy.application.PolicyDetails;
 import com.northgate.policy.domain.Agent;
 import com.northgate.policy.domain.MovementType;
+import com.northgate.policy.domain.NoPremiumReason;
 import com.northgate.policy.domain.Policy;
 import com.northgate.policy.domain.PolicyStatus;
 import com.northgate.policy.domain.PolicyVersion;
 import com.northgate.policy.domain.PremiumMovement;
+import com.northgate.policy.domain.VersionState;
 import com.northgate.rating.api.AppliedRating;
 import com.northgate.rating.api.BusinessType;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /** {@code Policy} in the contract. {@code premiumInForce} is always written, also when it is null. */
 record PolicyResponse(
@@ -27,6 +30,7 @@ record PolicyResponse(
         LocalDate termEnd,
         @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate cancelledFrom,
         String premiumInForce,
+        @JsonInclude(JsonInclude.Include.NON_NULL) NoPremiumReason noPremiumReason,
         List<VersionResponse> versions,
         List<MovementResponse> movements) {
 
@@ -40,8 +44,7 @@ record PolicyResponse(
             String insuredValue,
             String annualPremium,
             LocalDate effectiveFrom,
-            boolean inForceToday,
-            boolean reversed,
+            VersionState state,
             RatingResponse rating) {}
 
     record RatingResponse(
@@ -78,14 +81,20 @@ record PolicyResponse(
                 policy.cancelledFrom().orElse(null),
                 inForce.map(version -> version.premium().annualPremium().toString())
                         .orElse(null),
-                policy.versions().stream()
-                        .map(version -> versionOf(
-                                version, inForce.filter(version::equals).isPresent()))
-                        .toList(),
+                details.noPremiumReason().orElse(null),
+                versionsOf(details),
                 policy.movements().stream().map(PolicyResponse::movementOf).toList());
     }
 
-    private static VersionResponse versionOf(PolicyVersion version, boolean inForceToday) {
+    private static List<VersionResponse> versionsOf(PolicyDetails details) {
+        List<PolicyVersion> versions = details.policy().versions();
+        return IntStream.range(0, versions.size())
+                .mapToObj(index ->
+                        versionOf(versions.get(index), details.versionStates().get(index)))
+                .toList();
+    }
+
+    private static VersionResponse versionOf(PolicyVersion version, VersionState state) {
         AppliedRating applied = version.premium().applied();
         var rating = new RatingResponse(
                 applied.ratePerThousand().toPlainString(),
@@ -99,8 +108,7 @@ record PolicyResponse(
                 version.insuredValue().toString(),
                 version.premium().annualPremium().toString(),
                 version.effectiveFrom(),
-                inForceToday,
-                version.reversed(),
+                state,
                 rating);
     }
 

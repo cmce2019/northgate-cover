@@ -12,10 +12,10 @@ class PolicyResponseTest {
     void R02_AC1_a_policy_response_copies_its_versions_and_movements() {
         var versions = new ArrayList<PolicyResponse.VersionResponse>();
         var movements = new ArrayList<PolicyResponse.MovementResponse>();
-        var response =
-                new PolicyResponse(null, null, null, null, null, null, null, null, null, null, versions, movements);
+        var response = new PolicyResponse(
+                null, null, null, null, null, null, null, null, null, null, null, versions, movements);
 
-        versions.add(new PolicyResponse.VersionResponse(1, null, null, null, false, false, null));
+        versions.add(new PolicyResponse.VersionResponse(1, null, null, null, null, null));
         movements.add(new PolicyResponse.MovementResponse(null, null, null, null, null, null, null));
 
         assertThat(response.versions()).isEmpty();

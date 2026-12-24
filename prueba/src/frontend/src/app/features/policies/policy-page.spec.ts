@@ -17,8 +17,20 @@ const POLICY = {
   termEnd: '2027-12-22',
   premiumInForce: null,
   versions: [
-    { number: 1, insuredValue: '300000.00', annualPremium: '630.00' },
-    { number: 2, insuredValue: '600000.00', annualPremium: '1386.00' },
+    {
+      number: 1,
+      insuredValue: '300000.00',
+      annualPremium: '630.00',
+      effectiveFrom: '2026-12-23',
+      state: 'NOT_IN_FORCE',
+    },
+    {
+      number: 2,
+      insuredValue: '600000.00',
+      annualPremium: '1386.00',
+      effectiveFrom: '2027-06-24',
+      state: 'NOT_IN_FORCE',
+    },
   ],
   movements: [],
 };
@@ -84,6 +96,7 @@ describe('PolicyPage', () => {
       'Term end': '22 Dec 2027',
       'Insured value': '€600,000.00',
       'Annual premium': '€1,386.00',
+      'Premium in force': 'None.',
       Quote: 'Open quote',
     });
     expect(page().querySelector('a[href="/quotes/q1"]')).not.toBeNull();
@@ -101,6 +114,24 @@ describe('PolicyPage', () => {
     expect(page().querySelector('a[href="/quotes/new"]')?.textContent?.trim()).toBe('New quote');
   });
 
+  it.each([
+    [404, 'POLICY_NOT_FOUND'],
+    [400, 'VALIDATION_FAILED'],
+  ])('R05_AC4_after_%i_%s_says_that_the_policy_does_not_exist', (status, code) => {
+    const { answer, page, retry } = render();
+
+    answer({ code }, status);
+
+    expect(page().querySelector('[role=alert]')?.textContent?.trim()).toBe(
+      'This policy does not exist.',
+    );
+    expect(retry()).toBeUndefined();
+    expect(page().querySelector('a[href="/quotes/new"]')?.textContent?.trim()).toBe('New quote');
+    expect(page().querySelector('a[href="/policies"]')?.textContent?.trim()).toBe(
+      'Search policies',
+    );
+  });
+
   it('R02_AC1_asks_again_after_a_failure', () => {
     const { answer, retry, details } = render();
     answer({ code: 'SERVICE_UNAVAILABLE' }, 503);
@@ -114,8 +145,25 @@ describe('PolicyPage', () => {
 
 const URL = '/api/v1/policies/p1';
 const ENDORSE_URL = `${URL}/endorsements`;
-const ISSUE = { type: 'ISSUE', effectiveDate: '2026-12-23', amount: '630.00' };
-const ENDORSEMENT = { type: 'ENDORSEMENT', effectiveDate: '2027-06-24', amount: '-376.96' };
+const RECORDED = {
+  reason: 'New stock',
+  recordedBy: { id: 'agent-b', name: 'Agent B' },
+  recordedAt: '2026-12-23T09:15:30.123456Z',
+};
+const ISSUE = {
+  id: 'm1',
+  type: 'ISSUE',
+  effectiveDate: '2026-12-23',
+  amount: '630.00',
+  ...RECORDED,
+};
+const ENDORSEMENT = {
+  id: 'm2',
+  type: 'ENDORSEMENT',
+  effectiveDate: '2027-06-24',
+  amount: '-376.96',
+  ...RECORDED,
+};
 const ISSUED = { ...POLICY, versions: [POLICY.versions[0]], movements: [ISSUE] };
 const ENDORSED = { ...POLICY, movements: [ISSUE, ENDORSEMENT] };
 
@@ -165,6 +213,8 @@ describe('PolicyPage endorsing', () => {
     const fail = (status: number, code: string, errors: object[] = []) =>
       sent().flush({ code, errors, params: {} }, { status, statusText: 'x' });
     const text = (selector: string) => page().querySelector(selector)?.textContent?.trim();
+    const headings = () =>
+      Array.from(page().querySelectorAll('h2'), (heading) => heading.textContent?.trim());
     const latest = () =>
       Array.from(page().querySelectorAll('dt'))
         .find((term) => term.textContent?.trim() === 'Latest movement')
@@ -184,6 +234,7 @@ describe('PolicyPage endorsing', () => {
       save,
       fail,
       text,
+      headings,
       latest,
       values,
       hint,
@@ -200,9 +251,9 @@ describe('PolicyPage endorsing', () => {
   });
 
   it('R03_AC3_shows_an_empty_form_with_the_limits', () => {
-    const { values, hint, text } = open();
+    const { values, hint, headings } = open();
 
-    expect(text('h2')).toBe('Endorse policy');
+    expect(headings()).toContain('Endorse policy');
     expect(values()).toEqual(['', '', '']);
     expect(hint('insuredValue')).toBe(
       'From 10,000.00 to 2,000,000.00 euros, without thousands separators',
@@ -213,9 +264,9 @@ describe('PolicyPage endorsing', () => {
   });
 
   it.each(['CANCELLED', 'EXPIRED'])('R03_AC8_offers_no_form_for_a_%s_policy', (status) => {
-    const { button, text } = open({ ...ISSUED, status });
+    const { button, headings } = open({ ...ISSUED, status });
 
-    expect(text('h2')).toBeUndefined();
+    expect(headings()).not.toContain('Endorse policy');
     expect(button('Endorse')).toBeUndefined();
   });
 
@@ -375,7 +426,7 @@ describe('PolicyPage endorsing', () => {
     ...ENDORSED,
     status: 'CANCELLED',
     cancelledFrom: '2027-06-06',
-    versions: [POLICY.versions[0], { ...POLICY.versions[1], reversed: true }],
+    versions: [POLICY.versions[0], { ...POLICY.versions[1], state: 'REVERSED' }],
   };
 
   it('R04_AC1_shows_the_date_of_the_cancellation_after_the_status', () => {
@@ -392,11 +443,13 @@ describe('PolicyPage endorsing', () => {
 
   it('R04_AC7_shows_the_values_of_the_newest_version_that_is_not_reversed', () => {
     const { page } = open(CANCELLED);
+    // The terms only: the table of the versions keeps the values of a reversed one.
+    const terms = page().querySelector('app-policy-details')?.textContent;
 
-    expect(page().textContent).toContain('€300,000.00');
-    expect(page().textContent).toContain('€630.00');
-    expect(page().textContent).not.toContain('€600,000.00');
-    expect(page().textContent).not.toContain('€1,386.00');
+    expect(terms).toContain('€300,000.00');
+    expect(terms).toContain('€630.00');
+    expect(terms).not.toContain('€600,000.00');
+    expect(terms).not.toContain('€1,386.00');
   });
 
   it('R04_AC3_shows_an_empty_form_to_cancel_with_the_limits_and_ids_of_its_own', () => {
