@@ -33,7 +33,12 @@ module.exports = tseslint.config(
     extends: [eslint.configs.recommended, ...tseslint.configs.strict, ...angular.configs.tsRecommended],
     processor: angular.processInlineTemplates,
     plugins: { 'import-x': importX },
-    settings: { 'import-x/resolver-next': [importX.createNodeResolver({ extensions: ['.ts', '.js'] })] },
+    settings: {
+      'import-x/resolver-next': [
+        // TypeScript accepts './x.js' for x.ts. An import that is not resolved passes the rule on imports in silence.
+        importX.createNodeResolver({ extensions: ['.ts', '.js'], extensionAlias: { '.js': ['.ts', '.js'] } }),
+      ],
+    },
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       // Angular components often have only a template.
