@@ -408,6 +408,7 @@ flowchart LR
   S05 --> S06 --> S08
   S06 --> S18 --> S08
   S07 --> S18
+  S18 --> S19
   S02 --> S07 --> S08
   S07 --> S05
   S07 --> E04 --> S09
@@ -437,7 +438,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
-start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12 and S17 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12, S17 and S19 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 

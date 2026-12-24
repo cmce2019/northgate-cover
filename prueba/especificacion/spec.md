@@ -259,7 +259,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15, E16, E17, S01-S08, S13-S16, S18 |
-| 2 Should | Undoing a scheduled endorsement, two agents on one policy, OAuth 2.0, CI, demo data, published images, local production-like environment with Argo CD | S12, S11, S17, E04, E05, E14, S09, E08, E06, E09 |
+| 2 Should | Undoing a scheduled endorsement, two agents on one policy, sorted lists, OAuth 2.0, CI, demo data, published images, local production-like environment with Argo CD | S12, S11, S17, S19, E04, E05, E14, S09, E08, E06, E09 |
 | 3 Could | Backend on Azure, AKS with Terraform, load test, metrics and scanning | E13, E10, E11, E07, S10 |
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch.
@@ -273,7 +273,7 @@ Each version works by itself and gets a Git tag only when all its checks pass. U
 | `v5.0` | Terraform creates AKS | E10 |
 | `v6.0` | The application runs on AKS | E11 |
 
-S09, S11, S12 and S17 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
+S09, S11, S12, S17 and S19 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
 
 Concurrency tests are part of S02, S03, S04 and S07. S13 adds ten agents at once and a save that gets stuck. S11 only helps the agent: the data is already safe without it. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
 in the README.
