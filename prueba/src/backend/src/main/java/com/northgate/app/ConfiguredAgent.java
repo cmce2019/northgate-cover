@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
  * The agent until there is a login. It never reads the request, because an unverified header would look like proof.
  */
 @Component
-class ConfiguredAgent implements CurrentAgent {
+class ConfiguredAgent implements CurrentAgent, com.northgate.policy.application.CurrentAgent {
 
     private final NorthgateProperties.Agent agent;
 
