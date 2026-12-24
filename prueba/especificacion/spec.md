@@ -171,9 +171,10 @@ A quote needs review if **either** condition is true:
 
 Another agent approves or rejects, with a comment. The decision is final: after a rejection the agent creates a new quote.
 
-**To change it:** edit `northgate.review` in `prueba/src/backend/src/main/resources/config/review.yaml`, or set the environment
-variable for one environment, and restart. Thresholds and business types need no code. A new kind of condition is one new
-specification class. Existing quotes keep the decision and thresholds they were created with.
+**To change it:** edit `northgate.review` in `config/review.yaml` of the backend, or set an environment variable for one
+environment, for example `NORTHGATE_REVIEW_HIGHVALUETHRESHOLD=750000 ./run.sh`, and restart. Thresholds and business types need no code. A threshold
+of 0 sends every quote that the condition covers to review, and one equal to or above the maximum insured value turns the condition off. A new kind of condition is one new
+specification class. Existing quotes keep the decision and thresholds they were created with. The three variables are in `stories/S07.md`.
 
 **Known gap:** an endorsement can raise a policy above the thresholds without review, because R07 only covers quotes.
 
@@ -213,6 +214,8 @@ policy it is cancelled, expired. Dates: `EFFECTIVE_DATE_OUT_OF_RANGE`, then `CHA
 `INSURED_VALUE_UNCHANGED`, then `INSURED_VALUE_OUT_OF_RANGE`. So a cancelled policy endorsed to 5,000 gives `POLICY_CANCELLED`, and a new
 quote with a wrong start date and a value of 5,000 gives `START_DATE_OUT_OF_RANGE`.
 
+When reviewing, the state order is issued, already reviewed, no review required, expired, and last the reviewer is the creator.
+
 When issuing, a repeated key is checked before the quote is looked for: a used key with an unknown quote gives `IDEMPOTENCY_KEY_REUSED`.
 
 An ID in the path that is not a UUID gives `VALIDATION_FAILED`. A valid one that does not exist gives the not found error.
@@ -237,7 +240,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A12 | Expired is calculated from the date. A cancelled policy stays cancelled | Low | `PolicyStatus` |
 | A13 | The premium in force is the annual premium of the version valid today | Medium | `Policy.versionInForceOn` |
 | A14 | "Today" is the date in `Europe/Madrid` | Medium: day limits | `northgate.time-zone` |
-| A15 | A reason is required to endorse and cancel, and a comment to approve or reject a quote, 1 to 500 characters. The reason of an issue is its quote | Low | Contract and domain |
+| A15 | A reason is required to endorse and cancel, and a comment to approve or reject a quote, 1 to 500 characters after trimming. Line breaks and tabs are allowed, other control characters are not: PostgreSQL cannot store `\u0000`. The reason of an issue is its quote | Low | Contract and domain |
 | A16 | Insured value accepts two decimals. It is typed with a point and without thousands separators, and anything else is rejected, never corrected | Low | Contract |
 | A17 | The review rule above, and a reviewer different from the creator | High: what needs a second person | `config/review.yaml` |
 | A18 | A movement is dated on its effective date. The recording time is separate. The issue is dated on the term start | Medium: reports | `Policy` |
@@ -247,7 +250,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A22 | A changed rate applies to new quotes and to later endorsements of existing policies | High: amounts | Rate with the version stored in the policy |
 | A23 | Quotes can be listed. Needed so that a reviewer finds them | Low | Remove `GET /quotes` |
 | A24 | A review is final and happens once. After a rejection the agent creates a new quote | High: a mistaken rejection cannot be undone | `Quote.review` |
-| A25 | Approval does not extend the validity of a quote, and an expired quote cannot be reviewed | High: a late review means a new quote | `Quote.review` |
+| A25 | Approval does not extend the validity of a quote, and an expired quote cannot be reviewed. A quote whose start date passed can be reviewed, but not issued (A7) | High: a late review means a new quote | `Quote.review` |
 | A26 | New thresholds apply to new quotes only. Existing quotes keep their decision and thresholds | Medium: old quotes can be issued under the old rule | `Quote`, evaluate again in `convert` |
 
 ## Priorities
@@ -255,7 +258,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, S01-S08, S13-S15 |
-| 2 Should | Undoing a scheduled endorsement, two agents on one policy, OAuth 2.0, CI, demo data, published images, local production-like environment with Argo CD | S12, S11, E04, E05, S09, E08, E06, E09 |
+| 2 Should | Undoing a scheduled endorsement, two agents on one policy, OAuth 2.0, CI, demo data, published images, local production-like environment with Argo CD | S12, S11, E04, E05, E14, S09, E08, E06, E09 |
 | 3 Could | Backend on Azure, AKS with Terraform, load test, metrics and scanning | E13, E10, E11, E07, S10 |
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch.
@@ -263,7 +266,7 @@ Each version works by itself and gets a Git tag only when all its checks pass. U
 | Version | Content | Stories |
 |---|---|---|
 | `v1.0` | The complete application with Compose | Level 1 |
-| `v2.0` | Login, CI, published images | E04, E05, E08 |
+| `v2.0` | Login, CI, published images | E04, E05, E08, E14 |
 | `v3.0` | Local production-like environment with Argo CD | E06, E09 |
 | `v4.0` | The backend runs on Azure Container Apps, created with Terraform | E13 |
 | `v5.0` | Terraform creates AKS | E10 |
