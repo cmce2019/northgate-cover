@@ -403,7 +403,7 @@ components:
       type: object
       required: [businessName, businessType, insuredValue, startDate]
       properties:
-        businessName: {type: string, minLength: 1, maxLength: 200, description: Trimmed before the check}
+        businessName: {type: string, minLength: 1, maxLength: 200, description: Trimmed before the check. No control characters}
         businessType: {$ref: '#/components/schemas/BusinessType'}
         insuredValue: {$ref: '#/components/schemas/AmountInput'}
         startDate: {type: string, format: date}
