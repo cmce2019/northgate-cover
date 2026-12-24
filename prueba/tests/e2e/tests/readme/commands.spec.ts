@@ -15,7 +15,7 @@ import {commandBlocks, gitEnvironment, readme, statements} from './readme';
  * that do nothing, so only its arguments and its steps are proven, and direct calls to Maven, npm and Playwright that run tests
  * only prove their folder and that npm installed its packages before.
  */
-// Slots + 100, + 200 and + 300 belong to other tests that can run at the same time.
+// Slots + 100, + 200 and + 300 belong to other tests.
 const SLOT = ownSlot + 400;
 const PORT = 8080 + SLOT;
 const NOTHING = 'NORTHGATE_README_NOTHING';
@@ -51,6 +51,9 @@ test('S08_AC2 every command of the README works from a clean checkout', async ()
   expect(blocks.length).toBeGreaterThan(0);
   for (const block of blocks) {
     await test.step(block, async () => {
+      // A reader may run only this block: it cannot use what another one installed or built. The passwords belong to the copy that runs.
+      const clean = await execute('git', ['clean', '-ffdxq', '--exclude=/.local'], {cwd: checkout.path, env: environment()});
+      expect(clean.code, clean.output).toBe(0);
       const result = await terminal(block);
       expect(result.code, `${block}\n${result.output}`).toBe(0);
     });

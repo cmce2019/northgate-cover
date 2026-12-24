@@ -31,8 +31,14 @@ const TEMPLATE = [
 ];
 const SPECIFICATION = 'prueba/especificacion';
 
-/** Levels 2 and 3 of spec.md when the README was written. */
-const NOT_IN_LEVEL_1 = ['S12', 'S11', 'S17', 'S19', 'E04', 'E05', 'E14', 'S09', 'E08', 'E06', 'E09', 'E13', 'E10', 'E11', 'E07', 'S10'];
+/**
+ * Levels 2 and 3 of spec.md. This is about the content of `v1.0`, which is level 1 and never changes: a story that is merged
+ * later is still not in it, so this list stays as it is.
+ */
+const NOT_IN_LEVEL_1 = [
+  'S09', 'S10', 'S11', 'S12', 'S17', 'S19',
+  'E04', 'E05', 'E06', 'E07', 'E08', 'E09', 'E10', 'E11', 'E13', 'E14', 'E18', 'E19',
+];
 
 let files: Set<string>;
 
@@ -110,6 +116,26 @@ test('S08_AC2 the section about the tests has the commands and says where all te
     .toEqual([]);
 });
 
+test('S08_AC2 the section about the tests has the required programs with their versions', () => {
+  const version = (path: string, pattern: RegExp) => {
+    const [, found] = pattern.exec(readFileSync(join(ROOT, path), 'utf8')) ?? [];
+    expect(found, `version in ${path}`).toMatch(/^\d+$/);
+    return found;
+  };
+  const required = [
+    // The first one that knows `start_interval`, which compose.yaml uses.
+    {program: 'Docker', name: 'Docker', number: '25'},
+    {program: 'JDK', name: 'JDK|Java', number: version('prueba/src/backend/pom.xml', /<java\.version>(\d+)<\/java\.version>/)},
+    {program: 'Node', name: 'Node(?:\\.js)?', number: version('prueba/src/frontend/Dockerfile', /^FROM \S*\/node:(\d+)/m)},
+  ];
+  const texts = statements(section(readme(), 'How to run the tests'));
+  for (const {program, name, number} of required) {
+    // The number of this program: Docker and Java both have 25, so another program may not be between them.
+    const pattern = new RegExp(`\\b(?:${name})\\b(?:(?!\\b(?:Docker|JDK|Java|Node|Maven)\\b).)*?(?<![\\d.])${number}(?!\\d)`, 'i');
+    expect.soft(texts.filter((text) => pattern.test(text)).length, `${program} ${number}`).toBeGreaterThan(0);
+  }
+});
+
 for (const name of ['quote', 'policy']) {
   test(`S08_AC2 the README shows the ${name} in an image of 1280 px, with a text that describes it`, () => {
     const file = `docs/screenshots/${name}.png`;
@@ -124,12 +150,12 @@ for (const name of ['quote', 'policy']) {
   });
 }
 
-test('S08_AC3 it names every story that was cut', async () => {
-  // The harness merges a story in a commit named `S12: title`. Once it is there, the README no longer calls it cut.
-  const merged = new Set((await git('log', '--format=%s')).split('\n').map((subject) => /^([SE]\d\d): /.exec(subject)?.[1]));
-  expect(merged, 'the history has the merged stories').toContain('E01');
-  const cut = NOT_IN_LEVEL_1.filter((story) => !merged.has(story));
-  expect(cut.filter((story) => !new RegExp(`\\b${story}\\b`).test(readme())), 'stories that the README does not name').toEqual([]);
+test('S08_AC3 it names every story of levels 2 and 3 as not in v1.0', () => {
+  // Only what follows these words counts: an ID in another part does not say that the story is not in v1.0.
+  const [, ...after] = readme().split(/\bnot (?:in|part of) `?v1\.0\b/i);
+  expect(after.length, 'a part "Not in v1.0"').toBeGreaterThan(0);
+  const part = after.join(' ');
+  expect(NOT_IN_LEVEL_1.filter((story) => !new RegExp(`\\b${story}\\b`).test(part)), 'stories that the README does not name').toEqual([]);
 });
 
 /** Statements that have all these texts. */
