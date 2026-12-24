@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -16,9 +17,16 @@ final class PausingClock extends Clock {
     private static final int LONGEST_PAUSE_SECONDS = 30;
 
     private volatile CountDownLatch end = new CountDownLatch(0);
+    private volatile BooleanSupplier start = () -> true;
 
     /** Until {@link #resume}, a transaction that asks for the time gets no answer. */
     void pauseTransactions() {
+        pauseTransactionsWhen(() -> true);
+    }
+
+    /** The same, but only for a transaction that asks when the condition is true: an issue also asks before its lock. */
+    void pauseTransactionsWhen(BooleanSupplier condition) {
+        start = condition;
         end = new CountDownLatch(1);
     }
 
@@ -28,7 +36,7 @@ final class PausingClock extends Clock {
 
     @Override
     public Instant instant() {
-        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+        if (TransactionSynchronizationManager.isActualTransactionActive() && end.getCount() > 0 && start.getAsBoolean()) {
             waitForTheEnd();
         }
         return Instant.parse(PolicyClock.START);
