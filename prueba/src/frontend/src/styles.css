@@ -298,6 +298,11 @@ label {
 input[type='date'].mat-mdc-input-element {
   height: 1.5rem;
   line-height: 1.5rem;
+  /*
+   * WebKit writes the date of today in an empty field, and makes it grey only over a light background of the field
+   * itself. The transparent one of Material counts as black, and then the date looks as if somebody had written it.
+   */
+  background-color: var(--mat-sys-surface-container-lowest);
 }
 
 input[type='date'].mat-mdc-input-element::-webkit-datetime-edit {
