@@ -1,5 +1,6 @@
 package com.northgate.quoting.infrastructure.web;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.northgate.quoting.application.QuoteDetails;
 import com.northgate.quoting.domain.Agent;
 import com.northgate.quoting.domain.Quote;
@@ -11,7 +12,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** {@code Quote} in the contract. No quote needs a review or has a policy yet. */
+/** {@code Quote} in the contract. No quote needs a review yet. */
 record QuoteResponse(
         UUID id,
         String businessName,
@@ -23,7 +24,8 @@ record QuoteResponse(
         QuoteStatus status,
         Instant createdAt,
         AgentResponse createdBy,
-        List<ReviewReason> reviewReasons) {
+        List<ReviewReason> reviewReasons,
+        @JsonInclude(JsonInclude.Include.NON_NULL) PolicyRef policy) {
 
     QuoteResponse {
         reviewReasons = List.copyOf(reviewReasons);
@@ -32,6 +34,8 @@ record QuoteResponse(
     record AgentResponse(String id, String name) {}
 
     record ReviewReason(String code, String threshold) {}
+
+    record PolicyRef(UUID id, String number) {}
 
     static QuoteResponse of(QuoteDetails details) {
         Quote quote = details.quote();
@@ -48,6 +52,9 @@ record QuoteResponse(
                 details.status(),
                 quote.createdAt(),
                 new AgentResponse(creator.id(), creator.name()),
-                List.of());
+                List.of(),
+                quote.policy()
+                        .map(policy -> new PolicyRef(policy.id(), policy.number()))
+                        .orElse(null));
     }
 }

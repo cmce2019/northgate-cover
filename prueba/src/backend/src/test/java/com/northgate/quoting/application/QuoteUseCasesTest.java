@@ -3,7 +3,9 @@ package com.northgate.quoting.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.northgate.quoting.api.ConvertedQuote;
 import com.northgate.quoting.domain.Agent;
+import com.northgate.quoting.domain.IssuedPolicy;
 import com.northgate.quoting.domain.Quote;
 import com.northgate.quoting.domain.QuoteId;
 import com.northgate.quoting.domain.QuoteNotFound;
@@ -23,7 +25,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,7 +50,14 @@ class QuoteUseCasesTest {
         public Optional<Quote> findById(QuoteId id) {
             return Optional.ofNullable(stored.get(id));
         }
+
+        @Override
+        public Optional<Quote> findForUpdate(QuoteId id) {
+            locked.add(id);
+            return findById(id);
+        }
     };
+    private final List<QuoteId> locked = new ArrayList<>();
     private final CurrentAgent agent = new CurrentAgent() {
         @Override
         public String id() {
@@ -134,5 +145,33 @@ class QuoteUseCasesTest {
         assertThat(data.rules()).isEqualTo(RULES);
         assertThat(data.businessTimeZone()).isEqualTo(MADRID);
         assertThatThrownBy(() -> data.businessTypes().clear()).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void R02_AC1_a_conversion_locks_the_quote_saves_it_and_returns_its_values() {
+        create("2026-12-23T23:30:00Z");
+        UUID policyId = UUID.randomUUID();
+
+        ConvertedQuote converted =
+                new ConvertQuote(quotes, at("2026-12-23T23:30:00Z"), MADRID).convert(ID, policyId, "NC-000001");
+
+        assertThat(locked).containsExactly(new QuoteId(ID));
+        assertThat(stored.get(new QuoteId(ID)).policy()).contains(new IssuedPolicy(policyId, "NC-000001"));
+        assertThat(converted)
+                .isEqualTo(new ConvertedQuote(
+                        ID,
+                        "Night Shop",
+                        BusinessType.OFFICE,
+                        Money.of("10000.00"),
+                        LocalDate.parse("2026-12-24"),
+                        rating.rate(BusinessType.OFFICE, Money.of("10000.00"))));
+    }
+
+    @Test
+    void R02_AC2_an_unknown_quote_cannot_be_converted() {
+        var use = new ConvertQuote(quotes, at("2026-12-23T12:00:00Z"), MADRID);
+
+        assertThatThrownBy(() -> use.convert(UUID.randomUUID(), UUID.randomUUID(), "NC-000001"))
+                .isInstanceOf(QuoteNotFound.class);
     }
 }

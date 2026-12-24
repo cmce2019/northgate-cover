@@ -1,0 +1,52 @@
+import { Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import type { ReferenceData } from '../../core/reference-data/reference-data';
+import { AmountPipe } from '../../shared/amount.pipe';
+import { DayPipe } from '../../shared/day.pipe';
+import type { Policy } from './policies-api';
+
+const STATUS_TEXTS: Record<Policy['status'], string> = {
+  ACTIVE: 'Active',
+  CANCELLED: 'Cancelled',
+  EXPIRED: 'Expired',
+};
+
+@Component({
+  selector: 'app-policy-details',
+  imports: [AmountPipe, DayPipe, RouterLink],
+  template: `
+    <dl>
+      <dt>Business name</dt>
+      <dd>{{ policy().businessName }}</dd>
+      <dt>Business type</dt>
+      <dd>{{ typeName() }}</dd>
+      <dt>Status</dt>
+      <dd>{{ statusText() }}</dd>
+      <dt>Term start</dt>
+      <dd>{{ policy().termStart | day }}</dd>
+      <dt>Term end</dt>
+      <dd>{{ policy().termEnd | day }}</dd>
+      @if (newest(); as version) {
+        <dt>Insured value</dt>
+        <dd>{{ version.insuredValue | amount }}</dd>
+        <dt>Annual premium</dt>
+        <dd>{{ version.annualPremium | amount }}</dd>
+      }
+      <dt>Quote</dt>
+      <dd><a [routerLink]="['/quotes', policy().quoteId]">Open quote</a></dd>
+    </dl>
+  `,
+})
+export class PolicyDetails {
+  readonly policy = input.required<Policy>();
+  readonly businessTypes = input.required<ReferenceData['businessTypes']>();
+
+  protected readonly typeName = computed(
+    () =>
+      this.businessTypes().find((type) => type.code === this.policy().businessType)?.name ??
+      this.policy().businessType,
+  );
+  protected readonly statusText = computed(() => STATUS_TEXTS[this.policy().status]);
+  /** The API sends the versions oldest first. */
+  protected readonly newest = computed(() => this.policy().versions.at(-1));
+}

@@ -1,4 +1,5 @@
 import { Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { ReferenceData } from '../../core/reference-data/reference-data';
 import { AmountPipe } from '../../shared/amount.pipe';
 import { DayPipe } from '../../shared/day.pipe';
@@ -14,7 +15,7 @@ const STATUS_TEXTS: Record<Quote['status'], string> = {
 
 @Component({
   selector: 'app-quote-details',
-  imports: [AmountPipe, DayPipe],
+  imports: [AmountPipe, DayPipe, RouterLink],
   template: `
     <dl>
       <dt>Business name</dt>
@@ -33,6 +34,12 @@ const STATUS_TEXTS: Record<Quote['status'], string> = {
       <dd>{{ statusText() }}</dd>
       <dt>Created by</dt>
       <dd>{{ quote().createdBy.name }}</dd>
+      @if (quote().policy; as policy) {
+        <dt>Policy</dt>
+        <dd>
+          <a [routerLink]="['/policies', policy.id]">{{ policy.number }}</a>
+        </dd>
+      }
     </dl>
   `,
 })

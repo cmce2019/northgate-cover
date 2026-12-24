@@ -1,0 +1,119 @@
+package com.northgate.policy.infrastructure.web;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.northgate.policy.application.PolicyDetails;
+import com.northgate.policy.domain.Agent;
+import com.northgate.policy.domain.MovementType;
+import com.northgate.policy.domain.Policy;
+import com.northgate.policy.domain.PolicyStatus;
+import com.northgate.policy.domain.PolicyVersion;
+import com.northgate.policy.domain.PremiumMovement;
+import com.northgate.rating.api.AppliedRating;
+import com.northgate.rating.api.BusinessType;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/** {@code Policy} in the contract. {@code premiumInForce} is always written, also when it is null. */
+record PolicyResponse(
+        UUID id,
+        String number,
+        UUID quoteId,
+        String businessName,
+        BusinessType businessType,
+        PolicyStatus status,
+        LocalDate termStart,
+        LocalDate termEnd,
+        @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate cancelledFrom,
+        String premiumInForce,
+        List<VersionResponse> versions,
+        List<MovementResponse> movements) {
+
+    PolicyResponse {
+        versions = List.copyOf(versions);
+        movements = List.copyOf(movements);
+    }
+
+    record VersionResponse(
+            int number,
+            String insuredValue,
+            String annualPremium,
+            LocalDate effectiveFrom,
+            boolean inForceToday,
+            boolean reversed,
+            RatingResponse rating) {}
+
+    record RatingResponse(
+            String ratePerThousand,
+            String loadingThreshold,
+            String loadingFactor,
+            String minimumPremium,
+            boolean loadingApplied,
+            boolean minimumApplied) {}
+
+    record MovementResponse(
+            UUID id,
+            MovementType type,
+            LocalDate effectiveDate,
+            String amount,
+            String reason,
+            AgentResponse recordedBy,
+            Instant recordedAt) {}
+
+    record AgentResponse(String id, String name) {}
+
+    static PolicyResponse of(PolicyDetails details) {
+        Policy policy = details.policy();
+        var inForce = details.inForce();
+        return new PolicyResponse(
+                policy.id().value(),
+                policy.number().value(),
+                policy.quoteId(),
+                policy.businessName(),
+                policy.businessType(),
+                details.status(),
+                policy.term().start(),
+                policy.term().end(),
+                policy.cancelledFrom().orElse(null),
+                inForce.map(version -> version.premium().annualPremium().toString())
+                        .orElse(null),
+                policy.versions().stream()
+                        .map(version -> versionOf(
+                                version, inForce.filter(version::equals).isPresent()))
+                        .toList(),
+                policy.movements().stream().map(PolicyResponse::movementOf).toList());
+    }
+
+    /** No version is reversed yet: only a cancellation will reverse one. */
+    private static VersionResponse versionOf(PolicyVersion version, boolean inForceToday) {
+        AppliedRating applied = version.premium().applied();
+        var rating = new RatingResponse(
+                applied.ratePerThousand().toPlainString(),
+                applied.loadingThreshold().toString(),
+                applied.loadingFactor().toPlainString(),
+                applied.minimumPremium().toString(),
+                applied.loadingApplied(),
+                applied.minimumApplied());
+        return new VersionResponse(
+                version.number(),
+                version.insuredValue().toString(),
+                version.premium().annualPremium().toString(),
+                version.effectiveFrom(),
+                inForceToday,
+                false,
+                rating);
+    }
+
+    private static MovementResponse movementOf(PremiumMovement movement) {
+        Agent author = movement.recordedBy();
+        return new MovementResponse(
+                movement.id().value(),
+                movement.type(),
+                movement.effectiveDate(),
+                movement.amount().toString(),
+                movement.reason(),
+                new AgentResponse(author.id(), author.name()),
+                movement.recordedAt());
+    }
+}
