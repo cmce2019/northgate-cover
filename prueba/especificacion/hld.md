@@ -352,6 +352,9 @@ Tested on the development machine on 2026-12-23, so that E01 does not have to fi
 | Is the format the same everywhere? | Spotless (E12) | Prettier (E12) |
 | Do the tests find real errors? | PIT, 85% in `domain` (E01) | The independent reviewer |
 
+The same checks answer at three moments: the hook before a commit (format and lint, only what is staged), the hook before a push (`./verify.sh`), and the
+merge or CI (`./verify.sh`). A hook can be skipped, so only the last one decides.
+
 There is no coverage target: weak tests can reach it. There is no SonarQube: one more server, for mostly the same checks.
 
 ## Work plan
