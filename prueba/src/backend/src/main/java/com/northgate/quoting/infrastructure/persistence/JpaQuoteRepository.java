@@ -1,8 +1,10 @@
 package com.northgate.quoting.infrastructure.persistence;
 
+import com.northgate.quoting.application.IdGenerator;
 import com.northgate.quoting.domain.Quote;
 import com.northgate.quoting.domain.QuoteId;
 import com.northgate.quoting.domain.QuoteRepository;
+import jakarta.persistence.EntityManager;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
@@ -10,27 +12,43 @@ import org.springframework.stereotype.Repository;
 class JpaQuoteRepository implements QuoteRepository {
 
     private final SpringDataQuotes rows;
+    private final SpringDataQuoteReviewReasons reasons;
+    private final EntityManager entities;
+    private final IdGenerator ids;
 
-    JpaQuoteRepository(SpringDataQuotes rows) {
+    JpaQuoteRepository(
+            SpringDataQuotes rows, SpringDataQuoteReviewReasons reasons, EntityManager entities, IdGenerator ids) {
         this.rows = rows;
+        this.reasons = reasons;
+        this.entities = entities;
+        this.ids = ids;
     }
 
-    /** A stored quote only changes when it is issued. */
+    /** A stored quote only changes when it is reviewed or issued: its reasons are written with the new quote. */
     @Override
     public void save(Quote quote) {
-        QuoteEntity row = rows.findById(quote.id().value())
-                .map(stored -> QuoteEntityMapper.update(quote, stored))
-                .orElseGet(() -> QuoteEntityMapper.toEntity(quote));
-        rows.save(row);
+        Optional<QuoteEntity> stored = rows.findById(quote.id().value());
+        if (stored.isPresent()) {
+            rows.save(QuoteEntityMapper.update(quote, stored.get()));
+            return;
+        }
+        rows.save(QuoteEntityMapper.toEntity(quote));
+        quote.reviewReasons()
+                .forEach(reason -> entities.persist(QuoteEntityMapper.toEntity(ids.newId(), quote.id(), reason)));
     }
 
     @Override
     public Optional<Quote> findById(QuoteId id) {
-        return rows.findById(id.value()).map(QuoteEntityMapper::toQuote);
+        return rows.findById(id.value()).map(this::withReasons);
     }
 
     @Override
     public Optional<Quote> findForUpdate(QuoteId id) {
-        return rows.findForUpdate(id.value()).map(QuoteEntityMapper::toQuote);
+        return rows.findForUpdate(id.value()).map(this::withReasons);
+    }
+
+    /** A second query: PostgreSQL does not lock the rows of an outer join. */
+    private Quote withReasons(QuoteEntity row) {
+        return QuoteEntityMapper.toQuote(row, reasons.findByQuoteId(row.id));
     }
 }
