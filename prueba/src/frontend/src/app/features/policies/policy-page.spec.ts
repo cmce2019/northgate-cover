@@ -427,11 +427,13 @@ describe('PolicyPage endorsing', () => {
 
   it('R04_AC7_shows_the_values_of_the_newest_version_that_is_not_reversed', () => {
     const { page } = open(CANCELLED);
+    // The terms only: the table of the versions keeps the values of a reversed one.
+    const terms = page().querySelector('app-policy-details')?.textContent;
 
-    expect(page().textContent).toContain('€300,000.00');
-    expect(page().textContent).toContain('€630.00');
-    expect(page().textContent).not.toContain('€600,000.00');
-    expect(page().textContent).not.toContain('€1,386.00');
+    expect(terms).toContain('€300,000.00');
+    expect(terms).toContain('€630.00');
+    expect(terms).not.toContain('€600,000.00');
+    expect(terms).not.toContain('€1,386.00');
   });
 
   it('R04_AC3_shows_an_empty_form_to_cancel_with_the_limits_and_ids_of_its_own', () => {

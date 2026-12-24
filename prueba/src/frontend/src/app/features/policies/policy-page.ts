@@ -36,6 +36,7 @@ import {
   type VersionedPolicy,
 } from './policies-api';
 import { PolicyDetails } from './policy-details';
+import { PolicyHistory } from './policy-history';
 
 type Change = 'endorse' | 'cancel';
 
@@ -66,7 +67,7 @@ function newKeys(): Record<Change, string> {
 
 @Component({
   selector: 'app-policy-page',
-  imports: [CancelForm, EndorseForm, ErrorAlert, PolicyDetails, RouterLink],
+  imports: [CancelForm, EndorseForm, ErrorAlert, PolicyDetails, PolicyHistory, RouterLink],
   template: `
     <main>
       @let page = state();
@@ -89,6 +90,7 @@ function newKeys(): Record<Change, string> {
             [policy]="policy"
             [businessTypes]="page.data.reference.businessTypes"
           />
+          <app-policy-history [policy]="policy" />
           @if (saved(); as change) {
             <p #savedMessage role="status" tabindex="-1">{{ savedTexts[change] }}</p>
           }
