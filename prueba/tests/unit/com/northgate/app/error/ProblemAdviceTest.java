@@ -50,6 +50,9 @@ class ProblemAdviceTest {
         @PostMapping("/keyed")
         void keyed(@RequestHeader("Idempotency-Key") UUID key) {}
 
+        @PostMapping("/matched")
+        void matched(@RequestHeader("If-Match") String revision) {}
+
         @GetMapping("/headed")
         void headed(@RequestHeader("Other") String other) {}
     }
@@ -91,6 +94,13 @@ class ProblemAdviceTest {
         mvc.perform(post("/keyed").header("Idempotency-Key", ""))
                 .andExpect(status().is(400))
                 .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
+    }
+
+    @Test
+    void R03_AC4_a_missing_if_match_is_a_missing_precondition() throws Exception {
+        mvc.perform(post("/matched"))
+                .andExpect(status().is(428))
+                .andExpect(jsonPath("$.code").value("IF_MATCH_REQUIRED"));
     }
 
     @Test

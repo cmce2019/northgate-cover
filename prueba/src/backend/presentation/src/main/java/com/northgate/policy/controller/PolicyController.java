@@ -1,13 +1,19 @@
 package com.northgate.policy.controller;
 
+import com.northgate.policy.command.EndorsePolicyCommand;
+import com.northgate.policy.request.EndorsePolicyRequest;
 import com.northgate.policy.request.IssuePolicyRequest;
 import com.northgate.policy.response.PolicyResponse;
+import com.northgate.policy.result.Changed;
 import com.northgate.policy.result.Issued;
 import com.northgate.policy.result.PolicyDetails;
+import com.northgate.policy.service.EndorsePolicy;
 import com.northgate.policy.service.GetPolicy;
 import com.northgate.policy.service.IssuePolicy;
+import com.northgate.policy.validation.IfMatch;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,8 +34,11 @@ class PolicyController {
     private final IssuePolicy issuePolicy;
     private final GetPolicy getPolicy;
 
-    PolicyController(IssuePolicy issuePolicy, GetPolicy getPolicy) {
+    private final EndorsePolicy endorsePolicy;
+
+    PolicyController(IssuePolicy issuePolicy, GetPolicy getPolicy, EndorsePolicy endorsePolicy) {
         this.issuePolicy = issuePolicy;
+        this.endorsePolicy = endorsePolicy;
         this.getPolicy = getPolicy;
     }
 
@@ -44,6 +53,27 @@ class PolicyController {
             answer.header("Idempotency-Replayed", "true");
         }
         return answer.body(PolicyResponse.of(issued.details()));
+    }
+
+    /** The order of the parameters is the order of the checks: key, {@code If-Match} and then the fields. */
+    @PostMapping("/{policyId}/endorsements")
+    ResponseEntity<PolicyResponse> endorse(
+            @RequestHeader("Idempotency-Key") UUID key,
+            @RequestHeader("If-Match") String ifMatch,
+            @Valid @RequestBody EndorsePolicyRequest request,
+            @PathVariable UUID policyId) {
+        Changed changed = endorsePolicy.endorse(new EndorsePolicyCommand(
+                policyId,
+                request.insuredValueAmount(),
+                LocalDate.parse(request.effectiveDate()),
+                request.reason(),
+                key,
+                IfMatch.revision(ifMatch)));
+        var answer = answer(HttpStatus.OK, changed.details());
+        if (changed.replayed()) {
+            answer.header("Idempotency-Replayed", "true");
+        }
+        return answer.body(PolicyResponse.of(changed.details()));
     }
 
     @GetMapping("/{policyId}")
