@@ -1,8 +1,19 @@
 # Started by run.sh, which gives the project name, the port, the image tag and the password.
+# Docker keeps at most 3 files of 10 MB for each container. The driver is written because the default one of another
+# machine may not know these options. A new service uses it too.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   db:
     image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     user: postgres
+    # Without it, the log of an error has the values of the rejected row, such as a business name.
+    command: [postgres, -c, log_error_verbosity=terse]
+    logging: *logging
     read_only: true
     tmpfs:
       - /tmp
@@ -25,6 +36,7 @@ services:
   api:
     image: northgate-api:${IMAGE_TAG:-local}
     build: prueba/src/backend
+    logging: *logging
     read_only: true
     tmpfs:
       - /tmp
@@ -55,6 +67,7 @@ services:
   web:
     image: northgate-web:${IMAGE_TAG:-local}
     build: prueba/src/frontend
+    logging: *logging
     read_only: true
     tmpfs:
       - /tmp

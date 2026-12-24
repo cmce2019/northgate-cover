@@ -51,6 +51,12 @@ start() {
   DB_PASSWORD=$(sed -n 's/^DB_PASSWORD=//p' "$passwords")
   export DB_PASSWORD
 
+  # Without a running API, web still remembers the instances it could not reach, and Compose restarts it only when it
+  # replaces an API container. Stopped here, it starts again once both instances are healthy.
+  if [ -z "$(compose ps --quiet --status running api)" ]; then
+    compose stop web
+  fi
+
   compose up --detach --build --remove-orphans --wait --wait-timeout 300
   echo "Northgate Cover: http://localhost:$WEB_PORT"
 }
