@@ -1,5 +1,11 @@
 import type { Policy } from './policies-api';
 
+export const STATUS_TEXTS: Record<Policy['status'], string> = {
+  ACTIVE: 'Active',
+  CANCELLED: 'Cancelled',
+  EXPIRED: 'Expired',
+};
+
 export const MOVEMENT_TEXTS: Record<Policy['movements'][number]['type'], string> = {
   ISSUE: 'Issue',
   ENDORSEMENT: 'Endorsement',
