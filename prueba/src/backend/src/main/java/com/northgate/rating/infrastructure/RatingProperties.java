@@ -9,21 +9,24 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** The values as text, so that a wrong one is reported with the name of its property. */
 @ConfigurationProperties(RatingProperties.PREFIX)
-record RatingProperties(Rates ratesPerThousand, String loadingThreshold, String loadingFactor, String minimumPremium,
-        String minInsuredValue, String maxInsuredValue) {
+record RatingProperties(
+        Rates ratesPerThousand,
+        String loadingThreshold,
+        String loadingFactor,
+        String minimumPremium,
+        String minInsuredValue,
+        String maxInsuredValue) {
 
     static final String PREFIX = "northgate.rating";
 
-    record Rates(String office, String retailShop, String restaurant, String workshop) {
-    }
+    record Rates(String office, String retailShop, String restaurant, String workshop) {}
 
     RatingTable toTable() {
         Rates rates = ratesPerThousand == null ? new Rates(null, null, null, null) : ratesPerThousand;
         Money min = amount("min-insured-value", minInsuredValue);
         Money max = amount("max-insured-value", maxInsuredValue);
         if (min.compareTo(max) > 0) {
-            throw new IllegalStateException(
-                    PREFIX + ".min-insured-value is above " + PREFIX + ".max-insured-value");
+            throw new IllegalStateException(PREFIX + ".min-insured-value is above " + PREFIX + ".max-insured-value");
         }
         return new RatingTable(
                 Map.of(
@@ -62,7 +65,9 @@ record RatingProperties(Rates ratesPerThousand, String loadingThreshold, String 
     }
 
     private static IllegalStateException wrong(String property, String value, Throwable cause) {
-        return new IllegalStateException(PREFIX + "." + property + " must be a positive number, but is "
-                + (value == null ? "missing" : "\"" + value + "\""), cause);
+        return new IllegalStateException(
+                PREFIX + "." + property + " must be a positive number, but is "
+                        + (value == null ? "missing" : "\"" + value + "\""),
+                cause);
     }
 }

@@ -8,6 +8,10 @@ import java.math.BigDecimal;
  *
  * @param minimumApplied only when the minimum raised the premium
  */
-public record AppliedRating(BigDecimal ratePerThousand, Money loadingThreshold, BigDecimal loadingFactor,
-        Money minimumPremium, boolean loadingApplied, boolean minimumApplied) {
-}
+public record AppliedRating(
+        BigDecimal ratePerThousand,
+        Money loadingThreshold,
+        BigDecimal loadingFactor,
+        Money minimumPremium,
+        boolean loadingApplied,
+        boolean minimumApplied) {}

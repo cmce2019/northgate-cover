@@ -29,22 +29,22 @@ class RatingPropertiesTest {
     @NullSource
     @ValueSource(strings = {"", " ", "0", "0.001", "-1", "abc"})
     void E03_AC4_names_the_property_with_a_wrong_amount(String value) {
-        assertThatThrownBy(() -> new RatingProperties(RATES, "500000.00", "1.10", value, "10000.00", "2000000.00")
-                        .toTable())
+        assertThatThrownBy(() ->
+                        new RatingProperties(RATES, "500000.00", "1.10", value, "10000.00", "2000000.00").toTable())
                 .hasMessageContaining("northgate.rating.minimum-premium");
     }
 
     @Test
     void E03_AC4_names_the_property_when_all_rates_are_missing() {
-        assertThatThrownBy(() -> new RatingProperties(null, "500000.00", "1.10", "150.00", "10000.00", "2000000.00")
-                        .toTable())
+        assertThatThrownBy(() ->
+                        new RatingProperties(null, "500000.00", "1.10", "150.00", "10000.00", "2000000.00").toTable())
                 .hasMessageContaining("northgate.rating.rates-per-thousand.office");
     }
 
     @Test
     void E03_AC4_names_both_limits_when_they_are_crossed() {
-        assertThatThrownBy(() -> new RatingProperties(RATES, "500000.00", "1.10", "150.00", "10000.01", "10000.00")
-                        .toTable())
+        assertThatThrownBy(() ->
+                        new RatingProperties(RATES, "500000.00", "1.10", "150.00", "10000.01", "10000.00").toTable())
                 .hasMessageContaining("northgate.rating.min-insured-value")
                 .hasMessageContaining("northgate.rating.max-insured-value");
     }

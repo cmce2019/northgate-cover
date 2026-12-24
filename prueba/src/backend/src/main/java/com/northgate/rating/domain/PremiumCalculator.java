@@ -28,8 +28,14 @@ public final class PremiumCalculator implements PremiumRating {
         Money rounded = new Money(loading ? exact.multiply(table.loadingFactor()) : exact);
         // The rounded premium is compared, because it is the one the agent sees.
         boolean minimum = rounded.compareTo(table.minimumPremium()) < 0;
-        return new RatedPremium(minimum ? table.minimumPremium() : rounded,
-                new AppliedRating(rate, table.loadingThreshold(), table.loadingFactor(), table.minimumPremium(),
-                        loading, minimum));
+        return new RatedPremium(
+                minimum ? table.minimumPremium() : rounded,
+                new AppliedRating(
+                        rate,
+                        table.loadingThreshold(),
+                        table.loadingFactor(),
+                        table.minimumPremium(),
+                        loading,
+                        minimum));
     }
 }

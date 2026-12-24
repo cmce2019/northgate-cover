@@ -32,8 +32,16 @@ public final class ProblemErrorReportValve extends ErrorReportValve {
         String code = defect ? "INTERNAL_ERROR" : "MALFORMED_REQUEST";
         String detail = defect ? "An unexpected error happened." : "The request cannot be read.";
         String id = CorrelationFilter.idFor(request.getHeader(CorrelationFilter.HEADER));
-        var problem = new Problem("urn:northgate:error:" + code, status.getReasonPhrase(), status.value(), detail,
-                null, code, id, Map.of(), List.of());
+        var problem = new Problem(
+                "urn:northgate:error:" + code,
+                status.getReasonPhrase(),
+                status.value(),
+                detail,
+                null,
+                code,
+                id,
+                Map.of(),
+                List.of());
 
         response.setStatus(status.value());
         response.setHeader(CorrelationFilter.HEADER, id);
