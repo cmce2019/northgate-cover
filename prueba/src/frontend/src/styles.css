@@ -2,3 +2,21 @@ body {
   font-family: system-ui, sans-serif;
   margin: 2rem;
 }
+
+nav {
+  margin-bottom: 1.5rem;
+}
+
+label,
+.hint,
+.field-error {
+  display: block;
+}
+
+.field-error {
+  color: #a40000;
+}
+
+dt {
+  font-weight: bold;
+}

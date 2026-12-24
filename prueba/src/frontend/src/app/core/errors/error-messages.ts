@@ -1,4 +1,6 @@
 import type { components } from '../../api/schema';
+import { formatAmount } from '../../shared/amount.pipe';
+import { formatDay } from '../../shared/day.pipe';
 import type { ApiError } from './api-error';
 
 type ErrorCode = components['schemas']['ErrorCode'];
@@ -23,9 +25,12 @@ const messages: Record<ErrorCode, (problem: ApiError) => string> = {
   IF_MATCH_REQUIRED: () => 'The version of the policy was not sent. Reload it and try again.',
   INSURED_VALUE_OUT_OF_RANGE: ({ params: { min, max } }) =>
     min && max
-      ? `The insured value must be between ${min} and ${max} euros.`
+      ? `The insured value must be from ${formatAmount(min)} to ${formatAmount(max)}.`
       : 'The insured value is outside the allowed range.',
-  START_DATE_OUT_OF_RANGE: () => 'The start date is outside the allowed range.',
+  START_DATE_OUT_OF_RANGE: ({ params: { min, max } }) =>
+    min && max
+      ? `The start date must be from ${formatDay(min)} to ${formatDay(max)}.`
+      : 'The start date is outside the allowed range.',
   QUOTE_EXPIRED: () => 'This quote has expired. Create a new one.',
   QUOTE_START_DATE_PASSED: () => 'The start date of this quote has passed. Create a new one.',
   QUOTE_REVIEW_PENDING: () => 'This quote is waiting for review by another agent.',
