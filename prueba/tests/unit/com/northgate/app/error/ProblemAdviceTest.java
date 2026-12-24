@@ -1,7 +1,9 @@
 package com.northgate.app.error;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -10,10 +12,20 @@ import com.northgate.shared.ViolationKind;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.hibernate.TransactionException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.UncategorizedDataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +33,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+@ExtendWith(OutputCaptureExtension.class)
 class ProblemAdviceTest {
 
     enum Colour {
@@ -52,6 +65,36 @@ class ProblemAdviceTest {
 
         @PostMapping("/matched")
         void matched(@RequestHeader("If-Match") String revision) {}
+
+        @GetMapping("/locked")
+        void locked() {
+            throw new CannotAcquireLockException("canceling statement due to lock timeout");
+        }
+
+        @GetMapping("/no-place")
+        void noPlace() {
+            throw new NoPlaceForSave();
+        }
+
+        @GetMapping("/no-transaction")
+        void noTransaction() {
+            throw new CannotCreateTransactionException("Could not open a connection");
+        }
+
+        @GetMapping("/no-resource")
+        void noResource() {
+            throw new DataAccessResourceFailureException("Connection is closed");
+        }
+
+        @GetMapping("/lost")
+        void lost() {
+            throw new UncategorizedDataAccessException("lost", new TransactionException("Unable to roll back")) {};
+        }
+
+        @GetMapping("/raised")
+        void raised() {
+            throw new UncategorizedDataAccessException("raised", new IllegalStateException("raised by a trigger")) {};
+        }
 
         @GetMapping("/headed")
         void headed(@RequestHeader("Other") String other) {}
@@ -101,6 +144,34 @@ class ProblemAdviceTest {
         mvc.perform(post("/matched"))
                 .andExpect(status().is(428))
                 .andExpect(jsonPath("$.code").value("IF_MATCH_REQUIRED"));
+    }
+
+    @Test
+    void S13_AC2_a_lock_that_is_not_free_in_time_is_a_concurrent_change() throws Exception {
+        mvc.perform(get("/locked"))
+                .andExpect(status().is(409))
+                .andExpect(jsonPath("$.code").value("CONCURRENT_CHANGE"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/no-place", "/no-transaction", "/no-resource", "/lost"})
+    void S13_AC4_S13_AC5_S13_AC6_a_wait_that_ends_is_service_unavailable(String path, CapturedOutput output)
+            throws Exception {
+        mvc.perform(get(path))
+                .andExpect(status().is(503))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+
+        assertThat(output.getAll().lines().filter(line -> line.contains("WARN")))
+                .hasSize(1);
+        assertThat(output.getAll()).doesNotContain("\tat ");
+    }
+
+    @Test
+    void S13_AC4_an_error_that_the_database_raises_stays_an_internal_error() throws Exception {
+        mvc.perform(get("/raised"))
+                .andExpect(status().is(500))
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
     }
 
     @Test

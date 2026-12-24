@@ -162,6 +162,42 @@ class QuotePersistenceTest {
                         "quote_review_reason_once");
     }
 
+    @Test
+    void S13_AC4_save_writes_a_new_quote_with_its_reasons_and_a_review_before_the_commit() {
+        Quote quote = quote(REASONS, null);
+        var review = new Review(ReviewDecision.APPROVED, "Seen", new Agent("agent-b", "Agent B"), NOW);
+
+        transaction.executeWithoutResult(status -> {
+            quotes.save(quote);
+
+            assertThat(reviewStatusRows(quote)).containsExactly("PENDING");
+            assertThat(reasonRows(quote)).hasSize(2);
+        });
+        transaction.executeWithoutResult(status -> {
+            Quote locked = quotes.findForUpdate(quote.id()).orElseThrow();
+            quotes.save(Quote.restore(
+                    locked.id(),
+                    locked.request(),
+                    locked.premium(),
+                    locked.validUntil(),
+                    locked.createdBy(),
+                    locked.createdAt(),
+                    locked.reviewReasons(),
+                    review,
+                    null));
+
+            assertThat(reviewStatusRows(quote)).containsExactly("APPROVED");
+        });
+    }
+
+    /** Read by JDBC in the running transaction, so Hibernate does not write first as it does before its own queries. */
+    private List<String> reviewStatusRows(Quote quote) {
+        return jdbc.queryForList(
+                "select review_status from quote where id = ?",
+                String.class,
+                quote.id().value());
+    }
+
     @Autowired
     private QuoteListQuery list;
 
