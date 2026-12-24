@@ -7,8 +7,13 @@ import java.math.BigDecimal;
 import java.util.Map;
 
 /** The rating values in force: a positive rate for every type, positive amounts and ordered limits. */
-public record RatingTable(Map<BusinessType, BigDecimal> ratesPerThousand, Money loadingThreshold,
-        BigDecimal loadingFactor, Money minimumPremium, Money minInsuredValue, Money maxInsuredValue)
+public record RatingTable(
+        Map<BusinessType, BigDecimal> ratesPerThousand,
+        Money loadingThreshold,
+        BigDecimal loadingFactor,
+        Money minimumPremium,
+        Money minInsuredValue,
+        Money maxInsuredValue)
         implements RatingReference {
 
     public RatingTable {

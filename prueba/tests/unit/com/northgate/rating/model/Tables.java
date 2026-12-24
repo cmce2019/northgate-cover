@@ -14,16 +14,20 @@ public final class Tables {
             BusinessType.RESTAURANT, new BigDecimal("3.40"),
             BusinessType.WORKSHOP, new BigDecimal("4.50"));
 
-    private Tables() {
-    }
+    private Tables() {}
 
     public static RatingTable table(Map<BusinessType, BigDecimal> rates) {
         return table(rates, "500000.00", "1.10", "150.00", "10000.00", "2000000.00");
     }
 
-    static RatingTable table(Map<BusinessType, BigDecimal> rates, String threshold, String factor, String minimum,
-            String min, String max) {
-        return new RatingTable(rates, Money.of(threshold), new BigDecimal(factor), Money.of(minimum), Money.of(min),
-                Money.of(max));
+    public static RatingTable table(
+            Map<BusinessType, BigDecimal> rates,
+            String threshold,
+            String factor,
+            String minimum,
+            String min,
+            String max) {
+        return new RatingTable(
+                rates, Money.of(threshold), new BigDecimal(factor), Money.of(minimum), Money.of(min), Money.of(max));
     }
 }

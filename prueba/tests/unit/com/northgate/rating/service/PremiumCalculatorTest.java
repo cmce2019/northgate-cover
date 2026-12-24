@@ -37,16 +37,23 @@ class PremiumCalculatorTest {
     })
     void E03_AC1_E03_AC3_calculates_the_premium_and_says_what_applied(
             BusinessType type, String insuredValue, String premium, boolean loading, boolean minimum) {
-        assertThat(calculator.rate(type, Money.of(insuredValue))).isEqualTo(new RatedPremium(Money.of(premium),
-                new AppliedRating(RATES.get(type), Money.of("500000.00"), new BigDecimal("1.10"),
-                        Money.of("150.00"), loading, minimum)));
+        assertThat(calculator.rate(type, Money.of(insuredValue)))
+                .isEqualTo(new RatedPremium(
+                        Money.of(premium),
+                        new AppliedRating(
+                                RATES.get(type),
+                                Money.of("500000.00"),
+                                new BigDecimal("1.10"),
+                                Money.of("150.00"),
+                                loading,
+                                minimum)));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"9999.99", "2000000.01"})
     void E03_AC2_rejects_an_insured_value_outside_the_limits(String insuredValue) {
-        var violation = catchThrowableOfType(BusinessRuleViolation.class,
-                () -> calculator.rate(BusinessType.OFFICE, Money.of(insuredValue)));
+        var violation = catchThrowableOfType(
+                BusinessRuleViolation.class, () -> calculator.rate(BusinessType.OFFICE, Money.of(insuredValue)));
 
         assertThat(violation).isNotNull();
         assertThat(violation.code()).isEqualTo("INSURED_VALUE_OUT_OF_RANGE");

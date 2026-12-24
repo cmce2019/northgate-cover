@@ -1,7 +1,39 @@
 // @ts-check
+const { readdirSync, existsSync } = require('node:fs');
+const { join } = require('node:path');
 const eslint = require('@eslint/js');
 const tseslint = require('typescript-eslint');
 const angular = require('angular-eslint');
+const importX = require('eslint-plugin-import-x');
+
+// The code of the page and its unit tests, which have the same folders. The rules are the same in both places.
+const places = ['./src/app', '../../tests/frontend'];
+/** @param {string} folder */
+const inBoth = (folder) => places.map((place) => `${place}/${folder}`);
+
+// One zone for each feature, so that a new one needs no change here. The folder may not exist yet.
+const features = new Set(
+  inBoth('features')
+    .map((folder) => join(__dirname, folder))
+    .filter((folder) => existsSync(folder))
+    .flatMap((folder) => readdirSync(folder, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map(({ name }) => name),
+);
+const zones = [
+  ...[...features].map((name) => ({
+    target: inBoth(`features/${name}`),
+    from: inBoth('features'),
+    except: [`./${name}`],
+    message: 'A feature never imports another feature.',
+  })),
+  {
+    target: inBoth('shared'),
+    from: [...inBoth('core'), ...inBoth('features')],
+    message: 'shared imports from neither core nor features.',
+  },
+  { target: inBoth('core'), from: inBoth('features'), message: 'core never imports a feature.' },
+];
 
 module.exports = tseslint.config(
   {
@@ -9,11 +41,26 @@ module.exports = tseslint.config(
     ignores: ['src/app/api/**'],
     extends: [eslint.configs.recommended, ...tseslint.configs.strict, ...angular.configs.tsRecommended],
     processor: angular.processInlineTemplates,
+    plugins: { 'import-x': importX },
+    settings: {
+      'import-x/resolver-next': [
+        // TypeScript accepts './x.js' for x.ts. An import that is not resolved passes the rule on imports in silence.
+        importX.createNodeResolver({ extensions: ['.ts', '.js'], extensionAlias: { '.js': ['.ts', '.js'] } }),
+      ],
+    },
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       // Angular components often have only a template.
       '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
+      'max-lines-per-function': ['error', { max: 60 }],
+      complexity: ['error', 10],
+      'import-x/no-restricted-paths': ['error', { basePath: __dirname, zones }],
     },
+  },
+  {
+    // A describe block holds all its tests.
+    files: ['**/*.spec.ts'],
+    rules: { 'max-lines-per-function': 'off' },
   },
   {
     files: ['**/*.html'],

@@ -21,7 +21,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 class ProblemAdviceTest {
 
-    enum Colour { RED }
+    enum Colour {
+        RED
+    }
 
     record Line(Colour colour) {}
 
@@ -65,7 +67,8 @@ class ProblemAdviceTest {
 
     @Test
     void NFR2_AC2_a_value_deep_in_the_body_is_named_with_its_path() throws Exception {
-        mvc.perform(post("/orders").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"lines\":[{\"colour\":\"RED\"},{\"colour\":\"BLUE\"}]}"))
                 .andExpect(status().is(400))
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))

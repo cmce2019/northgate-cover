@@ -7,10 +7,10 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -63,18 +63,24 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
             case CONFLICT -> HttpStatus.CONFLICT;
             case STALE -> HttpStatus.PRECONDITION_FAILED;
         };
-        FieldCode fieldCode = violation.code().endsWith("_OUT_OF_RANGE") ? FieldCode.OUT_OF_RANGE : FieldCode.INVALID_VALUE;
-        List<Problem.FieldProblem> errors = violation.field()
-                .map(field -> new Problem.FieldProblem(field, fieldCode, violation.getMessage()))
-                .stream()
-                .toList();
+        FieldCode fieldCode =
+                violation.code().endsWith("_OUT_OF_RANGE") ? FieldCode.OUT_OF_RANGE : FieldCode.INVALID_VALUE;
+        List<Problem.FieldProblem> errors =
+                violation
+                        .field()
+                        .map(field -> new Problem.FieldProblem(field, fieldCode, violation.getMessage()))
+                        .stream()
+                        .toList();
         return answer(status, violation.code(), violation.getMessage(), violation.params(), errors, request);
     }
 
     @ExceptionHandler({OptimisticLockingFailureException.class, DuplicateKeyException.class})
     ResponseEntity<Object> concurrentChange(WebRequest request) {
-        return answer(HttpStatus.CONFLICT, "CONCURRENT_CHANGE",
-                "Another change was saved at the same time. Load the data again and retry.", request);
+        return answer(
+                HttpStatus.CONFLICT,
+                "CONCURRENT_CHANGE",
+                "Another change was saved at the same time. Load the data again and retry.",
+                request);
     }
 
     /** Client errors that only show when something reads the request. Their messages repeat what was sent. */
@@ -115,7 +121,8 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException exception, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        if (exception.getCause() instanceof InvalidFormatException invalid && !invalid.getPath().isEmpty()) {
+        if (exception.getCause() instanceof InvalidFormatException invalid
+                && !invalid.getPath().isEmpty()) {
             return validationFailed(Map.of(pathOf(invalid), FieldCode.INVALID_VALUE), request);
         }
         return super.handleHttpMessageNotReadable(exception, headers, status, request);
@@ -127,13 +134,19 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
             Exception exception, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         ResponseEntity<Object> answer = switch (status.value()) {
             case 404 -> answer(HttpStatus.NOT_FOUND, "NOT_FOUND", "There is nothing at this address.", request);
-            case 405 -> answer(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED",
-                    "This address does not accept this method.", request);
-            case 415 -> answer(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE",
-                    "The content type is not supported.", request);
-            default -> status.is4xxClientError()
-                    ? malformed(request)
-                    : unexpected(exception, request);
+            case 405 ->
+                answer(
+                        HttpStatus.METHOD_NOT_ALLOWED,
+                        "METHOD_NOT_ALLOWED",
+                        "This address does not accept this method.",
+                        request);
+            case 415 ->
+                answer(
+                        HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                        "UNSUPPORTED_MEDIA_TYPE",
+                        "The content type is not supported.",
+                        request);
+            default -> status.is4xxClientError() ? malformed(request) : unexpected(exception, request);
         };
         // Keeps headers such as Allow.
         return ResponseEntity.status(answer.getStatusCode())
@@ -160,21 +173,39 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
 
     private static ResponseEntity<Object> validationFailed(Map<String, FieldCode> fields, WebRequest request) {
         List<Problem.FieldProblem> errors = fields.entrySet().stream()
-                .map(field -> new Problem.FieldProblem(field.getKey(), field.getValue(), field.getValue().message()))
+                .map(field -> new Problem.FieldProblem(
+                        field.getKey(), field.getValue(), field.getValue().message()))
                 .toList();
-        return answer(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Some values are not valid.", Map.of(), errors,
-                request);
+        return answer(
+                HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Some values are not valid.", Map.of(), errors, request);
     }
 
     private static ResponseEntity<Object> answer(HttpStatus status, String code, String detail, WebRequest request) {
         return answer(status, code, detail, Map.of(), List.of(), request);
     }
 
-    private static ResponseEntity<Object> answer(HttpStatus status, String code, String detail,
-            Map<String, String> params, List<Problem.FieldProblem> errors, WebRequest request) {
-        String instance = request instanceof ServletWebRequest servlet ? servlet.getRequest().getRequestURI() : null;
-        var problem = new Problem("urn:northgate:error:" + code, status.getReasonPhrase(), status.value(), detail,
-                instance, code, MDC.get(CorrelationFilter.LOG_KEY), params, errors);
-        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
+    private static ResponseEntity<Object> answer(
+            HttpStatus status,
+            String code,
+            String detail,
+            Map<String, String> params,
+            List<Problem.FieldProblem> errors,
+            WebRequest request) {
+        String instance = request instanceof ServletWebRequest servlet
+                ? servlet.getRequest().getRequestURI()
+                : null;
+        var problem = new Problem(
+                "urn:northgate:error:" + code,
+                status.getReasonPhrase(),
+                status.value(),
+                detail,
+                instance,
+                code,
+                MDC.get(CorrelationFilter.LOG_KEY),
+                params,
+                errors);
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
     }
 }

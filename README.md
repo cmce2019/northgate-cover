@@ -60,6 +60,24 @@ How to run the backend and the frontend **together**, step by step, from a clean
 
 (your answer)
 
+### Git hooks
+
+Activate them once in your clone. They work in every worktree:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+- A commit checks the format of the staged Java and Angular files, and the lint rules of the Angular ones.
+- A push runs `./verify.sh`, and nothing is pushed if it fails.
+
+### Correct the format
+
+```sh
+(cd prueba/src/backend && ./mvnw -Pquality spotless:apply)
+(cd prueba/src/frontend && npm run format)
+```
+
 ## Observations
 
 Known limits of your solution, what you would do with more time, and anything else the reader should know.

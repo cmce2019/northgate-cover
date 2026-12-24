@@ -29,19 +29,22 @@ architecture() (
   ./mvnw -B -ntp clean test -Dgroups=architecture
 )
 
-# All Java tests, then mutation testing of the domain.
+# Format, bugs and size of the code, then all Java tests, then mutation testing of the domain. The checks of the code
+# are not part of architecture(): a broken rule there must be reported with its ARC ID.
 backend() (
   cd "$root/prueba/src/backend"
-  ./mvnw -B -ntp clean test org.pitest:pitest-maven:mutationCoverage
+  ./mvnw -B -ntp -Pquality clean test org.pitest:pitest-maven:mutationCoverage
 )
 
 frontend() (
   cd "$root/prueba/src/frontend"
   install
   npm run api:check
+  npm run format:check
   npm run lint
-  npm test
+  # Before the tests: it finds a possibly null value, also in a file that nothing uses.
   npm run build
+  npm test
 )
 
 # A copy of the application of its own, without data before and gone afterwards.
