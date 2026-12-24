@@ -8,7 +8,7 @@ Authentication is out of scope for the client, but NFR1 needs a reliable author 
 
 ## Decision
 
-Authorization Code with PKCE. Keycloak locally, one role `agent`. The API only validates tokens. It is built after R01-R07, as E04. Until then the agent is a configuration value of the API, never something the request says.
+Authorization Code with PKCE. Keycloak locally, one role `agent`. The API only validates tokens. It is built after R01-R07, in three stories: E18 (Keycloak), E19 (the page) and E04 (the API). Until then the agent is a configuration value of the API, never something the request says.
 
 ## Rejected
 
@@ -21,7 +21,8 @@ Authorization Code with PKCE. Keycloak locally, one role `agent`. The API only v
 
 ## Consequences
 
-- Changing provider is configuration
+- Changing provider is configuration. The API reads `sub`, `name` and a flat claim `roles`
+- Keycloak has its database in memory: nothing to keep or migrate, but a restart ends all sessions
 - The token is in the memory of the browser, so a reload asks Keycloak again
 - At level 1 a review as another agent needs a restart with another agent
 
