@@ -12,7 +12,7 @@ class QuoteResponseTest {
     @Test
     void R01_AC1_a_quote_response_copies_its_review_reasons() {
         var reasons = new ArrayList<QuoteResponse.ReviewReason>();
-        var response = new QuoteResponse(null, null, null, null, null, null, null, null, null, null, reasons);
+        var response = new QuoteResponse(null, null, null, null, null, null, null, null, null, null, reasons, null);
 
         reasons.add(new QuoteResponse.ReviewReason("code", "threshold"));
 
