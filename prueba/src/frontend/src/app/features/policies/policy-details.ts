@@ -4,13 +4,7 @@ import type { ReferenceData } from '../../core/reference-data/reference-data';
 import { AmountPipe } from '../../shared/amount.pipe';
 import { DayPipe } from '../../shared/day.pipe';
 import type { Policy } from './policies-api';
-import { MOVEMENT_TEXTS } from './policy-texts';
-
-const STATUS_TEXTS: Record<Policy['status'], string> = {
-  ACTIVE: 'Active',
-  CANCELLED: 'Cancelled',
-  EXPIRED: 'Expired',
-};
+import { MOVEMENT_TEXTS, STATUS_TEXTS } from './policy-texts';
 
 @Component({
   selector: 'app-policy-details',
