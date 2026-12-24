@@ -31,6 +31,13 @@ spring:
     # Stories built in parallel can merge an older migration after a newer one.
     out-of-order: true
 
+northgate:
+  time-zone: ${NORTHGATE_TIME_ZONE:Europe/Madrid}
+  # The agent until there is a login.
+  agent:
+    id: ${NORTHGATE_AGENT_ID:agent-a}
+    name: ${NORTHGATE_AGENT_NAME:Agent A}
+
 logging:
   structured:
     format:

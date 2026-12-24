@@ -1,0 +1,43 @@
+package com.northgate.quoting.controller;
+
+import com.northgate.quoting.request.CreateQuoteRequest;
+import com.northgate.quoting.response.QuoteResponse;
+import com.northgate.quoting.service.CreateQuote;
+import com.northgate.quoting.service.GetQuote;
+import jakarta.validation.Valid;
+import java.net.URI;
+import java.util.UUID;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping(QuoteController.PATH)
+class QuoteController {
+
+    static final String PATH = "/api/v1/quotes";
+
+    private final CreateQuote createQuote;
+    private final GetQuote getQuote;
+
+    QuoteController(CreateQuote createQuote, GetQuote getQuote) {
+        this.createQuote = createQuote;
+        this.getQuote = getQuote;
+    }
+
+    /** {@code Location} has no host: behind Nginx the API does not know the one of the browser. */
+    @PostMapping
+    ResponseEntity<QuoteResponse> create(@Valid @RequestBody CreateQuoteRequest request) {
+        QuoteResponse quote = QuoteResponse.of(createQuote.create(request.toDomain()));
+        return ResponseEntity.created(URI.create(PATH + "/" + quote.id())).body(quote);
+    }
+
+    @GetMapping("/{quoteId}")
+    QuoteResponse open(@PathVariable UUID quoteId) {
+        return QuoteResponse.of(getQuote.byId(quoteId));
+    }
+}

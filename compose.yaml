@@ -34,6 +34,9 @@ services:
     environment:
       DB_HOST: db
       DB_PASSWORD: ${DB_PASSWORD:-}
+      NORTHGATE_TIME_ZONE: ${NORTHGATE_TIME_ZONE:-Europe/Madrid}
+      NORTHGATE_AGENT_ID: ${NORTHGATE_AGENT_ID:-agent-a}
+      NORTHGATE_AGENT_NAME: ${NORTHGATE_AGENT_NAME:-Agent A}
     depends_on:
       db:
         condition: service_healthy

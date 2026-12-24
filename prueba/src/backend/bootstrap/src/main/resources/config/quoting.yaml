@@ -1,0 +1,4 @@
+northgate:
+  quoting:
+    validity-days: 30
+    max-start-days-ahead: 60
