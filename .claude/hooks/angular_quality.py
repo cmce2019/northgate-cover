@@ -49,35 +49,43 @@ def problems(tree, names):
     return text
 
 
-def edited(event):
-    path = Path(os.path.realpath(os.path.join(event.get("cwd", "."), event.get("tool_input", {}).get("file_path") or "")))
-    tree = git(path.parent, "rev-parse", "--show-toplevel")
-    if not tree or Path(tree) not in path.parents:
-        return ""
-    name = path.relative_to(tree).as_posix()
-    return problems(Path(tree), [name] if ours(Path(tree), name) else [])
-
-
-def finished(event):
+def developer_changes(event):
+    """The worktree of a developer that wants to finish, and the files it changed. Also used by java_quality.py."""
     # stop_hook_active: it was already told once. It must be able to report that it is blocked.
     if event.get("stop_hook_active") or not str(event.get("agent_type", "")).endswith("developer"):
-        return ""
+        return None, []
     root = Path(os.environ["CLAUDE_PROJECT_DIR"])
     transcript = Path(event.get("agent_transcript_path") or "")
     if not transcript.is_file():
-        return ""
+        return None, []
     # The worktree it was given is the one it names most.
     seen = collections.Counter(re.findall(r"\.worktrees/([\w-]+)", transcript.read_text(encoding="utf-8")))
     tree = root / ".worktrees" / seen.most_common(1)[0][0] if seen else root
     if not tree.is_dir():
-        return ""
+        return None, []
     base = git(tree, "merge-base", "main", "HEAD") or "HEAD"
     names = git(tree, "diff", "--name-only", base) + "\n" + git(tree, "ls-files", "--others", "--exclude-standard")
-    return problems(tree, sorted({n for n in names.split("\n") if ours(tree, n)}))
+    return tree, sorted(set(names.split()))
 
 
-if __name__ == "__main__":
-    found = {"edit": edited, "finish": finished}[sys.argv[1]](json.load(sys.stdin))
+def edited_file(event):
+    """The repository or worktree of the file that was edited, and its name there."""
+    path = Path(os.path.realpath(os.path.join(event.get("cwd", "."), event.get("tool_input", {}).get("file_path") or "")))
+    tree = git(path.parent, "rev-parse", "--show-toplevel")
+    if not tree or Path(tree) not in path.parents:
+        return None, []
+    return Path(tree), [path.relative_to(tree).as_posix()]
+
+
+def main(check):
+    """check(tree, names, mode) returns the text for the agent, empty when everything is right."""
+    mode = sys.argv[1]
+    tree, names = {"edit": edited_file, "finish": developer_changes}[mode](json.load(sys.stdin))
+    found = check(tree, names, mode) if tree else ""
     if found:
         print(found, file=sys.stderr)
         sys.exit(2)
+
+
+if __name__ == "__main__":
+    main(lambda tree, names, mode: problems(tree, [n for n in names if ours(tree, n)]))
