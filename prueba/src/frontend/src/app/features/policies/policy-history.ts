@@ -2,13 +2,14 @@ import { Component, input } from '@angular/core';
 import { AmountPipe } from '../../shared/amount.pipe';
 import { DateTimePipe } from '../../shared/date-time.pipe';
 import { DayPipe } from '../../shared/day.pipe';
+import { HyphenBreaks } from '../../shared/hyphen-breaks';
 import { ScrollShadow } from '../../shared/scroll-shadow';
 import type { Policy } from './policies-api';
 import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
 
 @Component({
   selector: 'app-policy-history',
-  imports: [AmountPipe, DateTimePipe, DayPipe, ScrollShadow],
+  imports: [AmountPipe, DateTimePipe, DayPipe, HyphenBreaks, ScrollShadow],
   template: `
     <div class="card">
       <h2 id="versions-heading">Versions</h2>
@@ -60,8 +61,8 @@ import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS } from './policy-texts';
                   <td>{{ movementTexts[movement.type] }}</td>
                   <td class="date">{{ movement.effectiveDate | day }}</td>
                   <td class="amount">{{ movement.amount | amount }}</td>
-                  <!-- Bound, so that no space of the template shows next to the line breaks of the reason. -->
-                  <td class="reason" [textContent]="movement.reason"></td>
+                  <!-- Written by the directive: no space of the template shows next to the line breaks of the reason. -->
+                  <td class="reason" [appHyphenBreaks]="movement.reason"></td>
                   <td>{{ movement.recordedBy.name }}</td>
                   <td>{{ movement.recordedAt | dateTime }}</td>
                 </tr>
