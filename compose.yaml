@@ -1,3 +1,69 @@
+# Started by run.sh, which gives the project name, the port, the image tag and the password.
 services:
   db:
     image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    user: postgres
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    volumes:
+      - db-data:/var/lib/postgresql
+    environment:
+      POSTGRES_DB: northgate
+      POSTGRES_USER: northgate
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-}
+    healthcheck:
+      # Over TCP: the temporary server of the first start listens only on the socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "northgate", "-d", "northgate"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
+
+  api:
+    image: northgate-api:${IMAGE_TAG:-local}
+    build: prueba/src/backend
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 512m
+    deploy:
+      replicas: 2
+    environment:
+      DB_HOST: db
+      DB_PASSWORD: ${DB_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 1s
+
+  web:
+    image: northgate-web:${IMAGE_TAG:-local}
+    build: prueba/src/frontend
+    read_only: true
+    tmpfs:
+      - /tmp
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      # Through the proxy: healthy means that the first request of a user already works.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
+
+volumes:
+  db-data:
