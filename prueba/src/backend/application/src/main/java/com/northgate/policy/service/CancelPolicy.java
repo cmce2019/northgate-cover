@@ -5,6 +5,7 @@ import com.northgate.policy.model.MovementId;
 import com.northgate.policy.model.PolicyId;
 import com.northgate.policy.port.CurrentAgent;
 import com.northgate.policy.port.IdGenerator;
+import com.northgate.policy.port.OperationLog;
 import com.northgate.policy.result.Changed;
 import org.springframework.stereotype.Service;
 
@@ -12,7 +13,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class CancelPolicy {
 
-    private static final String OPERATION = "CANCEL_POLICY";
+    private static final OperationLog.Operation OPERATION = OperationLog.Operation.CANCEL_POLICY;
 
     private final ChangeTransactions transactions;
     private final CurrentAgent agent;

@@ -1,6 +1,7 @@
 package com.northgate.policy.service;
 
 import com.northgate.policy.port.CurrentAgent;
+import com.northgate.policy.port.OperationLog;
 import com.northgate.policy.result.Issued;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.ViolationKind;
@@ -12,7 +13,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class IssuePolicy {
 
-    private static final String OPERATION = "ISSUE_POLICY";
+    private static final String OPERATION = OperationLog.Operation.ISSUE_POLICY.name();
 
     private final IssueTransactions transactions;
     private final CurrentAgent agent;

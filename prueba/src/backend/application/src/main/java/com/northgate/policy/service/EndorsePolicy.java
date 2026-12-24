@@ -5,6 +5,7 @@ import com.northgate.policy.model.MovementId;
 import com.northgate.policy.model.PolicyId;
 import com.northgate.policy.port.CurrentAgent;
 import com.northgate.policy.port.IdGenerator;
+import com.northgate.policy.port.OperationLog;
 import com.northgate.policy.result.Changed;
 import com.northgate.rating.contract.PremiumRating;
 import org.springframework.stereotype.Service;
@@ -13,7 +14,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class EndorsePolicy {
 
-    private static final String OPERATION = "ENDORSE_POLICY";
+    private static final OperationLog.Operation OPERATION = OperationLog.Operation.ENDORSE_POLICY;
 
     private final ChangeTransactions transactions;
     private final CurrentAgent agent;

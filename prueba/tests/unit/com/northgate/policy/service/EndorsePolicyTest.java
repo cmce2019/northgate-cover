@@ -53,6 +53,7 @@ class EndorsePolicyTest {
     private final List<String> calls = new ArrayList<>();
     private RuntimeException keyFailure;
     private Runnable beforeKeyFailure = () -> {};
+    private final InMemoryOperationLog log = new InMemoryOperationLog();
     private Policy policy;
 
     private final PolicyRepository policies = new PolicyRepository() {
@@ -70,6 +71,7 @@ class EndorsePolicyTest {
         /** As the database does it: the stored policy has the next revision. */
         @Override
         public void save(Policy saved) {
+            assertThat(log.working).as("saved in a transaction of the log").isTrue();
             calls.add("save");
             stored.put(saved.id(), revised(saved, saved.revision() + 1));
         }
@@ -104,7 +106,7 @@ class EndorsePolicyTest {
     private final PremiumRating rating = (type, value) -> new RatedPremium(Money.of("1386.00"), applied());
 
     private final EndorsePolicy endorsePolicy = new EndorsePolicy(
-            new ChangeTransactions(policies, keys, agent, CLOCK, MADRID), agent, rating, UUID::randomUUID);
+            new ChangeTransactions(log, policies, keys, agent, CLOCK, MADRID), agent, rating, UUID::randomUUID);
 
     private static AppliedRating applied() {
         return new AppliedRating(BigDecimal.ONE, Money.of("1.00"), BigDecimal.ONE, Money.of("150.00"), true, false);
@@ -231,5 +233,63 @@ class EndorsePolicyTest {
         keyFailure = new DuplicateKeyException("something else");
 
         assertThatThrownBy(() -> endorsePolicy.endorse(command(KEY, 0))).isSameAs(keyFailure);
+    }
+
+    private String line(String rest) {
+        return "ENDORSE_POLICY key=" + KEY + " policy=" + policy.id().value() + rest;
+    }
+
+    private String movementsAfterTheFirst() {
+        return " movements="
+                + stored.get(policy.id()).movements().stream()
+                        .skip(1)
+                        .map(movement -> movement.id().value())
+                        .toList();
+    }
+
+    @Test
+    void S15_AC1_a_change_reports_its_policy_and_only_the_movements_that_it_added() {
+        endorsePolicy.endorse(command(KEY, 0));
+
+        assertThat(stored.get(policy.id()).movements()).hasSizeGreaterThan(1);
+        assertThat(log.lines).containsExactly(line(movementsAfterTheFirst()));
+    }
+
+    @Test
+    void S15_AC2_a_rejected_change_reports_its_policy_and_code() {
+        rejected(command(KEY, 9));
+
+        assertThat(log.lines).containsExactly(line(" POLICY_CHANGED"));
+    }
+
+    @Test
+    void S15_AC4_a_repeated_change_is_a_replay_without_movements() {
+        endorsePolicy.endorse(command(KEY, 0));
+        log.lines.clear();
+
+        endorsePolicy.endorse(command(KEY, 0));
+
+        assertThat(log.lines).containsExactly(line(" replayed"));
+    }
+
+    @Test
+    void S15_AC4_the_second_search_after_a_taken_key_reports_what_it_finds() {
+        keyFailure = new DuplicateKeyException("taken");
+        beforeKeyFailure = () -> records.put(
+                "agent-b" + KEY,
+                new IdempotencyRecord("agent-b", KEY, "ENDORSE_POLICY", "other", policy.id(), Instant.EPOCH));
+
+        rejected(command(KEY, 0));
+
+        assertThat(log.lines).containsExactly(line(""), line(" IDEMPOTENCY_KEY_REUSED"));
+    }
+
+    @Test
+    void S15_AC2_a_second_search_that_finds_nothing_names_no_policy() {
+        keyFailure = new DuplicateKeyException("something else");
+
+        assertThatThrownBy(() -> endorsePolicy.endorse(command(KEY, 0))).isSameAs(keyFailure);
+
+        assertThat(log.lines).containsExactly(line(""), "ENDORSE_POLICY key=" + KEY);
     }
 }
