@@ -317,6 +317,42 @@ input[type='date'].mat-mdc-input-element::-webkit-calendar-picker-indicator {
   cursor: pointer;
 }
 
+/* A box that scrolls sideways has a shadow at each edge with more to see: its scrollbar is often hidden. */
+.more-before,
+.more-after {
+  position: relative;
+}
+
+.more-before::before,
+.more-after::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: 1rem;
+  background: linear-gradient(
+    to var(--side),
+    color-mix(in srgb, var(--mat-sys-scrim) 35%, transparent),
+    transparent
+  );
+  pointer-events: none;
+}
+
+.more-before::before {
+  --side: right;
+  left: 0;
+}
+
+.more-after::after {
+  --side: left;
+  right: 0;
+}
+
+/* Inside the border of a grid and its round corners. */
+app-data-grid.more-after::after {
+  inset: 1px 1px 1px auto;
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;

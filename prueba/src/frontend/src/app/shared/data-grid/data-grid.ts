@@ -38,27 +38,11 @@ import { MODULES, OPTIONS, THEME } from './grid-setup';
       }
     }
   `,
-  host: { '[class.more]': 'more()' },
+  host: { '[class.more-after]': 'more()' },
   styles: `
-    :host {
-      display: block;
-      position: relative;
-    }
+    :host,
     ag-grid-angular {
       display: block;
-    }
-    /* A scrollbar is often hidden until somebody scrolls: the shadow says that there are more columns. */
-    :host(.more)::after {
-      content: '';
-      position: absolute;
-      inset: 1px 1px 1px auto;
-      width: 1rem;
-      background: linear-gradient(
-        to left,
-        color-mix(in srgb, var(--mat-sys-scrim) 35%, transparent),
-        transparent
-      );
-      pointer-events: none;
     }
   `,
 })

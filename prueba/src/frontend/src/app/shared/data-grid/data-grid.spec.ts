@@ -58,10 +58,10 @@ describe('DataGrid', () => {
     });
 
     viewport.dispatchEvent(new Event('scroll'));
-    await vi.waitFor(() => expect(grid.classList).toContain('more'));
+    await vi.waitFor(() => expect(grid.classList).toContain('more-after'));
     viewport.scrollLeft = 110;
     viewport.dispatchEvent(new Event('scroll'));
 
-    await vi.waitFor(() => expect(grid.classList).not.toContain('more'));
+    await vi.waitFor(() => expect(grid.classList).not.toContain('more-after'));
   });
 });
