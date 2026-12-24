@@ -9,6 +9,7 @@ import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.ViolationKind;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -17,6 +18,7 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 class ProblemAdviceTest {
@@ -44,6 +46,12 @@ class ProblemAdviceTest {
 
         @PostMapping("/orders")
         void order(@RequestBody Order order) {}
+
+        @PostMapping("/keyed")
+        void keyed(@RequestHeader("Idempotency-Key") UUID key) {}
+
+        @GetMapping("/headed")
+        void headed(@RequestHeader("Other") String other) {}
     }
 
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new Failing())
@@ -73,5 +81,22 @@ class ProblemAdviceTest {
                 .andExpect(status().is(400))
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.errors[0].field").value("lines[1].colour"));
+    }
+
+    @Test
+    void R02_AC4_a_missing_or_empty_key_is_required() throws Exception {
+        mvc.perform(post("/keyed"))
+                .andExpect(status().is(400))
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
+        mvc.perform(post("/keyed").header("Idempotency-Key", ""))
+                .andExpect(status().is(400))
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
+    }
+
+    @Test
+    void NFR2_AC2_another_missing_header_is_a_request_that_cannot_be_read() throws Exception {
+        mvc.perform(get("/headed"))
+                .andExpect(status().is(400))
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
     }
 }
