@@ -187,7 +187,7 @@ sequenceDiagram
    `CONCURRENT_CHANGE`. The persistence adapter turns a repeated unique key into `DuplicateKeyException`, because Hibernate does not distinguish it.
 4. `ETag` is the aggregate version in quotes, for example `"1"`.
 5. Every wait has a maximum (S13): 3 s for a lock, 5 s for a transaction, 2 s for a connection. Each API instance has 10 connections and runs at
-   most 5 saves at once, so saves that wait for one policy never stop the reads.
+   most 5 saves at once, so saves that wait for one policy never stop the reads. Nginx waits at most 10 s for an instance.
 
 ### Logging
 
@@ -273,8 +273,8 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `./run.sh` | Builds and starts all, waits until healthy, prints the URL, exits 0. Runs again without losing data |
 | `./run.sh stop`, `./run.sh reset` | Stops, or stops and deletes the containers, network, data and images of this copy. Both exit 0 when there is nothing |
 | `./verify.sh architecture` | Clean build, then tests tagged `architecture`. Prints the ARC ID of a broken rule. Needs Docker |
-| `./verify.sh backend` | All Java tests, and PIT on `*.domain.*` with at least 85% |
-| `./verify.sh frontend` | Generated types are current, lint, unit tests, production build |
+| `./verify.sh backend` | Format, likely bugs, length and complexity (E12), then all Java tests, and PIT on `*.domain.*` with at least 85% |
+| `./verify.sh frontend` | Generated types are current, format (E12), lint, production build, unit tests |
 | `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application |
 
 Stories are built at the same time, each in its own worktree. The harness gives each one `HARNESS_SLOT` (1 to 90) and
@@ -350,8 +350,8 @@ Tested on the development machine on 2026-12-23, so that E01 does not have to fi
 | Question | Java | Angular |
 |---|---|---|
 | Are the layers and modules respected? | ArchUnit (E01) | Lint rule on imports (E12) |
-| Is there a likely bug? | Error Prone, and compiler warnings are errors (E12) | Strict TypeScript, strict templates, strict lint (E01, E12) |
-| Is a method too long or complex? | At most 40 lines and complexity 10 (E12) | At most 60 lines and complexity 10 (E12) |
+| Is there a likely bug? | Error Prone, and compiler warnings are errors, except `serial` (E12) | Strict TypeScript, strict templates, strict lint (E01, E12) |
+| Is a method too long or complex? | Checkstyle: at most 40 lines and complexity 10 (E12) | At most 60 lines and complexity 10 (E12) |
 | Is the format the same everywhere? | Spotless (E12) | Prettier (E12) |
 | Do the tests find real errors? | PIT, 85% in `domain` (E01) | The independent reviewer |
 
