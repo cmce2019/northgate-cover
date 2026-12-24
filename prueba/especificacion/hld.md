@@ -94,7 +94,7 @@ depends on it. ArchUnit allows exactly that: `app` may use `application` ports o
 The package `api` of a module is **not** the REST API and not a service layer. It has the few interfaces and records that other modules may use.
 `rating` has no controller and no database, and `policy` has no `api`. The names are examples: a story may choose a better one.
 
-From S21 each layer is a Maven project ([ADR-010](adr/010-one-project-per-layer.md)), so the compiler checks its direction. The packages keep the names of this table:
+From S21 each layer is a Maven project ([ADR-010](adr/010-one-project-per-layer.md)), so the compiler checks its direction. Inside a layer, the classes are in folders by what they are, such as `model`, `error` and `repository` (S21):
 
 | Project | Packages |
 |---|---|

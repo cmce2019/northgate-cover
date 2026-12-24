@@ -17,7 +17,7 @@ maintain and explain this code.
 | `presentation` | Controllers, payloads, filters and the error format | `application`, `domain` |
 | `bootstrap` | The start of the application, its configuration and the adapters without another home, such as the clock and the ids | All |
 
-Inside each project the code is still grouped by module. Packages keep their names, for example `com.northgate.policy.domain`.
+Inside each project the code is grouped by module, and inside each module by what a class is: `model`, `error`, `repository`, `usecase`, `controller` and a few more. The complete list is in S21, and a test checks it. There is no `helpers` or `utils`.
 
 ## Rejected
 
@@ -25,13 +25,14 @@ Inside each project the code is still grouped by module. Packages keep their nam
 |---|---|
 | Layers without modules inside | About 50 files of three areas in one folder, and nothing stops one area from using the tables of another |
 | One project for each module and layer | More than ten projects for one team |
-| New package names | Every file and test changes, and nothing gets safer |
+| All the classes of a layer in one folder | Up to 27 files together, with rules, errors and repositories mixed |
 | An `integration` project now | There is no external system. It is added with the first one |
 
 ## Consequences
 
 - The compiler checks the direction of the layers: the domain cannot see Spring, and a controller cannot see JPA.
 - The compiler does **not** check the limits between modules inside a layer. ArchUnit still does (ARC-3), and keeps every other rule.
+- Some classes that only their own folder could use become public inside their project. The projects and ArchUnit limit who can use them.
 - A change of one feature touches several projects, and the build has more files to maintain.
 
 ## Reconsider when
