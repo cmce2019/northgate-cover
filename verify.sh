@@ -29,10 +29,11 @@ architecture() (
   ./mvnw -B -ntp clean test -Dgroups=architecture
 )
 
-# All Java tests, then mutation testing of the domain.
+# Format, bugs and size of the code, then all Java tests, then mutation testing of the domain. The checks of the code
+# are not part of architecture(): a broken rule there must be reported with its ARC ID.
 backend() (
   cd "$root/prueba/src/backend"
-  ./mvnw -B -ntp clean test org.pitest:pitest-maven:mutationCoverage
+  ./mvnw -B -ntp -Pquality clean test org.pitest:pitest-maven:mutationCoverage
 )
 
 frontend() (
