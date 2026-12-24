@@ -48,7 +48,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-1 | Stories cannot be built in parallel or checked without a running base | E01 |
 | RISK-2 | The author of a movement is not proven | E04 |
 | RISK-3 | Checks pass only on one machine | E05 |
-| RISK-4 | The deployment is tied to Compose | E06 |
+| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09 |
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, measured in S10 |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | E07 |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
@@ -352,13 +352,33 @@ flowchart LR
   S07 --> S15
   S05 --> S11 --> S12
   E01 --> E05
-  E04 --> E06
+  E05 --> E08 --> E09
+  E04 --> E06 --> E09
   E05 --> E07
   S09 --> S10
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, S09, S11 and S12 are level 2, E06, E07 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, S09, S11 and S12 are level 2, E07 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+
+## Environments and releases
+
+Development is Compose. The production-like environment is a local `kind` cluster that only Argo CD changes ([ADR-007](adr/007-gitops.md)).
+
+```mermaid
+flowchart LR
+  PR[Merge to main] --> CI[GitHub Actions<br/>verify.sh]
+  CI -->|the tested images| REG[(Registry ghcr.io)]
+  CI --> REL[Pull request<br/>with the new digests]
+  REL -->|a person merges it| GIT[deploy/overlays/prod<br/>in main]
+  subgraph mac [Mac: cluster northgate-prod]
+    ARGO[Argo CD] --> APP[Nginx, backend, PostgreSQL, Keycloak]
+  end
+  ARGO -.->|reads| GIT
+  APP -.->|pulls| REG
+```
+
+Agents work only in the cluster `northgate`, never in `northgate-prod`, and never push. A person creates the repository and confirms the first run.
 
 ## Accepted limits and risks
 
