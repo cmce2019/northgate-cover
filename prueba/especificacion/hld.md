@@ -54,7 +54,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
 | RISK-8 | A reviewer cannot run or understand the delivery | S08, S09 |
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12 |
-| RISK-10 | A check fails for a reason that is not the code, such as a taken port | E15 |
+| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
 
 ## Backend
@@ -314,7 +314,8 @@ Stories are built at the same time, each in its own worktree. The harness gives 
   parallel story may be using it, and never its own slot, because `reset` would delete the data of a person who is using the application. It
   removes its copies at the end, also after a failure.
 - Each copy has its own PostgreSQL container and volume. Integration tests use Testcontainers with random ports. Only
-  `PostgresContainers` creates their database (E15): it tries a start up to three times, each with another port. A test is never retried.
+  `PostgresContainers` creates their database (E15): it tries a start up to three times, each with another port. A start counts only when the
+  database answers on its port (E17). A test is never retried.
 - The database password is random, created on the first run in `.local/<project>.env`, which Git ignores. If the volume exists and the file
   does not, `run.sh` deletes nothing: it exits 1 and says that `./run.sh reset` deletes the data. Only `reset` deletes data of `run.sh`.
 - Clean build in `architecture`: evals apply and remove files in one folder, and an old `.class` file would hide the change.
@@ -401,6 +402,10 @@ flowchart LR
   E01 --> E05
   E01 --> E12
   E03 --> E15
+  E15 --> E17
+  E01 --> E16
+  S04 --> S17
+  S07 --> S17
   E05 --> E08 --> E09
   E05 --> E14
   E04 --> E06 --> E09 --> E10 --> E11
@@ -410,7 +415,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11 and S12 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12 and S17 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
@@ -456,6 +461,8 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | No verified author until E04 | Authentication is out of scope. Priority set in `decisions.md` |
 | In a default run nobody can approve a quote that needs review, until E04 | A restart with another agent does it (A19). The README says how |
 | Criteria that need another date, such as an expired quote, are tested through the API and in component tests, not in the browser | `testing.md` asks for the browser. A way to change the date of the running application would be a bigger risk |
+| After a database restart, for up to about 10 s one API instance can answer 503 while the other already works | Each one finds the database again by itself, and nothing is lost (E16) |
+| With Colima, Ryuk (the cleanup container of Testcontainers) or a container of `NginxErrorsTest` can get a port that a Mac program has, and the checks fail | Rare and loud, never a false pass. Testcontainers offers no retry for Ryuk (E17) |
 | Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
 | Agents behind one internet address share the limit of 50 requests per second | Enough for normal use of one office. After E04 the limit can be per agent |
 | While one policy is stuck, saves of other policies on the same API instance may get `SERVICE_UNAVAILABLE` for a few seconds | Reads keep working, nothing is lost, and the same request can be sent again. A queue per policy would be more complex |
