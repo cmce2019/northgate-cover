@@ -285,4 +285,29 @@ describe('QuotePage', () => {
 
     expect(pending.cancelled).toBe(true);
   });
+
+  it('S06_AC1_an_address_that_is_not_an_id_is_an_unknown_quote', () => {
+    route.next(convertToParamMap({ id: 'abc' }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([apiErrorInterceptor])),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { paramMap: route } },
+      ],
+    });
+    const fixture = TestBed.createComponent(QuotePage);
+    fixture.detectChanges();
+
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/quotes/abc')
+      .flush({ code: 'VALIDATION_FAILED' }, { status: 400, statusText: 'x' });
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('[role=alert]')?.textContent?.trim()).toBe(
+      'This quote does not exist.',
+    );
+    expect(page.querySelector('button')).toBeNull();
+  });
 });
