@@ -71,7 +71,8 @@ class PolicyTest {
         assertThat(policy.createdAt()).isEqualTo(NOW);
         assertThat(policy.cancelledFrom()).isEmpty();
         assertThat(policy.revision()).isZero();
-        assertThat(policy.versions()).containsExactly(new PolicyVersion(1, Money.of("300000.00"), PREMIUM, START));
+        assertThat(policy.versions())
+                .containsExactly(new PolicyVersion(1, Money.of("300000.00"), PREMIUM, START, false));
     }
 
     @Test
@@ -135,9 +136,9 @@ class PolicyTest {
 
     @Test
     void R02_AC1_the_version_in_force_is_the_latest_that_has_taken_effect() {
-        var first = new PolicyVersion(1, Money.of("300000.00"), PREMIUM, START);
-        var second = new PolicyVersion(2, Money.of("400000.00"), PREMIUM, START.plusDays(5));
-        var third = new PolicyVersion(3, Money.of("500000.00"), PREMIUM, START.plusDays(5));
+        var first = new PolicyVersion(1, Money.of("300000.00"), PREMIUM, START, false);
+        var second = new PolicyVersion(2, Money.of("400000.00"), PREMIUM, START.plusDays(5), false);
+        var third = new PolicyVersion(3, Money.of("500000.00"), PREMIUM, START.plusDays(5), false);
         Policy policy = stored(null, List.of(first, second, third));
 
         assertThat(policy.versionInForceOn(START.plusDays(4))).contains(first);

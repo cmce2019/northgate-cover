@@ -18,7 +18,7 @@ import java.util.function.Supplier;
 public final class Policy {
 
     private final Header header;
-    private final LocalDate cancelledFrom;
+    private LocalDate cancelledFrom;
     private final List<PolicyVersion> versions;
     private final List<PremiumMovement> movements;
     private final long revision;
@@ -46,7 +46,7 @@ public final class Policy {
             Supplier<MovementId> movementIds) {
         Term term = Term.startingOn(quote.startDate());
         var header = new Header(id, number, quote.quoteId(), quote.businessName(), quote.businessType(), term, now);
-        var version = new PolicyVersion(1, quote.insuredValue(), quote.premium(), term.start());
+        var version = new PolicyVersion(1, quote.insuredValue(), quote.premium(), term.start(), false);
         var issue = new PremiumMovement(
                 movementIds.get(),
                 MovementType.ISSUE,
@@ -89,7 +89,8 @@ public final class Policy {
             PremiumRating rating) {
         requireActive(today);
         PolicyVersion newest = versions.getLast();
-        requireDateOfAChange(effectiveDate, today, newest);
+        requireDateInTerm(effectiveDate, today);
+        requireNotBefore(effectiveDate, newest);
         if (insuredValue.compareTo(newest.insuredValue()) == 0) {
             throw new InsuredValueUnchanged();
         }
@@ -103,8 +104,57 @@ public final class Policy {
                 reason,
                 author,
                 now);
-        versions.add(new PolicyVersion(newest.number() + 1, insuredValue, premium, effectiveDate));
+        versions.add(new PolicyVersion(newest.number() + 1, insuredValue, premium, effectiveDate, false));
         movements.add(movement);
+    }
+
+    /**
+     * Ends the cover: the date is the first day without it. Endorsements which take effect after the date are reversed,
+     * newest first, and then the premium in force on the date is refunded for the days left.
+     *
+     * @throws com.northgate.shared.BusinessRuleViolation the first rule that the change breaks
+     */
+    public void cancel(
+            LocalDate effectiveDate,
+            String reason,
+            Agent author,
+            Instant now,
+            LocalDate today,
+            Supplier<MovementId> movementIds) {
+        requireActive(today);
+        requireDateInTerm(effectiveDate, today);
+        // Before the reversals and the date of the cancellation: both change which version is in force.
+        Money annual = versionInForceOn(effectiveDate).orElseThrow().premium().annualPremium();
+        for (int index = versions.size() - 1; index >= 0; index--) {
+            PolicyVersion version = versions.get(index);
+            if (version.effectiveFrom().isAfter(effectiveDate)) {
+                PremiumMovement endorsement = recordedWith(version);
+                versions.set(index, version.asReversed());
+                movements.add(new PremiumMovement(
+                        movementIds.get(),
+                        MovementType.ENDORSEMENT,
+                        endorsement.effectiveDate(),
+                        endorsement.amount().negate(),
+                        "Reversal of the endorsement from " + endorsement.effectiveDate() + " (version "
+                                + version.number() + "): " + reason,
+                        author,
+                        now));
+            }
+        }
+        movements.add(new PremiumMovement(
+                movementIds.get(),
+                MovementType.CANCELLATION,
+                effectiveDate,
+                term().proRata(annual, effectiveDate).negate(),
+                reason,
+                author,
+                now));
+        cancelledFrom = effectiveDate;
+    }
+
+    /** While a policy is not cancelled, version n and movement n are recorded together. */
+    private PremiumMovement recordedWith(PolicyVersion version) {
+        return movements.get(version.number() - 1);
     }
 
     private void requireActive(LocalDate today) {
@@ -117,12 +167,16 @@ public final class Policy {
         }
     }
 
-    /** Within the term, not in the past and not before the change that was made last. */
-    private void requireDateOfAChange(LocalDate date, LocalDate today, PolicyVersion newest) {
+    /** Within the term and not in the past. */
+    private void requireDateInTerm(LocalDate date, LocalDate today) {
         LocalDate first = today.isAfter(term().start()) ? today : term().start();
         if (date.isBefore(first) || date.isAfter(term().end())) {
             throw new EffectiveDateOutOfRange(first, term().end());
         }
+    }
+
+    /** Not before the change that was made last. */
+    private static void requireNotBefore(LocalDate date, PolicyVersion newest) {
         if (date.isBefore(newest.effectiveFrom())) {
             throw new ChangeBeforeLatest(newest.effectiveFrom());
         }

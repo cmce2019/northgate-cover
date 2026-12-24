@@ -104,7 +104,8 @@ final class PolicyEntityMapper {
                 row.number,
                 new Money(row.insuredValue),
                 new RatedPremium(new Money(row.annualPremium), applied),
-                row.effectiveFrom);
+                row.effectiveFrom,
+                false);
     }
 
     private static PremiumMovement toMovement(PremiumMovementEntity row) {
