@@ -6,7 +6,7 @@ import { day } from '../quotes/quotes';
 import { answerOf, expectProblem, UNAVAILABLE_MESSAGE, type Answer } from './problem';
 import { logTests } from './own-copy-logs';
 import { answersOf } from './many-requests';
-import { CLIENT, DISCOVERY, login, OIDC, passwordsOf } from '../login/login';
+import { CLIENT, DISCOVERY, expectDiscovery, login, OIDC, passwordsOf } from '../login/login';
 
 // These tests use up the request limit, and freeze and stop containers, so they start a copy that no other test uses.
 // Slot + 100 and + 200 belong to the tests of run.sh, which can run at the same time.
@@ -256,6 +256,8 @@ test('E18_AC8 with Keycloak frozen only the login gives 503, and it works again 
 
 // After the test above, which leaves both limits unused.
 test('E18_AC8 requests to the API never use up the limit of the login', async () => {
+  // Without a login server, the page would answer 200 at this address.
+  await expectDiscovery(URL_OF_COPY);
   await expectOwnLimit('/api/v1/health', DISCOVERY);
 });
 
