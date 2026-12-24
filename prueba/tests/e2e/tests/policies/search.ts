@@ -82,7 +82,7 @@ export class SearchPage {
 
   /** The rows on the page are the answer to this search. */
   async expectRows(q: string, status: string | null = null, page = 0): Promise<void> {
-    await expect(this.main.getByRole('cell', {name: `${nameOf({q, status, page})} row 1`, exact: true})).toBeVisible();
+    await expect(this.main.getByRole('gridcell', {name: `${nameOf({q, status, page})} row 1`, exact: true})).toBeVisible();
   }
 
   /** The text of the chosen option. */

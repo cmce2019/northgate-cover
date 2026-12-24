@@ -4,7 +4,8 @@ import {issueButton} from '../policies/policies';
 import {day, detail, QuoteForm} from '../quotes/quotes';
 import {measure} from './measure';
 import {
-  dataRows, doubleText, header, LIST_OF_QUOTES, LISTS, LONG_NAME, openList, openView, PHONE, SEARCH, settled, SIZES, VIEWS,
+  dataRows, doubleText, header, LIST_OF_QUOTES, LISTS, LONG_NAME, NEW_QUOTE, openList, openView, PHONE, SEARCH, settled, SIZES,
+  VIEWS,
 } from './pages';
 
 const NOTHING_LOST = {sideways: 0, hidden: [], overlaps: []};
@@ -49,6 +50,37 @@ for (const list of LISTS) {
     const missing = expected.filter((text) => hidden.includes(`"${text.slice(0, 40)}"`));
     expect(missing).toEqual([]);
   });
+}
+
+/** The options that a closed `select` would cut, with the pixels that they need and have. */
+async function cutOptions(page: Page): Promise<string[]> {
+  const lists = page.getByRole('main').locator('select');
+  await expect(lists).toHaveCount(1);
+  return lists.evaluate((element) => {
+    const list = element as HTMLSelectElement;
+    return Array.from(list.options, ({text}) => {
+      // The browser draws the text, so nothing can measure it. A copy with only this option and no limit is as wide as it needs.
+      const copy = list.cloneNode() as HTMLSelectElement;
+      copy.add(new Option(text));
+      copy.style.cssText = 'position: absolute; width: max-content; min-width: 0; max-width: none; height: auto; min-height: 0; max-height: none';
+      list.after(copy);
+      const [needs, has] = [copy, list].map((one) => one.getBoundingClientRect());
+      copy.remove();
+      return needs.width > has.width + 0.5 || needs.height > has.height + 0.5
+        ? `${text}: ${needs.width} x ${needs.height} in ${has.width} x ${has.height}` : '';
+    }).filter(Boolean);
+  });
+}
+
+// Only with the text at 200% may a closed select cut its option.
+for (const size of SIZES) {
+  for (const view of [LIST_OF_QUOTES, NEW_QUOTE, SEARCH]) {
+    test(`S18_AC4 ${view.name}, ${size.width} px: the closed select shows each of its options whole`, async ({page}) => {
+      await page.setViewportSize(size);
+      await openView(page, view);
+      expect(await cutOptions(page)).toEqual([]);
+    });
+  }
 }
 
 /** What a click must reach to use the control. For a field it is the outlined box of Material around it. */

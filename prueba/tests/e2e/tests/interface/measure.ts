@@ -12,7 +12,7 @@ export type Measured = {
 /**
  * Looks at every text and control by its position, because a box can cut its content without having anything to scroll.
  * `inside` limits it to one element, and `scrollBoxes: false` leaves the boxes with a scroll of their own, such as the
- * grid, as they are. The text that a native `select` shows is not measured: the browser draws it.
+ * grid, as they are. The text that a native `select` shows is not measured here: the browser draws it.
  */
 export function measure(page: Page, {inside = 'body', scrollBoxes = true} = {}): Promise<Measured> {
   return page.evaluate(async ({inside, scrollBoxes}) => {

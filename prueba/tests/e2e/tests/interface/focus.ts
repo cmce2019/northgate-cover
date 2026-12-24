@@ -9,7 +9,7 @@ export async function rememberUnfocused(page: Page): Promise<void> {
     const still = new CSSStyleSheet();
     still.replaceSync('*, *::before, *::after { transition: none !important; animation: none !important; }');
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
-    type Look = {outline: string; borders: string[]; shadow: string};
+    type Look = {element: Element; outline: string; inside: boolean; borders: string[]};
     const look = (element: Element): Look[] => {
       // The border of a field of Material is in the box around it.
       const box = element.closest('.mat-mdc-text-field-wrapper');
@@ -22,9 +22,10 @@ export async function rememberUnfocused(page: Page): Promise<void> {
         });
         const outlined = drawn && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
         return {
+          element: one,
           outline: outlined ? `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}` : '',
+          inside: parseFloat(style.outlineOffset) < 0,
           borders: sides,
-          shadow: drawn ? style.boxShadow : 'none',
         };
       }));
     };
@@ -56,9 +57,9 @@ export async function rememberUnfocused(page: Page): Promise<void> {
       const {backgroundColor} = getComputedStyle(element);
       return channels(backgroundColor)[3] > 250 ? backgroundColor : behind(element.parentElement);
     };
-    /** WCAG 2.1 asks 3 to 1 for the mark of the focus. */
-    const stands = (colour: string, element: Element) => {
-      const [bright, dark] = [light(colour), light(behind(element.parentElement))].sort((one, other) => other - one);
+    /** WCAG 2.1 asks 3 to 1 for the mark of the focus. A shadow or a new background is not a mark. */
+    const stands = (colour: string, around: Element | null) => {
+      const [bright, dark] = [light(colour), light(behind(around))].sort((one, other) => other - one);
       return channels(colour)[3] > 200 && (bright + 0.05) / (dark + 0.05) >= 3;
     };
     const colourOf = (line: string) => line.replace(/^\S+ \S+ /, '');
@@ -78,10 +79,12 @@ export async function rememberUnfocused(page: Page): Promise<void> {
       }
       const old = before.get(element);
       const marked = look(element).some((now, index) => {
-        const then = old?.[index] ?? {outline: '', borders: [], shadow: 'none'};
-        return (now.outline !== then.outline && now.outline !== '' && (/ auto /.test(now.outline) || stands(colourOf(now.outline), element)))
-          || now.borders.some((border, side) => border !== '' && border !== then.borders[side] && stands(colourOf(border), element))
-          || (now.shadow !== then.shadow && now.shadow !== 'none');
+        const then = old?.[index] ?? {outline: '', borders: []};
+        // An outline with a negative offset is drawn over the element, and not around it.
+        const around = now.inside ? now.element : element.parentElement;
+        return (now.outline !== then.outline && now.outline !== '' && (/ auto /.test(now.outline) || stands(colourOf(now.outline), around)))
+          || now.borders.some((border, side) => border !== '' && border !== then.borders[side]
+            && stands(colourOf(border), element.parentElement));
       });
       return marked ? 'seen' : `${name} looks as without the focus`;
     }});

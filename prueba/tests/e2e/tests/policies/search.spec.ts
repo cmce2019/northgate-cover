@@ -62,7 +62,7 @@ test('R06_AC1 the search shows the data of each policy and has a link to create 
   const rows = search.main.getByRole('row').filter({has: page.getByRole('link')});
   await expect(rows).toHaveCount(3);
   for (const [index, text] of Object.values(STATUS_TEXTS).entries()) {
-    await expect(rows.nth(index).getByRole('cell').or(rows.nth(index).getByRole('rowheader'))).toHaveText(
+    await expect(rows.nth(index).getByRole('gridcell')).toHaveText(
       [items[index].number, items[index].businessName, 'Retail shop', text, '23 Dec 2026', '22 Dec 2027']);
     await expect(rows.nth(index).getByRole('link', {name: items[index].number, exact: true}))
       .toHaveAttribute('href', `/policies/${items[index].id}`);
