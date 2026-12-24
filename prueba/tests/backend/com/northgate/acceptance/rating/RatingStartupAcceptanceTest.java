@@ -3,6 +3,7 @@ package com.northgate.acceptance.rating;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import com.northgate.acceptance.Postgres;
 import com.northgate.app.NorthgateApplication;
 import com.northgate.rating.api.BusinessType;
 import com.northgate.rating.api.PremiumRating;
@@ -11,7 +12,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse.BodyHandlers;
-import java.time.Duration;
 import java.util.Arrays;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -21,9 +21,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** The whole API with its own database, so that a wrong rate is the only possible reason not to start. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -31,19 +29,11 @@ class RatingStartupAcceptanceTest {
 
     private static final String OFFICE = "northgate.rating.rates-per-thousand.office";
 
-    private static GenericContainer<?> database;
+    private static PostgreSQLContainer database;
 
     @BeforeAll
     static void startDatabase() {
-        String image = System.getProperty("postgres.image");
-        assertThat(image).as("system property postgres.image, set by Surefire").isNotBlank();
-        database = new GenericContainer<>(DockerImageName.parse(image))
-                .withEnv("POSTGRES_USER", "rating")
-                .withEnv("POSTGRES_PASSWORD", "rating")
-                .withEnv("POSTGRES_DB", "rating")
-                .withExposedPorts(5432)
-                .waitingFor(Wait.forLogMessage(".*database system is ready to accept connections.*\\s", 2)
-                        .withStartupTimeout(Duration.ofMinutes(2)));
+        database = Postgres.create();
         database.start();
     }
 
@@ -95,10 +85,9 @@ class RatingStartupAcceptanceTest {
     private static String[] arguments(String... extra) {
         String[] common = {
             "--server.port=0",
-            "--spring.datasource.url=jdbc:postgresql://" + database.getHost() + ":" + database.getMappedPort(5432)
-                    + "/rating",
-            "--spring.datasource.username=rating",
-            "--spring.datasource.password=rating"
+            "--spring.datasource.url=" + database.getJdbcUrl(),
+            "--spring.datasource.username=" + database.getUsername(),
+            "--spring.datasource.password=" + database.getPassword()
         };
         String[] all = Arrays.copyOf(common, common.length + extra.length);
         System.arraycopy(extra, 0, all, common.length, extra.length);
