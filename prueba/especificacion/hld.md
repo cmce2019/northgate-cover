@@ -97,6 +97,10 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
 - `Quote.create` and `Policy.endorse` receive the `PremiumRating` interface, not a premium, and call it only after their own checks of
   state and dates. `rate` rejects a value outside the limits, so calling it earlier would return the wrong error. The use case passes
   the interface and never calls it.
+- `Policy.cancel(date, ...)` adds one movement for each endorsement dated after `date`, newest first: type `ENDORSEMENT`, the opposite amount, the
+  same effective date. Then it adds the `CANCELLATION` movement, from the premium of `versionInForceOn(date)`. It never recalculates the
+  reversed amounts, and never removes a version or movement. All of it is one change of the aggregate and one transaction.
+- A version is reversed when the policy is cancelled from a date before its `effectiveFrom`. This is calculated, not stored.
 - Proportional amounts start from annual premiums already rounded to two decimals. They multiply first and divide once: `amount x days remaining / days in term`, `HALF_UP`, two decimals.
 - `reference/DomainReference.java` gives the expected results. It is an example, not product code.
 

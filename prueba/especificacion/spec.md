@@ -97,17 +97,20 @@ shows the message of that code. "Today" is the business date in `Europe/Madrid`.
 |---|---|
 | R04_AC1 | The policy of R03_AC1, cancelled with 100 of 365 days left: `CANCELLATION` movement `-379.73`, status `CANCELLED` |
 | R04_AC2 | Cancelling a 630.00 policy on its term start gives `-630.00`. On the last of 365 days it gives `-1.73` |
-| R04_AC3 | The dates of R03_AC3 and R03_AC5 apply, with the same errors |
+| R04_AC3 | The dates of R03_AC3 apply, with the same error. A cancellation is never rejected with `CHANGE_BEFORE_LATEST` |
 | R04_AC4 | Endorsing or cancelling a cancelled policy is rejected with `POLICY_CANCELLED`. The page offers neither action |
 | R04_AC5 | With a future effective date the status is `CANCELLED` at once, the page shows the date, and the premium stays in force until the day before it |
 | R04_AC6 | Reason, `If-Match` and `Idempotency-Key` behave as in R03_AC4, R03_AC7 and R03_AC8. An expired policy is rejected with `POLICY_EXPIRED` |
+| R04_AC7 | Retail, 300,000, with an endorsement to 600,000 scheduled with 182 of 365 days left, cancelled with 200 days left: adds an `ENDORSEMENT` movement `-376.96` and a `CANCELLATION` movement `-345.21`. All movements add up to `284.79`. The two existing movements do not change |
+| R04_AC8 | As R04_AC7, with a second endorsement back to 300,000 scheduled with 100 days left (`-207.12`): the reversals are `207.12` and then `-376.96`, the refund is `-345.21`, the total is `284.79`. An endorsement dated on the cancellation date is not reversed: its premium is the one refunded |
+| R04_AC9 | Before confirming, the page says that scheduled endorsements will be reversed. A reversal has the effective date of the endorsement it reverses, and its reason names that endorsement and the cancellation reason. If one part fails, nothing is stored |
 
 ### R05 History
 
 | ID | Criterion |
 |---|---|
 | R05_AC1 | After R03_AC1 and R04_AC1 the page shows 2 versions and 3 movements in order: issue `630.00`, endorsement `376.96`, cancellation `-379.73`, each with type, effective date and amount |
-| R05_AC2 | The premium in force is the one of the version valid today. A version that starts later is shown separately with its date |
+| R05_AC2 | The premium in force is the one of the version valid today. A version that starts later is shown separately with its date. A version reversed by a cancellation is shown as reversed and is never in force |
 | R05_AC3 | There is no premium in force before the term starts, after it ends, or from the cancellation date. The page says which |
 | R05_AC4 | An unknown policy gives `POLICY_NOT_FOUND` and the page offers a way back to the search |
 
@@ -222,7 +225,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A6 | The last valid day of a quote is its creation date + 30 days | Medium | `config/quoting.yaml` |
 | A7 | A quote whose start date passed cannot be issued, even if still valid | High: a new quote is needed | `Quote.convert` |
 | A8 | An issued policy is active before it starts. Changes cannot take effect before the start | Medium | `Policy` |
-| A9 | Changes are dated in order. **With an endorsement scheduled for next month, the policy cannot be cancelled before that date** | High: blocks an agent | `Policy`, plus a rule to reverse later movements |
+| A9 | Endorsements are dated in order: a new one cannot be dated before the latest one. A cancellation can. It first reverses every endorsement dated after it, each with an `ENDORSEMENT` movement of the opposite amount, because the client names only three types of movement | High: amounts, and an earlier endorsement needs a later one to be undone | `Policy.endorse`, `Policy.cancel` |
 | A10 | A cancellation is final and blocks changes at once, even if dated in the future | High | `Policy.cancel` |
 | A11 | An endorsement with the same insured value is rejected. One that changes the value but not the premium records 0.00 | Low | `Policy.endorse` |
 | A12 | Expired is calculated from the date. A cancelled policy stays cancelled | Low | `PolicyStatus` |

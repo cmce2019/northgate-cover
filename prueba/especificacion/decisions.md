@@ -32,7 +32,8 @@ Finish each level before starting the next.
 | Quote validity | The creation date plus 30 days is the last valid day |
 | Start date already passed when issuing | Reject and ask for a new quote. Avoids backdated cover |
 | Issued but not started | Active, with its start date visible. Changes cannot take effect before the start |
-| Order of changes | An endorsement or cancellation cannot be dated before the latest change. Same day is allowed |
+| Order of endorsements | An endorsement cannot be dated before the latest one. Same day is allowed |
+| Cancellation before a scheduled endorsement | Allowed, because R04 accepts any date from today to the end of the term. The system reverses every endorsement dated after the cancellation, then refunds the premium in force |
 | Endorsement with the same insured value | Reject |
 | Future-dated cancellation | Status is cancelled at once and further changes are blocked. The effective date is shown |
 | Expired | Calculated from the date, never stored. A cancelled policy stays cancelled |
