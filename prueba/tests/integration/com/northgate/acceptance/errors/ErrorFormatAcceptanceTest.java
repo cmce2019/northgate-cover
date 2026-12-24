@@ -2,6 +2,7 @@ package com.northgate.acceptance.errors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.northgate.acceptance.Postgres;
 import com.northgate.app.NorthgateApplication;
 import java.io.IOException;
 import java.net.URI;
@@ -9,7 +10,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -24,9 +24,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -43,30 +41,23 @@ class ErrorFormatAcceptanceTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final HttpClient HTTP = HttpClient.newHttpClient();
-    private static final GenericContainer<?> DATABASE = startDatabase();
+    private static final PostgreSQLContainer DATABASE = startDatabase();
 
     @Value("${local.server.port}")
     private int port;
 
     @SuppressWarnings("resource") // Testcontainers removes it when the JVM ends
-    private static GenericContainer<?> startDatabase() {
-        String image = Objects.requireNonNull(System.getProperty("postgres.image"), "postgres.image is not set");
-        GenericContainer<?> database = new GenericContainer<>(DockerImageName.parse(image))
-                .withEnv("POSTGRES_USER", "errors")
-                .withEnv("POSTGRES_PASSWORD", "errors")
-                .withEnv("POSTGRES_DB", "errors")
-                .withExposedPorts(5432)
-                .waitingFor(Wait.forLogMessage(".*database system is ready to accept connections.*\\s", 2));
+    private static PostgreSQLContainer startDatabase() {
+        PostgreSQLContainer database = Postgres.create();
         database.start();
         return database;
     }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> "jdbc:postgresql://" + DATABASE.getHost() + ":"
-                + DATABASE.getMappedPort(5432) + "/errors");
-        registry.add("spring.datasource.username", () -> "errors");
-        registry.add("spring.datasource.password", () -> "errors");
+        registry.add("spring.datasource.url", DATABASE::getJdbcUrl);
+        registry.add("spring.datasource.username", DATABASE::getUsername);
+        registry.add("spring.datasource.password", DATABASE::getPassword);
     }
 
     // NFR2_AC1
