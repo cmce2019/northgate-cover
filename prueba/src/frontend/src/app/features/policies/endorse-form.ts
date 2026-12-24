@@ -57,8 +57,9 @@ const text = () => new FormControl('', { nonNullable: true });
           id="reason"
           formControlName="reason"
           [attr.aria-invalid]="errors.invalid('reason')"
-          [attr.aria-describedby]="errors.describedBy('reason', 'reason')"
+          [attr.aria-describedby]="errors.describedBy('reason', 'reason', true)"
         ></textarea>
+        <span class="hint" id="reason-hint">Do not write personal or health data.</span>
         @if (errors.errorOf('reason'); as message) {
           <span class="field-error" id="reason-error">{{ message }}</span>
         }

@@ -465,6 +465,32 @@ describe('PolicyPage endorsing', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it.each([
+    ['reason', 'Endorse'],
+    ['cancellationReason', 'Confirm cancellation'],
+  ])('S16_AC6_describes_the_%s_with_the_hint_also_before_an_error', (id, send) => {
+    const { page, field, hint, text, click, http } = open();
+    // jsdom has no dialogs, and the confirmation of a cancellation closes one.
+    (page().querySelector('dialog') as HTMLDialogElement).close = () => undefined;
+    const describedBy = () => field(id).getAttribute('aria-describedby')?.split(' ');
+    const expected = 'Do not write personal or health data.';
+
+    expect(describedBy()).toEqual([`${id}-hint`]);
+    expect(hint(id)).toBe(expected);
+
+    click(send);
+    http
+      .expectOne((request) => request.method === 'POST')
+      .flush(
+        { code: 'VALIDATION_FAILED', errors: [{ field: 'reason', code: 'REQUIRED' }], params: {} },
+        { status: 400, statusText: 'x' },
+      );
+
+    expect(text(`#${id}-error`)).toBeDefined();
+    expect(describedBy()).toEqual([`${id}-hint`, `${id}-error`]);
+    expect(hint(id)).toBe(expected);
+  });
+
   it.each(['CANCELLED', 'EXPIRED'])('R04_AC4_offers_no_cancellation_of_a_%s_policy', (status) => {
     const { button, field } = open({ ...ISSUED, status });
 

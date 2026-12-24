@@ -198,6 +198,47 @@ class QuotePersistenceTest {
                 quote.id().value());
     }
 
+    @Test
+    void S16_AC2_an_update_of_a_quote_names_only_the_columns_that_the_backend_may_update() {
+        Quote saved = save(quote(REASONS, null));
+        var other = new Agent("agent-b", "Agent B");
+
+        rejectingUpdatesOfOtherColumns(() -> {
+            transaction.executeWithoutResult(status -> {
+                Quote locked = quotes.findForUpdate(saved.id()).orElseThrow();
+                locked.review(ReviewDecision.APPROVED, "Seen", other, NOW, TODAY);
+                quotes.save(locked);
+            });
+            transaction.executeWithoutResult(status -> {
+                Quote locked = quotes.findForUpdate(saved.id()).orElseThrow();
+                locked.convert(
+                        UUID.randomUUID(), "NC-" + saved.id().value().toString().substring(24), TODAY);
+                quotes.save(locked);
+            });
+        });
+
+        assertThat(quotes.findById(saved.id()).orElseThrow().policy()).isPresent();
+    }
+
+    /** A trigger of columns fires when an update names one of them, also with the value that it had. */
+    private void rejectingUpdatesOfOtherColumns(Runnable work) {
+        String others = jdbc.queryForObject(
+                "select string_agg(column_name, ', ') from information_schema.columns"
+                        + " where table_schema = 'public' and table_name = 'quote' and column_name not in"
+                        + " ('review_status', 'review_comment', 'reviewed_by_id', 'reviewed_by_name', 'reviewed_at',"
+                        + " 'policy_id', 'policy_number', 'version')",
+                String.class);
+        jdbc.execute("create function reject_column() returns trigger language plpgsql as"
+                + " $$ begin raise exception 'the update names another column'; end $$");
+        jdbc.execute("create trigger other_column before update of " + others
+                + " on quote for each row execute function reject_column()");
+        try {
+            work.run();
+        } finally {
+            jdbc.execute("drop function reject_column() cascade");
+        }
+    }
+
     @Autowired
     private QuoteListQuery list;
 

@@ -1,6 +1,7 @@
 import {expect, test, type Page} from '@playwright/test';
 import {existsSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
+import {backendUserTests} from './backend-user';
 import {Checkout, docker, dockerLines, execute, ownSlot, projectPrefix, type Result} from './checkout';
 
 // Two copies started with run.sh from a clean checkout. Their slots are never the own one: a person may be using it.
@@ -215,6 +216,9 @@ test('E01_AC1 a volume without its password file is not deleted', async () => {
   expect(reset.code, reset.output).toBe(0);
   await expectNothingLeft(name, images);
 });
+
+// Last: they change a migration of the checkout. The copy B was deleted before, so they start with an empty database.
+backendUserTests({url: url(slotB), checkout: () => checkout, run: () => run(slotB), project: () => project(slotB)});
 
 /** The agent of the person who runs the tests must not reach the copies. */
 function run(slot: number, args: string[] = [], env: NodeJS.ProcessEnv = {}): Promise<Result> {
