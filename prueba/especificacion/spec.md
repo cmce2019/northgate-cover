@@ -201,6 +201,7 @@ specification class. Existing quotes keep the decision and thresholds they were 
 | Status | Codes |
 |---|---|
 | 400 | `VALIDATION_FAILED`, `MALFORMED_REQUEST`, `IDEMPOTENCY_KEY_REQUIRED` |
+| 401, 403 | `UNAUTHENTICATED`, `FORBIDDEN`. Before every other check. In the contract from E19, sent by the API from E04 |
 | 404 | `NOT_FOUND`, `QUOTE_NOT_FOUND`, `POLICY_NOT_FOUND` |
 | 405, 415 | `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE` |
 | 409 | `QUOTE_ALREADY_ISSUED`, `QUOTE_ALREADY_REVIEWED`, `CONCURRENT_CHANGE` |
@@ -244,7 +245,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A16 | Insured value accepts two decimals. It is typed with a point and without thousands separators, and anything else is rejected, never corrected | Low | Contract |
 | A17 | The review rule above, and a reviewer different from the creator | High: what needs a second person | `config/review.yaml` |
 | A18 | A movement is dated on its effective date. The recording time is separate. The issue is dated on the term start | Medium: reports | `Policy` |
-| A19 | Until OAuth is built (E04), the agent is one name configured in the API. To review as another agent, restart with another `NORTHGATE_AGENT_ID` | High: no real authorship at level 1 | Story E04 |
+| A19 | Until OAuth is built (E04), the agent is one name configured in the API. To review as another agent, restart with another `NORTHGATE_AGENT_ID` | High: no real authorship at level 1 | Stories E18, E19 and E04 |
 | A20 | Search ignores case but not accents. Outer spaces of the text do not count, and a blank text finds all | Low | Search query |
 | A21 | Business name has 1 to 200 characters after trimming, without control characters, and is copied to the policy. Until S17, a name of only invisible characters is accepted, emoji count twice, and a broken character is stored as `?`. The last also applies to the texts of A15 | Low | Contract |
 | A22 | A changed rate applies to new quotes and to later endorsements of existing policies | High: amounts | Rate with the version stored in the policy |
@@ -253,13 +254,15 @@ None of these is in the requirements. **High** impact means a different answer c
 | A25 | Approval does not extend the validity of a quote, and an expired quote cannot be reviewed. A quote whose start date passed can be reviewed, but not issued (A7) | High: a late review means a new quote | `Quote.review` |
 | A26 | New thresholds apply to new quotes only. Existing quotes keep their decision and thresholds | Medium: old quotes can be issued under the old rule | `Quote`, evaluate again in `convert` |
 | A27 | Policies, quotes and movements are kept, and nothing in the application deletes them. Removing the name of a customer is a documented manual process, not a feature | Medium: a legal retention period needs a decision of the client | HLD, Data protection |
+| A28 | Rows from before the login keep the ID and name of the configured agent, which nobody proved. Any agent who logs in counts as another person, so they can review a quote that `agent-a` created | Medium: for up to 30 days, somebody could approve a quote that they created before | `Quote.review`, or let those quotes expire |
+| A29 | An agent logs in again after 30 minutes without use, after 10 hours, and when Keycloak restarts. After a logout, an access token that somebody copied works up to 5 minutes more | Medium: daily use | `northgate-realm.json` |
 
 ## Priorities
 
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S20, S21 |
-| 2 Should | Undoing a scheduled endorsement, two agents on one policy, sorted lists, OAuth 2.0, CI, demo data, published images, local production-like environment with Argo CD | S12, S11, S17, S19, E04, E05, E14, S09, E08, E06, E09 |
+| 2 Should | Undoing a scheduled endorsement, two agents on one policy, sorted lists, OAuth 2.0 (E18, E19, E04), CI, demo data, published images, local production-like environment with Argo CD | S12, S11, S17, S19, E18, E19, E04, E05, E14, S09, E08, E06, E09 |
 | 3 Could | Backend on Azure, AKS with Terraform, load test, metrics and scanning | E13, E10, E11, E07, S10 |
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. The README says what is not in `v1.0`. A later story changes it only if it makes one of its sentences
@@ -268,7 +271,7 @@ false (`stories/S08.md`).
 | Version | Content | Stories |
 |---|---|---|
 | `v1.0` | The complete application with Compose | Level 1 |
-| `v2.0` | Login, CI, published images | E04, E05, E08, E14 |
+| `v2.0` | Login, CI, published images | E18, E19, E04, E05, E08, E14 |
 | `v3.0` | Local production-like environment with Argo CD | E06, E09 |
 | `v4.0` | The backend runs on Azure Container Apps, created with Terraform | E13 |
 | `v5.0` | Terraform creates AKS | E10 |
