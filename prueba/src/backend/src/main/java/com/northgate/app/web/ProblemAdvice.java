@@ -135,13 +135,17 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleServletRequestBindingException(
             ServletRequestBindingException exception, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        if (exception instanceof MissingRequestHeaderException missing
-                && missing.getHeaderName().equals("Idempotency-Key")) {
+        String header = exception instanceof MissingRequestHeaderException missing ? missing.getHeaderName() : "";
+        if (header.equals("Idempotency-Key")) {
             return answer(
                     HttpStatus.BAD_REQUEST,
                     "IDEMPOTENCY_KEY_REQUIRED",
                     "The header Idempotency-Key is required.",
                     request);
+        }
+        if (header.equals("If-Match")) {
+            return answer(
+                    HttpStatus.PRECONDITION_REQUIRED, "IF_MATCH_REQUIRED", "The header If-Match is required.", request);
         }
         return super.handleServletRequestBindingException(exception, headers, status, request);
     }
