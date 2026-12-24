@@ -211,4 +211,18 @@ class QuoteUseCasesTest {
         assertThatThrownBy(() -> use.review(UUID.randomUUID(), ReviewDecision.APPROVED, "Seen"))
                 .isInstanceOf(QuoteNotFound.class);
     }
+
+    @Test
+    void R07_AC8_the_list_asks_with_the_date_in_the_business_zone() {
+        var asked = new ArrayList<String>();
+        QuoteListQuery query = (status, today, page, size) -> {
+            asked.add(status + " " + today + " " + page + " " + size);
+            return new QuotePage(List.of(), page, size, 41);
+        };
+
+        QuotePage page = new ListQuotes(query, at("2026-12-23T23:30:00Z"), MADRID).list(QuoteStatus.EXPIRED, 2, 20);
+
+        assertThat(asked).containsExactly("EXPIRED 2026-12-24 2 20");
+        assertThat(page.totalPages()).isEqualTo(3);
+    }
 }
