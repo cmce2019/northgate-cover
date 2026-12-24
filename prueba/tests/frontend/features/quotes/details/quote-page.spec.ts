@@ -46,7 +46,9 @@ describe('QuotePage', () => {
       http
         .match('/api/v1/reference-data')
         .filter((request) => !request.cancelled)
-        .forEach((request) => request.flush({ businessTypes: [] }));
+        .forEach((request) =>
+          request.flush({ businessTypes: [{ code: 'RETAIL_SHOP', name: 'Retail shop' }] }),
+        );
     };
     load(quote);
     const button = () =>
@@ -149,6 +151,134 @@ describe('QuotePage', () => {
   it('R02_AC4_drops_a_pending_issue_when_another_quote_is_opened', () => {
     const { press, http } = render();
     const pending = press();
+
+    route.next(convertToParamMap({ id: 'q2' }));
+    http.expectOne('/api/v1/quotes/q2');
+
+    expect(pending.cancelled).toBe(true);
+  });
+
+  const PENDING = {
+    ...QUOTE,
+    status: 'PENDING_REVIEW',
+    reviewReasons: [
+      { code: 'HIGH_VALUE', threshold: '1234567.89' },
+      { code: 'HIGH_RISK_BUSINESS', threshold: '345678.90' },
+    ],
+  };
+  const REVIEW = {
+    decision: 'APPROVED',
+    comment: 'Seen on site',
+    reviewedBy: { id: 'agent-c', name: 'Agent C' },
+    reviewedAt: '2026-12-23T09:15:30Z',
+  };
+  const APPROVED = { ...PENDING, status: 'READY', review: REVIEW };
+
+  function waiting() {
+    const rendered = render(PENDING);
+    const find = (text: string) =>
+      Array.from(rendered.page().querySelectorAll('button')).find(
+        (candidate) => candidate.textContent?.trim() === text,
+      );
+    const comment = () => rendered.page().querySelector('textarea') as HTMLTextAreaElement;
+    const send = (text: string, button = 'Approve') => {
+      comment().value = text;
+      comment().dispatchEvent(new Event('input'));
+      find(button)?.click();
+      return rendered.http.expectOne('/api/v1/quotes/q1/review');
+    };
+    const terms = () =>
+      Array.from(rendered.page().querySelectorAll('dt'), (term) => [
+        term.textContent?.trim(),
+        term.nextElementSibling?.textContent?.trim(),
+      ]);
+    return { ...rendered, find, comment, send, terms };
+  }
+
+  it('R07_AC2_shows_the_reasons_with_the_thresholds_of_the_quote_and_that_it_waits', () => {
+    const { page, button } = waiting();
+
+    expect(page().querySelector('h2')?.textContent).toBe('Review');
+    expect(Array.from(page().querySelectorAll('li'), (item) => item.textContent?.trim())).toEqual([
+      'Insured value above €1,234,567.89',
+      'Retail shop with an insured value above €345,678.90',
+    ]);
+    expect(page().textContent).toContain(
+      'Another agent must review this quote before a policy can be issued.',
+    );
+    expect(button()).toBeUndefined();
+  });
+
+  it('R07_AC2_shows_nothing_about_a_review_without_reasons', () => {
+    const { page } = render();
+
+    expect(page().querySelector('h2')).toBeNull();
+    expect(page().querySelector('textarea')).toBeNull();
+  });
+
+  it('R07_AC4_sends_the_decision_once_and_shows_the_answer', () => {
+    const { send, find, terms, page, button } = waiting();
+
+    const request = send('Seen on site', 'Approve');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ decision: 'APPROVED', comment: 'Seen on site' });
+    expect(find('Approve')?.disabled).toBe(true);
+    expect(find('Reject')?.disabled).toBe(true);
+    request.flush(APPROVED);
+
+    expect(terms()).toEqual(
+      expect.arrayContaining([
+        ['Decision', 'Approved'],
+        ['Reviewed by', 'Agent C'],
+        ['Reviewed on', '23 Dec 2026, 09:15 UTC'],
+        ['Comment', 'Seen on site'],
+      ]),
+    );
+    expect(page().querySelector('textarea')).toBeNull();
+    expect(button()).toBeDefined();
+  });
+
+  it('R07_AC4_keeps_the_comment_after_an_error_of_the_creator', () => {
+    const { send, alert, comment, find } = waiting();
+
+    send('Mine', 'Reject').flush({ code: 'REVIEWER_IS_CREATOR' }, { status: 422, statusText: 'x' });
+
+    expect(alert()).toBe('Another agent must review a quote that you created.');
+    expect(comment().value).toBe('Mine');
+    expect(find('Reject')?.disabled).toBe(false);
+  });
+
+  it('R07_AC5_shows_a_wrong_comment_next_to_it', () => {
+    const { send, comment, page } = waiting();
+
+    send('').flush(
+      { code: 'VALIDATION_FAILED', errors: [{ field: 'comment', code: 'REQUIRED' }] },
+      { status: 400, statusText: 'x' },
+    );
+    page();
+
+    expect(comment().getAttribute('aria-invalid')).toBe('true');
+    expect(page().querySelector('#comment-error')?.textContent).toBe('This field is required.');
+    expect(comment().getAttribute('aria-describedby')).toContain('comment-error');
+  });
+
+  it.each([
+    ['QUOTE_ALREADY_REVIEWED', 409, 'This quote has already been reviewed.'],
+    ['QUOTE_ALREADY_ISSUED', 409, 'This quote already has a policy.'],
+    ['QUOTE_EXPIRED', 422, 'This quote has expired. Create a new quote.'],
+  ])('R07_AC5_loads_the_quote_again_after_%s', (code, status, message) => {
+    const { send, alert, load, page } = waiting();
+
+    send('Late').flush({ code }, { status, statusText: 'x' });
+    load(APPROVED);
+
+    expect(alert()).toBe(message);
+    expect(page().querySelector('textarea')).toBeNull();
+  });
+
+  it('R07_AC4_drops_a_pending_review_when_another_quote_is_opened', () => {
+    const { send, http } = waiting();
+    const pending = send('Seen');
 
     route.next(convertToParamMap({ id: 'q2' }));
     http.expectOne('/api/v1/quotes/q2');

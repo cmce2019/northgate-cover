@@ -1,17 +1,10 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { STATUS_TEXTS } from '../status-texts';
 import type { ReferenceData } from '../../../core/reference-data/reference-data';
 import { AmountPipe } from '../../../shared/amount.pipe';
 import { DayPipe } from '../../../shared/day.pipe';
 import type { Quote } from '../quotes-api';
-
-const STATUS_TEXTS: Record<Quote['status'], string> = {
-  READY: 'Ready',
-  PENDING_REVIEW: 'Waiting for review',
-  REJECTED: 'Rejected',
-  EXPIRED: 'Expired',
-  ISSUED: 'Issued',
-};
 
 @Component({
   selector: 'app-quote-details',
