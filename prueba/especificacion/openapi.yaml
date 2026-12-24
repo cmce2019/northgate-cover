@@ -179,7 +179,7 @@ paths:
       parameters:
         - name: q
           in: query
-          description: Part of the policy number or business name. Ignores case. No wildcards
+          description: Part of the policy number or business name. Ignores case. No wildcards. Trimmed before the check, and blank means all. No control characters
           schema: {type: string, maxLength: 200}
         - name: status
           in: query
