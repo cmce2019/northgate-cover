@@ -15,6 +15,7 @@ flowchart LR
   N -->|REST /api/v1| A2[Backend, instance 2<br/>Spring Boot]
   A1 -->|SQL| P[(PostgreSQL)]
   A2 -->|SQL| P
+  M[Migrations: runs once, then ends] -->|SQL, as the owner| P
   N -.->|from E04| K[Keycloak]
 ```
 
@@ -39,6 +40,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | Nginx | One origin, errors in one format when the API is down (NFR2), request limits (RISK-7) |
 | Backend (`api`), two instances | R01-R07. Two instances prove that it keeps no state (RISK-5) |
 | PostgreSQL | R02 once per quote, NFR1 unchangeable movements |
+| Migrations, from S16. Same image as the backend | The backend never has the password of the owner of the tables (RISK-11) |
 | Keycloak, from E04 | NFR1 reliable author (RISK-2) |
 
 ## Risks
@@ -56,6 +58,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12 |
 | RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, S07, S14 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
+| RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18 |
 
 ## Backend
 
@@ -253,7 +256,8 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
   are for lists.
 - Expired is never stored. Search turns a status into date conditions in the persistence adapter, and one test checks that the
   result agrees with `Policy.status` on the days around every limit.
-- Migrations are in `db/migration/quoting/` and `db/migration/policy/`, so stories of different modules do not conflict.
+- Migrations are in `db/migration/quoting/` and `db/migration/policy/`, so stories of different modules do not conflict. The permissions of the backend user, for both, are in `db/migration/` (S16). A migration that adds a table or a column that changes gives
+  its own permission.
   Parallel stories can merge an older timestamp after a newer one, so `spring.flyway.out-of-order=true`: a database with kept data still
   gets it. A migration may depend only on migrations of stories in its `depends_on`.
 
@@ -296,7 +300,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 
 | Command | Does |
 |---|---|
-| `./run.sh` | Builds and starts all, waits until healthy, prints the URL, exits 0. Runs again without losing data |
+| `./run.sh` | Builds and starts all, waits until healthy, prints the URL, exits 0. The first request then works. Runs again without losing data, and without changes it restarts nothing that works |
 | `./run.sh stop`, `./run.sh reset` | Stops, or stops and deletes the containers, network, data and images of this copy. Both exit 0 when there is nothing |
 | `./verify.sh architecture` | Clean build, then tests tagged `architecture`. Prints the ARC ID of a broken rule. Needs Docker |
 | `./verify.sh backend` | Format, likely bugs, length and complexity (E12), then all Java tests, and PIT on `*.domain.*` with at least 85% |
@@ -325,8 +329,10 @@ Stories are built at the same time, each in its own worktree. The harness gives 
   database answers on its port (E17). A test is never retried.
 - An API started by a Java test listens only on `127.0.0.1`, with a random port. Surefire sets `server.address` in `pom.xml` for all of them (S07), because
   on every address macOS can give a port that another program has on `127.0.0.1`. The product still listens on every address of its container.
-- The database password is random, created on the first run in `.local/<project>.env`, which Git ignores. If the volume exists and the file
+- The database passwords, one for the owner and one for the backend (S16), are random, created on the first run in `.local/<project>.env`, which Git ignores. If the volume exists and the file
   does not, `run.sh` deletes nothing: it exits 1 and says that `./run.sh reset` deletes the data. Only `reset` deletes data of `run.sh`.
+- `web` must start after the API, or it keeps the failures of the time without one and answers 503. Compose does that when it replaces an API container (`restart: true`, E16). When no API is running, because both were stopped,
+  killed, removed or never started, `run.sh` stops `web` before `compose up` (S14). With one still running, `web` stays.
 - Clean build in `architecture`: evals apply and remove files in one folder, and an old `.class` file would hide the change.
 
 ### Where tests live
@@ -400,6 +406,9 @@ and a history. It only informs, it never stops a merge. It gets the coverage fro
 flowchart LR
   E01 --> E02 --> E03 --> S01 --> S02 --> S03 --> S04 --> S05 --> S08
   S05 --> S06 --> S08
+  S06 --> S18 --> S08
+  S07 --> S18
+  S18 --> S19
   S02 --> S07 --> S08
   S07 --> S05
   S07 --> E04 --> S09
@@ -409,6 +418,7 @@ flowchart LR
   S14 --> S06
   S05 --> S16 --> S08
   S07 --> S16
+  S14 --> S16
   S05 --> S15
   S07 --> S15
   S05 --> S11 --> S12
@@ -428,7 +438,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
-start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12 and S17 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S15 changes every use case that saves, so it waits for S05 and S07. E04, E05, E06, E08, E09, E14, S09, S11, S12, S17 and S19 are level 2, E07, E10, E11, E13 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
@@ -475,6 +485,7 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | In a default run nobody can approve a quote that needs review, until E04 | A restart with another agent does it (A19). The README says how |
 | Criteria that need another date, such as an expired quote, are tested through the API and in component tests, not in the browser | `testing.md` asks for the browser. A way to change the date of the running application would be a bigger risk |
 | After a database restart, for up to about 10 s one API instance can answer 503 while the other already works | Each one finds the database again by itself, and nothing is lost (E16) |
+| `./run.sh` can fail once, or answer 503 for some seconds, when both API containers were stopped and a person started only one again by hand. With a paused API it exits 1 with the message of Docker | Rare, and nothing is lost. The next run works, for a paused API after `docker unpause` (S14) |
 | With Colima, Ryuk (the cleanup container of Testcontainers) or a container of `NginxErrorsTest` can get a port that a Mac program has, and the checks fail | Rare and loud, never a false pass. Testcontainers offers no retry for Ryuk (E17) |
 | Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
 | Nginx holds about 4,000 connections at once. With 4,000 new ones it drops about 1 in 10, without an answer. 2,000 were all answered (S14) | A browser opens about 6. The limit of requests does not count connections. A limit per address would also affect an office behind one address |
