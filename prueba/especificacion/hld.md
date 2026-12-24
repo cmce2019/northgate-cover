@@ -54,7 +54,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
 | RISK-8 | A reviewer cannot run or understand the delivery | S08, S09 |
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12 |
-| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17 |
+| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, S07 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
 
 ## Backend
@@ -317,6 +317,8 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 - Each copy has its own PostgreSQL container and volume. Integration tests use Testcontainers with random ports. Only
   `PostgresContainers` creates their database (E15): it tries a start up to three times, each with another port. A start counts only when the
   database answers on its port (E17). A test is never retried.
+- An API started by a Java test listens only on `127.0.0.1`, with a random port. Surefire sets `server.address` in `pom.xml` for all of them (S07), because
+  on every address macOS can give a port that another program has on `127.0.0.1`. The product still listens on every address of its container.
 - The database password is random, created on the first run in `.local/<project>.env`, which Git ignores. If the volume exists and the file
   does not, `run.sh` deletes nothing: it exits 1 and says that `./run.sh reset` deletes the data. Only `reset` deletes data of `run.sh`.
 - Clean build in `architecture`: evals apply and remove files in one folder, and an old `.class` file would hide the change.
