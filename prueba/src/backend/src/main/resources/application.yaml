@@ -25,6 +25,8 @@ spring:
       connection-timeout: ${northgate.limits.connection-seconds}000
       validation-timeout: 1000
       data-source-properties:
+        # Without this, an error of the database carries the whole rejected row, so the business name, into the log.
+        logServerErrorDetail: false
         # The driver gives up on a database that does not answer. PostgreSQL ends a wait for a lock and a long
         # transaction by itself.
         socketTimeout: ${northgate.limits.database-answer-seconds}
@@ -62,6 +64,11 @@ northgate:
     name: ${NORTHGATE_AGENT_NAME:Agent A}
 
 logging:
+  level:
+    # It logs the address with its query, or the header that it cannot read.
+    org.apache.coyote.http11.Http11Processor: warn
+    # It logs the path of each 404 in a second line.
+    org.springframework.web.servlet.PageNotFound: error
   structured:
     format:
       console: ecs
