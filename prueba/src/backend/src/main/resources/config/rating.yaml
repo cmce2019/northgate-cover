@@ -1,0 +1,13 @@
+# Numbers are text, so that YAML never makes a binary floating point number of them.
+northgate:
+  rating:
+    rates-per-thousand:
+      office: "1.20"
+      retail-shop: "2.10"
+      restaurant: "3.40"
+      workshop: "4.50"
+    loading-threshold: "500000.00"
+    loading-factor: "1.10"
+    minimum-premium: "150.00"
+    min-insured-value: "10000.00"
+    max-insured-value: "2000000.00"
