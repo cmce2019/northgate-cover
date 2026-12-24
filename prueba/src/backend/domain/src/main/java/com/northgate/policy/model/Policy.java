@@ -188,10 +188,7 @@ public final class Policy {
     }
 
     public PolicyStatus status(LocalDate today) {
-        if (cancelledFrom != null) {
-            return PolicyStatus.CANCELLED;
-        }
-        return today.isAfter(term().end()) ? PolicyStatus.EXPIRED : PolicyStatus.ACTIVE;
+        return PolicyStatus.of(cancelledFrom, term().end(), today);
     }
 
     /**
