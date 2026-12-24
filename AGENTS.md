@@ -43,3 +43,4 @@ Skills explain work that repeats and is easy to get wrong, in `.claude/skills/<n
   happened.
 - Chat is terse. Documents start with a TL;DR of at most 3 bullets.
 - Never hide a failure, a risk or a skipped check.
+- The shell is zsh: quote every pattern, for example `grep -r --include='*.java'`.
