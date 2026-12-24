@@ -1,23 +1,11 @@
-import {
-  afterNextRender,
-  ChangeDetectorRef,
-  Component,
-  effect,
-  ElementRef,
-  inject,
-  Injector,
-  input,
-  output,
-} from '@angular/core';
+import { Component, effect, input, output } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import type { ApiError } from '../../core/errors/api-error';
-import { applyFieldErrors } from '../../core/errors/field-errors';
 import type { ReferenceData } from '../../core/reference-data/reference-data';
 import { groupThousands } from '../../shared/amount.pipe';
 import { DayPipe } from '../../shared/day.pipe';
+import { formErrors } from './form-errors';
 import type { EndorsementInput, Policy } from './policies-api';
-
-type Field = keyof EndorsementInput;
 
 const text = () => new FormControl('', { nonNullable: true });
 
@@ -34,14 +22,14 @@ const text = () => new FormControl('', { nonNullable: true });
           id="insuredValue"
           formControlName="insuredValue"
           inputmode="decimal"
-          [attr.aria-invalid]="invalid('insuredValue')"
-          [attr.aria-describedby]="describedBy('insuredValue', 'insuredValue-hint')"
+          [attr.aria-invalid]="errors.invalid('insuredValue')"
+          [attr.aria-describedby]="errors.describedBy('insuredValue', 'insuredValue', true)"
         />
         <span class="hint" id="insuredValue-hint">
           From {{ group(referenceData().minInsuredValue) }} to
           {{ group(referenceData().maxInsuredValue) }} euros, without thousands separators
         </span>
-        @if (errorOf('insuredValue'); as message) {
+        @if (errors.errorOf('insuredValue'); as message) {
           <span class="field-error" id="insuredValue-error">{{ message }}</span>
         }
       </p>
@@ -51,15 +39,15 @@ const text = () => new FormControl('', { nonNullable: true });
           id="effectiveDate"
           type="date"
           formControlName="effectiveDate"
-          [attr.aria-invalid]="invalid('effectiveDate')"
-          [attr.aria-describedby]="describedBy('effectiveDate', 'effectiveDate-hint')"
+          [attr.aria-invalid]="errors.invalid('effectiveDate')"
+          [attr.aria-describedby]="errors.describedBy('effectiveDate', 'effectiveDate', true)"
         />
         <span class="hint" id="effectiveDate-hint">
           From {{ policy().termStart | day }} to {{ policy().termEnd | day }}, today or later ({{
             referenceData().businessTimeZone
           }})
         </span>
-        @if (errorOf('effectiveDate'); as message) {
+        @if (errors.errorOf('effectiveDate'); as message) {
           <span class="field-error" id="effectiveDate-error">{{ message }}</span>
         }
       </p>
@@ -68,10 +56,10 @@ const text = () => new FormControl('', { nonNullable: true });
         <textarea
           id="reason"
           formControlName="reason"
-          [attr.aria-invalid]="invalid('reason')"
-          [attr.aria-describedby]="describedBy('reason')"
+          [attr.aria-invalid]="errors.invalid('reason')"
+          [attr.aria-describedby]="errors.describedBy('reason', 'reason')"
         ></textarea>
-        @if (errorOf('reason'); as message) {
+        @if (errors.errorOf('reason'); as message) {
           <span class="field-error" id="reason-error">{{ message }}</span>
         }
       </p>
@@ -93,11 +81,8 @@ export class EndorseForm {
     effectiveDate: text(),
     reason: text(),
   });
+  protected readonly errors = formErrors(this.form);
   protected readonly group = groupThousands;
-
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly injector = inject(Injector);
-  private readonly changes = inject(ChangeDetectorRef);
 
   constructor() {
     effect(() => {
@@ -107,36 +92,13 @@ export class EndorseForm {
     effect(() => {
       const error = this.error();
       if (error) {
-        this.show(error);
+        this.errors.show(error);
       }
     });
   }
 
   protected submit(): void {
-    // Removes the errors of the last answer.
-    Object.values(this.form.controls).forEach((control) => control.updateValueAndValidity());
+    this.errors.clear();
     this.submitted.emit(this.form.getRawValue());
-  }
-
-  protected errorOf(field: Field): string | undefined {
-    return this.form.controls[field].errors?.['api'];
-  }
-
-  protected invalid(field: Field): true | null {
-    return this.errorOf(field) ? true : null;
-  }
-
-  protected describedBy(field: Field, hint?: string): string | null {
-    const ids = [hint, this.errorOf(field) && `${field}-error`].filter(Boolean);
-    return ids.join(' ') || null;
-  }
-
-  private show(error: ApiError): void {
-    applyFieldErrors(this.form, error);
-    this.changes.markForCheck();
-    afterNextRender(
-      () => this.host.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
-      { injector: this.injector },
-    );
   }
 }

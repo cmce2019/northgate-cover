@@ -7,9 +7,12 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 
 /** A row of {@code policy_version}. Only the mapper reads and writes its fields. */
 @Entity
+// An update names only the changed column: the user of the backend may write no other one (S16).
+@DynamicUpdate
 @Table(name = "policy_version")
 class PolicyVersionEntity {
 
@@ -48,4 +51,7 @@ class PolicyVersionEntity {
 
     @Column(name = "effective_from", nullable = false)
     LocalDate effectiveFrom;
+
+    @Column(nullable = false)
+    boolean reversed;
 }

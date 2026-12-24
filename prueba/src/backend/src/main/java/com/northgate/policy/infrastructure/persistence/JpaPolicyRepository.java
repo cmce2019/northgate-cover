@@ -6,6 +6,7 @@ import com.northgate.policy.domain.PolicyId;
 import com.northgate.policy.domain.PolicyRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
@@ -49,27 +50,37 @@ class JpaPolicyRepository implements PolicyRepository {
     }
 
     /**
-     * Only inserts versions and movements. Those of a stored policy do not change its row, and Hibernate would then keep
-     * its revision: the increment is forced.
+     * Inserts the new versions and movements. Of the stored ones it writes only the reversal of a version, and never a
+     * movement.
+     *
+     * <p>The revision of a stored policy grows by one. A change of its row does that by itself and new children do not,
+     * so the rows are written first and the increment is forced after them: Hibernate then adds it only once.
      */
     @Override
     public void save(Policy policy) {
         PolicyEntity stored = entities.find(PolicyEntity.class, policy.id().value());
-        int storedVersions = 0;
+        List<PolicyVersionEntity> storedVersions = List.of();
         int storedMovements = 0;
         if (stored == null) {
             entities.persist(PolicyEntityMapper.toEntity(policy));
         } else {
-            storedVersions = versions.findByPolicyIdOrderByNumber(stored.id).size();
+            storedVersions = versions.findByPolicyIdOrderByNumber(stored.id);
             storedMovements = movements.findByPolicyIdOrderByNumber(stored.id).size();
-            entities.lock(stored, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+            stored.cancelledFrom = policy.cancelledFrom().orElse(null);
+            for (int index = 0; index < storedVersions.size(); index++) {
+                storedVersions.get(index).reversed =
+                        policy.versions().get(index).reversed();
+            }
         }
         policy.versions().stream()
-                .skip(storedVersions)
+                .skip(storedVersions.size())
                 .forEach(version -> entities.persist(PolicyEntityMapper.toEntity(ids.newId(), policy.id(), version)));
         PolicyEntityMapper.toMovementEntities(policy).stream()
                 .skip(storedMovements)
                 .forEach(entities::persist);
         UniqueKeys.flush(entities);
+        if (stored != null) {
+            entities.lock(stored, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        }
     }
 }
