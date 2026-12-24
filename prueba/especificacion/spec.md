@@ -236,7 +236,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A8 | An issued policy is active before it starts. Changes cannot take effect before the start | Medium | `Policy` |
 | A9 | Endorsements are dated in order: a new one cannot be dated before the latest one that is not reversed. A cancellation can: it first reverses every endorsement dated after it. An agent can also undo a scheduled endorsement (S12). Each reversal is an `ENDORSEMENT` movement of the opposite amount, because the client names only three types of movement | High: amounts, and an earlier endorsement needs a later one to be undone | `Policy.endorse`, `Policy.cancel`, `Policy.undoEndorsement` |
 | A10 | A cancellation is final and blocks changes at once, even if dated in the future | High | `Policy.cancel` |
-| A11 | An endorsement with the same insured value is rejected. One that changes the value but not the premium records 0.00 | Low | `Policy.endorse` |
+| A11 | An endorsement with the insured value of the newest version, also if that one is scheduled, is rejected. One that changes the value but not the premium records 0.00 | Low | `Policy.endorse` |
 | A12 | Expired is calculated from the date. A cancelled policy stays cancelled | Low | `PolicyStatus` |
 | A13 | The premium in force is the annual premium of the version valid today | Medium | `Policy.versionInForceOn` |
 | A14 | "Today" is the date in `Europe/Madrid` | Medium: day limits | `northgate.time-zone` |
@@ -252,12 +252,13 @@ None of these is in the requirements. **High** impact means a different answer c
 | A24 | A review is final and happens once. After a rejection the agent creates a new quote | High: a mistaken rejection cannot be undone | `Quote.review` |
 | A25 | Approval does not extend the validity of a quote, and an expired quote cannot be reviewed. A quote whose start date passed can be reviewed, but not issued (A7) | High: a late review means a new quote | `Quote.review` |
 | A26 | New thresholds apply to new quotes only. Existing quotes keep their decision and thresholds | Medium: old quotes can be issued under the old rule | `Quote`, evaluate again in `convert` |
+| A27 | Policies, quotes and movements are kept, and nothing in the application deletes them. Removing the name of a customer is a documented manual process, not a feature | Medium: a legal retention period needs a decision of the client | HLD, Data protection |
 
 ## Priorities
 
 | Level | Content | Stories |
 |---|---|---|
-| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, S01-S08, S13-S15 |
+| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15, S01-S08, S13-S16 |
 | 2 Should | Undoing a scheduled endorsement, two agents on one policy, OAuth 2.0, CI, demo data, published images, local production-like environment with Argo CD | S12, S11, E04, E05, E14, S09, E08, E06, E09 |
 | 3 Could | Backend on Azure, AKS with Terraform, load test, metrics and scanning | E13, E10, E11, E07, S10 |
 

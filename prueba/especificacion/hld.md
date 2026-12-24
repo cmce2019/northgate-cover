@@ -54,6 +54,8 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
 | RISK-8 | A reviewer cannot run or understand the delivery | S08, S09 |
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12 |
+| RISK-10 | A check fails for a reason that is not the code, such as a taken port | E15 |
+| RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
 
 ## Backend
 
@@ -185,9 +187,26 @@ sequenceDiagram
    returns the current state of that policy, the original status and `Idempotency-Replayed: true`. Records are kept.
 3. The database is the last defence: `policy.quote_id` is unique, and aggregates have `@Version`. These errors become
    `CONCURRENT_CHANGE`. The persistence adapter turns a repeated unique key into `DuplicateKeyException`, because Hibernate does not distinguish it.
-4. `ETag` is the aggregate version in quotes, for example `"1"`.
+4. `ETag` is the aggregate version in quotes, for example `"1"`. It grows by one with each endorsement. Hibernate does not do that by itself when only a version and a
+   movement are added: see the table in `stories/S03.md`.
 5. Every wait has a maximum (S13): 3 s for a lock, 5 s for a transaction, 2 s for a connection. Each API instance has 10 connections and runs at
    most 5 saves at once, so saves that wait for one policy never stop the reads. Nginx waits at most 10 s for an instance.
+
+### Data protection
+
+The best protection is to store little: no email, phone, address or bank data. Only invented data is used until there is a decision about real data.
+
+| Data | Where | Protection |
+|---|---|---|
+| Business name. It can be the name of a person | `quote`, `policy` | Never in logs. Replaceable without touching a movement |
+| ID and name of the agent | Movements and reviews | Needed for NFR1. Logs have only the ID |
+| Reason and comment, free text | Movements and reviews | The page asks not to write personal data. Never in logs |
+
+- The backend uses `northgate_app`, which can read and add, and update only the columns that change. It deletes nothing and owns no table. A separate step
+  creates the tables with the owner, runs once and ends, so the backend never has that password (S16).
+- To remove a customer's name, the owner of the database replaces it in `quote` and `policy`. Amounts, dates and movements stay. A reason that names a person
+  cannot be changed: this is the price of a history that nobody can alter, and why the page warns.
+- The business name is not encrypted by column, because R06 searches by part of it. Azure encrypts the storage, and the connection there is encrypted (E13).
 
 ### Logging
 
@@ -294,7 +313,8 @@ Stories are built at the same time, each in its own worktree. The harness gives 
   These are ports 8180 to 8470, which no other copy uses. Never a fixed slot, because a
   parallel story may be using it, and never its own slot, because `reset` would delete the data of a person who is using the application. It
   removes its copies at the end, also after a failure.
-- Each copy has its own PostgreSQL container and volume. Integration tests use Testcontainers with random ports.
+- Each copy has its own PostgreSQL container and volume. Integration tests use Testcontainers with random ports. Only
+  `PostgresContainers` creates their database (E15): it tries a start up to three times, each with another port. A test is never retried.
 - The database password is random, created on the first run in `.local/<project>.env`, which Git ignores. If the volume exists and the file
   does not, `run.sh` deletes nothing: it exits 1 and says that `./run.sh reset` deletes the data. Only `reset` deletes data of `run.sh`.
 - Clean build in `architecture`: evals apply and remove files in one folder, and an old `.class` file would hide the change.
@@ -373,11 +393,14 @@ flowchart LR
   S02 --> S07 --> S08
   S07 --> E04 --> S09
   S03 --> S13 --> S14 --> S15 --> S08
+  S05 --> S16 --> S08
+  S07 --> S16
   S05 --> S15
   S07 --> S15
   S05 --> S11 --> S12
   E01 --> E05
   E01 --> E12
+  E03 --> E15
   E05 --> E08 --> E09
   E05 --> E14
   E04 --> E06 --> E09 --> E10 --> E11
