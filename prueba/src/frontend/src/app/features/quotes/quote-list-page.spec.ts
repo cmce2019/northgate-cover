@@ -64,26 +64,28 @@ describe('QuoteListPage', () => {
     totalPages,
   });
 
-  it('R07_AC8_asks_for_the_status_and_page_of_the_address_and_shows_the_rows', () => {
+  it('R07_AC8_asks_for_the_status_and_page_of_the_address_and_shows_the_rows', async () => {
     const { answer, page } = render({ status: 'PENDING_REVIEW', page: '1' });
 
     const request = answer(pageOf([ITEM], 1, 3));
 
     expect(request.request.params.get('status')).toBe('PENDING_REVIEW');
     expect(request.request.params.get('page')).toBe('1');
-    const cells = Array.from(page().querySelectorAll('tbody td'), (cell) =>
-      cell.textContent?.trim(),
+    const cells = () =>
+      Array.from(page().querySelectorAll('[role=gridcell]'), (cell) => cell.textContent?.trim());
+    // The grid draws its cells later.
+    await vi.waitFor(() =>
+      expect(cells()).toEqual([
+        'Corner Shop',
+        'Retail shop',
+        '€9,007,199,254,740,993.01',
+        '€1,050.00',
+        '5 Jan 2027',
+        '22 Jan 2027',
+        'Waiting for review',
+        'Agent A',
+      ]),
     );
-    expect(cells).toEqual([
-      'Corner Shop',
-      'Retail shop',
-      '€9,007,199,254,740,993.01',
-      '€1,050.00',
-      '5 Jan 2027',
-      '22 Jan 2027',
-      'Waiting for review',
-      'Agent A',
-    ]);
     expect(page().textContent).toContain('Page 2 of 3');
     expect(page().querySelector<HTMLSelectElement>('select')?.value).toBe('PENDING_REVIEW');
   });

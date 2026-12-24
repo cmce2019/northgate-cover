@@ -1,0 +1,51 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import type { GridColumn } from './columns';
+import { DataGrid } from './data-grid';
+
+interface Row {
+  id: string;
+  name: string;
+  state: string;
+}
+
+const COLUMNS: GridColumn<Row>[] = [
+  { header: 'Name', text: (row) => row.name, link: (row) => ['/things', row.id] },
+  { header: 'Status', text: (row) => row.state, tone: () => 'positive' },
+];
+
+describe('DataGrid', () => {
+  async function render() {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(DataGrid<Row>);
+    fixture.componentRef.setInput('columns', COLUMNS);
+    fixture.componentRef.setInput('rows', [{ id: '7', name: '<b>Bar</b>', state: 'Active' }]);
+    const grid = fixture.nativeElement as HTMLElement;
+    const cells = () =>
+      Array.from(grid.querySelectorAll<HTMLElement>('[role=gridcell]'), (cell) => cell);
+    fixture.autoDetectChanges();
+    await vi.waitFor(() => expect(cells().map((cell) => cell.textContent?.trim())).toHaveLength(2));
+    await vi.waitFor(() => expect(cells()[1].textContent?.trim()).toBe('Active'));
+    return { grid, cells, navigate };
+  }
+
+  it('S18_AC7_shows_the_link_and_the_status_label_of_a_row', async () => {
+    const { grid, cells } = await render();
+
+    const link = grid.querySelector('[role=gridcell] a');
+    expect(link?.textContent?.trim()).toBe('<b>Bar</b>');
+    expect(link?.getAttribute('href')).toBe('/things/7');
+    expect(link?.getAttribute('tabindex')).toBe('-1');
+    expect(cells()[1].querySelector('[data-tone=positive]')).not.toBeNull();
+    expect(grid.querySelector('[aria-sort]')).toBeNull();
+  });
+
+  it('S18_AC7_opens_the_row_with_enter_on_any_of_its_cells', async () => {
+    const { cells, navigate } = await render();
+
+    cells()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/things', '7']));
+  });
+});
