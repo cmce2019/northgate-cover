@@ -13,7 +13,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** {@code Quote} in the contract. No quote needs a review yet. */
+/** {@code Quote} in the contract. */
 public record QuoteResponse(
         UUID id,
         String businessName,
@@ -26,6 +26,7 @@ public record QuoteResponse(
         Instant createdAt,
         AgentResponse createdBy,
         List<ReviewReason> reviewReasons,
+        @JsonInclude(JsonInclude.Include.NON_NULL) ReviewResponse review,
         @JsonInclude(JsonInclude.Include.NON_NULL) PolicyRef policy) {
 
     public QuoteResponse {
@@ -34,14 +35,15 @@ public record QuoteResponse(
 
     public record AgentResponse(String id, String name) {}
 
-    public record ReviewReason(String code, String threshold) {}
+    record ReviewReason(String code, String threshold) {}
 
-    public record PolicyRef(UUID id, String number) {}
+    record ReviewResponse(ReviewDecision decision, String comment, AgentResponse reviewedBy, Instant reviewedAt) {}
+
+    record PolicyRef(UUID id, String number) {}
 
     public static QuoteResponse of(QuoteDetails details) {
         Quote quote = details.quote();
         QuoteTerms request = quote.request();
-        Agent creator = quote.createdBy();
         return new QuoteResponse(
                 quote.id().value(),
                 request.businessName(),
@@ -52,10 +54,21 @@ public record QuoteResponse(
                 quote.validUntil(),
                 details.status(),
                 quote.createdAt(),
-                new AgentResponse(creator.id(), creator.name()),
-                List.of(),
+                agent(quote.createdBy()),
+                quote.reviewReasons().stream()
+                        .map(reason -> new ReviewReason(
+                                reason.code().name(), reason.threshold().toString()))
+                        .toList(),
+                quote.review()
+                        .map(review -> new ReviewResponse(
+                                review.decision(), review.comment(), agent(review.reviewer()), review.reviewedAt()))
+                        .orElse(null),
                 quote.policy()
                         .map(policy -> new PolicyRef(policy.id(), policy.number()))
                         .orElse(null));
+    }
+
+    private static AgentResponse agent(Agent agent) {
+        return new AgentResponse(agent.id(), agent.name());
     }
 }
