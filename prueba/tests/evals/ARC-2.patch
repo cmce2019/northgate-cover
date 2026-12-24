@@ -1,0 +1,14 @@
+diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalName.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalName.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/domain/EvalName.java
+@@ -0,0 +1,9 @@
++package com.northgate.evalviolation.domain;
++
++import org.springframework.util.StringUtils;
++
++public record EvalName(String value) {
++    public EvalName {
++        value = StringUtils.capitalize(value);
++    }
++}

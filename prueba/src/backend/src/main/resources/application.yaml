@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: northgate-cover
+  config:
+    import:
+      - optional:classpath:config/rating.yaml
+      - optional:classpath:config/quoting.yaml
+      - optional:classpath:config/review.yaml
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:northgate}
+    username: ${DB_USER:northgate}
+    password: ${DB_PASSWORD:}
+    hikari:
+      # The health check must answer in less than 5 seconds without a database.
+      connection-timeout: 2000
+      validation-timeout: 1000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    # Stories built in parallel can merge an older migration after a newer one.
+    out-of-order: true
+
+management:
+  endpoints:
+    access:
+      default: none
+    web:
+      base-path: /api/v1
+      discovery:
+        enabled: false
+      exposure:
+        include: health
+  endpoint:
+    health:
+      access: read-only
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true

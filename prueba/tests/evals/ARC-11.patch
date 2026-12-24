@@ -1,0 +1,15 @@
+diff --git a/prueba/src/backend/src/main/java/com/northgate/evalviolation/infrastructure/EvalReport.java b/prueba/src/backend/src/main/java/com/northgate/evalviolation/infrastructure/EvalReport.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/src/main/java/com/northgate/evalviolation/infrastructure/EvalReport.java
+@@ -0,0 +1,10 @@
++package com.northgate.evalviolation.infrastructure;
++
++import java.sql.Connection;
++import java.sql.SQLException;
++
++public class EvalReport {
++    public boolean isReadOnly(Connection connection) throws SQLException {
++        return connection.isReadOnly();
++    }
++}
