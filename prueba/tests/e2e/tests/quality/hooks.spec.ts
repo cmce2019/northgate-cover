@@ -54,7 +54,7 @@ const REJECTED: [string, string, string][] = [
   ['a style sheet with another format', `${SHARED}/example.css`, 'p{color:red}\n'],
   ['a TypeScript file that breaks a lint rule', `${SHARED}/example.ts`, 'export const label: any = 1;\n'],
   ['a template that breaks a lint rule', `${SHARED}/example.html`, '<img src="example.png" />\n'],
-  ['an import that is not allowed', `${SHARED}/example.ts`, `export { Home } from '../core/home/home';\n`],
+  ['an import that is not allowed', `${SHARED}/example.ts`, `export { Navigation } from '../core/layout/navigation';\n`],
 ];
 
 for (const [name, file, text] of REJECTED) {

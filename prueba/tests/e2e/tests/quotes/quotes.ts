@@ -104,7 +104,8 @@ export async function expectDetails(page: Page, details: Record<string, string>)
   }
 }
 
-/** Any usual way to say that the page is waiting. */
+/** Any usual way to say that the page is waiting. Only in `main`: the state of the service at the bottom is always a status. */
 export function loading(page: Page): Locator {
-  return page.getByText(/loading/i).or(page.getByRole('status')).or(page.getByRole('progressbar')).first();
+  const main = page.getByRole('main');
+  return main.getByText(/loading/i).or(main.getByRole('status')).or(main.getByRole('progressbar')).first();
 }

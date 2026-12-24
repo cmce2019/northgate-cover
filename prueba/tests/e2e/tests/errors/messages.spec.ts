@@ -3,8 +3,19 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { UNAVAILABLE_MESSAGE } from './problem';
 
-// The page `/` asks only for the health, so these tests answer it themselves to reach every code.
+// These tests answer the health themselves to reach every code. The page `/` also searches policies: an empty answer, so
+// that the only alert is the one of the health.
 test.use({ baseURL: process.env['BASE_URL'] });
+
+test.beforeEach(({ page }) =>
+  page.route((url) => url.pathname === '/api/v1/policies', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+    }),
+  ),
+);
 
 const CORRELATION_ID = '3f2b8c5e9d0a4c1f';
 const DETAIL = 'Detail for other clients';

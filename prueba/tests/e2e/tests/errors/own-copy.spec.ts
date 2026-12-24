@@ -209,8 +209,12 @@ test('NFR2_AC6 with both API containers stopped the answer is a problem and the 
   expect(answer.headers['x-correlation-id']).not.toBe(sent);
 
   await page.goto('/');
-  await expect(page.getByRole('alert')).toHaveText(UNAVAILABLE_MESSAGE, { timeout: 15_000 });
-  await expect(page.getByText('Service: unavailable')).toBeVisible();
+  // The search and the state of the service at the bottom each say it.
+  for (const part of ['main', 'contentinfo'] as const) {
+    await expect(page.getByRole(part).getByRole('alert'), part).toHaveText(UNAVAILABLE_MESSAGE, { timeout: 15_000 });
+  }
+  await expect(page.getByRole('alert')).toHaveCount(2);
+  await expect(page.getByRole('contentinfo').getByText('Service: unavailable')).toBeVisible();
 });
 
 // Last: they start what the test before stopped, and stop it again.

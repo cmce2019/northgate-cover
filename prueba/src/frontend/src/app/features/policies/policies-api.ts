@@ -4,6 +4,7 @@ import { map, type Observable } from 'rxjs';
 import type { components } from '../../api/schema';
 
 export type Policy = components['schemas']['Policy'];
+export type PolicySearchResult = components['schemas']['PolicyPage'];
 
 /** A policy and its `ETag`, which a change of it sends back as `If-Match`. */
 export interface VersionedPolicy {
@@ -26,6 +27,16 @@ export interface CancellationInput {
 @Injectable({ providedIn: 'root' })
 export class PoliciesApi {
   private readonly http = inject(HttpClient);
+
+  /** The values as the address has them. A missing one is left to the default of the API. */
+  search(
+    q: string | null,
+    status: string | null,
+    page: string | null,
+  ): Observable<PolicySearchResult> {
+    const params = { ...(q && { q }), ...(status && { status }), ...(page && { page }) };
+    return this.http.get<PolicySearchResult>('/api/v1/policies', { params });
+  }
 
   get(id: string): Observable<VersionedPolicy> {
     return this.http.get<Policy>(url(id), { observe: 'response' }).pipe(map(versioned));
