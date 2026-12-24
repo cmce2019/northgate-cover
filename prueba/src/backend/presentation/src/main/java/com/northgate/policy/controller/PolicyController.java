@@ -1,12 +1,15 @@
 package com.northgate.policy.controller;
 
+import com.northgate.policy.command.CancelPolicyCommand;
 import com.northgate.policy.command.EndorsePolicyCommand;
+import com.northgate.policy.request.CancelPolicyRequest;
 import com.northgate.policy.request.EndorsePolicyRequest;
 import com.northgate.policy.request.IssuePolicyRequest;
 import com.northgate.policy.response.PolicyResponse;
 import com.northgate.policy.result.Changed;
 import com.northgate.policy.result.Issued;
 import com.northgate.policy.result.PolicyDetails;
+import com.northgate.policy.service.CancelPolicy;
 import com.northgate.policy.service.EndorsePolicy;
 import com.northgate.policy.service.GetPolicy;
 import com.northgate.policy.service.IssuePolicy;
@@ -35,10 +38,13 @@ class PolicyController {
     private final GetPolicy getPolicy;
 
     private final EndorsePolicy endorsePolicy;
+    private final CancelPolicy cancelPolicy;
 
-    PolicyController(IssuePolicy issuePolicy, GetPolicy getPolicy, EndorsePolicy endorsePolicy) {
+    PolicyController(
+            IssuePolicy issuePolicy, GetPolicy getPolicy, EndorsePolicy endorsePolicy, CancelPolicy cancelPolicy) {
         this.issuePolicy = issuePolicy;
         this.endorsePolicy = endorsePolicy;
+        this.cancelPolicy = cancelPolicy;
         this.getPolicy = getPolicy;
     }
 
@@ -69,6 +75,22 @@ class PolicyController {
                 request.reason(),
                 key,
                 IfMatch.revision(ifMatch)));
+        return answerTo(changed);
+    }
+
+    /** The checks come in the same order as for an endorsement. */
+    @PostMapping("/{policyId}/cancellation")
+    ResponseEntity<PolicyResponse> cancel(
+            @RequestHeader("Idempotency-Key") UUID key,
+            @RequestHeader("If-Match") String ifMatch,
+            @Valid @RequestBody CancelPolicyRequest request,
+            @PathVariable UUID policyId) {
+        Changed changed = cancelPolicy.cancel(new CancelPolicyCommand(
+                policyId, LocalDate.parse(request.effectiveDate()), request.reason(), key, IfMatch.revision(ifMatch)));
+        return answerTo(changed);
+    }
+
+    private static ResponseEntity<PolicyResponse> answerTo(Changed changed) {
         var answer = answer(HttpStatus.OK, changed.details());
         if (changed.replayed()) {
             answer.header("Idempotency-Replayed", "true");

@@ -85,7 +85,6 @@ public record PolicyResponse(
                 policy.movements().stream().map(PolicyResponse::movementOf).toList());
     }
 
-    /** No version is reversed yet: only a cancellation will reverse one. */
     private static VersionResponse versionOf(PolicyVersion version, boolean inForceToday) {
         AppliedRating applied = version.premium().applied();
         var rating = new RatingResponse(
@@ -101,7 +100,7 @@ public record PolicyResponse(
                 version.premium().annualPremium().toString(),
                 version.effectiveFrom(),
                 inForceToday,
-                false,
+                version.reversed(),
                 rating);
     }
 

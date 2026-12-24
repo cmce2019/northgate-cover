@@ -22,6 +22,8 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,12 +49,39 @@ class ChangeTransactions {
         this.zone = zone;
     }
 
-    record Request(String agentId, UUID key, String operation, String hash, PolicyId policyId, long expectedRevision) {}
+    record Request(String agentId, UUID key, String operation, String hash, PolicyId policyId, long expectedRevision) {
+
+        /** @param values the values of the body, which with the operation and the policy make the hash */
+        static Request of(
+                String agentId,
+                UUID key,
+                String operation,
+                PolicyId policyId,
+                long expectedRevision,
+                String... values) {
+            String[] hashed = Stream.concat(Stream.of(policyId.value().toString()), Stream.of(values))
+                    .toArray(String[]::new);
+            return new Request(agentId, key, operation, RequestHash.of(operation, hashed), policyId, expectedRevision);
+        }
+    }
 
     /** What one use case does with the policy. */
     @FunctionalInterface
     interface Change {
         void apply(Policy policy, Agent author, Instant now, LocalDate today);
+    }
+
+    /**
+     * Runs a change in a transaction. Static, and with the bean as a parameter: a call inside one class would skip the
+     * transaction, and after a failure the key is looked for in a new one.
+     */
+    static Changed once(ChangeTransactions transactions, Request request, Change change) {
+        try {
+            return transactions.change(request, change);
+        } catch (DuplicateKeyException failure) {
+            // A request on another policy may have taken the key while this one ran.
+            return transactions.repeated(request).orElseThrow(() -> failure);
+        }
     }
 
     /** The key is looked for before the revision is compared: a repeated request has an old one. */
