@@ -111,7 +111,7 @@ shows the message of that code. "Today" is the business date in `Europe/Madrid`.
 | ID | Criterion |
 |---|---|
 | R05_AC1 | After R03_AC1 and R04_AC1 the page shows 2 versions and 3 movements in order: issue `630.00`, endorsement `376.96`, cancellation `-379.73`, each with type, effective date and amount |
-| R05_AC2 | The premium in force is the one of the version valid today. A version that starts later is shown separately with its date. A version reversed by a cancellation is shown as reversed and is never in force |
+| R05_AC2 | The premium in force is the one of the version valid today. A version that starts later is shown separately with its date. A reversed version is shown as reversed and is never in force |
 | R05_AC3 | There is no premium in force before the term starts, after it ends, or from the cancellation date. The page says which |
 | R05_AC4 | An unknown policy gives `POLICY_NOT_FOUND` and the page offers a way back to the search |
 
@@ -229,7 +229,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A6 | The last valid day of a quote is its creation date + 30 days | Medium | `config/quoting.yaml` |
 | A7 | A quote whose start date passed cannot be issued, even if still valid | High: a new quote is needed | `Quote.convert` |
 | A8 | An issued policy is active before it starts. Changes cannot take effect before the start | Medium | `Policy` |
-| A9 | Endorsements are dated in order: a new one cannot be dated before the latest one. A cancellation can. It first reverses every endorsement dated after it, each with an `ENDORSEMENT` movement of the opposite amount, because the client names only three types of movement | High: amounts, and an earlier endorsement needs a later one to be undone | `Policy.endorse`, `Policy.cancel` |
+| A9 | Endorsements are dated in order: a new one cannot be dated before the latest one that is not reversed. A cancellation can: it first reverses every endorsement dated after it. An agent can also undo a scheduled endorsement (S12). Each reversal is an `ENDORSEMENT` movement of the opposite amount, because the client names only three types of movement | High: amounts, and an earlier endorsement needs a later one to be undone | `Policy.endorse`, `Policy.cancel`, `Policy.undoEndorsement` |
 | A10 | A cancellation is final and blocks changes at once, even if dated in the future | High | `Policy.cancel` |
 | A11 | An endorsement with the same insured value is rejected. One that changes the value but not the premium records 0.00 | Low | `Policy.endorse` |
 | A12 | Expired is calculated from the date. A cancelled policy stays cancelled | Low | `PolicyStatus` |
@@ -252,9 +252,9 @@ None of these is in the requirements. **High** impact means a different answer c
 
 | Level | Content | Stories |
 |---|---|---|
-| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, S01-S08 |
-| 2 Should | Two agents on one policy, OAuth 2.0, CI, demo data | S11, E04, E05, S09 |
+| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, S01-S08, S13 |
+| 2 Should | Undoing a scheduled endorsement, two agents on one policy, OAuth 2.0, CI, demo data | S12, S11, E04, E05, S09 |
 | 3 Could | Kubernetes, load test, metrics and scanning | E06, E07, S10 |
 
-Concurrency tests are part of S02, S03, S04 and S07. S11 only helps the agent: the data is already safe without it. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
+Concurrency tests are part of S02, S03, S04 and S07. S13 adds ten agents at once and a save that gets stuck. S11 only helps the agent: the data is already safe without it. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
 in the README.

@@ -521,7 +521,7 @@ components:
         annualPremium: {$ref: '#/components/schemas/Amount'}
         effectiveFrom: {type: string, format: date}
         inForceToday: {type: boolean}
-        reversed: {type: boolean, description: 'The policy was cancelled from an earlier date, so this version never takes effect'}
+        reversed: {type: boolean, description: 'Reversed before it took effect, so it is never in force'}
         rating: {$ref: '#/components/schemas/AppliedRating'}
 
     PremiumMovement:

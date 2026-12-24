@@ -100,7 +100,8 @@ enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412.
 - `Policy.cancel(date, ...)` adds one movement for each endorsement dated after `date`, newest first: type `ENDORSEMENT`, the opposite amount, the
   same effective date. Then it adds the `CANCELLATION` movement, from the premium of `versionInForceOn(date)`. It never recalculates the
   reversed amounts, and never removes a version or movement. All of it is one change of the aggregate and one transaction.
-- A version is reversed when the policy is cancelled from a date before its `effectiveFrom`. This is calculated, not stored.
+- `policy_version.reversed` is stored. A cancellation sets it for the versions it reverses, and so does undoing an endorsement (S12).
+  `versionInForceOn` and the date of the latest endorsement ignore reversed versions, and a version is never reversed twice.
 - Proportional amounts start from annual premiums already rounded to two decimals. They multiply first and divide once: `amount x days remaining / days in term`, `HALF_UP`, two decimals.
 - `reference/DomainReference.java` gives the expected results. It is an example, not product code.
 
@@ -134,6 +135,8 @@ sequenceDiagram
 3. The database is the last defence: `policy.quote_id` is unique, and aggregates have `@Version`. These errors become
    `CONCURRENT_CHANGE`. The persistence adapter turns a repeated unique key into `DuplicateKeyException`, because Hibernate does not distinguish it.
 4. `ETag` is the aggregate version in quotes, for example `"1"`.
+5. Every wait has a maximum (S13): 3 s for a lock, 5 s for a transaction, 2 s for a connection. Each API instance has 10 connections and runs at
+   most 5 saves at once, so saves that wait for one policy never stop the reads.
 
 ### Data
 
@@ -142,7 +145,7 @@ sequenceDiagram
 | `quote` | Input, premium, applied rating, creator, `valid_until`, review state and result, policy ID and number, `version` |
 | `quote_review_reason` | Code and threshold used for that quote |
 | `policy` | Number, unique `quote_id`, name, type, term, `cancelled_from`, `version` |
-| `policy_version` | Number, insured value, annual premium, applied rating, `effective_from` |
+| `policy_version` | Number, insured value, annual premium, applied rating, `effective_from`, `reversed` (added by S04) |
 | `premium_movement` | Type, effective date, signed amount, reason, author ID and name, `recorded_at`. Insert-only by trigger |
 | `idempotency_record` | See above |
 
@@ -209,7 +212,8 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 
 - `<checkout>` is the first 6 characters of the SHA-256 of the absolute path of the checkout. Two checkouts with the same slot share the
   port, so only one can run, but never the data.
-- A test of `run.sh` uses its own slot + 100, and + 200 for a second copy: ports 8180 to 8370, which no other copy uses. Never a fixed slot, because a
+- A test of `run.sh` uses its own slot + 100, and + 200 for a second copy. The tests of E02 that use up the request limit or stop the API use + 300.
+  These are ports 8180 to 8470, which no other copy uses. Never a fixed slot, because a
   parallel story may be using it, and never its own slot, because `reset` would delete the data of a person who is using the application. It
   removes its copies at the end, also after a failure.
 - Each copy has its own PostgreSQL container and volume. Integration tests use Testcontainers with random ports.
@@ -269,7 +273,8 @@ flowchart LR
   S02 --> S06 --> S08
   S02 --> S07 --> S08
   S07 --> E04 --> S09
-  S05 --> S11
+  S03 --> S13 --> S08
+  S05 --> S11 --> S12
   E01 --> E05
   E04 --> E06
   E05 --> E07
@@ -277,7 +282,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. At the same time S06 uses only its `search` packages, one migration, and the
-root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. E04, E05, S09 and S11 are level 2, E06, E07 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+root files listed in its story, which S03 to S05 and S07 do not change. S07 uses only `quoting` and `features/quotes`. Each story adds its own migrations. S13 uses only the root package `app` and the configuration. E04, E05, S09, S11 and S12 are level 2, E06, E07 and S10 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Accepted limits and risks
 
@@ -288,4 +293,6 @@ root files listed in its story, which S03 to S05 and S07 do not change. S07 uses
 | In a default run nobody can approve a quote that needs review, until E04 | A restart with another agent does it (A19). The README says how |
 | Criteria that need another date, such as an expired quote, are tested through the API and in component tests, not in the browser | `testing.md` asks for the browser. A way to change the date of the running application would be a bigger risk |
 | Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
+| Agents behind one internet address share the limit of 50 requests per second | Enough for normal use of one office. After E04 the limit can be per agent |
+| While one policy is stuck, saves of other policies on the same API instance may get `SERVICE_UNAVAILABLE` for a few seconds | Reads keep working, nothing is lost, and the same request can be sent again. A queue per policy would be more complex |
 | Search with `%text%` uses a trigram index, and pages use `OFFSET` | Fine for thousands of policies. Change to keyset pages if deep pages get slow |
