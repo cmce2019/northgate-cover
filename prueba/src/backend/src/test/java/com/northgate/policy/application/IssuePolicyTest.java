@@ -51,6 +51,11 @@ class IssuePolicyTest {
         }
 
         @Override
+        public Optional<Policy> findForUpdate(PolicyId id) {
+            return findById(id);
+        }
+
+        @Override
         public void save(Policy policy) {
             stored.put(policy.id(), policy);
         }

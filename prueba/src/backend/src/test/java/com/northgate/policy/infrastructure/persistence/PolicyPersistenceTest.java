@@ -13,6 +13,7 @@ import com.northgate.policy.domain.Policy;
 import com.northgate.policy.domain.PolicyId;
 import com.northgate.policy.domain.PolicyNumber;
 import com.northgate.policy.domain.PolicyRepository;
+import com.northgate.policy.domain.PolicyVersion;
 import com.northgate.quoting.api.ConvertedQuote;
 import com.northgate.rating.api.AppliedRating;
 import com.northgate.rating.api.BusinessType;
@@ -22,13 +23,18 @@ import com.northgate.support.PostgresContainers;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -51,6 +57,9 @@ class PolicyPersistenceTest {
 
     @Autowired
     private TransactionTemplate transaction;
+
+    @Autowired
+    private JdbcClient database;
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -135,6 +144,89 @@ class PolicyPersistenceTest {
         assertThat(keys.find("agent-a", record.key())).contains(record);
         assertThat(keys.find("agent-a", UUID.randomUUID())).isEmpty();
         assertThatThrownBy(() -> save(record)).isInstanceOf(DuplicateKeyException.class);
+    }
+
+    private static void endorse(Policy policy, String value, String premium) {
+        var applied = new AppliedRating(
+                new BigDecimal("2.10"), Money.of("500000.00"), new BigDecimal("1.10"), Money.of("150.00"), true, false);
+        policy.endorse(
+                Money.of(value),
+                LocalDate.parse("2027-06-24"),
+                "New stock",
+                new Agent("agent-a", "Agent A"),
+                NOW,
+                LocalDate.parse("2027-01-10"),
+                () -> new MovementId(UUID.randomUUID()),
+                (type, insured) -> new RatedPremium(Money.of(premium), applied));
+    }
+
+    /** As the use case does it: lock, change, save and read again, all in one transaction. */
+    private Policy change(PolicyId id, String value, String premium) {
+        return transaction.execute(status -> {
+            Policy locked = policies.findForUpdate(id).orElseThrow();
+            endorse(locked, value, premium);
+            policies.save(locked);
+            return policies.findById(id).orElseThrow();
+        });
+    }
+
+    private List<Map<String, Object>> rows(String table, PolicyId id) {
+        return database.sql("select *, xmin::text as written_by from " + table + " where policy_id = ? order by number")
+                .param(id.value())
+                .query()
+                .listOfRows();
+    }
+
+    @Test
+    void R03_AC4_each_change_of_a_stored_policy_raises_its_revision_by_exactly_one() {
+        Policy policy = policy(numbers.next(), UUID.randomUUID(), "Changed Shop");
+        save(policy);
+
+        Policy first = change(policy.id(), "600000.00", "1386.00");
+        Policy second = change(policy.id(), "700000.00", "1617.00");
+
+        assertThat(first.revision()).isEqualTo(1);
+        assertThat(second.revision()).isEqualTo(2);
+        Policy stored = policies.findById(policy.id()).orElseThrow();
+        assertThat(stored).usingRecursiveComparison().isEqualTo(second);
+        assertThat(stored.versions()).extracting(PolicyVersion::number).containsExactly(1, 2, 3);
+        assertThat(rows("premium_movement", policy.id()))
+                .extracting(row -> row.get("number"))
+                .containsExactly(1, 2, 3);
+        assertThatThrownBy(() -> stored.versions().clear()).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> stored.movements().clear()).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void R03_AC1_a_change_does_not_write_the_stored_rows_again() {
+        Policy policy = policy(numbers.next(), UUID.randomUUID(), "Untouched Shop");
+        save(policy);
+        List<Map<String, Object>> version = rows("policy_version", policy.id());
+        List<Map<String, Object>> movement = rows("premium_movement", policy.id());
+
+        change(policy.id(), "600000.00", "1386.00");
+
+        assertThat(rows("policy_version", policy.id()).subList(0, 1)).isEqualTo(version);
+        assertThat(rows("premium_movement", policy.id()).subList(0, 1)).isEqualTo(movement);
+    }
+
+    @Test
+    void R03_AC4_a_locked_policy_cannot_be_locked_by_another_transaction() {
+        Policy policy = policy(numbers.next(), UUID.randomUUID(), "Locked Shop");
+        save(policy);
+
+        transaction.executeWithoutResult(status -> {
+            assertThat(policies.findForUpdate(policy.id())).isPresent();
+            var other = CompletableFuture.supplyAsync(
+                    () -> database.sql("select id from policy where id = ? for update skip locked")
+                            .param(policy.id().value())
+                            .query()
+                            .listOfRows());
+            assertThat(other.join()).isEmpty();
+        });
+        Optional<Policy> unknown =
+                transaction.execute(status -> policies.findForUpdate(new PolicyId(UUID.randomUUID())));
+        assertThat(unknown).isEmpty();
     }
 
     @Test
