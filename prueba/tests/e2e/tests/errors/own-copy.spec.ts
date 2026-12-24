@@ -134,7 +134,7 @@ test('E02_AC1 S14_AC8 the limit is only for /api/', async () => {
   expect(statuses.filter((status) => status !== 200)).toEqual([]);
 });
 
-/** Uses up one limit, which must be unused, and at once sends requests that count for the other one. */
+/** Uses up one limit, and at once sends requests that count for the other one. Both must be unused before. */
 async function expectOwnLimit(used: string, other: string): Promise<void> {
   const started = performance.now();
   const answers = await answersOf(URL_OF_COPY, Array.from({ length: 600 }, () => ({ method: 'GET', path: used })));
@@ -153,12 +153,6 @@ async function expectOwnLimit(used: string, other: string): Promise<void> {
   expect(accepted.length).toBeLessThanOrEqual(BURST + 1 + Math.ceil(LIMIT_PER_SECOND * seconds));
   expect(others.map((answer) => answer.status).filter((status) => status !== 200), other).toEqual([]);
 }
-
-test('E18_AC8 the login has the same limit of its own, and never uses up the one of the API', async ({ request }) => {
-  test.setTimeout(2 * 60_000);
-  await expectWorksAgain(30, async (timeout) => (await request.get('/api/v1/health', { timeout })).ok());
-  await expectOwnLimit(DISCOVERY, '/api/v1/health');
-});
 
 test('S13_AC6 with the database frozen every request gets 503 in less than 10 s and works again afterwards', async ({
   request,
@@ -196,6 +190,12 @@ test('S13_AC6 with the database frozen every request gets 503 in less than 10 s 
     return answers.map((answer) => answer.status()).join() === '200,200,201';
   });
   expect(startsOfAllContainers()).toBe(starts);
+});
+
+// Between two tests that wait for seconds with something frozen. They leave both limits unused, before and after this one.
+test('E18_AC8 the login has the same limit of its own, and never uses up the one of the API', async () => {
+  await expectDiscovery(URL_OF_COPY);
+  await expectOwnLimit(DISCOVERY, '/api/v1/health');
 });
 
 test('S13_AC7 with both API instances frozen Nginx answers 503 and they work again afterwards', async ({ request }) => {
@@ -254,7 +254,7 @@ test('E18_AC8 with Keycloak frozen only the login gives 503, and it works again 
   expect(startsOfAllContainers()).toBe(starts);
 });
 
-// After the test above, which leaves both limits unused.
+// After the test above, for the same reason.
 test('E18_AC8 requests to the API never use up the limit of the login', async () => {
   // Without a login server, the page would answer 200 at this address.
   await expectDiscovery(URL_OF_COPY);
