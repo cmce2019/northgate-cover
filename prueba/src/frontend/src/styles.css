@@ -136,6 +136,7 @@ h2 {
 }
 
 .card {
+  display: block;
   min-width: 0;
   margin-bottom: 1rem;
   padding: 1rem;
@@ -320,6 +321,11 @@ button:focus-visible,
 .mat-mdc-button-base.mat-mdc-button-base:focus-visible {
   outline: 0.1875rem solid var(--mat-sys-primary);
   outline-offset: 0.125rem;
+}
+
+/* An action that undoes or refuses something. */
+.mat-mdc-button-base.mat-mdc-button-base.danger {
+  color: var(--mat-sys-error);
 }
 
 app-error-alert p,
