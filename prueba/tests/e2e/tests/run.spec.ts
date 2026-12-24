@@ -12,7 +12,7 @@ type Container = {
   Name: string;
   Config: {Image: string; User: string; Labels: Record<string, string>};
   HostConfig: {ReadonlyRootfs: boolean; PortBindings: Record<string, {HostPort: string}[]> | null};
-  State: {StartedAt: string};
+  State: {StartedAt: string; Health: {Status: string}};
 };
 
 // The first start builds the images.
@@ -29,7 +29,7 @@ test.beforeAll(() => {
 test.afterAll(async () => {
   try {
     for (const slot of [slotA, slotB]) {
-      const result = await run(slot, 'reset');
+      const result = await run(slot, ['reset']);
       expect(result.code, result.output).toBe(0);
     }
   } finally {
@@ -92,7 +92,7 @@ test('E01_AC8 containers do not run as root and cannot write to their root files
   }
 });
 
-test('E01_AC3 the API and the page follow the database down and up', async ({page}) => {
+test('E01_AC3 E16_AC1 the API and the page follow the database down and up', async ({page}) => {
   const all = await containers(await project(slotA));
   const [db] = service(all, 'db');
   await expectPage(page, slotA, 'Service: available');
@@ -102,12 +102,57 @@ test('E01_AC3 the API and the page follow the database down and up', async ({pag
   await expectPage(page, slotA, 'Service: unavailable');
 
   await docker('start', db.Id);
-  await expect.poll(() => status(slotA), {timeout: 60_000}).toBe(200);
-  await expectHealth(slotA, 200, 'UP');
+  // Nginx sends each request to the next instance, and each instance finds the database again by itself.
+  const instances = service(all, 'api');
+  expect(instances).toHaveLength(2);
+  await Promise.all(instances.map((c) => expect.poll(() => answersItself(c), {message: c.Name, timeout: 60_000}).toBe(true)));
+  // From here on one 503 is a failure.
+  for (let call = 1; call <= 20; call++) {
+    await test.step(`call ${call} of 20`, () => expectHealth(slotA, 200, 'UP'));
+  }
   await expectPage(page, slotA, 'Service: available');
 
-  const started = (list: Container[]) => [...service(list, 'api'), ...service(list, 'web')].map((c) => `${c.Id} ${c.State.StartedAt}`).sort();
-  expect(started(await containers(await project(slotA))), 'nothing else was restarted').toEqual(started(all));
+  const now = await containers(await project(slotA));
+  expect(starts(now, 'api', 'web'), 'nothing else was restarted').toEqual(starts(all, 'api', 'web'));
+});
+
+test('E16_AC2 new API containers also restart web, and a run without changes restarts nothing', async () => {
+  const name = await project(slotA);
+  await expect.poll(async () => (await containers(name)).map((c) => c.State.Health.Status), {timeout: 60_000})
+    .toEqual(['healthy', 'healthy', 'healthy', 'healthy']);
+  const before = await containers(name);
+
+  const changed = await run(slotA, [], {NORTHGATE_AGENT_ID: 'agent-b'});
+  expect(changed.code, changed.output).toBe(0);
+  await expectHealth(slotA, 200, 'UP');
+
+  const after = await containers(name);
+  expectNewApi(before, after);
+  const [web] = service(after, 'web');
+  expect(web.Id, 'web is the same container').toBe(service(before, 'web')[0].Id);
+  for (const api of service(after, 'api')) {
+    expect(Date.parse(web.State.StartedAt), `web started after ${api.Name}`).toBeGreaterThan(Date.parse(api.State.StartedAt));
+  }
+
+  const again = await run(slotA, [], {NORTHGATE_AGENT_ID: 'agent-b'});
+  expect(again.code, again.output).toBe(0);
+  expect(starts(await containers(name), 'db', 'api', 'web'), 'nothing was restarted').toEqual(starts(after, 'db', 'api', 'web'));
+});
+
+test('E16_AC3 run.sh replaces the API while web is still unhealthy from a database that just returned', async () => {
+  const name = await project(slotA);
+  const before = await containers(name);
+  const [db] = service(before, 'db');
+
+  await docker('stop', db.Id);
+  await expect.poll(async () => service(await containers(name), 'web')[0].State.Health.Status, {timeout: 120_000}).toBe('unhealthy');
+  await docker('start', db.Id);
+
+  const result = await run(slotA, [], {NORTHGATE_AGENT_ID: 'agent-c'});
+  expect(result.code, result.output).toBe(0);
+  await expectHealth(slotA, 200, 'UP');
+  // Without new API containers the run would prove nothing.
+  expectNewApi(before, await containers(name));
 });
 
 test('E01_AC4 reset removes one copy and the other still answers', async () => {
@@ -115,14 +160,14 @@ test('E01_AC4 reset removes one copy and the other still answers', async () => {
   const images = await ownImages(name);
   expect(images.length).toBeGreaterThanOrEqual(2);
 
-  const reset = await run(slotB, 'reset');
+  const reset = await run(slotB, ['reset']);
   expect(reset.code, reset.output).toBe(0);
   await expectNothingLeft(name, images);
 
   await expectHealth(slotA, 200, 'UP');
   expect(await sql(await project(slotA), 'select value from e01_probe')).toBe('from A');
 
-  const nothing = await run(slotB, 'reset');
+  const nothing = await run(slotB, ['reset']);
   expect(nothing.code, nothing.output).toBe(0);
 });
 
@@ -130,7 +175,7 @@ test('E01_AC1 a volume without its password file is not deleted', async () => {
   const name = await project(slotA);
   const images = await ownImages(name);
   const volumes = await resources('volume', name);
-  const stopped = await run(slotA, 'stop');
+  const stopped = await run(slotA, ['stop']);
   expect(stopped.code, stopped.output).toBe(0);
   const passwords = join(checkout.path, '.local', `${name}.env`);
   expect(existsSync(passwords), passwords).toBe(true);
@@ -141,13 +186,16 @@ test('E01_AC1 a volume without its password file is not deleted', async () => {
   expect(result.output).toContain('./run.sh reset');
   expect(await resources('volume', name)).toEqual(volumes);
 
-  const reset = await run(slotA, 'reset');
+  const reset = await run(slotA, ['reset']);
   expect(reset.code, reset.output).toBe(0);
   await expectNothingLeft(name, images);
 });
 
-function run(slot: number, ...args: string[]): Promise<Result> {
-  return checkout.run('run.sh', args, {HARNESS_SLOT: String(slot), PATH: `${checkout.tools}:/usr/bin:/bin:/usr/sbin:/sbin`});
+/** The agent of the person who runs the tests must not reach the copies. */
+function run(slot: number, args: string[] = [], env: NodeJS.ProcessEnv = {}): Promise<Result> {
+  return checkout.run('run.sh', args, {
+    HARNESS_SLOT: String(slot), PATH: `${checkout.tools}:/usr/bin:/bin:/usr/sbin:/sbin`, NORTHGATE_AGENT_ID: undefined, ...env,
+  });
 }
 
 function url(slot: number): string {
@@ -158,12 +206,9 @@ function lastLine(result: Result): string | undefined {
   return result.stdout.trimEnd().split('\n').at(-1);
 }
 
-async function status(slot: number): Promise<number> {
-  try {
-    return (await fetch(`${url(slot)}/api/v1/health`, {signal: AbortSignal.timeout(5000)})).status;
-  } catch {
-    return 0;
-  }
+/** Asks one API container, not through Nginx. The state in Docker is not enough: it stays healthy during a short stop. */
+async function answersItself(api: Container): Promise<boolean> {
+  return (await execute('docker', ['exec', api.Id, 'wget', '-q', '-T', '5', '-O', '/dev/null', 'http://127.0.0.1:8080/api/v1/health'])).code === 0;
 }
 
 /** The time limit is part of E01_AC3. */
@@ -197,6 +242,17 @@ async function containers(name: string): Promise<Container[]> {
 
 function service(all: Container[], name: string): Container[] {
   return all.filter((c) => c.Config.Labels['com.docker.compose.service'] === name);
+}
+
+/** Which containers run, and since when. */
+function starts(all: Container[], ...names: string[]): string[] {
+  return names.flatMap((name) => service(all, name)).map((c) => `${c.Name} ${c.Id} ${c.State.StartedAt}`).sort();
+}
+
+function expectNewApi(before: Container[], after: Container[]): void {
+  const [old, now] = [before, after].map((all) => service(all, 'api').map((c) => c.Id));
+  expect(now, 'API containers').toHaveLength(2);
+  expect(now.filter((id) => old.includes(id)), 'API containers that were not replaced').toEqual([]);
 }
 
 function resources(kind: 'network' | 'volume', name: string): Promise<string[]> {
