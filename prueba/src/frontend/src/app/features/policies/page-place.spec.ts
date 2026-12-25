@@ -30,31 +30,51 @@ describe('keepPlace', () => {
 });
 
 describe('focusInPlace', () => {
-  function button(top: number): { element: HTMLElement; focus: ReturnType<typeof vi.fn> } {
-    const element = document.createElement('button');
+  function button(
+    top: number,
+    element = document.createElement('button'),
+  ): {
+    element: HTMLElement;
+    focus: ReturnType<typeof vi.fn>;
+    scrollIntoView: ReturnType<typeof vi.fn>;
+  } {
     const focus = vi.fn();
+    const scrollIntoView = vi.fn();
     element.getBoundingClientRect = () => ({ top, bottom: top + 40 }) as DOMRect;
     element.focus = focus;
-    return { element, focus };
+    element.scrollIntoView = scrollIntoView;
+    return { element, focus, scrollIntoView };
   }
 
-  it('S23_AC6_does_not_scroll_to_a_button_that_is_in_sight', () => {
-    vi.stubGlobal('innerHeight', 640);
-    const near = button(10);
+  beforeEach(() => vi.stubGlobal('innerHeight', 640));
 
-    focusInPlace(near.element);
-
-    expect(near.focus).toHaveBeenCalledWith({ preventScroll: true });
+  afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
-  it('S23_AC6_scrolls_to_a_button_that_is_not_in_sight', () => {
-    vi.stubGlobal('innerHeight', 640);
-    const below = button(620);
+  it.each([300, 0, 4, 596, 600])(
+    'S23_AC6_does_not_scroll_to_a_button_in_sight_with_its_top_at_%ipx',
+    (top) => {
+      const seen = button(top);
 
-    focusInPlace(below.element);
+      focusInPlace(seen.element);
 
-    expect(below.focus).toHaveBeenCalledWith({ preventScroll: false });
-    vi.unstubAllGlobals();
-  });
+      expect(seen.focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+      expect(seen.scrollIntoView).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([-100, -20, 620, 740])(
+    'S23_AC6_scrolls_to_a_button_that_has_the_focus_and_its_top_at_%ipx',
+    (top) => {
+      const out = button(top);
+      vi.spyOn(document, 'activeElement', 'get').mockReturnValue(out.element);
+
+      focusInPlace(out.element);
+
+      expect(out.focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+      expect(out.scrollIntoView.mock.calls).toEqual([[{ block: 'nearest', behavior: 'instant' }]]);
+    },
+  );
 });

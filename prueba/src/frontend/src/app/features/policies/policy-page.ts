@@ -357,7 +357,10 @@ export class PolicyPage {
     });
   }
 
-  /** The browser cannot give the focus back: the button lost it when it was disabled, before the question opened. */
+  /**
+   * The browser gives the focus back to the review button only sometimes, so the page does it. The button is disabled
+   * while the preview loads and mostly loses the focus then, but not when the answer comes before the page is drawn.
+   */
   protected dismiss(): void {
     const form = this.question()?.change === 'endorse' ? this.endorseForm : this.cancelForm;
     this.question.set(undefined);
