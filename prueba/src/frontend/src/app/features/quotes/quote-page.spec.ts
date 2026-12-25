@@ -324,6 +324,12 @@ describe('QuotePage', () => {
     expect(pending.cancelled).toBe(true);
   });
 
+  it('S26_AC2_a_quote_that_exists_has_no_link_to_a_new_one', () => {
+    const { page } = render();
+
+    expect(page().querySelector('a[href="/quotes/new"]')).toBeNull();
+  });
+
   it('S06_AC1_an_address_that_is_not_an_id_is_an_unknown_quote', () => {
     route.next(convertToParamMap({ id: 'abc' }));
     TestBed.configureTestingModule({
@@ -347,5 +353,7 @@ describe('QuotePage', () => {
       'This quote does not exist.',
     );
     expect(page.querySelector('button')).toBeNull();
+    // S26_AC2: here the link is the way out.
+    expect(page.querySelector('a[href="/quotes/new"]')?.textContent?.trim()).toBe('New quote');
   });
 });
