@@ -36,7 +36,7 @@ test('R05_AC1 R05_AC2 R05_AC3 NFR1_AC1 a policy endorsed and cancelled on the pa
   await expectScheduled(page, []);
 
   await form.endorsement.fill('600000.00', termEnd(), 'New stock');
-  await form.endorsement.endorse.click();
+  await form.endorsement.send();
   await expect(form.endorsement.saved).toBeVisible();
   await expectRows(versionsTable(page), VERSION_COLUMNS, [
     ['1', from, '€300,000.00', '€630.00', 'In force'], ['2', last, '€600,000.00', '€1,386.00', 'Scheduled'],
@@ -137,7 +137,7 @@ test('R05_AC1 after an endorsement and a cancellation both tables and the terms 
   await expectRows(movementsTable(page), MOVEMENT_COLUMNS, [ISSUE_ROW]);
 
   await form.endorsement.fill('600000.00', '2027-06-24', 'New stock');
-  await form.endorsement.endorse.click();
+  await form.endorsement.send();
   await expectRows(versionsTable(page), VERSION_COLUMNS, [[...FIRST_ROW, 'In force'], [...SECOND_ROW, 'Scheduled']]);
   await expectRows(movementsTable(page), MOVEMENT_COLUMNS, [ISSUE_ROW, ENDORSEMENT_ROW]);
   await expectScheduled(page, ['€1,386.00 from 24 Jun 2027']);
@@ -269,7 +269,7 @@ for (const {criterion, name, policy, premium, scheduled, states} of [
 
 test('R05_AC4 the same code after a change is not about the address of the policy', async ({page}) => {
   const form = new CancelForm(page);
-  await form.endorsement.answer(() => problem(400, 'VALIDATION_FAILED', {}, {reason: 'REQUIRED'}));
+  await form.endorsement.answerPreview(() => problem(400, 'VALIDATION_FAILED', {}, {reason: 'REQUIRED'}));
   await form.openMocked();
   await form.endorsement.endorse.click();
 

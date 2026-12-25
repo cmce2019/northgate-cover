@@ -215,6 +215,17 @@ export const CANCELLATION_QUESTION: View = {
     await expect(form.question).toBeVisible();
   },
 };
+export const CHANGE_QUESTION: View = {
+  name: 'question before a change',
+  section: 'Policies',
+  dialog: true,
+  open: async (page) => {
+    const {endorsement} = await openPolicy(page);
+    await endorsement.fill('600000.00', '2027-06-24', 'New stock');
+    await endorsement.endorse.click();
+    await expect(endorsement.question).toBeVisible();
+  },
+};
 export const SEARCH: View = {name: 'search of policies', section: 'Policies', open: (page) => openList(page, POLICIES, 6)};
 export const UNKNOWN_ADDRESS: View = {
   name: 'address that does not exist',
@@ -224,8 +235,10 @@ export const UNKNOWN_ADDRESS: View = {
   },
 };
 
-/** The six that S18_AC5 names. */
-export const CHECKED_BY_AXE = [LIST_OF_QUOTES, NEW_QUOTE_WITH_ERRORS, QUOTE_WAITING, POLICY_WITH_HISTORY, CANCELLATION_QUESTION, SEARCH];
+/** The six that S18_AC5 names, and the question of S23_AC6. */
+export const CHECKED_BY_AXE = [
+  LIST_OF_QUOTES, NEW_QUOTE_WITH_ERRORS, QUOTE_WAITING, POLICY_WITH_HISTORY, CANCELLATION_QUESTION, CHANGE_QUESTION, SEARCH,
+];
 /** The pages that S22 made, with everyday data. */
 export const APPROVED = [QUOTE_READY, QUOTE_ISSUED, POLICY_SCHEDULED];
 export const VIEWS = [...CHECKED_BY_AXE, NEW_QUOTE, UNKNOWN_ADDRESS, ...APPROVED];

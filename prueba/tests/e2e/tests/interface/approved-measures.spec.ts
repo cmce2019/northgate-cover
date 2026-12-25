@@ -143,8 +143,8 @@ for (const size of [COMPUTER, PHONE]) {
       await isMain(new ReviewForm(page).approve, 'Approve');
       await isDanger(new ReviewForm(page).reject, 'Reject');
       await open(page, POLICY_SCHEDULED);
-      await isMain(new CancelForm(page).endorsement.endorse, 'Endorse');
-      await isDanger(new CancelForm(page).cancel, 'Cancel policy');
+      await isMain(new CancelForm(page).endorsement.endorse, 'Review change');
+      await isDanger(new CancelForm(page).cancel, 'Review cancellation');
     });
 
     test('S22_AC9 the fields, also with an error', async ({page}) => {

@@ -34,7 +34,7 @@ async function expectHint(page: Page, field: Locator, hasError: boolean): Promis
 
 test('S16_AC6 the reason of an endorsement always has the hint', async ({page}) => {
   const form = new EndorseForm(page);
-  await form.answer(wrong('reason'));
+  await form.answerPreview(wrong('reason'));
   await form.openMocked();
   await expectHint(page, form.reason, false);
 
@@ -45,13 +45,13 @@ test('S16_AC6 the reason of an endorsement always has the hint', async ({page}) 
 
 test('S16_AC6 the reason of a cancellation always has the hint', async ({page}) => {
   const form = new CancelForm(page);
-  await form.answer(wrong('reason'));
+  await form.answerPreview(wrong('reason'));
   await form.openMocked();
   await expectHint(page, form.reason, false);
   // Both forms are on the page, each with its own hint.
   await expectHint(page, form.endorsement.reason, false);
 
-  await form.send();
+  await form.cancel.click();
   await expect(form.alert).toBeVisible();
   await expectHint(page, form.reason, true);
   await expectHint(page, form.endorsement.reason, false);

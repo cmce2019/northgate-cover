@@ -177,8 +177,9 @@ test('S22_AC8 on a phone the buttons that send or confirm use the whole width', 
   await openView(page, POLICY_SCHEDULED);
   await markCards(page);
   const policy = new CancelForm(page);
-  await expectWholeWidth(policy.endorsement.endorse, cardOf(policy.endorsement.endorse), 'Endorse');
-  await expectWholeWidth(policy.cancel, cardOf(policy.cancel), 'Cancel policy');
+  await expectWholeWidth(policy.endorsement.endorse, cardOf(policy.endorsement.endorse), 'Review change');
+  await expectWholeWidth(policy.cancel, cardOf(policy.cancel), 'Review cancellation');
+  await policy.fill('2027-06-06', 'Shop closed');
   await policy.cancel.click();
   await expectWholeWidth(policy.confirm, policy.question, 'Confirm cancellation');
 });
