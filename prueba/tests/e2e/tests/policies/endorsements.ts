@@ -1,10 +1,11 @@
 import {expect, type APIRequestContext, type Locator, type Page} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
-import {day, json, REFERENCE_DATA} from '../quotes/quotes';
+import {day, json, problem, REFERENCE_DATA} from '../quotes/quotes';
 import {POLICY, POLICY_ID} from './policies';
 
 export const POLICY_API = `**/api/v1/policies/${POLICY_ID}`;
 export const ENDORSE_API = '**/api/v1/policies/*/endorsements';
+export const ENDORSE_PREVIEW_API = `${ENDORSE_API}/preview`;
 
 const [firstVersion] = POLICY.versions;
 const [issue] = POLICY.movements;
@@ -28,34 +29,85 @@ export const ENDORSED = {
   ],
 };
 
+/** ENDORSED after another change, to 700,000.00 from the same day. */
+export const ENDORSED_AGAIN = {
+  ...ENDORSED,
+  versions: [...ENDORSED.versions, {...ENDORSED.versions[1], number: 3, insuredValue: '700000.00', annualPremium: '1617.00'}],
+  movements: [
+    ...ENDORSED.movements, {...ENDORSED.movements[1], id: '019b4a5e-7c00-7abc-8def-eeeeeeeeeeee', amount: '115.18', reason: 'More stock'},
+  ],
+};
+
+/** What the API says before the change from POLICY to ENDORSED. */
+export const ENDORSEMENT_PREVIEW = {
+  effectiveDate: '2027-06-24', daysRemaining: 182, daysInTerm: 365,
+  before: {insuredValue: '300000.00', annualPremium: '630.00'}, after: {insuredValue: '600000.00', annualPremium: '1386.00'},
+  amount: '376.96',
+};
+
 /** The answer of the API with a policy. */
 export const withETag = (policy: object, etag: string) => ({...json(policy), headers: {etag}});
 
 export const isEndorse = (request: {method(): string; url(): string}) =>
   request.method() === 'POST' && /^\/api\/v1\/policies\/[0-9a-f-]{36}\/endorsements$/.test(new URL(request.url()).pathname);
 
+export const isEndorsePreview = (request: {method(): string; url(): string}) =>
+  request.method() === 'POST' && /^\/api\/v1\/policies\/[0-9a-f-]{36}\/endorsements\/preview$/.test(new URL(request.url()).pathname);
+
 /** What the page sent to change a policy. */
 export type Sent = {key: string; ifMatch: string; body: unknown};
+/** What the page sent to know the money of a change. `keyed` is true if it had the key that only a change has. */
+export type Asked = {ifMatch: string; body: Record<string, string>; keyed: boolean};
+
+/** Answers every preview in the browser and keeps what the page sent. */
+export async function answerPreviews(page: Page, api: string,
+  answers: (body: Record<string, string>, press: number) => ReturnType<typeof json>): Promise<Asked[]> {
+  const asked: Asked[] = [];
+  await page.route(api, (route) => {
+    const request = route.request();
+    const body: Record<string, string> = request.postDataJSON();
+    asked.push({ifMatch: request.headers()['if-match'], body, keyed: 'idempotency-key' in request.headers()});
+    return route.fulfill(answers(body, asked.length));
+  });
+  return asked;
+}
+
+/** The answer for a body: `VALIDATION_FAILED` if a field is empty, as the API does, or else the preview. */
+export function previewFor(body: Record<string, string>, preview: object): ReturnType<typeof json> {
+  const empty = Object.keys(body).filter((field) => !body[field].trim());
+  return empty.length ? problem(400, 'VALIDATION_FAILED', {}, Object.fromEntries(empty.map((field) => [field, 'REQUIRED']))) : json(preview);
+}
 
 export class EndorseForm {
   readonly heading: Locator;
   readonly value: Locator;
   readonly date: Locator;
   readonly reason: Locator;
+  /** The button of the form, `Review change`. It only asks what the change costs. */
   readonly endorse: Locator;
+  readonly question: Locator;
+  readonly back: Locator;
+  readonly confirm: Locator;
   readonly reload: Locator;
   readonly alert: Locator;
   readonly saved: Locator;
+  private previewed = false;
 
   constructor(readonly page: Page) {
     this.heading = page.getByRole('heading', {name: 'Endorse policy', exact: true});
     this.value = page.getByLabel('New insured value', {exact: true});
     this.date = page.getByLabel('Effective date', {exact: true});
     this.reason = page.getByLabel('Reason', {exact: true});
-    this.endorse = page.getByRole('button', {name: 'Endorse', exact: true});
+    this.endorse = page.getByRole('button', {name: 'Review change', exact: true});
+    // A closed dialog has no role, so nothing in it is found either.
+    this.question = page.getByRole('dialog');
+    this.back = this.question.getByRole('button', {name: 'Go back', exact: true});
+    this.confirm = this.question.getByRole('button', {name: 'Confirm change', exact: true});
     this.reload = page.getByRole('button', {name: 'Reload policy', exact: true});
     this.alert = page.getByRole('alert');
-    this.saved = page.getByRole('status').filter({hasText: /^\s*Endorsement saved\.\s*$/});
+    this.saved = page.getByRole('status').filter({
+      hasText: /^\s*Endorsement saved\. (Additional premium|Premium to give back|No change in the premium): €[\d,]+\.\d\d\.\s*$/,
+    });
   }
 
   async open(policyId: string = POLICY_ID): Promise<void> {
@@ -68,6 +120,9 @@ export class EndorseForm {
   async openMocked(current: () => ReturnType<typeof withETag> = () => withETag(POLICY, '"0"')): Promise<void> {
     await this.page.route('**/api/v1/reference-data', (route) => route.fulfill(json(REFERENCE_DATA)));
     await this.page.route(POLICY_API, (route) => route.fulfill(current()));
+    if (!this.previewed) {
+      await this.answerPreview((body) => previewFor(body, {...ENDORSEMENT_PREVIEW, effectiveDate: body.effectiveDate}));
+    }
     await this.open();
   }
 
@@ -80,6 +135,19 @@ export class EndorseForm {
       return route.fulfill(answers(sent.length));
     });
     return sent;
+  }
+
+  /** Answers every preview in the browser. Without it, `openMocked` answers with the money of ENDORSED. */
+  answerPreview(answers: (body: Record<string, string>, press: number) => ReturnType<typeof json>): Promise<Asked[]> {
+    this.previewed = true;
+    return answerPreviews(this.page, ENDORSE_PREVIEW_API, answers);
+  }
+
+  /** Both presses that a change needs. */
+  async send(): Promise<void> {
+    await this.endorse.click();
+    await this.confirm.click();
+    await expect(this.question).toHaveCount(0);
   }
 
   async fill(value: string, date: string, reason: string): Promise<void> {

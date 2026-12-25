@@ -167,6 +167,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/policies/{policyId}/endorsements/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policyId: components["parameters"]["PolicyId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See the money of an endorsement before making it (R03)
+         * @description The same rules, errors and order as the endorsement, and the same calculation. Nothing is stored and the ETag stays. No Idempotency-Key is asked for, and one that is sent is ignored.
+         */
+        post: operations["previewEndorsement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/policies/{policyId}/cancellation": {
         parameters: {
             query?: never;
@@ -183,6 +205,28 @@ export interface paths {
          * @description Endorsements dated after the cancellation are reversed first, each with an ENDORSEMENT movement of the opposite amount. Then the premium in force is refunded with a CANCELLATION movement.
          */
         post: operations["cancelPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policies/{policyId}/cancellation/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policyId: components["parameters"]["PolicyId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See the refund of a cancellation before making it (R04)
+         * @description The same rules, errors and order as the cancellation, and the same calculation. Nothing is stored and the ETag stays. No Idempotency-Key is asked for, and one that is sent is ignored.
+         */
+        post: operations["previewCancellation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -332,6 +376,41 @@ export interface components {
             effectiveDate: string;
             /** @description Trimmed before the check. No control characters except line breaks and tabs */
             reason: string;
+        };
+        EndorsementPreview: {
+            /** Format: date */
+            effectiveDate: string;
+            /** @description Days of the term from the effective date */
+            daysRemaining: number;
+            daysInTerm: number;
+            before: components["schemas"]["InsuredPremium"];
+            after: components["schemas"]["InsuredPremium"];
+            amount: components["schemas"]["Amount"];
+        };
+        InsuredPremium: {
+            insuredValue: components["schemas"]["Amount"];
+            annualPremium: components["schemas"]["Amount"];
+        };
+        /** @description The amounts have the sign of the movements that the cancellation would add */
+        CancellationPreview: {
+            /** Format: date */
+            effectiveDate: string;
+            /** @description Days of the term from the effective date */
+            daysRemaining: number;
+            daysInTerm: number;
+            /**
+             * Format: date
+             * @description The day before the effective date. Null from the term start
+             */
+            lastDayWithCover: string | null;
+            refund: components["schemas"]["Amount"];
+            /** @description In the order the cancellation would record them, the newest endorsement first */
+            reversals: {
+                /** Format: date */
+                effectiveDate: string;
+                amount: components["schemas"]["Amount"];
+            }[];
+            total: components["schemas"]["Amount"];
         };
         /** @description Rate and rules used to price this version */
         AppliedRating: {
@@ -870,6 +949,43 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    previewEndorsement: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag of the policy the agent saw. Missing gives 428 IF_MATCH_REQUIRED, outdated gives 412 POLICY_CHANGED */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                policyId: components["parameters"]["PolicyId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndorsePolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description What the endorsement would do */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndorsementPreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     cancelPolicy: {
         parameters: {
             query?: never;
@@ -891,6 +1007,43 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["ChangedPolicy"];
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewCancellation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag of the policy the agent saw. Missing gives 428 IF_MATCH_REQUIRED, outdated gives 412 POLICY_CHANGED */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                policyId: components["parameters"]["PolicyId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description What the cancellation would do */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancellationPreview"];
+                };
+            };
             400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];

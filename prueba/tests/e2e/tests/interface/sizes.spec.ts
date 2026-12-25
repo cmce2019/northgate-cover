@@ -188,6 +188,9 @@ test('S18_AC4 on a phone an agent creates a quote, issues it, endorses the polic
   await expectFits();
   await policy.endorsement.fill('600000.00', day(0), 'More stock');
   await policy.endorsement.endorse.click();
+  await expect(policy.endorsement.question).toBeVisible();
+  expect(await measure(page, {inside: 'dialog[open]'})).toEqual(NOTHING_LOST);
+  await policy.endorsement.confirm.click();
   await expect(policy.endorsement.saved).toBeVisible();
   await expectFigure(page, IN_FORCE, '€1,386.00', '€600,000.00');
   await expectFits();

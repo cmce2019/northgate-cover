@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {day, detail, problem, shown, titleStatus} from '../quotes/quotes';
 import {expectPolicy, POLICY, termEnd, UUID} from './policies';
 import {description, ENDORSE_API, ENDORSED, expectWrong, issuePolicy, withETag} from './endorsements';
-import {CANCEL_API, CANCELLED, CancelForm, isCancel, lastDayRefund, openPage, REVERSED} from './cancellations';
+import {CANCEL_API, CANCELLED, CancelForm, isCancel, isCancelPreview, lastDayRefund, openPage, REVERSED} from './cancellations';
 import {expectFigure, expectLatestMovement, expectNewestVersion, IN_FORCE, scheduledFrom, summary} from './summary';
 
 const UNAVAILABLE = 'The service is not available. Try again in a moment.';
@@ -51,7 +51,7 @@ test('R04_AC7 a cancellation reverses the endorsement that takes effect later', 
   const form = new CancelForm(page);
   await form.open(id);
   await form.endorsement.fill('600000.00', termEnd(), 'New stock');
-  await form.endorsement.endorse.click();
+  await form.endorsement.send();
   await expect(form.endorsement.saved).toBeVisible();
   await expectFigure(page, scheduledFrom(termEnd()), '€1,386.00', '€600,000.00');
 
@@ -78,7 +78,7 @@ test('R04_AC3 a date outside the limits shows both of them and keeps the form', 
   await form.open(await issuePolicy(request, 'Browser Cancel Date Shop'));
   const before = await description(form.date);
   await form.fill(day(-1), 'Too early');
-  await form.send();
+  await form.cancel.click();
 
   await expect(form.alert).toHaveText(`The effective date must be from ${shown(day(0))} to ${shown(termEnd())}.`);
   await expectWrong(form.date, before);
@@ -104,7 +104,7 @@ test('R04_AC6 after a change by another agent, Reload policy keeps the typed val
   });
   expect(other.status(), await other.text()).toBe(200);
   await form.fill(day(0), 'Shop closed');
-  await form.send();
+  await form.cancel.click();
 
   await expect(form.alert).toHaveText(CHANGED);
   await form.reload.click();
@@ -130,7 +130,7 @@ test('R04_AC4 a policy that another agent has cancelled loses both forms when it
   });
   expect(other.status(), await other.text()).toBe(200);
   await form.fill(day(0), 'Shop closed');
-  await form.send();
+  await form.cancel.click();
   await expect(form.alert).toHaveText(CHANGED);
   await form.reload.click();
 
@@ -144,8 +144,8 @@ test('R04_AC6 the page sends what the agent typed, and every wrong field shows i
   const form = new CancelForm(page);
   await form.open(await issuePolicy(request, 'Browser Cancel Fields Shop'));
   const before = {date: await description(form.date), reason: await description(form.reason)};
-  const empty = page.waitForResponse((response) => isCancel(response.request()));
-  await form.send();
+  const empty = page.waitForResponse((response) => isCancelPreview(response.request()));
+  await form.cancel.click();
 
   expect((await empty).status()).toBe(400);
   await expectWrong(form.date, before.date);
@@ -157,8 +157,8 @@ test('R04_AC6 the page sends what the agent typed, and every wrong field shows i
 
   const reason = 'r'.repeat(501);
   await form.fill(day(0), reason);
-  const long = page.waitForResponse((response) => isCancel(response.request()));
-  await form.send();
+  const long = page.waitForResponse((response) => isCancelPreview(response.request()));
+  await form.cancel.click();
   expect((await long).status()).toBe(400);
   expect((await long).request().postDataJSON()).toEqual({effectiveDate: day(0), reason});
   await expectWrong(form.reason, before.reason);
@@ -181,13 +181,15 @@ test('R04_AC6 after a lost answer, the same key gives the cancellation that was 
   });
   await form.open(id);
   await form.fill(day(0), 'Shop closed');
-  await form.send();
+  await form.cancel.click();
+  await form.confirm.click();
   await expect(form.alert).toHaveText(UNAVAILABLE);
-  await expect(form.cancel).toBeEnabled();
+  // The question is open again, and its button sends the same request (S23_AC8).
+  await expect(form.confirm).toBeEnabled();
   await form.expectValues(day(0), 'Shop closed');
 
   const repeated = page.waitForResponse((response) => isCancel(response.request()));
-  await form.send();
+  await form.confirm.click();
   expect((await repeated).headers()['idempotency-replayed']).toBe('true');
   await expect(form.saved).toBeVisible();
   await expect(titleStatus(page)).toHaveText('Cancelled');
@@ -291,7 +293,8 @@ test('R04_AC9 the button only asks, and only Confirm cancellation sends', async 
     await expect(form.question).toHaveAccessibleName('Cancel policy NC-000123 from 14 Sep 2027?');
     await expect(form.question.getByRole('heading')).toHaveText('Cancel policy NC-000123 from 14 Sep 2027?');
     await expect(form.question).toContainText('This cannot be undone.');
-    await expect(form.question).toContainText('Endorsements that take effect after this date will be reversed.');
+    // No endorsement takes effect later, so the question names none (S23_AC6).
+    await expect(form.question).not.toContainText(/reversed|endorsement/i);
     await expect(form.keep).toBeFocused();
     // Nothing behind the question can be used while it is open.
     expect(await form.question.evaluate((element) => element.matches(':modal'))).toBe(true);
@@ -309,17 +312,17 @@ test('R04_AC9 the button only asks, and only Confirm cancellation sends', async 
   expect(sent).toHaveLength(1);
 });
 
-test('R04_AC9 without a date the question does not name one', async ({page}) => {
+test('R04_AC9 S23_AC5 without a date no question opens, and with one it names the date and the endorsement', async ({page}) => {
   const form = new CancelForm(page);
-  await form.openMocked();
+  await form.openMocked(() => withETag(ENDORSED, '"1"'));
   await form.cancel.click();
-  await expect(form.question).toHaveAccessibleName('Cancel policy NC-000123?');
-  await expect(form.question).toContainText('Endorsements that take effect after this date will be reversed.');
-  await form.keep.click();
+  await expect(form.date).toBeFocused();
+  await expect(form.question).toHaveCount(0);
 
-  await form.date.fill('2027-06-06');
+  await form.fill('2027-06-06', 'Shop closed');
   await form.cancel.click();
   await expect(form.question).toHaveAccessibleName('Cancel policy NC-000123 from 6 Jun 2027?');
+  await expect(form.question).toContainText('Change from 24 Jun 2027, reversed');
 });
 
 test('R04_AC9 while a change is saved, neither form can send another', async ({page}) => {
@@ -340,7 +343,7 @@ test('R04_AC9 while a change is saved, neither form can send another', async ({p
   await form.openMocked();
 
   await form.endorsement.fill('600000.00', '2027-06-24', 'New stock');
-  await form.endorsement.endorse.click();
+  await form.endorsement.send();
   await expect.poll(() => requests).toBe(1);
   await expect(form.endorsement.endorse).toBeDisabled();
   await expect(form.cancel).toBeDisabled();
@@ -367,7 +370,9 @@ for (const [status, code] of [[412, 'POLICY_CHANGED'], [409, 'CONCURRENT_CHANGE'
     await form.openMocked(() => current);
     await form.endorsement.fill('700000.00', '2027-10-01', 'More stock');
     await form.endorsement.endorse.click();
+    await form.endorsement.confirm.click();
     await expect(form.alert).toHaveText(UNAVAILABLE);
+    await form.endorsement.back.click();
     await form.fill('2027-09-14', 'Shop closed');
     await form.send();
     await expect(form.reload).toBeVisible();
@@ -382,7 +387,9 @@ for (const [status, code] of [[412, 'POLICY_CHANGED'], [409, 'CONCURRENT_CHANGE'
     await form.expectValues('2027-09-14', 'Shop closed');
 
     await form.endorsement.endorse.click();
+    await form.endorsement.confirm.click();
     await expect(form.alert).toHaveText(UNAVAILABLE);
+    await form.endorsement.back.click();
     await form.send();
     await expect(form.saved).toBeVisible();
     await expect(form.alert).toHaveCount(0);
@@ -407,8 +414,10 @@ test('R04_AC6 the key stays the same until a cancellation is saved', async ({pag
   ][request - 1]);
   await form.openMocked();
   await form.fill('2027-12-23', 'Shop closed');
+  await form.cancel.click();
   for (const message of [UNAVAILABLE, 'The effective date must be from 23 Dec 2026 to 22 Dec 2027.']) {
-    await form.send();
+    // After the first message the question is open again (S23_AC8).
+    await form.confirm.click();
     await expect(form.alert).toHaveText(message);
   }
   // Closing the question does not make a new key either.
@@ -426,8 +435,8 @@ test('R04_AC6 the key stays the same until a cancellation is saved', async ({pag
 test('R04_AC6 a field error is shown only in the form that sent the request', async ({page}) => {
   const form = new CancelForm(page);
   const wrong = () => problem(400, 'VALIDATION_FAILED', {}, {effectiveDate: 'REQUIRED', reason: 'REQUIRED'});
-  await form.answer(wrong);
-  await form.endorsement.answer(wrong);
+  await form.answerPreview(wrong);
+  await form.endorsement.answerPreview(wrong);
   await form.openMocked();
   const {date, reason} = form.endorsement;
   const before = {date: await description(form.date), reason: await description(form.reason), endorsementDate: await description(date)};
@@ -437,14 +446,14 @@ test('R04_AC6 a field error is shown only in the form that sent the request', as
   await expect(form.date).not.toHaveAttribute('aria-invalid', 'true');
   await expect(form.reason).not.toHaveAttribute('aria-invalid', 'true');
 
-  await form.send();
+  await form.cancel.click();
   await expectWrong(form.date, before.date);
   await expect(form.date).toBeFocused();
   await expect(form.alert).toHaveCount(1);
   // Whether the errors of the other form stay is not specified, so only a new page proves the other direction.
   await page.reload();
   await expect(form.cancel).toBeEnabled();
-  await form.send();
+  await form.cancel.click();
   await expectWrong(form.reason, before.reason);
   await expect(date).not.toHaveAttribute('aria-invalid', 'true');
   await expect(reason).not.toHaveAttribute('aria-invalid', 'true');
