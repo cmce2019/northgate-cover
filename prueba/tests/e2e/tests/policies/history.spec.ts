@@ -1,12 +1,13 @@
 import {expect, test, type Page} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
-import {day, detail, problem, shown} from '../quotes/quotes';
+import {day, problem, shown} from '../quotes/quotes';
 import {expectPolicy, POLICY, termEnd} from './policies';
 import {ENDORSED, issuePolicy, withETag} from './endorsements';
 import {CANCELLED, CancelForm, openPage, REVERSED} from './cancellations';
 import {
-  AUDIT_COLUMNS, column, expectRows, MOVEMENT_COLUMNS, movementsTable, values, VERSION_COLUMNS, versionsTable,
+  AUDIT_COLUMNS, column, expectRows, MOVEMENT_COLUMNS, movementsTable, VERSION_COLUMNS, versionsTable,
 } from './history';
+import {expectFigure, expectInForce, expectLatestMovement, expectScheduled, scheduledFrom} from './summary';
 
 const FIRST_ROW = ['1', '23 Dec 2026', '€300,000.00', '€630.00'];
 const SECOND_ROW = ['2', '24 Jun 2027', '€600,000.00', '€1,386.00'];
@@ -31,8 +32,8 @@ test('R05_AC1 R05_AC2 R05_AC3 NFR1_AC1 a policy endorsed and cancelled on the pa
   const last = shown(termEnd());
   await expectRows(versionsTable(page), VERSION_COLUMNS, [['1', from, '€300,000.00', '€630.00', 'In force']]);
   await expectRows(movementsTable(page), MOVEMENT_COLUMNS, [['Issue', from, '€630.00']]);
-  await expect(detail(page, 'Premium in force')).toHaveText('€630.00');
-  await expect(values(page, 'Scheduled premium')).toHaveCount(0);
+  await expectInForce(page, '€630.00');
+  await expectScheduled(page, []);
 
   await form.endorsement.fill('600000.00', termEnd(), 'New stock');
   await form.endorsement.endorse.click();
@@ -41,8 +42,8 @@ test('R05_AC1 R05_AC2 R05_AC3 NFR1_AC1 a policy endorsed and cancelled on the pa
     ['1', from, '€300,000.00', '€630.00', 'In force'], ['2', last, '€600,000.00', '€1,386.00', 'Scheduled'],
   ]);
   await expectRows(movementsTable(page), MOVEMENT_COLUMNS, [['Issue', from, '€630.00'], ['Endorsement', last, '€2.07']]);
-  await expect(detail(page, 'Premium in force')).toHaveText('€630.00');
-  await expect(values(page, 'Scheduled premium')).toHaveText([`€1,386.00 from ${last}`]);
+  await expectInForce(page, '€630.00');
+  await expectScheduled(page, [`€1,386.00 from ${last}`]);
 
   await form.fill(day(0), 'Shop closed');
   await form.send();
@@ -56,13 +57,15 @@ test('R05_AC1 R05_AC2 R05_AC3 NFR1_AC1 a policy endorsed and cancelled on the pa
       ['1', from, '€300,000.00', '€630.00', 'Not in force'], ['2', last, '€600,000.00', '€1,386.00', 'Reversed'],
     ]);
     await expectRows(movementsTable(page), [...MOVEMENT_COLUMNS, ...AUDIT_COLUMNS], [
-      ['Issue', from, '€630.00', `Issued from quote ${policy.quoteId}`, agent, recorded[0]],
-      ['Endorsement', last, '€2.07', 'New stock', agent, recorded[1]],
-      ['Endorsement', last, '-€2.07', `Reversal of the endorsement from ${termEnd()} (version 2): Shop closed`, agent, recorded[2]],
-      ['Cancellation', from, '-€630.00', 'Shop closed', agent, recorded[3]],
+      ['Issue', from, '€630.00', 'Issued from quote', `${agent}, ${recorded[0]}`],
+      ['Endorsement', last, '€2.07', 'New stock', `${agent}, ${recorded[1]}`],
+      ['Endorsement', last, '-€2.07', `Reversal of the endorsement from ${termEnd()} (version 2): Shop closed`, `${agent}, ${recorded[2]}`],
+      ['Cancellation', from, '-€630.00', 'Shop closed', `${agent}, ${recorded[3]}`],
     ]);
-    await expect(detail(page, 'Premium in force')).toHaveText(`None. The policy is cancelled from ${from}.`);
-    await expect(values(page, 'Scheduled premium')).toHaveCount(0);
+    await expect(movementsTable(page).getByRole('link', {name: 'Issued from quote', exact: true}))
+      .toHaveAttribute('href', `/quotes/${policy.quoteId}`);
+    await expectInForce(page, `None. The policy is cancelled from ${from}.`);
+    await expectScheduled(page, []);
     if (again) {
       await page.reload();
     }
@@ -98,16 +101,15 @@ test('R05_AC1 the page of a cancelled policy shows its versions and its movement
   const headers = (await movementsTable(page).getByRole('columnheader').allTextContents()).map((header) => header.trim());
   expect(headers.slice(0, 3)).toEqual(MOVEMENT_COLUMNS);
   expect(headers.slice(3).sort()).toEqual([...AUDIT_COLUMNS].sort());
-  // The terms of the stories before stay.
-  await expectPolicy(page, 'NC-000123', {
-    'Insured value': '€600,000.00', 'Annual premium': '€1,386.00', 'Latest movement': 'Cancellation, 14 Sep 2027, -€379.73',
-  });
+  await expectPolicy(page, 'NC-000123', {});
+  await expectFigure(page, scheduledFrom('2027-06-24'), '€1,386.00', '€600,000.00');
+  await expectLatestMovement(page, 'Cancellation, 14 Sep 2027, -€379.73');
 });
 
 test('R05_AC1 the amounts are aligned right, and a wide table scrolls inside its own box', async ({page}) => {
-  const [issue, ...others] = CANCELLED.movements;
+  const [issue, endorsement, ...others] = CANCELLED.movements;
   await page.setViewportSize({width: 375, height: 800});
-  await openPage(page, {...CANCELLED, movements: [{...issue, reason: 'r'.repeat(500)}, ...others]});
+  await openPage(page, {...CANCELLED, movements: [issue, {...endorsement, reason: 'r'.repeat(500)}, ...others]});
 
   for (const [table, name] of [
     [versionsTable(page), 'Insured value'], [versionsTable(page), 'Annual premium'], [movementsTable(page), 'Amount'],
@@ -138,7 +140,7 @@ test('R05_AC1 after an endorsement and a cancellation both tables and the terms 
   await form.endorsement.endorse.click();
   await expectRows(versionsTable(page), VERSION_COLUMNS, [[...FIRST_ROW, 'In force'], [...SECOND_ROW, 'Scheduled']]);
   await expectRows(movementsTable(page), MOVEMENT_COLUMNS, [ISSUE_ROW, ENDORSEMENT_ROW]);
-  await expect(values(page, 'Scheduled premium')).toHaveText(['€1,386.00 from 24 Jun 2027']);
+  await expectScheduled(page, ['€1,386.00 from 24 Jun 2027']);
 
   await form.fill('2027-06-06', 'Shop closed');
   await form.send();
@@ -147,8 +149,8 @@ test('R05_AC1 after an endorsement and a cancellation both tables and the terms 
   await expectRows(movementsTable(page), MOVEMENT_COLUMNS, [
     ISSUE_ROW, ENDORSEMENT_ROW, ['Endorsement', '24 Jun 2027', '-€376.96'], ['Cancellation', '6 Jun 2027', '-€345.21'],
   ]);
-  await expect(detail(page, 'Premium in force')).toHaveText('€630.00');
-  await expect(values(page, 'Scheduled premium')).toHaveCount(0);
+  await expectInForce(page, '€630.00');
+  await expectScheduled(page, []);
   expect(opened).toBe(1);
 });
 
@@ -259,9 +261,8 @@ for (const {criterion, name, policy, premium, scheduled, states} of [
     await page.clock.setFixedTime('2031-05-05T12:00:00Z');
     await openPage(page, policy);
 
-    await expect(detail(page, 'Premium in force')).toHaveText(premium);
-    await expect(values(page, 'Scheduled premium')).toHaveText(scheduled);
-    await expect(page.getByRole('term').filter({hasText: 'Scheduled premium'})).toHaveCount(scheduled.length > 0 ? 1 : 0);
+    await expectInForce(page, premium);
+    await expectScheduled(page, scheduled);
     await expectStates(page, states);
   });
 }
@@ -287,11 +288,13 @@ for (const timezoneId of ['America/Los_Angeles', 'Asia/Tokyo']) {
       await openPage(page, {...REVERSED, movements: [issue, endorsement, {...reversal, ...later}, {...cancellation, ...later}]});
 
       await expectRows(movementsTable(page), ['Type', ...AUDIT_COLUMNS], [
-        ['Issue', `Issued from quote ${POLICY.quoteId}`, 'Agent B', '23 Dec 2026, 09:15 UTC'],
-        ['Endorsement', 'New stock', 'Agent B', '23 Dec 2026, 09:15 UTC'],
-        ['Endorsement', 'Reversal of the endorsement from 2027-06-24 (version 2): Shop closed', 'Agent C', '31 Jan 2027, 23:45 UTC'],
-        ['Cancellation', 'Shop closed', 'Agent C', '31 Jan 2027, 23:45 UTC'],
+        ['Issue', 'Issued from quote', 'Agent B, 23 Dec 2026, 09:15 UTC'],
+        ['Endorsement', 'New stock', 'Agent B, 23 Dec 2026, 09:15 UTC'],
+        ['Endorsement', 'Reversal of the endorsement from 2027-06-24 (version 2): Shop closed', 'Agent C, 31 Jan 2027, 23:45 UTC'],
+        ['Cancellation', 'Shop closed', 'Agent C, 31 Jan 2027, 23:45 UTC'],
       ]);
+      await expect(movementsTable(page).getByRole('link', {name: 'Issued from quote', exact: true}))
+        .toHaveAttribute('href', `/quotes/${POLICY.quoteId}`);
     });
   });
 }

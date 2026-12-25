@@ -1,5 +1,5 @@
 import {expect, type Locator, type Page} from '@playwright/test';
-import {day, detail, QUOTE, QUOTE_ID} from '../quotes/quotes';
+import {day, detail, QUOTE, QUOTE_ID, titleName, titleStatus} from '../quotes/quotes';
 
 export const POLICY_ID = '019b4a5e-7c00-7abc-8def-ba9876543210';
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -38,7 +38,19 @@ export const isIssue = (request: {method(): string; url(): string}) =>
 
 export async function expectPolicy(page: Page, number: string, details: Record<string, string>): Promise<void> {
   await expect(page.getByRole('heading', {name: `Policy ${number}`, exact: true})).toBeVisible();
-  for (const [term, value] of Object.entries(details)) {
+  const {Status: status, 'Business name': name, 'Business type': type, ...others} = details;
+  if (status) {
+    await expect(titleStatus(page), 'Status').toHaveText(status);
+  }
+  if (name) {
+    // One line has both, such as `Harbour Lane Books, retail shop` (S22_AC3).
+    const text = (await titleName(page).innerText()).trim();
+    expect(text.slice(0, name.length + 2), 'Business name').toBe(`${name}, `);
+    if (type) {
+      expect(text, 'Business name and type').toBe(`${name}, ${type.toLowerCase()}`);
+    }
+  }
+  for (const [term, value] of Object.entries(others)) {
     await expect(detail(page, term), term).toHaveText(value);
   }
 }

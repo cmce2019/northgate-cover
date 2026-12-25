@@ -46,3 +46,10 @@ export function different(one: Pixels, other: Pixels): number {
   }
   return count;
 }
+
+/** The colours that the page draws in this area, as `#rrggbb`, line by line. */
+export async function drawnColours(page: Page, clip: Area): Promise<string[]> {
+  const {width, height, data} = await pixels(page, clip);
+  return Array.from({length: width * height}, (_, index) =>
+    `#${data.slice(index * 4, index * 4 + 3).map((value) => value.toString(16).padStart(2, '0')).join('')}`);
+}

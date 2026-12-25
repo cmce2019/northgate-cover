@@ -1,49 +1,27 @@
 import {expect, test, type Locator} from '@playwright/test';
-import {detail} from '../quotes/quotes';
+import {versionsTable} from '../policies/history';
+import {titleStatus} from '../quotes/quotes';
 import {
-  dataRows, openList, openPolicyWith, openQuoteWith, POLICIES, POLICY_STATUSES, QUOTE_STATUSES, QUOTES, type List,
+  dataRows, openList, openPolicyWith, openQuoteWith, openView, POLICIES, POLICY_STATUSES, POLICY_WITH_HISTORY, QUOTE_STATUSES, QUOTES,
+  type List,
 } from './pages';
+import {labelLook, LABELS, type LabelLook} from './theme';
 
-/**
- * The colours of the label inside a cell or a description: of its text, its background, its border and what CSS adds.
- * The cell itself does not count, so a plain text has none.
- */
-function labelColours(around: Locator): Promise<string> {
-  return around.evaluate((container) => {
-    const colours = Array.from(container.querySelectorAll('*')).flatMap((element) =>
-      ['', '::before', '::after'].flatMap((part) => {
-        const style = getComputedStyle(element, part || null);
-        if (part && (style.content === 'none' || style.content === 'normal')) {
-          return [];
-        }
-        const ownText = Array.from(element.childNodes).some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim());
-        const transparent = /^transparent$|, 0\)$|\/ 0\)$/.test(style.backgroundColor);
-        return [
-          ...(ownText && !part ? [`text ${style.color}`] : []),
-          ...(transparent ? [] : [`background ${style.backgroundColor}`]),
-          ...(parseFloat(style.borderTopWidth) > 0 ? [`border ${style.borderTopColor}`] : []),
-        ];
-      }));
-    return Array.from(new Set(colours)).sort().join(', ');
-  });
-}
-
-/** The colours of the label of each status, by its text, on the first rows of a list. */
-async function coloursInList(rows: Locator, list: List): Promise<Record<string, string>> {
-  const colours: Record<string, string> = {};
+/** The look of the label of each status, by its text, on the first rows of a list. */
+async function looksInList(rows: Locator, list: List): Promise<Record<string, LabelLook>> {
+  const looks: Record<string, LabelLook> = {};
   for (const [index, text] of Object.values(list.statuses).entries()) {
     const cell = rows.nth(index).getByRole('gridcell', {name: text, exact: true});
     await expect(cell).toHaveText(text);
-    colours[text] = await labelColours(cell);
+    looks[text] = await labelLook(cell.getByText(text, {exact: true}).last());
   }
-  return colours;
+  return looks;
 }
 
-function expectOwnColours(colours: Record<string, string>): void {
-  for (const [text, colour] of Object.entries(colours)) {
-    expect(colour, `the colours of ${text}`).not.toBe('');
-  }
-  expect(new Set(Object.values(colours)).size, JSON.stringify(colours, null, 2)).toBe(Object.keys(colours).length);
+/** Each text has the colours of the story, and no two statuses of one kind have the same. */
+function expectOwnColours(looks: Record<string, LabelLook>): void {
+  expect(looks).toEqual(Object.fromEntries(Object.keys(looks).map((text) => [text, LABELS[text]])));
+  expect(new Set(Object.values(looks).map((look) => JSON.stringify(look))).size).toBe(Object.keys(looks).length);
 }
 
 const PAGES = [
@@ -52,29 +30,41 @@ const PAGES = [
 ];
 
 for (const {list, statuses, open, one} of PAGES) {
-  test(`S18_AC3 each status of a ${one} has its own colour on its page, always next to its text`, async ({page}) => {
-    const colours: Record<string, string> = {};
+  test(`S18_AC3 S22_AC9 each status of a ${one} has its own colour on its page, always next to its text`, async ({page}) => {
+    const looks: Record<string, LabelLook> = {};
     for (const [status, text] of Object.entries(statuses)) {
       await open(page, status);
-      await expect(detail(page, 'Status')).toHaveText(text);
-      colours[text] = await labelColours(detail(page, 'Status'));
+      await expect(titleStatus(page)).toHaveText(text);
+      looks[text] = await labelLook(titleStatus(page));
     }
-    expectOwnColours(colours);
+    expectOwnColours(looks);
   });
 
-  test(`S18_AC3 the list says each status of a ${one} with the text and the colour of its page`, async ({page}) => {
+  test(`S18_AC3 S22_AC9 the list says each status of a ${one} with the text and the colour of its page`, async ({page}) => {
     await openList(page, list);
-    const inList = await coloursInList(dataRows(page), list);
+    const inList = await looksInList(dataRows(page), list);
     expectOwnColours(inList);
     // The same status in another row has the same colour, so the colour adds nothing to the text.
     const amount = Object.keys(statuses).length;
     const [first] = Object.values(statuses);
-    expect(await labelColours(dataRows(page).nth(amount).getByRole('gridcell', {name: first, exact: true}))).toBe(inList[first]);
+    const again = dataRows(page).nth(amount).getByRole('gridcell', {name: first, exact: true}).getByText(first, {exact: true}).last();
+    expect(await labelLook(again)).toEqual(inList[first]);
 
     for (const [status, text] of Object.entries(statuses)) {
       await open(page, status);
-      await expect(detail(page, 'Status')).toHaveText(text);
-      expect(await labelColours(detail(page, 'Status')), text).toBe(inList[text]);
+      await expect(titleStatus(page)).toHaveText(text);
+      expect(await labelLook(titleStatus(page)), text).toEqual(inList[text]);
     }
   });
 }
+
+test('S22_AC6 S22_AC9 the state of each version is a label with the colours of the story', async ({page}) => {
+  await openView(page, POLICY_WITH_HISTORY);
+  const rows = versionsTable(page).locator('tbody tr');
+  const states = ['Not in force', 'In force', 'Reversed', 'Scheduled'];
+  await expect(rows).toHaveCount(states.length);
+  for (const [index, text] of states.entries()) {
+    const label = rows.nth(index).getByText(text, {exact: true}).last();
+    expect(await labelLook(label), text).toEqual(LABELS[text]);
+  }
+});
