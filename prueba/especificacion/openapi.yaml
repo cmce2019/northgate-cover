@@ -259,6 +259,38 @@ paths:
         '428': {$ref: '#/components/responses/Problem'}
         default: {$ref: '#/components/responses/Problem'}
 
+  /policies/{policyId}/endorsements/preview:
+    parameters:
+      - $ref: '#/components/parameters/PolicyId'
+    post:
+      tags: [policies]
+      operationId: previewEndorsement
+      summary: See the money of an endorsement before making it (R03)
+      description: >-
+        The same rules, errors and order as the endorsement, and the same calculation. Nothing is stored and the ETag stays.
+        No Idempotency-Key is asked for, and one that is sent is ignored.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EndorsePolicyRequest'}
+      responses:
+        '200':
+          description: What the endorsement would do
+          headers: {X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EndorsementPreview'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '412': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '428': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+
   /policies/{policyId}/cancellation:
     parameters:
       - $ref: '#/components/parameters/PolicyId'
@@ -517,6 +549,24 @@ components:
       properties:
         effectiveDate: {type: string, format: date}
         reason: {type: string, minLength: 1, maxLength: 500, description: Trimmed before the check. No control characters except line breaks and tabs}
+
+    EndorsementPreview:
+      type: object
+      required: [effectiveDate, daysRemaining, daysInTerm, before, after, amount]
+      properties:
+        effectiveDate: {type: string, format: date}
+        daysRemaining: {type: integer, minimum: 1, description: Days of the term from the effective date, both ends counted}
+        daysInTerm: {type: integer, minimum: 365}
+        before: {$ref: '#/components/schemas/InsuredPremium'}
+        after: {$ref: '#/components/schemas/InsuredPremium'}
+        amount: {$ref: '#/components/schemas/Amount'}
+
+    InsuredPremium:
+      type: object
+      required: [insuredValue, annualPremium]
+      properties:
+        insuredValue: {$ref: '#/components/schemas/Amount'}
+        annualPremium: {$ref: '#/components/schemas/Amount'}
 
     AppliedRating:
       type: object

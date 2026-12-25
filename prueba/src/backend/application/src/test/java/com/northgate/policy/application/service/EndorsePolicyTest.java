@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.northgate.policy.application.command.EndorsePolicyCommand;
+import com.northgate.policy.application.command.PreviewEndorsementCommand;
 import com.northgate.policy.application.port.CurrentAgent;
 import com.northgate.policy.application.port.IdempotencyRecord;
 import com.northgate.policy.application.port.IdempotencyRepository;
 import com.northgate.policy.application.result.Changed;
+import com.northgate.policy.application.result.EndorsementPreview;
 import com.northgate.policy.domain.error.PolicyChanged;
 import com.northgate.policy.domain.error.PolicyNotFound;
 import com.northgate.policy.domain.model.Agent;
@@ -107,6 +109,9 @@ class EndorsePolicyTest {
 
     private final EndorsePolicy endorsePolicy = new EndorsePolicy(
             new ChangeTransactions(log, policies, keys, agent, CLOCK, MADRID), agent, rating, UUID::randomUUID);
+
+    private final PreviewEndorsement previewEndorsement = new PreviewEndorsement(
+            new ChangeTransactions(log, policies, keys, agent, CLOCK, MADRID), rating, UUID::randomUUID);
 
     private static AppliedRating applied() {
         return new AppliedRating(BigDecimal.ONE, Money.of("1.00"), BigDecimal.ONE, Money.of("150.00"), true, false);
@@ -291,5 +296,36 @@ class EndorsePolicyTest {
         assertThatThrownBy(() -> endorsePolicy.endorse(command(KEY, 0))).isSameAs(keyFailure);
 
         assertThat(log.lines).containsExactly(line(""), "ENDORSE_POLICY key=" + KEY);
+    }
+
+    private PreviewEndorsementCommand proposal(long revision) {
+        return new PreviewEndorsementCommand(policy.id().value(), Money.of("600000.00"), LATER, "New stock", revision);
+    }
+
+    @Test
+    void S23_AC1_a_preview_answers_with_the_money_of_the_change() {
+        EndorsementPreview preview = previewEndorsement.preview(proposal(0));
+
+        assertThat(preview.effectiveDate()).isEqualTo(LATER);
+        assertThat(preview.daysRemaining()).isEqualTo(182);
+        assertThat(preview.daysInTerm()).isEqualTo(365);
+        assertThat(preview.before()).isEqualTo(policy.versions().getFirst());
+        assertThat(preview.after().insuredValue()).isEqualTo(Money.of("600000.00"));
+        assertThat(preview.after().premium().annualPremium()).isEqualTo(Money.of("1386.00"));
+        assertThat(preview.amount()).isEqualTo(Money.of("376.96"));
+    }
+
+    @Test
+    void S23_AC3_a_preview_takes_no_lock_reads_no_key_and_saves_nothing() {
+        previewEndorsement.preview(proposal(0));
+
+        assertThat(calls).isEmpty();
+        assertThat(records).isEmpty();
+        assertThat(log.lines).isEmpty();
+    }
+
+    @Test
+    void S23_AC4_a_preview_compares_the_revision_as_the_change_does() {
+        assertThatThrownBy(() -> previewEndorsement.preview(proposal(9))).isInstanceOf(PolicyChanged.class);
     }
 }

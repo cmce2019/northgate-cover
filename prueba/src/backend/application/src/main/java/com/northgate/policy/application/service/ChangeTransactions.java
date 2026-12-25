@@ -12,12 +12,15 @@ import com.northgate.policy.domain.error.PolicyNotFound;
 import com.northgate.policy.domain.model.Agent;
 import com.northgate.policy.domain.model.Policy;
 import com.northgate.policy.domain.model.PolicyId;
+import com.northgate.policy.domain.model.PolicyVersion;
+import com.northgate.policy.domain.model.PremiumMovement;
 import com.northgate.policy.domain.repository.PolicyRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -26,8 +29,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The transactions of a change of a stored policy: once for each key, and only from the revision that the agent saw. A
- * bean of its own: a call inside one class skips the transaction.
+ * The transactions of a change of a stored policy: once for each key, and only from the revision that the agent saw.
+ * Also the one that only looks at a change. A bean of its own: a call inside one class skips the transaction.
  */
 @Service
 class ChangeTransactions {
@@ -122,8 +125,7 @@ class ChangeTransactions {
 
     private Changed changeOnce(Request request, Change change, OperationLog.Ids report) {
         Policy policy = policies.findForUpdate(request.policyId()).orElseThrow(PolicyNotFound::new);
-        // PostgreSQL keeps microseconds: without this, the answers to change and to open would differ.
-        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        Instant now = now();
         LocalDate today = LocalDate.ofInstant(now, zone);
         Optional<IdempotencyRecord> used = keys.find(request.agentId(), request.key());
         if (used.isPresent()) {
@@ -131,11 +133,9 @@ class ChangeTransactions {
             report.replayed();
             return new Changed(PolicyDetails.of(policy, today), true);
         }
-        if (policy.revision() != request.expectedRevision()) {
-            throw new PolicyChanged();
-        }
+        requireRevision(policy, request.expectedRevision());
         int movementsBefore = policy.movements().size();
-        change.apply(policy, new Agent(agent.id(), agent.name()), now, today);
+        change.apply(policy, author(), now, today);
         policies.save(policy);
         keys.save(new IdempotencyRecord(
                 request.agentId(), request.key(), request.operation().name(), request.hash(), request.policyId(), now));
@@ -145,6 +145,46 @@ class ChangeTransactions {
                 .map(movement -> movement.id().value())
                 .toList());
         return new Changed(stored(request.policyId(), today), false);
+    }
+
+    /** A change that is made in memory, to be looked at, with the policy before it. */
+    record Proposal(Policy policy, PolicyVersion newestBefore, List<PremiumMovement> added) {
+        Proposal {
+            added = List.copyOf(added);
+        }
+    }
+
+    /**
+     * What a change would do to the policy, from the same revision and by the same rules as the change. Without the lock
+     * of the row, and nothing is saved.
+     */
+    @Transactional(readOnly = true)
+    public Proposal propose(PolicyId id, long expectedRevision, Change change) {
+        Policy policy = policies.findById(id).orElseThrow(PolicyNotFound::new);
+        requireRevision(policy, expectedRevision);
+        PolicyVersion newestBefore = policy.versions().getLast();
+        int movementsBefore = policy.movements().size();
+        Instant now = now();
+        change.apply(policy, author(), now, LocalDate.ofInstant(now, zone));
+        return new Proposal(
+                policy,
+                newestBefore,
+                policy.movements().stream().skip(movementsBefore).toList());
+    }
+
+    private static void requireRevision(Policy policy, long expectedRevision) {
+        if (policy.revision() != expectedRevision) {
+            throw new PolicyChanged();
+        }
+    }
+
+    // PostgreSQL keeps microseconds: without this, the answers to change and to open would differ.
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
+    }
+
+    private Agent author() {
+        return new Agent(agent.id(), agent.name());
     }
 
     private static void requireSame(Request request, IdempotencyRecord used) {

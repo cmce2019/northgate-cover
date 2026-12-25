@@ -167,6 +167,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/policies/{policyId}/endorsements/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policyId: components["parameters"]["PolicyId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See the money of an endorsement before making it (R03)
+         * @description The same rules, errors and order as the endorsement, and the same calculation. Nothing is stored and the ETag stays. No Idempotency-Key is asked for, and one that is sent is ignored.
+         */
+        post: operations["previewEndorsement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/policies/{policyId}/cancellation": {
         parameters: {
             query?: never;
@@ -332,6 +354,20 @@ export interface components {
             effectiveDate: string;
             /** @description Trimmed before the check. No control characters except line breaks and tabs */
             reason: string;
+        };
+        EndorsementPreview: {
+            /** Format: date */
+            effectiveDate: string;
+            /** @description Days of the term from the effective date */
+            daysRemaining: number;
+            daysInTerm: number;
+            before: components["schemas"]["InsuredPremium"];
+            after: components["schemas"]["InsuredPremium"];
+            amount: components["schemas"]["Amount"];
+        };
+        InsuredPremium: {
+            insuredValue: components["schemas"]["Amount"];
+            annualPremium: components["schemas"]["Amount"];
         };
         /** @description Rate and rules used to price this version */
         AppliedRating: {
@@ -861,6 +897,43 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["ChangedPolicy"];
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewEndorsement: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag of the policy the agent saw. Missing gives 428 IF_MATCH_REQUIRED, outdated gives 412 POLICY_CHANGED */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                policyId: components["parameters"]["PolicyId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndorsePolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description What the endorsement would do */
+            200: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndorsementPreview"];
+                };
+            };
             400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
