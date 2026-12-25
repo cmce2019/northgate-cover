@@ -207,8 +207,9 @@ const ISSUED = { ...POLICY, versions: [POLICY.versions[0]], movements: [ISSUE] }
 const ENDORSED = { ...POLICY, movements: [ISSUE, ENDORSEMENT] };
 
 describe('PolicyPage endorsing', () => {
-  // jsdom has no modal dialogs.
+  // jsdom has no modal dialogs, and it does not scroll.
   beforeAll(() => {
+    window.scrollTo = () => undefined;
     HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
       this.open = true;
     };

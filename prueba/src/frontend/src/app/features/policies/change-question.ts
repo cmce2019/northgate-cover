@@ -12,7 +12,7 @@ import { MatButton } from '@angular/material/button';
 import type { ApiError } from '../../core/errors/api-error';
 import { ErrorAlert } from '../../core/errors/error-alert';
 import type { QuestionContent } from './change-texts';
-import { keepPageStill } from './page-still';
+import { keepPlace } from './page-place';
 
 /** Said with the error of a change that may have been saved. */
 export const UNSURE_TEXT = 'The change may already be saved. Trying again never saves it twice.';
@@ -135,28 +135,25 @@ export class ChangeQuestion {
 
   /** How many closes of this class still have their event to come. */
   private ownCloses = 0;
-  /** Takes away the listeners that keep the page behind the question still. */
-  private release: (() => void) | undefined;
-
+  /** Sets the page behind to its place from before the question opened. */
+  private restorePlace: (() => void) | undefined;
   constructor() {
     afterRenderEffect(() => {
       const dialog = this.dialog().nativeElement;
       const first = this.first()?.nativeElement;
       this.sizes?.disconnect();
-      // Also while it is closed: see keepPageStill.
-      this.release ??= keepPageStill(dialog, () =>
-        [this.part()?.nativeElement, dialog].filter((box) => box !== undefined),
-      );
       if (!first) {
         if (dialog.open) {
           this.ownCloses++;
           dialog.close();
+          this.restorePlace?.();
         }
         return;
       }
       // Set here: in the template the browser would look for it while the dialog is still closed, and complain.
       first.setAttribute('autofocus', '');
       if (!dialog.open) {
+        this.restorePlace = keepPlace();
         dialog.showModal();
       }
       for (const element of [this.part(), this.inside()]) {
@@ -165,10 +162,7 @@ export class ChangeQuestion {
       this.showError();
       this.markMore();
     });
-    inject(DestroyRef).onDestroy(() => {
-      this.sizes?.disconnect();
-      this.release?.();
-    });
+    inject(DestroyRef).onDestroy(() => this.sizes?.disconnect());
   }
 
   /** How wide an amount is, in characters: a comma and a point take about half the room of the others. */
@@ -184,6 +178,7 @@ export class ChangeQuestion {
     if (this.ownCloses > 0) {
       this.ownCloses--;
     } else {
+      this.restorePlace?.();
       this.dismissed.emit(undefined);
     }
   }

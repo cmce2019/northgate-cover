@@ -9,7 +9,7 @@ import { groupThousands } from '../../shared/amount.pipe';
 import { DayPipe } from '../../shared/day.pipe';
 import { formErrors } from './form-errors';
 import type { EndorsementInput, Policy } from './policies-api';
-import { focusInPlace } from './page-still';
+import { focusInPlace } from './page-place';
 
 const text = () => new FormControl('', { nonNullable: true });
 

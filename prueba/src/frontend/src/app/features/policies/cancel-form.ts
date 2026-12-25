@@ -8,7 +8,7 @@ import type { ReferenceData } from '../../core/reference-data/reference-data';
 import { DayPipe } from '../../shared/day.pipe';
 import { formErrors } from './form-errors';
 import type { CancellationInput, Policy } from './policies-api';
-import { focusInPlace } from './page-still';
+import { focusInPlace } from './page-place';
 
 const text = () => new FormControl('', { nonNullable: true });
 
