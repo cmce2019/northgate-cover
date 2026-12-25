@@ -46,6 +46,9 @@ export class LinkCell<Row> implements ICellRendererAngularComp {
     .below {
       display: block;
     }
+    .below {
+      margin-top: 0.125rem;
+    }
   `,
 })
 export class LinkBelowCell<Row> implements ICellRendererAngularComp {
