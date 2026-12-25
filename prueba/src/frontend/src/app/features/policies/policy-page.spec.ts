@@ -111,6 +111,19 @@ describe('PolicyPage', () => {
     );
   });
 
+  it('S22_AC8_leads_to_both_forms_of_an_active_policy_and_puts_the_focus_on_their_heading', () => {
+    const { answer, page } = render();
+    answer(POLICY);
+    document.body.append(page().parentElement ?? page());
+
+    const links = Array.from(page().querySelectorAll<HTMLAnchorElement>('.shortcuts a'));
+    expect(links.map((link) => link.textContent?.trim())).toEqual(['Endorse', 'Cancel policy']);
+    links[1].click();
+
+    expect(document.activeElement?.id).toBe('cancel-heading');
+    document.body.replaceChildren();
+  });
+
   it('R02_AC1_offers_a_new_quote_and_no_retry_for_an_unknown_policy', () => {
     const { answer, page, retry } = render();
 

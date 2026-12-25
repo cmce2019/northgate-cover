@@ -67,6 +67,12 @@ const RELOAD_OFFERED = ['POLICY_CHANGED', 'CONCURRENT_CHANGE', 'IDEMPOTENCY_KEY_
 /** After these errors the policy is no longer what the page shows. */
 const POLICY_OVER = ['POLICY_CANCELLED', 'POLICY_EXPIRED'];
 
+/** To each form, which on a phone is far below. */
+const SHORTCUTS = [
+  { heading: 'endorse-heading', text: 'Endorse' },
+  { heading: 'cancel-heading', text: 'Cancel policy' },
+];
+
 /**
  * The API does not accept an ID that is not a UUID. When a policy is opened this means the same as an unknown one,
  * and trying again cannot help.
@@ -115,6 +121,19 @@ function newKeys(): Record<Change, string> {
         <p class="subtitle">
           {{ opened.current.policy.businessName }}, {{ typeName(opened) | lowercase }}
         </p>
+        @if (opened.current.policy.status === 'ACTIVE') {
+          <div class="shortcuts">
+            @for (shortcut of shortcuts; track shortcut.heading) {
+              <a
+                matButton="outlined"
+                [attr.href]="'/policies/' + opened.current.policy.id + '#' + shortcut.heading"
+                (click)="go($event, shortcut.heading)"
+              >
+                {{ shortcut.text }}
+              </a>
+            }
+          </div>
+        }
       }
       @switch (page.state) {
         @case ('loading') {
@@ -205,6 +224,8 @@ export class PolicyPage {
   protected readonly savedTexts = SAVED_TEXTS;
   protected readonly statusTexts = STATUS_TEXTS;
   protected readonly statusTones = STATUS_TONES;
+  protected readonly shortcuts = SHORTCUTS;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly failure = signal<Failure | undefined>(undefined);
   protected readonly reloadOffered = signal(false);
   protected readonly retry = new Subject<void>();
@@ -228,6 +249,12 @@ export class PolicyPage {
   protected typeName({ current, reference }: Data): string {
     const { businessType } = current.policy;
     return reference.businessTypes.find((type) => type.code === businessType)?.name ?? businessType;
+  }
+
+  /** A link for the eye and the keyboard: the page stays as it is, and the form gets the focus. */
+  protected go(event: Event, heading: string): void {
+    event.preventDefault();
+    this.host.querySelector<HTMLElement>(`#${heading}`)?.focus();
   }
 
   /** The error of a request of this form, for its fields. */
