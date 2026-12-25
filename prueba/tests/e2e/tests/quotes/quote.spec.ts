@@ -22,6 +22,8 @@ test('R01_AC6 a quote opened by its address shows its data', async ({page, reque
     Status: 'Waiting for review',
   });
   await expect(detail(page, 'Created by')).toContainText(quote.createdBy.name);
+  await expect(page.getByRole('link', {name: 'New quote', exact: true})).toHaveCount(0);
+  await page.getByRole('navigation').getByRole('link', {name: 'Quotes', exact: true}).click();
   await page.getByRole('link', {name: 'New quote', exact: true}).click();
   await expect(page).toHaveURL(/\/quotes\/new$/);
 });

@@ -103,7 +103,7 @@ for (const size of [COMPUTER, PHONE]) {
       const label = page.locator('label').filter({hasText: 'Business name'});
       expect(await padding(cardOf(form.name), label)).toBeCloseTo(24, 0);
       // In the picture, next to the button.
-      await expect(main(page).getByRole('link', {name: 'Back to policies', exact: true})).toHaveAttribute('href', '/policies');
+      await expect(main(page).getByRole('link', {name: 'Back to quotes', exact: true})).toHaveAttribute('href', '/quotes');
     });
 
     test('S22_AC9 the premiums', async ({page}) => {
@@ -129,8 +129,12 @@ for (const size of [COMPUTER, PHONE]) {
         await expectLook(button, {background: COLOUR.white, colour: COLOUR.danger, borderColour: COLOUR.danger, borderWidth: 1}, name);
         await pill(button, name);
       };
+      const newQuote = main(page).getByRole('link', {name: 'New quote', exact: true});
+      await open(page, LIST_OF_QUOTES);
+      await isMain(newQuote, 'New quote in the quotes');
       await open(page, SEARCH);
-      await isMain(main(page).getByRole('link', {name: 'New quote', exact: true}), 'New quote');
+      await expectLook(newQuote, {background: COLOUR.white, colour: COLOUR.main, borderColour: COLOUR.card, borderWidth: 1}, 'New quote in the policies');
+      await pill(newQuote, 'New quote in the policies');
       await pill(page.getByRole('button', {name: 'Next', exact: true}), 'Next');
       await open(page, NEW_QUOTE);
       await isMain(new QuoteForm(page).create, 'Create quote');
