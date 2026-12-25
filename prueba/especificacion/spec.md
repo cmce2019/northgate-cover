@@ -62,7 +62,7 @@ shows the message of that code. "Today" is the business date in `Europe/Madrid`.
 | R01_AC3 | 10,000 and 2,000,000 are accepted. 9,999.99 and 2,000,000.01 are rejected with `INSURED_VALUE_OUT_OF_RANGE` |
 | R01_AC4 | Start today and today + 60 are accepted. Yesterday and today + 61 are rejected with `START_DATE_OUT_OF_RANGE` |
 | R01_AC5 | Blank name, name over 200 characters, unknown type or more than two decimals: `VALIDATION_FAILED` with one entry per wrong field, shown next to it |
-| R01_AC6 | A quote opened by its URL shows its data and status. After its last valid day the status is `EXPIRED`. An unknown ID gives `QUOTE_NOT_FOUND` |
+| R01_AC6 | A quote opened by its URL shows its data and status. After its last valid day the status is `EXPIRED`, and from S31 `START_DATE_PASSED` after its start date if it has not expired. An unknown ID gives `QUOTE_NOT_FOUND` |
 | R01_AC7 | Business types and limits in the form come from `GET /api/v1/reference-data`, the only response that may be cached (`max-age=300`). All others send `no-store` |
 
 ### R02 Issue
@@ -133,7 +133,7 @@ shows the message of that code. "Today" is the business date in `Europe/Madrid`.
 | R07_AC2 | The quote page shows that a review is needed and every reason with its threshold |
 | R07_AC3 | Issuing a quote waiting for review is rejected with `QUOTE_REVIEW_PENDING`, a rejected one with `QUOTE_REJECTED`. An approved one is issued |
 | R07_AC4 | Another agent approves or rejects with a comment. Reviewer, time and comment are shown. The creator is rejected with `REVIEWER_IS_CREATOR` |
-| R07_AC5 | A blank comment: `VALIDATION_FAILED`. A second review: `QUOTE_ALREADY_REVIEWED`. A quote that needs none: `REVIEW_NOT_REQUIRED` |
+| R07_AC5 | A blank comment: `VALIDATION_FAILED`. A second review: `QUOTE_ALREADY_REVIEWED`. A quote that needs none: `REVIEW_NOT_REQUIRED`. From S31, one whose start date passed: `QUOTE_START_DATE_PASSED` |
 | R07_AC6 | Approval does not change the last valid day. Reviewing an expired quote is rejected with `QUOTE_EXPIRED` |
 | R07_AC7 | New thresholds apply to new quotes only. The API does not start with a missing, negative or non-numeric threshold |
 | R07_AC8 | Agents list quotes filtered by status, so a reviewer finds the ones waiting |
@@ -216,7 +216,7 @@ policy it is cancelled, expired. Dates: `EFFECTIVE_DATE_OUT_OF_RANGE`, then `CHA
 `INSURED_VALUE_UNCHANGED`, then `INSURED_VALUE_OUT_OF_RANGE`. So a cancelled policy endorsed to 5,000 gives `POLICY_CANCELLED`, and a new
 quote with a wrong start date and a value of 5,000 gives `START_DATE_OUT_OF_RANGE`.
 
-When reviewing, the state order is issued, already reviewed, no review required, expired, and last the reviewer is the creator.
+When reviewing, the state order is issued, already reviewed, no review required, expired, start date passed (from S31), and last the reviewer is the creator.
 
 When issuing, a repeated key is checked before the quote is looked for: a used key with an unknown quote gives `IDEMPOTENCY_KEY_REUSED`.
 
@@ -234,7 +234,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A4 | Refund = annual in force on the effective date, already rounded, x days remaining / days in term. No fee or retained minimum | High: amounts | `Policy.cancel` |
 | A5 | A term starting on 29 February ends on 27 February | Low | `Term.startingOn` |
 | A6 | The last valid day of a quote is its creation date + 30 days | Medium | `config/quoting.yaml` |
-| A7 | A quote whose start date passed cannot be issued, even if still valid | High: a new quote is needed | `Quote.convert` |
+| A7 | A quote whose start date passed cannot be issued, even if still valid. From S31 it has its own status, `START_DATE_PASSED`, and is not called expired | High: a new quote is needed | `Quote.convert` |
 | A8 | An issued policy is active before it starts. Changes cannot take effect before the start | Medium | `Policy` |
 | A9 | Endorsements are dated in order: a new one cannot be dated before the latest one that is not reversed. A cancellation can: it first reverses every endorsement dated after it. An agent can also undo a scheduled endorsement (S12). Each reversal is an `ENDORSEMENT` movement of the opposite amount, because the client names only three types of movement | High: amounts, and an earlier endorsement needs a later one to be undone | `Policy.endorse`, `Policy.cancel`, `Policy.undoEndorsement` |
 | A10 | A cancellation is final and blocks changes at once, even if dated in the future | High | `Policy.cancel` |
@@ -242,17 +242,17 @@ None of these is in the requirements. **High** impact means a different answer c
 | A12 | Expired is calculated from the date. A cancelled policy stays cancelled | Low | `PolicyStatus` |
 | A13 | The premium in force is the annual premium of the version valid today | Medium | `Policy.versionInForceOn` |
 | A14 | "Today" is the date in `Europe/Madrid` | Medium: day limits | `northgate.time-zone` |
-| A15 | A reason is required to endorse and cancel, and a comment to approve or reject a quote, 1 to 500 characters after trimming. Line breaks and tabs are allowed, other control characters are not: PostgreSQL cannot store `\u0000`. The reason of an issue is its quote | Low | Contract and domain |
-| A16 | Insured value accepts two decimals. It is typed with a point and without thousands separators, and anything else is rejected, never corrected | Low | Contract |
+| A15 | A reason is required to endorse and cancel, and a comment to approve or reject a quote, 1 to 500 characters after trimming. From S17 a text that nobody can see is blank, as in A21. Line breaks and tabs are allowed, other control characters are not: PostgreSQL cannot store `\u0000`. The reason of an issue is its quote | Low | Contract and domain |
+| A16 | Insured value accepts two decimals. It is typed with a point and without thousands separators, and anything else is rejected, never corrected. From S31, spaces before and after it do not count | Low | Contract |
 | A17 | The review rule above, and a reviewer different from the creator | High: what needs a second person | `config/review.yaml` |
 | A18 | A movement is dated on its effective date. The recording time is separate. The issue is dated on the term start | Medium: reports | `Policy` |
 | A19 | Until OAuth is built (E04), the agent is one name configured in the API. To review as another agent, restart with another `NORTHGATE_AGENT_ID` | High: no real authorship at level 1 | Stories E18, E19 and E04 |
 | A20 | Search ignores case but not accents. Outer spaces of the text do not count, and a blank text finds all | Low | Search query |
-| A21 | Business name has 1 to 200 characters after trimming, without control characters, and is copied to the policy. Until S17, a name of only invisible characters is accepted, emoji count twice, and a broken character is stored as `?`. The last also applies to the texts of A15 | Low | Contract |
+| A21 | Business name has 1 to 200 characters after trimming, without control characters, and is copied to the policy. Until S17, a name of only invisible characters is accepted, emoji count twice, and a broken character is stored as `?`. The three also apply to the texts of A15 | Low | Contract |
 | A22 | A changed rate applies to new quotes and to later endorsements of existing policies | High: amounts | Rate with the version stored in the policy |
 | A23 | Quotes can be listed. Needed so that a reviewer finds them | Low | Remove `GET /quotes` |
 | A24 | A review is final and happens once. After a rejection the agent creates a new quote | High: a mistaken rejection cannot be undone | `Quote.review` |
-| A25 | Approval does not extend the validity of a quote, and an expired quote cannot be reviewed. A quote whose start date passed can be reviewed, but not issued (A7) | High: a late review means a new quote | `Quote.review` |
+| A25 | Approval does not extend the validity of a quote, and an expired quote cannot be reviewed. Until S31, a quote whose start date passed can be reviewed, but not issued (A7). From S31 it cannot be reviewed either | High: a late review means a new quote | `Quote.review` |
 | A26 | New thresholds apply to new quotes only. Existing quotes keep their decision and thresholds | Medium: old quotes can be issued under the old rule | `Quote`, evaluate again in `convert` |
 | A27 | Policies, quotes and movements are kept, and nothing in the application deletes them. Removing the name of a customer is a documented manual process, not a feature | Medium: a legal retention period needs a decision of the client | HLD, Data protection |
 | A28 | Rows from before the login keep the ID and name of the configured agent, which nobody proved. Any agent who logs in counts as another person, so they can review a quote that `agent-a` created | Medium: for up to 30 days, somebody could approve a quote that they created before | `Quote.review`, or let those quotes expire |
@@ -263,7 +263,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S20-S26, S28 |
-| 2 Should | Undoing a scheduled endorsement, two agents on one policy, sorted lists, OAuth 2.0 (E18, E19, E04), CI, demo data, published images, local production-like environment with Argo CD | S12, S11, S17, S19, E18, E19, E04, E05, E14, S09, E08, E06, E09, S27, S29, S31, S32 |
+| 2 Should | Undoing a scheduled endorsement, two agents on one policy, sorted lists, OAuth 2.0 (E18, E19, E04), CI, demo data, published images, local production-like environment with Argo CD | In this order: E18, E19, E04, S29, S31, S11, S17, S19, S12, S32. Then E05, E14, S09, E08, E06, E09, S27 |
 | 3 Could | Backend on Azure, AKS with Terraform, load test, metrics and scanning, approval of large changes | E13, E10, E11, E07, S10, S30 |
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. The README says what is not in `v1.0`. A later story changes it only if it makes one of its sentences
@@ -277,6 +277,9 @@ false (`stories/S08.md`).
 | `v4.0` | The backend runs on Azure Container Apps, created with Terraform | E13 |
 | `v5.0` | Terraform creates AKS | E10 |
 | `v6.0` | The application runs on AKS | E11 |
+
+The login comes before the changes of the pages. Its tests are written or planned for the pages of today, and each later story is then built and tested once, with two real agents (S31_AC4). The price: S31 takes one screenshot again and changes the steps of the README that E04 writes.
+E05, E14, E08, E06 and E09 are of type `story` and not `enabler`: the harness builds no story of a level while one of its enablers is open, no story of the application needs them, and E05 and E14 need a person.
 
 S09, S11, S12, S17, S19, S30, S31 and S32 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
 

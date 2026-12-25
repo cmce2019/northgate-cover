@@ -432,7 +432,7 @@ flowchart LR
   S06 --> S18 --> S08
   S07 --> S18
   S16 --> S18
-  S18 --> S19
+  S31 --> S19
   S02 --> S07 --> S08
   S07 --> S05
   S08 --> E18 --> E19 --> E04 --> S09
@@ -445,7 +445,9 @@ flowchart LR
   S14 --> S16
   S05 --> S15
   S07 --> S15
-  S05 --> S11 --> S12
+  S29 --> S11 --> S12
+  E19 --> S11
+  S17 --> S12
   E01 --> E05
   E01 --> E12
   E03 --> E15
@@ -457,8 +459,7 @@ flowchart LR
   S18 --> S22 --> S23 --> S08
   S21 --> S22
   E01 --> E16
-  S04 --> S17
-  S07 --> S17
+  S31 --> S17
   E05 --> E08 --> E09
   E05 --> E14
   E04 --> E06 --> E09 --> E10 --> E11
@@ -471,6 +472,7 @@ flowchart LR
   S26 --> S29
   S26 --> S27
   S29 --> S31 --> S32
+  E04 --> S31
   S19 --> S32
   E04 --> S30
   S12 --> S30
@@ -479,7 +481,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
-start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. E04, E05, E06, E08, E09, E14, E18, E19, S09, S11, S12, S17, S19, S27, S29, S31 and S32 are level 2, E07, E10, E11, E13, S10 and S30 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. S31, S17 and S19 change the contract, the web layer or the lists after them, and S19 and S32 the queries that S31 changes. S11 changes the forms that S29 touches and has to know a session that ended. S12 and S32 are specified only after the stories before them are built. E04, E05, E06, E08, E09, E14, E18, E19, S09, S11, S12, S17, S19, S27, S29, S31 and S32 are level 2, E07, E10, E11, E13, S10 and S30 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
@@ -523,6 +525,7 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 |---|---|
 | From E18 a copy uses about 1 GB in place of 600 MB, and `./verify.sh` has up to 3 at once, 2,950 MiB. So with 8 GB for Docker only one story is verified at a time. When Keycloak restarts, everybody logs in again | It keeps no data and needs no other database (E18) |
 | From E18 only the address `http://localhost:<port>` works, not `127.0.0.1` | Tokens name their address. `./run.sh` prints the right one |
+| When a change of a policy may not have been saved, the question opens again with the error. After it is closed, the same error on the page can be above the window (S28) | The agent has just read it in the question, and the page must stay at its place (S23) |
 | Endorsements above the review thresholds are not reviewed | R07 covers quotes. Declared in the README |
 | No verified author until E04 | Authentication is out of scope. Priority set in `decisions.md` |
 | In a default run nobody can approve a quote that needs review, until E04 | A restart with another agent does it (A19). The README says how |
