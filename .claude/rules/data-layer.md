@@ -17,6 +17,7 @@ Order: domain model -> JPA entity -> Flyway migration. Never design the domain f
 5. Save it as `V<yyyyMMddHHmm>__<module>_<description>.sql`, directly in `db/migration/`, in the same commit as the
    entity.
 6. Run the integration tests against PostgreSQL.
+7. Every order of a list has an index with the same columns, also the ID at the end. See the skill `fast-queries`.
 
 ## Identifiers
 

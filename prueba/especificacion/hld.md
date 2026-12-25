@@ -53,7 +53,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-2 | The author of a movement is not proven | E18, E19, E04 |
 | RISK-3 | Checks pass only on one machine | E05 |
 | RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09 |
-| RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, measured in S10 |
+| RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured in S10 |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | S14, S15, E07 |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
 | RISK-8 | A reviewer cannot run or understand the delivery | S08, S09 |
