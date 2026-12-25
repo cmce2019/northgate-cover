@@ -123,7 +123,7 @@ for (const size of [COMPUTER, PHONE]) {
       for (const [view, names] of [
         ['policies', ['New quote', 'Previous', 'Next']], ['quotes', ['New quote', 'Previous', 'Next']], ['newQuote', ['Create quote']],
         ['review', ['Approve', 'Reject']], ['ready', ['Issue policy']], ['issued', ['Open policy']],
-        ['policy', phone ? ['Endorse', 'Cancel policy', 'link Endorse', 'link Cancel policy'] : ['Endorse', 'Cancel policy']],
+        ['policy', phone ? ['Review change', 'Review cancellation', 'link Endorse', 'link Cancel policy'] : ['Review change', 'Review cancellation']],
       ] as const) {
         await openPicture(page, PICTURES[view]);
         for (const name of names) {
@@ -205,7 +205,7 @@ for (const size of [COMPUTER, PHONE]) {
         'heading of the movements': [movementsTable(page).getByRole('columnheader').first(), 600],
         'value of a policy': [detail(page, 'Term start'), 600], 'heading of a table': [versionsTable(page).getByRole('columnheader').first(), 600],
         'state of a version': [versionsTable(page).getByText('In force', {exact: true}), 600], 'label of a form': [label(page, 'Reason'), 600],
-        'button of a form': [main(page).getByRole('button', {name: 'Endorse', exact: true}), 600],
+        'button of a form': [main(page).getByRole('button', {name: 'Review change', exact: true}), 600],
       });
       expect(other).toEqual([]);
     });

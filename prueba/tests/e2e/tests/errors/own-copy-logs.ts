@@ -74,6 +74,8 @@ export function logTests(port: number, startAgain: () => void): void {
         'name of a valid quote, and text of a valid search': marker('quote'),
         'name of a wrong quote': marker('wrong-quote'),
         'name of a quote that the database rejects': marker('rejected-quote'),
+        'reason of the preview of an endorsement': marker('endorsement-preview'),
+        'reason of the preview of a cancellation': marker('cancellation-preview'),
         'reason of a valid endorsement': marker('endorsement'),
         'reason of a wrong endorsement': marker('wrong-endorsement'),
         'reason of a valid cancellation': marker('cancellation'),
@@ -125,6 +127,11 @@ export function logTests(port: number, startAgain: () => void): void {
         }), 'insuredValue',
       );
       await accepted(
+        change(endorsed, 'endorsements/preview', {
+          ...endorsement, reason: markers['reason of the preview of an endorsement'],
+        }), 200,
+      );
+      await accepted(
         change(endorsed, 'endorsements', { ...endorsement, reason: markers['reason of a valid endorsement'] }), 200,
       );
 
@@ -132,6 +139,11 @@ export function logTests(port: number, startAgain: () => void): void {
       await wrong(
         change(cancelled, 'cancellation', { effectiveDate: 'nothing', reason: markers['reason of a wrong cancellation'] }),
         'effectiveDate',
+      );
+      await accepted(
+        change(cancelled, 'cancellation/preview', {
+          effectiveDate: day(30), reason: markers['reason of the preview of a cancellation'],
+        }), 200,
       );
       await accepted(
         change(cancelled, 'cancellation', { effectiveDate: day(30), reason: markers['reason of a valid cancellation'] }), 200,

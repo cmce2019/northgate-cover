@@ -1,5 +1,6 @@
 import {expect, type Locator, type Page} from '@playwright/test';
-import {withETag} from '../policies/endorsements';
+import {CANCEL_PREVIEW_API, CancelForm} from '../policies/cancellations';
+import {ENDORSE_PREVIEW_API, withETag} from '../policies/endorsements';
 import {POLICY, POLICY_ID} from '../policies/policies';
 import {json, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA} from '../quotes/quotes';
 import {settled, type View} from './pages';
@@ -104,6 +105,37 @@ export const PICTURES = {
   issued: {name: 'QuoteIssued', open: openQuote(HARBOUR)},
   policy: {name: 'Policy', open: (page) => visit(page, `/policies/${POLICY_ID}`, {[`policies/${POLICY_ID}`]: withETag(POLICY_12, '"1"')})},
 } satisfies Record<string, View>;
+
+/** The question of `ConfirmChange.png` and `PhoneChange.png`: the change that made the second version of the policy above. */
+export async function openChangePicture(page: Page): Promise<CancelForm> {
+  const before = {...POLICY_12, versions: POLICY_12.versions.slice(0, 1), movements: POLICY_12.movements.slice(0, 1)};
+  await page.route(ENDORSE_PREVIEW_API, (route) => route.fulfill(json({
+    effectiveDate: '2027-02-01', daysRemaining: 242, daysInTerm: 365, before: {insuredValue: '300000.00', annualPremium: '630.00'},
+    after: {insuredValue: '600000.00', annualPremium: '1386.00'}, amount: '501.24',
+  })));
+  await visit(page, `/policies/${POLICY_ID}`, {[`policies/${POLICY_ID}`]: withETag(before, '"0"')});
+  const form = new CancelForm(page);
+  await form.endorsement.fill('600000', '2027-02-01', 'New stock room');
+  await form.endorsement.endorse.click();
+  await expect(form.question).toBeVisible();
+  await settled(page);
+  return form;
+}
+
+/** The question of `ConfirmCancel.png` and `PhoneCancel.png`. */
+export async function openCancelPicture(page: Page): Promise<CancelForm> {
+  await page.route(CANCEL_PREVIEW_API, (route) => route.fulfill(json({
+    effectiveDate: '2027-01-15', daysRemaining: 259, daysInTerm: 365, lastDayWithCover: '2027-01-14', refund: '-447.04',
+    reversals: [{effectiveDate: '2027-02-01', amount: '-501.24'}], total: '-948.28',
+  })));
+  await PICTURES.policy.open(page);
+  const form = new CancelForm(page);
+  await form.fill('2027-01-15', 'The shop closes');
+  await form.cancel.click();
+  await expect(form.question).toBeVisible();
+  await settled(page);
+  return form;
+}
 
 export async function openPicture(page: Page, view: View): Promise<void> {
   await view.open(page);

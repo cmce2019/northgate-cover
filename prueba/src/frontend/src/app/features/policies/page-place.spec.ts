@@ -1,0 +1,80 @@
+import { focusInPlace, keepPlace } from './page-place';
+
+describe('keepPlace', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('S23_AC6_keeps_the_room_of_the_scrollbar', () => {
+    vi.stubGlobal('innerWidth', 375);
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(360);
+    vi.stubGlobal('scrollTo', vi.fn());
+
+    keepPlace();
+
+    const root = document.documentElement;
+    expect(root.style.getPropertyValue('--app-scrollbar-room')).toBe('15px');
+    vi.restoreAllMocks();
+  });
+
+  it('S23_AC6_sets_the_place_again_without_animation', () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    vi.stubGlobal('scrollY', 1922);
+    const restore = keepPlace();
+    vi.stubGlobal('scrollY', 1880);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    restore();
+
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1922, behavior: 'instant' });
+  });
+});
+
+describe('focusInPlace', () => {
+  function button(
+    top: number,
+    element = document.createElement('button'),
+  ): {
+    element: HTMLElement;
+    focus: ReturnType<typeof vi.fn>;
+    scrollIntoView: ReturnType<typeof vi.fn>;
+  } {
+    const focus = vi.fn();
+    const scrollIntoView = vi.fn();
+    element.getBoundingClientRect = () => ({ top, bottom: top + 40 }) as DOMRect;
+    element.focus = focus;
+    element.scrollIntoView = scrollIntoView;
+    return { element, focus, scrollIntoView };
+  }
+
+  beforeEach(() => vi.stubGlobal('innerHeight', 640));
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([300, 0, 4, 596, 600])(
+    'S23_AC6_does_not_scroll_to_a_button_in_sight_with_its_top_at_%ipx',
+    (top) => {
+      const seen = button(top);
+
+      focusInPlace(seen.element);
+
+      expect(seen.focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+      expect(seen.scrollIntoView).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([-100, -20, 620, 740])(
+    'S23_AC6_scrolls_to_a_button_that_has_the_focus_and_its_top_at_%ipx',
+    (top) => {
+      const out = button(top);
+      vi.spyOn(document, 'activeElement', 'get').mockReturnValue(out.element);
+
+      focusInPlace(out.element);
+
+      expect(out.focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+      expect(out.scrollIntoView.mock.calls).toEqual([[{ block: 'nearest', behavior: 'instant' }]]);
+    },
+  );
+});

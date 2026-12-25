@@ -1,9 +1,10 @@
 import {expect, type Locator, type Page} from '@playwright/test';
 import {json, REFERENCE_DATA} from '../quotes/quotes';
 import {POLICY_ID, termEnd} from './policies';
-import {ENDORSED, EndorseForm, POLICY_API, withETag, type Sent} from './endorsements';
+import {answerPreviews, ENDORSED, EndorseForm, POLICY_API, previewFor, withETag, type Asked, type Sent} from './endorsements';
 
 export const CANCEL_API = '**/api/v1/policies/*/cancellation';
+export const CANCEL_PREVIEW_API = `${CANCEL_API}/preview`;
 
 const [firstVersion, secondVersion] = ENDORSED.versions;
 const [issue, endorsement] = ENDORSED.movements;
@@ -33,6 +34,21 @@ export const REVERSED = {
   ],
 };
 
+/** What the API says before the change from ENDORSED to CANCELLED. */
+export const CANCELLATION_PREVIEW = {
+  effectiveDate: '2027-09-14', daysRemaining: 100, daysInTerm: 365, lastDayWithCover: '2027-09-13' as string | null, refund: '-379.73',
+  reversals: [] as {effectiveDate: string; amount: string}[], total: '-379.73',
+};
+
+/** What the API says before the change from ENDORSED to REVERSED. */
+export const REVERSAL_PREVIEW = {
+  ...CANCELLATION_PREVIEW, effectiveDate: '2027-06-06', daysRemaining: 200, lastDayWithCover: '2027-06-05', refund: '-345.21',
+  reversals: [{effectiveDate: '2027-06-24', amount: '-376.96'}], total: '-722.17',
+};
+
+export const isCancelPreview = (request: {method(): string; url(): string}) =>
+  request.method() === 'POST' && /^\/api\/v1\/policies\/[0-9a-f-]{36}\/cancellation\/preview$/.test(new URL(request.url()).pathname);
+
 export const isCancel = (request: {method(): string; url(): string}) =>
   request.method() === 'POST' && /^\/api\/v1\/policies\/[0-9a-f-]{36}\/cancellation$/.test(new URL(request.url()).pathname);
 
@@ -42,6 +58,7 @@ export class CancelForm {
   readonly heading: Locator;
   readonly date: Locator;
   readonly reason: Locator;
+  /** The button of the form, `Review cancellation`. It only asks what the client gets back. */
   readonly cancel: Locator;
   readonly question: Locator;
   readonly keep: Locator;
@@ -49,13 +66,14 @@ export class CancelForm {
   readonly reload: Locator;
   readonly alert: Locator;
   readonly saved: Locator;
+  private previewed = false;
 
   constructor(readonly page: Page) {
     this.endorsement = new EndorseForm(page);
     this.heading = page.getByRole('heading', {name: 'Cancel policy', exact: true});
     this.date = page.getByLabel('Cancellation date', {exact: true});
     this.reason = page.getByLabel('Cancellation reason', {exact: true});
-    this.cancel = page.getByRole('button', {name: 'Cancel policy', exact: true});
+    this.cancel = page.getByRole('button', {name: 'Review cancellation', exact: true});
     // A closed dialog has no role, so nothing in it is found either.
     this.question = page.getByRole('dialog');
     this.keep = this.question.getByRole('button', {name: 'Keep policy', exact: true});
@@ -63,7 +81,9 @@ export class CancelForm {
     // One of each for the page, for both forms.
     this.reload = this.endorsement.reload;
     this.alert = this.endorsement.alert;
-    this.saved = page.getByRole('status').filter({hasText: /^\s*Policy cancelled\.\s*$/});
+    this.saved = page.getByRole('status').filter({
+      hasText: /^\s*Policy cancelled from \d{1,2} [A-Z][a-z]{2} \d{4}\. (Total refund|Additional premium): €[\d,]+\.\d\d\.\s*$/,
+    });
   }
 
   async open(policyId: string): Promise<void> {
@@ -73,6 +93,10 @@ export class CancelForm {
 
   /** Opens a policy that no API has. `current` is what the API answers now. */
   async openMocked(current?: () => ReturnType<typeof withETag>): Promise<void> {
+    if (!this.previewed) {
+      await this.answerPreview((body) => previewFor(body, body.effectiveDate === REVERSAL_PREVIEW.effectiveDate ? REVERSAL_PREVIEW
+        : {...CANCELLATION_PREVIEW, effectiveDate: body.effectiveDate}));
+    }
     await this.endorsement.openMocked(current);
     await this.expectReady();
   }
@@ -86,6 +110,12 @@ export class CancelForm {
       return route.fulfill(answers(sent.length));
     });
     return sent;
+  }
+
+  /** Answers every preview in the browser. Without it, `openMocked` answers with the money of CANCELLED or REVERSED. */
+  answerPreview(answers: (body: Record<string, string>, press: number) => ReturnType<typeof json>): Promise<Asked[]> {
+    this.previewed = true;
+    return answerPreviews(this.page, CANCEL_PREVIEW_API, answers);
   }
 
   async fill(date: string, reason: string): Promise<void> {

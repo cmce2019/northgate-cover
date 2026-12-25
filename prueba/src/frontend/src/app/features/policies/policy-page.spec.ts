@@ -175,6 +175,15 @@ describe('PolicyPage', () => {
 
 const URL = '/api/v1/policies/p1';
 const ENDORSE_URL = `${URL}/endorsements`;
+const PREVIEW_URL = `${ENDORSE_URL}/preview`;
+const PREVIEW = {
+  effectiveDate: '2027-06-24',
+  daysRemaining: 182,
+  daysInTerm: 365,
+  before: { insuredValue: '300000.00', annualPremium: '630.00' },
+  after: { insuredValue: '600000.00', annualPremium: '1386.00' },
+  amount: '-376.96',
+};
 const RECORDED = {
   reason: 'New stock',
   recordedBy: { id: 'agent-b', name: 'Agent B' },
@@ -198,6 +207,16 @@ const ISSUED = { ...POLICY, versions: [POLICY.versions[0]], movements: [ISSUE] }
 const ENDORSED = { ...POLICY, movements: [ISSUE, ENDORSEMENT] };
 
 describe('PolicyPage endorsing', () => {
+  // jsdom has no modal dialogs, and it does not scroll.
+  beforeAll(() => {
+    window.scrollTo = () => undefined;
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.open = false;
+    };
+  });
   const paramMap = new BehaviorSubject(convertToParamMap({ id: 'p1' }));
 
   function open(policy: object = ISSUED, etag: string | null = '"0"') {
@@ -228,9 +247,18 @@ describe('PolicyPage endorsing', () => {
     const button = (text: string) =>
       Array.from(page().querySelectorAll('button')).find((b) => b.textContent?.trim() === text);
     const click = (text: string) => (button(text) as HTMLButtonElement).click();
-    const press = () => {
-      click('Endorse');
+    const review = () => click('Review change');
+    const previewed = () => http.expectOne(PREVIEW_URL);
+    const confirm = () => {
       page();
+      click('Confirm change');
+      page();
+    };
+    // Both presses that a change needs, with the money of the preview in between.
+    const press = () => {
+      review();
+      previewed().flush(PREVIEW);
+      confirm();
     };
     const fill = () => {
       type('insuredValue', '600000.00');
@@ -263,6 +291,9 @@ describe('PolicyPage endorsing', () => {
       type,
       button,
       press,
+      review,
+      previewed,
+      confirm,
       fill,
       sent,
       save,
@@ -301,7 +332,7 @@ describe('PolicyPage endorsing', () => {
     const { button, headings } = open({ ...ISSUED, status });
 
     expect(headings()).not.toContain('Endorse policy');
-    expect(button('Endorse')).toBeUndefined();
+    expect(button('Review change')).toBeUndefined();
   });
 
   it('R03_AC1_sends_the_values_with_the_etag_and_a_key_and_shows_the_answer', async () => {
@@ -309,7 +340,7 @@ describe('PolicyPage endorsing', () => {
     fill();
     press();
 
-    expect(button('Endorse')?.disabled).toBe(true);
+    expect(button('Review change')?.disabled).toBe(true);
     const request = sent();
     expect(request.request.body).toEqual({
       insuredValue: '600000.00',
@@ -324,9 +355,9 @@ describe('PolicyPage endorsing', () => {
 
     expect(latest()).toBe('Endorsement, 24 Jun 2027, -€376.96');
     expect(values()).toEqual(['', '', '']);
-    expect(text('[role=status]')).toBe('Endorsement saved.');
+    expect(text('[role=status]')).toBe('Endorsement saved. Premium to give back: €376.96.');
     expect(document.activeElement).toBe(page().querySelector('[role=status]'));
-    expect(button('Endorse')?.disabled).toBe(false);
+    expect(button('Review change')?.disabled).toBe(false);
   });
 
   it('R03_AC4_sends_the_etag_of_the_last_answer_and_a_new_key_after_saving', () => {
@@ -347,24 +378,70 @@ describe('PolicyPage endorsing', () => {
   });
 
   it('R03_AC8_repeats_the_key_until_an_endorsement_is_saved', () => {
-    const { fill, press, sent } = open();
+    const { fill, press, sent, confirm } = open();
     fill();
     press();
     const first = sent();
     first.error(new ProgressEvent('error'));
-    press();
+    // The question is open again, with the same change.
+    confirm();
 
-    expect(sent().request.headers.get('Idempotency-Key')).toBe(
+    const second = sent();
+    expect(second.request.headers.get('Idempotency-Key')).toBe(
       first.request.headers.get('Idempotency-Key'),
     );
+    expect(second.request.headers.get('If-Match')).toBe(first.request.headers.get('If-Match'));
+    expect(second.request.body).toEqual(first.request.body);
+  });
+
+  it('S23_AC5_asks_for_the_money_with_the_etag_and_no_key_and_saves_nothing', () => {
+    const { fill, review, previewed, page, button, http } = open();
+    fill();
+    review();
+    page();
+
+    expect(button('Review change')?.disabled).toBe(true);
+    expect(button('Review cancellation')?.disabled).toBe(true);
+    expect(button('Confirm change')).toBeUndefined();
+    const request = previewed();
+    expect(request.request.headers.get('If-Match')).toBe('"0"');
+    expect(request.request.headers.has('Idempotency-Key')).toBe(false);
+    request.flush(PREVIEW);
+
+    expect(page().querySelector('dialog h2')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Change policy NC-000123 from 24 Jun 2027?',
+    );
+    expect(button('Go back')).toBeDefined();
+    http.expectNone(ENDORSE_URL);
+  });
+
+  it.each([
+    [500, 'INTERNAL_ERROR', true],
+    [503, 'SERVICE_UNAVAILABLE', true],
+    [422, 'INSURED_VALUE_UNCHANGED', false],
+  ])('S23_AC8_after_%i_to_the_change_opens_the_question_again_or_not', (status, code, again) => {
+    const { fill, press, sent, button, page } = open();
+    fill();
+    press();
+    sent().flush({ code }, { status, statusText: 'x' });
+    page();
+
+    expect(button('Confirm change') !== undefined).toBe(again);
+    expect(page().querySelectorAll('[role=alert]')).toHaveLength(1);
+    expect(page().textContent?.includes('The change may already be saved.')).toBe(again);
   });
 
   it('R03_AC1_asks_once_for_two_presses_before_the_page_is_drawn', () => {
-    const { fill, sent, button } = open();
+    const { fill, previewed, sent, button, page } = open();
     fill();
-    const endorse = button('Endorse') as HTMLButtonElement;
-    endorse.click();
-    endorse.click();
+    const reviewing = button('Review change') as HTMLButtonElement;
+    reviewing.click();
+    reviewing.click();
+    previewed().flush(PREVIEW);
+    page();
+    const confirming = button('Confirm change') as HTMLButtonElement;
+    confirming.click();
+    confirming.click();
 
     expect(sent()).toBeDefined();
   });
@@ -431,7 +508,7 @@ describe('PolicyPage endorsing', () => {
     http.expectOne(URL).flush({ ...ISSUED, status }, { headers: { ETag: '"0"' } });
 
     expect(text('[role=alert]')).toBe(message);
-    expect(button('Endorse')).toBeUndefined();
+    expect(button('Review change')).toBeUndefined();
     expect(button('Reload policy')).toBeUndefined();
   });
 
@@ -489,7 +566,7 @@ describe('PolicyPage endorsing', () => {
     const { page, field, hint, button } = open();
     const ids = Array.from(page().querySelectorAll('[id]'), (element) => element.id);
 
-    expect(button('Cancel policy')).toBeDefined();
+    expect(button('Review cancellation')).toBeDefined();
     expect(field('cancellationDate').value).toBe('');
     expect(field('cancellationReason').value).toBe('');
     expect(hint('cancellationDate')).toBe(
@@ -499,12 +576,10 @@ describe('PolicyPage endorsing', () => {
   });
 
   it.each([
-    ['reason', 'Endorse'],
-    ['cancellationReason', 'Confirm cancellation'],
+    ['reason', 'Review change'],
+    ['cancellationReason', 'Review cancellation'],
   ])('S16_AC6_describes_the_%s_with_the_hint_also_before_an_error', (id, send) => {
-    const { page, field, hint, text, click, http } = open();
-    // jsdom has no dialogs, and the confirmation of a cancellation closes one.
-    (page().querySelector('dialog') as HTMLDialogElement).close = () => undefined;
+    const { field, hint, text, click, http } = open();
     const describedBy = () => field(id).getAttribute('aria-describedby')?.split(' ');
     const expected = 'Do not write personal or health data.';
 
@@ -527,7 +602,7 @@ describe('PolicyPage endorsing', () => {
   it.each(['CANCELLED', 'EXPIRED'])('R04_AC4_offers_no_cancellation_of_a_%s_policy', (status) => {
     const { button, field } = open({ ...ISSUED, status });
 
-    expect(button('Cancel policy')).toBeUndefined();
+    expect(button('Review cancellation')).toBeUndefined();
     expect(field('cancellationDate')).toBeNull();
   });
 });
