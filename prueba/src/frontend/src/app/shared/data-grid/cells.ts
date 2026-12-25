@@ -37,7 +37,7 @@ export class LinkCell<Row> implements ICellRendererAngularComp {
 })
 export class StatusCell<Row> implements ICellRendererAngularComp {
   protected readonly text = signal('');
-  protected readonly tone = signal<Tone>('neutral');
+  protected readonly tone = signal<Tone>('expired');
 
   agInit(params: CellParams<Row>): void {
     this.refresh(params);
@@ -46,7 +46,7 @@ export class StatusCell<Row> implements ICellRendererAngularComp {
   refresh({ column, data }: CellParams<Row>): boolean {
     if (data) {
       this.text.set(column.text(data));
-      this.tone.set(column.tone?.(data) ?? 'neutral');
+      this.tone.set(column.tone?.(data) ?? 'expired');
     }
     return true;
   }

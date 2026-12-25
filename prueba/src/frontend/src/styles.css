@@ -24,16 +24,54 @@ html {
   --mat-sys-title-medium-font: var(--app-font);
   --mat-sys-title-small-font: var(--app-font);
 
-  --app-positive: #0b5323;
-  --app-positive-container: #d5efda;
-  --app-waiting: #6b4500;
-  --app-waiting-container: #ffe7ad;
-  --app-negative: #93000a;
-  --app-negative-container: #ffdad6;
-  --app-neutral: #3a3d45;
-  --app-neutral-container: #e3e2e6;
-  --app-done: #00458f;
-  --app-done-container: #d7e3ff;
+  /* The measures of S22. Components use these variables and have no colour of their own. */
+  --app-page: #f4f4f9;
+  --app-text: #1a1b1f;
+  --app-secondary: #44474e;
+  --app-header: #002f65;
+  --app-on-header: #ffffff;
+  --app-logo: #a9c7ff;
+  --app-card: #ffffff;
+  --app-card-border: #d5d6de;
+  --app-main: #005cbb;
+  --app-danger: #ba1a1a;
+  --app-field: #74777f;
+  --app-table-header: #f0f1f7;
+
+  /* One tone for each kind of status label. */
+  --app-active: #00458f;
+  --app-active-container: #d7e3ff;
+  --app-active-border: #a9c0ee;
+  --app-ready: #0b3d22;
+  --app-ready-container: #dff3e6;
+  --app-ready-border: #86bf9b;
+  --app-waiting: #4a3500;
+  --app-waiting-container: #ffdf9b;
+  --app-waiting-border: #d9ae4e;
+  --app-rejected: #8c0009;
+  --app-rejected-container: #ffdad6;
+  --app-rejected-border: #e9a59e;
+  --app-cancelled: #3a3c42;
+  --app-cancelled-container: #e3e2e6;
+  --app-cancelled-border: #b9bac1;
+  --app-expired: #44474e;
+  --app-expired-container: #ffffff;
+  --app-expired-border: #74777f;
+
+  /* The boxes that explain: why a quote needs a review, and which fields are wrong. */
+  --app-reasons-container: #fff2d1;
+  --app-errors-container: #ffedea;
+
+  --mat-sys-primary: var(--app-main);
+  --mat-sys-error: var(--app-danger);
+  --mat-sys-surface: var(--app-page);
+  --mat-sys-on-surface: var(--app-text);
+  --mat-sys-on-surface-variant: var(--app-secondary);
+  --mat-sys-surface-container-lowest: var(--app-card);
+  --mat-sys-surface-container: var(--app-table-header);
+  --mat-sys-surface-container-low: var(--app-page);
+  --mat-sys-outline: var(--app-field);
+  --mat-sys-outline-variant: var(--app-card-border);
 }
 
 body {
@@ -114,9 +152,10 @@ footer {
   font-size: 0.875rem;
 }
 
+/* The sizes are limited by the window, so that a large text does not break a word or an amount. */
 h1 {
   margin: 0 0 1rem;
-  font-size: 1.75rem;
+  font-size: min(1.875rem, 13vw);
   line-height: 1.25;
 }
 
@@ -141,9 +180,11 @@ h2 {
 
 .card {
   display: block;
+  box-sizing: border-box;
   min-width: 0;
-  margin-bottom: 1rem;
-  padding: min(1rem, 4vw);
+  margin-bottom: 1.25rem;
+  /* Less with a large text on a phone: it would cut the text of an empty date field. */
+  padding: min(1.25rem, 5.6vw);
   background: var(--mat-sys-surface-container-lowest);
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 0.75rem;
@@ -227,40 +268,51 @@ dd {
 
 .status {
   display: inline-block;
-  padding: 0 0.5rem;
+  padding: 0.125rem 0.75rem;
   border: 1px solid;
   border-radius: 0.75rem;
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.25rem;
 }
 
-.status[data-tone='positive'] {
-  color: var(--app-positive);
-  background: var(--app-positive-container);
+.status[data-tone='active'] {
+  color: var(--app-active);
+  background: var(--app-active-container);
+  border-color: var(--app-active-border);
+}
+
+.status[data-tone='ready'] {
+  color: var(--app-ready);
+  background: var(--app-ready-container);
+  border-color: var(--app-ready-border);
 }
 
 .status[data-tone='waiting'] {
   color: var(--app-waiting);
   background: var(--app-waiting-container);
+  border-color: var(--app-waiting-border);
 }
 
-.status[data-tone='negative'] {
-  color: var(--app-negative);
-  background: var(--app-negative-container);
+.status[data-tone='rejected'] {
+  color: var(--app-rejected);
+  background: var(--app-rejected-container);
+  border-color: var(--app-rejected-border);
 }
 
-.status[data-tone='neutral'] {
-  color: var(--app-neutral);
-  background: var(--app-neutral-container);
+.status[data-tone='cancelled'] {
+  color: var(--app-cancelled);
+  background: var(--app-cancelled-container);
+  border-color: var(--app-cancelled-border);
 }
 
-.status[data-tone='done'] {
-  color: var(--app-done);
-  background: var(--app-done-container);
+.status[data-tone='expired'] {
+  color: var(--app-expired);
+  background: var(--app-expired-container);
+  border-color: var(--app-expired-border);
 }
 
-/* A field: its label above the box of Material, its hint and error below, and space before the next one. */
+/* A field: its label above the box of Material, its error and hint below, and space before the next one. */
 .field {
   min-width: 0;
   margin: 0 0 1.25rem;
@@ -268,18 +320,38 @@ dd {
 
 label {
   display: block;
-  margin-bottom: 0.25rem;
-  font-weight: 500;
+  margin-bottom: 0.375rem;
+  font-weight: 700;
 }
 
 .field .mat-mdc-form-field {
   width: 100%;
+  --mat-form-field-container-height: 3rem;
+  --mat-form-field-container-vertical-padding: 0.75rem;
+  --mat-form-field-container-text-size: 1rem;
+  --mat-form-field-container-text-line-height: 1.5rem;
+  --mat-form-field-container-text-tracking: 0;
+  --mat-form-field-outlined-container-shape: 0.375rem;
+  --mat-form-field-outlined-outline-color: var(--app-field);
+  --mat-form-field-outlined-error-outline-color: var(--app-danger);
+  --mat-form-field-outlined-error-hover-outline-color: var(--app-danger);
+  --mat-form-field-outlined-error-focus-outline-color: var(--app-danger);
+}
+
+.field .mat-mdc-form-field.mat-form-field-invalid {
+  --mat-form-field-outlined-outline-width: 2px;
+}
+
+/* The red border of a wrong field is there with and without the focus, so the focus needs a mark of its own. */
+.field .mat-form-field-invalid.mat-focused .mat-mdc-text-field-wrapper {
+  outline: 0.1875rem solid var(--mat-sys-primary);
+  outline-offset: 0.125rem;
 }
 
 .hint,
 .field-error {
   display: block;
-  margin-top: 0.25rem;
+  margin-top: 0.375rem;
   font-size: 0.875rem;
 }
 
@@ -288,7 +360,25 @@ label {
 }
 
 .field-error {
+  display: flex;
+  gap: 0.5rem;
   color: var(--mat-sys-error);
+  font-weight: 700;
+}
+
+/* The mark of an error. Drawn, so that it adds nothing to the text that describes a field. */
+.field-error::before,
+.error-mark::before {
+  content: '';
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.125rem;
+  border-radius: 50%;
+  background:
+    linear-gradient(var(--app-card), var(--app-card)) center 0.1875rem / 0.125rem 0.375rem no-repeat,
+    linear-gradient(var(--app-card), var(--app-card)) center 0.6875rem / 0.125rem 0.125rem no-repeat,
+    var(--app-danger);
 }
 
 /*
@@ -379,6 +469,21 @@ app-data-grid.more-after::after {
 
 /* Twice the class, to win over the fixed height of Material. */
 .mat-mdc-button-base.mat-mdc-button-base {
+  --mat-button-filled-container-shape: 999px;
+  --mat-button-outlined-container-shape: 999px;
+  --mat-button-text-container-shape: 999px;
+  --mat-button-filled-label-text-size: 1rem;
+  --mat-button-outlined-label-text-size: 1rem;
+  --mat-button-text-label-text-size: 1rem;
+  --mat-button-filled-label-text-weight: 700;
+  --mat-button-outlined-label-text-weight: 700;
+  --mat-button-text-label-text-weight: 700;
+  --mat-button-filled-label-text-tracking: 0;
+  --mat-button-outlined-label-text-tracking: 0;
+  --mat-button-text-label-text-tracking: 0;
+  --mat-button-outlined-outline-color: var(--app-card-border);
+  --mat-button-outlined-disabled-outline-color: var(--app-card-border);
+  padding-inline: min(1.5rem, 6vw);
   box-sizing: border-box;
   height: auto;
   min-height: 2.75rem;
@@ -396,8 +501,13 @@ button:focus-visible,
   outline-offset: 0.125rem;
 }
 
+.mat-mdc-outlined-button.mat-mdc-button-base {
+  background-color: var(--app-card);
+}
+
 /* An action that undoes or refuses something. */
 .mat-mdc-button-base.mat-mdc-button-base.danger {
+  --mat-button-outlined-outline-color: var(--app-danger);
   color: var(--mat-sys-error);
 }
 
@@ -421,8 +531,8 @@ app-error-alert p {
 }
 
 .saved {
-  color: var(--app-positive);
-  background: var(--app-positive-container);
+  color: var(--app-ready);
+  background: var(--app-ready-container);
 }
 
 dialog {
@@ -447,7 +557,7 @@ dialog::backdrop {
 
 /* The cells of the lists: whole texts, also a name without spaces. */
 .ag-cell {
-  padding-block: 0.625rem;
+  padding-block: 0.875rem;
   line-height: 1.25rem;
   overflow-wrap: anywhere;
 }
@@ -458,7 +568,7 @@ dialog::backdrop {
 }
 
 .ag-cell a {
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .ag-header-cell-label {

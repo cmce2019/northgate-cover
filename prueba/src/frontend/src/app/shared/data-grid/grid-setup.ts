@@ -15,13 +15,14 @@ export const THEME = themeQuartz.withParams({
   backgroundColor: 'var(--mat-sys-surface-container-lowest)',
   foregroundColor: 'var(--mat-sys-on-surface)',
   headerBackgroundColor: 'var(--mat-sys-surface-container)',
-  headerTextColor: 'var(--mat-sys-on-surface)',
+  headerTextColor: 'var(--mat-sys-on-surface-variant)',
+  headerFontWeight: 700,
   borderColor: 'var(--mat-sys-outline-variant)',
   rowHoverColor: 'var(--mat-sys-surface-container-low)',
   fontFamily: 'system-ui, sans-serif',
-  fontSize: '0.875rem',
+  fontSize: '1rem',
   headerFontSize: '0.875rem',
-  cellHorizontalPadding: '0.375rem',
+  cellHorizontalPadding: '0.875rem',
   wrapperBorderRadius: '0.75rem',
 });
 
