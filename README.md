@@ -165,7 +165,7 @@ No password or configuration is needed. `run.sh` creates the database passwords 
 
 An agent cannot review a quote that they created. Until the login is built, you change the agent with a restart. The data is kept.
 
-1. Start with `./run.sh`. Create a quote for a Restaurant with an insured value of 600,000.00. It waits for review.
+1. Start with `./run.sh`. Create a quote for a Restaurant with an insured value of `600000.00`. It waits for review.
 2. Write a comment and select `Approve`. The page says `Another agent must review a quote that you created.`
 3. Start again as another agent. The header then says `Working as Agent B`.
 
