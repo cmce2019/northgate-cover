@@ -307,6 +307,98 @@ describe('PolicyPage endorsing', () => {
     };
   }
 
+  describe('the alert of the page', () => {
+    const scrollIntoView = vi.fn();
+
+    // jsdom has no layout: here everything is above the window.
+    beforeEach(() => {
+      scrollIntoView.mockReset();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+        top: -100,
+        bottom: -60,
+        height: 40,
+      } as DOMRect);
+    });
+
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+      vi.restoreAllMocks();
+    });
+
+    const scrolledToAlert = () =>
+      scrollIntoView.mock.contexts.filter(
+        (element) => (element as Element).getAttribute('role') === 'alert',
+      ).length;
+
+    it('S28_AC1_is_brought_into_sight_after_a_change_that_was_not_saved', async () => {
+      const { fill, press, fail, fixture } = open();
+      fill();
+      press();
+      fail(412, 'POLICY_CHANGED');
+      await fixture.whenStable();
+
+      expect(scrolledToAlert()).toBe(1);
+    });
+
+    it('S28_AC1_is_brought_into_sight_when_the_policy_cannot_be_loaded_again', async () => {
+      const { fill, press, fail, click, http, fixture } = open();
+      fill();
+      press();
+      fail(412, 'POLICY_CHANGED');
+      await fixture.whenStable();
+      scrollIntoView.mockClear();
+      click('Reload policy');
+      http.expectOne(URL).flush({ code: 'SERVICE_UNAVAILABLE' }, { status: 503, statusText: 'x' });
+      await fixture.whenStable();
+
+      expect(scrolledToAlert()).toBe(1);
+    });
+
+    it('S28_AC1_is_brought_into_sight_while_the_other_form_has_a_wrong_field', async () => {
+      const { fill, type, click, review, previewed, http, fixture, page } = open();
+      type('cancellationDate', '2027-09-14');
+      click('Review cancellation');
+      http.expectOne(`${URL}/cancellation/preview`).flush(
+        {
+          code: 'VALIDATION_FAILED',
+          errors: [{ field: 'reason', code: 'REQUIRED' }],
+        },
+        { status: 400, statusText: 'x' },
+      );
+      await fixture.whenStable();
+      scrollIntoView.mockClear();
+      fill();
+      review();
+      previewed().flush({ code: 'POLICY_CHANGED' }, { status: 412, statusText: 'x' });
+      await fixture.whenStable();
+
+      expect(page().querySelector('app-cancel-form [aria-invalid="true"]')).not.toBeNull();
+      expect(scrolledToAlert()).toBe(1);
+    });
+
+    it('S28_AC2_leaves_the_place_to_a_wrong_field', async () => {
+      const { fill, press, fail, fixture } = open();
+      fill();
+      press();
+      fail(422, 'INSURED_VALUE_UNCHANGED', [{ field: 'insuredValue', code: 'INVALID_VALUE' }]);
+      await fixture.whenStable();
+
+      expect(scrolledToAlert()).toBe(0);
+      expect(scrollIntoView).toHaveBeenCalled();
+    });
+
+    it('S28_AC2_stays_where_it_is_while_the_question_shows_the_error', async () => {
+      const { fill, press, fail, fixture } = open();
+      fill();
+      press();
+      fail(503, 'SERVICE_UNAVAILABLE');
+      await fixture.whenStable();
+
+      expect(scrolledToAlert()).toBe(0);
+    });
+  });
+
   it('R03_AC1_shows_the_latest_movement_of_the_policy', () => {
     expect(open().latest()).toBe('Issue, 23 Dec 2026, €630.00');
   });
