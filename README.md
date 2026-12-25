@@ -262,7 +262,7 @@ Known limits of your solution, what you would do with more time, and anything el
 - Search ignores case but not accents.
 - The backend connects to PostgreSQL as `northgate_app`. It owns no table, deletes nothing and cannot change a premium movement. The owner of the database still could.
 - The page to change a policy was found to leave the message of the result out of sight in some cases, above all in WebKit, the engine of Safari. Story S25 is about that page: a commit that starts with `S25: ` in the history of `main` has its correction. The pages of quotes showed the same in WebKit with the text at 200%, and S25 leaves them out.
-- There is no CI, so the checks have run only on the development machine.
+- There is no CI, so `./verify.sh` has run only on the development machine. Sonar analysed pull requests, such as the ones of S16 and S23. Its result there only informs.
 - [`hld.md`](prueba/especificacion/hld.md#accepted-limits-and-risks) lists the other accepted limits.
 
 ### Not in v1.0
@@ -273,9 +273,8 @@ A story is done when the history of `main` has a commit that starts with its ID,
 
 | Level | Story | Outcome |
 |---|---|---|
-| 2 | S09 | Demo data |
-| 2 | S11 | The page helps two agents who work on the same policy. The data is already safe |
 | 2 | S12 | Undo a scheduled endorsement |
+| 2 | S11 | The page helps two agents who work on the same policy. The data is already safe |
 | 2 | S17 | Names and reasons that can be read: no invisible or broken characters |
 | 2 | S19 | Sort the lists |
 | 2 | E18 | The login server runs with the application |
@@ -283,9 +282,11 @@ A story is done when the history of `main` has a commit that starts with its ID,
 | 2 | E04 | The API accepts only verified agents |
 | 2 | E05 | Every change is verified in CI |
 | 2 | E14 | SonarQube Cloud sees the code and its tests |
+| 2 | S09 | Demo data |
 | 2 | E08 | CI publishes the images that it tested |
 | 2 | E06 | Run on Kubernetes |
 | 2 | E09 | Argo CD deploys what is approved in Git |
+| 2 | S27 | No repeated code in the page and its tests |
 | 3 | E13 | The backend runs on Azure |
 | 3 | E10 | Terraform creates the AKS environment |
 | 3 | E11 | The application runs on AKS |
