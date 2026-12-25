@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import type { Policy } from './policies-api';
 import { PolicyHistory } from './policy-history';
 
@@ -44,7 +45,10 @@ const POLICY: Policy = {
 };
 
 describe('PolicyHistory', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   function render(policy: Policy = POLICY) {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(PolicyHistory);
     fixture.componentRef.setInput('policy', policy);
     fixture.detectChanges();
@@ -84,12 +88,38 @@ describe('PolicyHistory', () => {
   });
 
   it('NFR1_AC1_shows_each_movement_with_its_reason_its_author_and_its_time', () => {
-    const audit = ['Agent B', '23 Dec 2026, 09:15 UTC'];
+    const audit = 'Agent B, 23 Dec 2026, 09:15 UTC';
 
     expect(rows(render(), 'Premium movements')).toEqual([
-      ['Type', 'Effective date', 'Amount', 'Reason', 'Recorded by', 'Recorded on'],
-      ['Issue', '23 Dec 2026', '€630.00', 'Issued from quote q1', ...audit],
-      ['Cancellation', '23 Dec 2026', '-€379.73', 'a\n<b>b</b>', ...audit],
+      ['Type', 'Effective date', 'Amount', 'Reason', 'Recorded'],
+      ['Issue', '23 Dec 2026', '€630.00', 'Issued from quote', audit],
+      ['Cancellation', '23 Dec 2026', '-€379.73', 'a\n<b>b</b>', audit],
+    ]);
+  });
+
+  it('S22_AC6_links_the_reason_of_an_issue_to_the_quote_without_its_id', () => {
+    const links = render().querySelectorAll('tbody a');
+
+    expect(Array.from(links, (link) => link.getAttribute('href'))).toEqual(['/quotes/q1']);
+  });
+
+  it('S22_AC6_shows_the_state_of_a_version_as_a_label', () => {
+    const label = render().querySelector('tbody .status');
+
+    expect(label?.getAttribute('data-tone')).toBe('active');
+  });
+
+  it('S22_AC8_moves_the_columns_of_the_versions_in_a_narrow_box', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(328);
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(PolicyHistory);
+    fixture.componentRef.setInput('policy', POLICY);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+
+    expect(rows(fixture.nativeElement as HTMLElement, 'Versions')).toEqual([
+      ['From', 'Annual premium', 'State', 'Insured value', 'Version'],
+      ['23 Dec 2026', '€630.00', 'In force', '€300,000.00', '1'],
     ]);
   });
 

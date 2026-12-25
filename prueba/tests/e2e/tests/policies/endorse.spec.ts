@@ -1,10 +1,11 @@
 import {expect, test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
-import {day, detail, problem, shown} from '../quotes/quotes';
+import {day, problem, shown, titleStatus} from '../quotes/quotes';
 import {expectPolicy, POLICY, termEnd, UUID} from './policies';
 import {
   description, ENDORSE_API, ENDORSED, EndorseForm, expectWrong, isEndorse, issuePolicy, POLICY_API, withETag,
 } from './endorsements';
+import {expectFigure, expectLatestMovement, IN_FORCE, scheduledFrom} from './summary';
 
 const UNAVAILABLE = 'The service is not available. Try again in a moment.';
 const CHANGED = 'The policy has changed since you opened it. Reload it and try again.';
@@ -15,7 +16,7 @@ test('R03_AC1 an agent endorses a policy, and then again', async ({page, request
   const id = await issuePolicy(request, 'Browser Endorse Shop');
   const form = new EndorseForm(page);
   await form.open(id);
-  await expect(detail(page, 'Latest movement')).toHaveText(`Issue, ${shown(day(0))}, €630.00`);
+  await expectLatestMovement(page, `Issue, ${shown(day(0))}, €630.00`);
   await form.expectValues('', '', '');
 
   await form.fill('600000.00', day(0), 'New stock');
@@ -35,10 +36,9 @@ test('R03_AC1 an agent endorses a policy, and then again', async ({page, request
   await expect(form.saved).toBeFocused();
   await form.expectValues('', '', '');
   const {number} = await response.json();
-  const details = {
-    'Insured value': '€600,000.00', 'Annual premium': '€1,386.00', 'Latest movement': `Endorsement, ${shown(day(0))}, €756.00`,
-  };
-  await expectPolicy(page, number, details);
+  await expectPolicy(page, number, {});
+  await expectFigure(page, IN_FORCE, '€1,386.00', '€600,000.00');
+  await expectLatestMovement(page, `Endorsement, ${shown(day(0))}, €756.00`);
 
   // The page has the new revision without loading the policy again.
   await form.fill('300000', termEnd(), 'Less stock');
@@ -49,12 +49,14 @@ test('R03_AC1 an agent endorses a policy, and then again', async ({page, request
   expect(repeated.request().headers()['if-match']).toBe('"1"');
   expect(repeated.request().headers()['idempotency-key']).toMatch(UUID);
   expect(repeated.request().headers()['idempotency-key']).not.toBe(sent.headers()['idempotency-key']);
-  const last = {
-    'Insured value': '€300,000.00', 'Annual premium': '€630.00', 'Latest movement': `Endorsement, ${shown(termEnd())}, -€2.07`,
+  const expectLast = async () => {
+    await expectPolicy(page, number, {});
+    await expectFigure(page, scheduledFrom(termEnd()), '€630.00', '€300,000.00');
+    await expectLatestMovement(page, `Endorsement, ${shown(termEnd())}, -€2.07`);
   };
-  await expectPolicy(page, number, last);
+  await expectLast();
   await page.reload();
-  await expectPolicy(page, number, last);
+  await expectLast();
   await expect(form.saved).toHaveCount(0);
 });
 
@@ -94,10 +96,10 @@ test('R03_AC4 after a change by another agent, Reload policy keeps the typed val
   await form.endorse.click();
 
   await expect(form.alert).toHaveText(CHANGED);
-  await expect(detail(page, 'Insured value')).toHaveText('€300,000.00');
+  await expectFigure(page, IN_FORCE, '€630.00', '€300,000.00');
   await form.reload.click();
-  await expect(detail(page, 'Insured value')).toHaveText('€600,000.00');
-  await expect(detail(page, 'Latest movement')).toHaveText(`Endorsement, ${shown(day(0))}, €756.00`);
+  await expectFigure(page, IN_FORCE, '€1,386.00', '€600,000.00');
+  await expectLatestMovement(page, `Endorsement, ${shown(day(0))}, €756.00`);
   await expect(form.alert).toHaveCount(0);
   await expect(form.reload).toHaveCount(0);
   await form.expectValues('700000.00', day(0), 'More stock');
@@ -109,9 +111,9 @@ test('R03_AC4 after a change by another agent, Reload policy keeps the typed val
   expect((await accepted).request().headers()['idempotency-key']).not.toBe((await rejected).headers()['idempotency-key']);
   await expect(form.saved).toBeVisible();
   // 1,617.00 - 1,386.00.
-  await expectPolicy(page, (await other.json()).number, {
-    'Insured value': '€700,000.00', 'Annual premium': '€1,617.00', 'Latest movement': `Endorsement, ${shown(day(0))}, €231.00`,
-  });
+  await expectPolicy(page, (await other.json()).number, {});
+  await expectFigure(page, IN_FORCE, '€1,617.00', '€700,000.00');
+  await expectLatestMovement(page, `Endorsement, ${shown(day(0))}, €231.00`);
 });
 
 test('R03_AC5 R03_AC6 the rules of the API are shown next to their fields', async ({page, request}) => {
@@ -194,7 +196,7 @@ test('R03_AC8 after a lost answer, the same key gives the endorsement that was s
   await form.endorse.click();
   expect((await repeated).headers()['idempotency-replayed']).toBe('true');
   await expect(form.saved).toBeVisible();
-  await expect(detail(page, 'Insured value')).toHaveText('€600,000.00');
+  await expectFigure(page, IN_FORCE, '€1,386.00', '€600,000.00');
   expect(keys).toHaveLength(2);
   expect(keys[0]).toMatch(UUID);
   expect(keys[1]).toBe(keys[0]);
@@ -208,14 +210,14 @@ test('R03_AC1 the answer replaces the policy on the page', async ({page}) => {
   const form = new EndorseForm(page);
   const sent = await form.answer(() => withETag(ENDORSED, '"1"'));
   await form.openMocked();
-  await expect(detail(page, 'Latest movement')).toHaveText('Issue, 23 Dec 2026, €630.00');
+  await expectLatestMovement(page, 'Issue, 23 Dec 2026, €630.00');
   await form.fill('600000.00', '2027-06-24', 'New stock');
   await form.endorse.click();
 
   await expect(form.saved).toBeFocused();
-  await expectPolicy(page, 'NC-000123', {
-    'Insured value': '€600,000.00', 'Annual premium': '€1,386.00', 'Latest movement': 'Endorsement, 24 Jun 2027, €376.96',
-  });
+  await expectPolicy(page, 'NC-000123', {});
+  await expectFigure(page, scheduledFrom('2027-06-24'), '€1,386.00', '€600,000.00');
+  await expectLatestMovement(page, 'Endorsement, 24 Jun 2027, €376.96');
   expect(sent).toEqual([{
     key: expect.stringMatching(UUID), ifMatch: '"0"',
     body: {insuredValue: '600000.00', effectiveDate: '2027-06-24', reason: 'New stock'},
@@ -255,7 +257,7 @@ test('R03_AC2 a return premium has its sign before the currency', async ({page})
   const [issue, endorsement] = ENDORSED.movements;
   await form.openMocked(() => withETag({...ENDORSED, movements: [issue, {...endorsement, amount: '-376.96'}]}, '"1"'));
 
-  await expect(detail(page, 'Latest movement')).toHaveText('Endorsement, 24 Jun 2027, -€376.96');
+  await expectLatestMovement(page, 'Endorsement, 24 Jun 2027, -€376.96');
 });
 
 test('R03_AC3 the form starts empty and shows the limits next to their fields', async ({page}) => {
@@ -312,7 +314,7 @@ for (const [status, code] of [[412, 'POLICY_CHANGED'], [409, 'CONCURRENT_CHANGE'
 
     current = withETag(ENDORSED, '"7"');
     await form.reload.click();
-    await expect(detail(page, 'Insured value')).toHaveText('€600,000.00');
+    await expectFigure(page, scheduledFrom('2027-06-24'), '€1,386.00', '€600,000.00');
     await expect(form.alert).toHaveCount(0);
     await expect(form.reload).toHaveCount(0);
     await form.expectValues('700000.00', '2027-06-24', 'More stock');
@@ -343,7 +345,7 @@ test('R03_AC4 if the policy cannot be loaded again, the button stays', async ({p
 
   current = withETag(ENDORSED, '"1"');
   await form.reload.click();
-  await expect(detail(page, 'Insured value')).toHaveText('€600,000.00');
+  await expectFigure(page, scheduledFrom('2027-06-24'), '€1,386.00', '€600,000.00');
   await expect(form.alert).toHaveCount(0);
   await form.expectValues('700000.00', '2027-06-24', 'More stock');
 });
@@ -391,7 +393,7 @@ for (const [status, text, message] of [
     await form.fill('600000.00', '2027-06-24', 'New stock');
     await form.endorse.click();
 
-    await expect(detail(page, 'Status')).toHaveText(text);
+    await expect(titleStatus(page)).toHaveText(text);
     await expect(form.alert).toHaveText(message);
     await expect(form.heading).toHaveCount(0);
     await expect(form.endorse).toHaveCount(0);

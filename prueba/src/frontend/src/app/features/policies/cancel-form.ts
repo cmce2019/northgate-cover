@@ -28,7 +28,7 @@ const text = () => new FormControl('', { nonNullable: true });
   selector: 'app-cancel-form',
   imports: [DayPipe, MatButton, MatFormField, MatInput, ReactiveFormsModule],
   template: `
-    <h2>Cancel policy</h2>
+    <h2 id="cancel-heading" tabindex="-1">Cancel policy</h2>
     <form [formGroup]="form" (ngSubmit)="ask()">
       <div class="field">
         <label for="cancellationDate">Cancellation date</label>
@@ -64,7 +64,7 @@ const text = () => new FormControl('', { nonNullable: true });
           <span class="field-error" id="cancellationReason-error">{{ message }}</span>
         }
       </div>
-      <button matButton="outlined" class="danger" type="submit" [disabled]="saving()">
+      <button matButton="outlined" class="danger block" type="submit" [disabled]="saving()">
         Cancel policy
       </button>
     </form>
@@ -75,10 +75,8 @@ const text = () => new FormControl('', { nonNullable: true });
       </h2>
       <p>This cannot be undone.</p>
       <p>Endorsements that take effect after this date will be reversed.</p>
-      <div class="actions">
-        <button matButton="outlined" type="button" autofocus (click)="question.close()">
-          Keep policy
-        </button>
+      <div class="actions stack">
+        <button matButton="outlined" type="button" (click)="question.close()">Keep policy</button>
         <button matButton="filled" class="danger" type="button" (click)="confirm()">
           Confirm cancellation
         </button>

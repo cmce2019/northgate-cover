@@ -37,8 +37,12 @@ final class QuotingClient {
     }
 
     HttpResponse<String> create(Map<String, Object> request) {
-        return send(to("/api/v1/quotes").header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(request))));
+        return post("/api/v1/quotes", request);
+    }
+
+    HttpResponse<String> post(String path, Map<String, ?> body) {
+        return send(to(path).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body))));
     }
 
     JsonNode created(Map<String, Object> request) {

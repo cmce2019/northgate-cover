@@ -32,6 +32,14 @@ function description(field: Locator): Promise<string> {
       .map((id) => document.getElementById(id)?.innerText.trim() ?? '').filter(Boolean).join(' '));
 }
 
+/** The box above the form is the only alert, has the focus and names this many fields (S22_AC7). */
+async function expectBox(form: QuoteForm, fields: number): Promise<void> {
+  const text = `Correct ${fields} field${fields === 1 ? '' : 's'} to create the quote.`;
+  await expect(form.alert).toHaveCount(1);
+  await expect(form.alert).toContainText(text);
+  await expect(form.page.locator(':focus').filter({hasText: text}), 'the box has the focus').toHaveCount(1);
+}
+
 test('R01_AC1 the form leads to the quote with its premium and last valid day', async ({page}) => {
   const form = new QuoteForm(page);
   await form.open();
@@ -88,9 +96,9 @@ test('R01_AC3 a value outside the limits shows both limits, keeps the form and c
   const before = await description(form.value);
   await form.create.click();
 
-  await expect(form.alert).toHaveText('The insured value must be from €10,000.00 to €2,000,000.00.');
+  await expectBox(form, 1);
   await expectWrong(form.value, before);
-  await expect(form.value).toBeFocused();
+  expect(await description(form.value)).toContain('The insured value must be from €10,000.00 to €2,000,000.00.');
   expect(new URL(page.url()).pathname).toBe('/quotes/new');
   await expect(form.name).toHaveValue('Small Office');
   await expect(form.type.locator('option:checked')).toHaveText('Office');
@@ -114,9 +122,9 @@ test('R01_AC4 a start date outside the limits shows the first and the last day',
     const before = await description(form.startDate);
     await form.create.click();
 
-    await expect(form.alert).toHaveText(`The start date must be from ${shown(day(0))} to ${shown(day(60))}.`);
+    await expectBox(form, 1);
     await expectWrong(form.startDate, before);
-    await expect(form.startDate).toBeFocused();
+    expect(await description(form.startDate)).toContain(`The start date must be from ${shown(day(0))} to ${shown(day(60))}.`);
     await expect(form.startDate).toHaveValue(wrong);
     await expect(form.create).toBeEnabled();
   }
@@ -131,16 +139,20 @@ test('R01_AC3 R01_AC4 the messages use the limits of the answer and are readable
       message: 'The start date must be from 23 Dec 2026 to 21 Feb 2027.'},
   ];
   for (const {code, field, params, message} of cases) {
+    const wrong = field === 'startDate' ? form.startDate : form.value;
     await answerCreate(page, problem(422, code, params, {[field]: 'OUT_OF_RANGE'}));
     await form.open();
     await form.create.click();
-    await expect(form.alert).toHaveText(message);
+    await expectBox(form, 1);
+    expect(await description(wrong)).toContain(message);
 
     await answerCreate(page, problem(422, code, {}, {[field]: 'OUT_OF_RANGE'}));
     await form.open();
+    const before = await description(wrong);
     await form.create.click();
-    await expect(form.alert).toHaveText(/\w+ \w+/);
-    expect(await form.alert.innerText()).not.toMatch(/undefined|null|NaN|\[object|[{}]|€|[A-Z]+_[A-Z]+|for other clients/);
+    await expectBox(form, 1);
+    await expectWrong(wrong, before);
+    expect(await description(wrong)).not.toMatch(/[{}]|€/);
   }
 });
 
@@ -153,15 +165,14 @@ test('R01_AC5 every empty field shows its error, and a corrected one stops showi
   await form.create.click();
 
   expect((await answer).status()).toBe(400);
-  await expect(form.alert).toHaveText(/\w+ \w+/);
+  await expectBox(form, 4);
   for (const [index, field] of fields.entries()) {
     await expectWrong(field, before[index]);
   }
-  await expect(form.name).toBeFocused();
 
   await form.name.fill('Corrected Shop');
   await form.create.click();
-  await expect(form.type).toBeFocused();
+  await expectBox(form, 3);
   await expect(form.name).not.toHaveAttribute('aria-invalid', 'true');
   await expect(form.type).toHaveAttribute('aria-invalid', 'true');
   await expect(form.name).toHaveValue('Corrected Shop');
@@ -182,7 +193,7 @@ test('R01_AC5 the page sends what the agent typed and the API checks it', async 
     {businessName: longName, businessType: 'WORKSHOP', insuredValue: '300,000', startDate: day(1)});
   await expectWrong(form.name, before[0]);
   await expectWrong(form.value, before[1]);
-  await expect(form.name).toBeFocused();
+  await expectBox(form, 2);
   await expect(form.name).toHaveValue(longName);
   await expect(form.value).toHaveValue('300,000');
   await expect(form.type).not.toHaveAttribute('aria-invalid', 'true');

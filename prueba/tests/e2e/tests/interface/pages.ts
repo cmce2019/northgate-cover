@@ -1,7 +1,7 @@
 import {expect, type Locator, type Page} from '@playwright/test';
 import {CancelForm} from '../policies/cancellations';
 import {ENDORSED, POLICY_API, withETag} from '../policies/endorsements';
-import {POLICY, POLICY_ID} from '../policies/policies';
+import {issueButton, POLICY, POLICY_ID} from '../policies/policies';
 import {json, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA} from '../quotes/quotes';
 import {PENDING, reviewHeading} from '../quotes/review';
 
@@ -30,9 +30,22 @@ export type List = {
   /** The ones that a phone shows without scrolling. */
   first: string[];
   row: (index: number) => {id: string; status: string};
+  /** The column that a phone does not have, because its text is below the link in the first cell (S22_AC8). */
+  below?: string;
   /** What each column shows for a row, in the order of `columns`. */
   texts: (index: number) => string[];
 };
+
+/** The columns of a list on a phone, in their order. */
+export const phoneColumns = ({first, columns, below}: List): string[] =>
+  [...first, ...columns.filter((column) => !first.includes(column) && column !== below)];
+
+/** What the cells of a row show with these columns. */
+export function cellTexts(list: List, index: number, columns: string[]): string[] {
+  const text = (column: string) => list.texts(index)[list.columns.indexOf(column)];
+  return columns.map((column) =>
+    (list.below && !columns.includes(list.below) && column === list.first[0] ? `${text(column)} ${text(list.below)}` : text(column)));
+}
 
 const idOf = (id: string, index: number) => `${id.slice(0, -4)}${1000 + index}`;
 const nameOf = (index: number) => (index === 1 ? LONG_NAME : `Corner Shop ${index + 1}`);
@@ -65,6 +78,7 @@ export const POLICIES: List = {
   statuses: POLICY_STATUSES,
   columns: ['Policy number', 'Business name', 'Business type', 'Status', 'Term start', 'Term end'],
   first: ['Policy number', 'Status', 'Term end'],
+  below: 'Business name',
   row: (index) => ({
     id: idOf(POLICY_ID, index), number: `NC-${100001 + index}`, businessName: nameOf(index), businessType: 'RETAIL_SHOP',
     status: at(Object.keys(POLICY_STATUSES), index), termStart: '2026-12-23', termEnd: '2027-12-22',
@@ -178,6 +192,17 @@ export const QUOTE_WAITING: View = {
     await expect(reviewHeading(page)).toBeVisible();
   },
 };
+const openQuoteReady = async (page: Page) => {
+  await openQuoteWith(page, 'READY');
+  await expect(issueButton(page)).toBeEnabled();
+};
+export const QUOTE_READY: View = {name: 'quote ready to issue', section: 'Quotes', open: openQuoteReady};
+export const QUOTE_ISSUED: View = {name: 'issued quote', section: 'Quotes', open: (page) => openQuoteWith(page, 'ISSUED')};
+export const POLICY_SCHEDULED: View = {
+  name: 'policy with a scheduled change',
+  section: 'Policies',
+  open: (page) => new CancelForm(page).openMocked(() => withETag(ENDORSED, '"1"')),
+};
 export const POLICY_WITH_HISTORY: View = {name: 'policy with its history', section: 'Policies', open: openPolicy};
 export const CANCELLATION_QUESTION: View = {
   name: 'question before a cancellation',
@@ -201,7 +226,9 @@ export const UNKNOWN_ADDRESS: View = {
 
 /** The six that S18_AC5 names. */
 export const CHECKED_BY_AXE = [LIST_OF_QUOTES, NEW_QUOTE_WITH_ERRORS, QUOTE_WAITING, POLICY_WITH_HISTORY, CANCELLATION_QUESTION, SEARCH];
-export const VIEWS = [...CHECKED_BY_AXE, NEW_QUOTE, UNKNOWN_ADDRESS];
+/** The pages that S22 made, with everyday data. */
+export const APPROVED = [QUOTE_READY, QUOTE_ISSUED, POLICY_SCHEDULED];
+export const VIEWS = [...CHECKED_BY_AXE, NEW_QUOTE, UNKNOWN_ADDRESS, ...APPROVED];
 
 /** The header of the application, which no page had before this story. A closed page would also have no violation. */
 export const header = (page: Page): Locator => page.getByRole('banner');

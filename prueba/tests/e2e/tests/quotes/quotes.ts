@@ -92,15 +92,30 @@ export class QuoteForm {
   }
 }
 
-/** The value next to a term of the description list of the quote. */
+/** The value next to a term of a description list. */
 export function detail(page: Page, term: string): Locator {
   return page.getByRole('term').filter({hasText: new RegExp(`^\\s*${term}\\s*$`)}).locator('xpath=following-sibling::dd[1]');
 }
 
+const STATUS_TEXTS = ['Ready', 'Waiting for review', 'Rejected', 'Expired', 'Issued', 'Active', 'Cancelled'];
+
+/** The status next to the title of a quote or a policy (S22_AC3). The decision of a review can have the same text, but it is in a `dl`. */
+export function titleStatus(page: Page): Locator {
+  const isStatus = STATUS_TEXTS.map((text) => `normalize-space()="${text}"`).join(' or ');
+  return page.getByRole('main').getByRole('heading', {level: 1})
+    .locator(`xpath=following::*[not(*) and not(ancestor-or-self::dl) and (${isStatus})][1]`);
+}
+
+/** The first text after the status: the business name of a quote, or the name and the type of a policy (S22_AC3). */
+export const titleName = (page: Page): Locator => titleStatus(page).locator('xpath=following::*[normalize-space()][1]');
+
+const valueOf = (page: Page, term: string): Locator =>
+  term === 'Status' ? titleStatus(page) : term === 'Business name' ? titleName(page) : detail(page, term);
+
 export async function expectDetails(page: Page, details: Record<string, string>): Promise<void> {
   await expect(page.getByRole('heading', {name: 'Quote', exact: true})).toBeVisible();
   for (const [term, value] of Object.entries(details)) {
-    await expect(detail(page, term), term).toHaveText(value);
+    await expect(valueOf(page, term), term).toHaveText(value);
   }
 }
 

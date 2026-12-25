@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 
-/** What a status means. The theme gives each tone its colour, always next to the text. */
-export type Tone = 'positive' | 'waiting' | 'negative' | 'neutral' | 'done';
+/** What a status means. The theme gives each tone its colours, always next to the text. */
+export type Tone = 'active' | 'ready' | 'waiting' | 'rejected' | 'cancelled' | 'expired';
 
 @Component({
   selector: 'app-status-label',
