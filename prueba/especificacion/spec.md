@@ -262,8 +262,8 @@ None of these is in the requirements. **High** impact means a different answer c
 
 | Level | Content | Stories |
 |---|---|---|
-| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S20-S26 |
-| 2 Should | Undoing a scheduled endorsement, two agents on one policy, sorted lists, OAuth 2.0 (E18, E19, E04), CI, demo data, published images, local production-like environment with Argo CD | S12, S11, S17, S19, E18, E19, E04, E05, E14, S09, E08, E06, E09, S27 |
+| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S20-S26, S28 |
+| 2 Should | Undoing a scheduled endorsement, two agents on one policy, sorted lists, OAuth 2.0 (E18, E19, E04), CI, demo data, published images, local production-like environment with Argo CD | S12, S11, S17, S19, E18, E19, E04, E05, E14, S09, E08, E06, E09, S27, S29 |
 | 3 Could | Backend on Azure, AKS with Terraform, load test, metrics and scanning | E13, E10, E11, E07, S10 |
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. The README says what is not in `v1.0`. A later story changes it only if it makes one of its sentences
