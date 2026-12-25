@@ -450,7 +450,7 @@ dd {
 
 /* The arrow of a closed list, as a chevron. */
 .field .mat-mdc-form-field-type-mat-native-select .mat-mdc-form-field-infix::after {
-  right: 0.25rem;
+  right: 0.125rem;
   width: 0.5rem;
   height: 0.5rem;
   margin-top: -0.4375rem;
