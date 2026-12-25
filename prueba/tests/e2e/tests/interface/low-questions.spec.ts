@@ -126,8 +126,10 @@ for (const size of SIZES) {
             hidden[name] = await unseen(element);
           }
           expect(hidden).toEqual({heading: '', [one.label]: '', [one.amount]: '', first: '', confirm: ''});
-          const {lines, fontSize} = await place(amount);
+          const {lines, fontSize, textRight} = await place(amount);
           expect(lines).toBe(1);
+          // Inside the padding of its box too: 20 or 28 px of the question, and 16 px of the box.
+          expect(textRight).toBeLessThanOrEqual((await place(question)).right - (size === PHONE ? 36 : 44) + 1);
           if (one.amount === '€376.96' && text === 100) {
             expect(fontSize).toBe(36);
           }
