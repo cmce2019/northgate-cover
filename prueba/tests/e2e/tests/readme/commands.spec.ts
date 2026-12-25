@@ -1,8 +1,9 @@
-import {expect, test} from '@playwright/test';
+import {expect, test, type Page} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {appendFileSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {Checkout, execute, ownSlot, type Result} from '../checkout';
+import {header} from '../interface/pages';
 import {expectRows, movementsTable} from '../policies/history';
 import {issueButton} from '../policies/policies';
 import {day, expectDetails, detail, QuoteForm} from '../quotes/quotes';
@@ -68,6 +69,7 @@ test('S08_AC2 the creator cannot review the quote of the README, which says so w
 
   const quote = new QuoteForm(page);
   await quote.open();
+  await expectWorkingAs(page, 'Agent A');
   await quote.fill('Readme Restaurant', 'Restaurant', '600000', day(0));
   await quote.create.click();
   await expectDetails(page, {'Business name': 'Readme Restaurant', Status: 'Waiting for review'});
@@ -91,6 +93,7 @@ test('S08_AC2 the command of the README starts it as another agent, who reviews 
   await startAsAnotherAgent();
 
   await page.goto(quotePath);
+  await expectWorkingAs(page, 'Agent B');
   await expectDetails(page, {'Business name': 'Readme Restaurant', Status: 'Waiting for review'});
   const review = new ReviewForm(page);
   await review.comment.fill('Seen on site');
@@ -125,6 +128,7 @@ test('S08_AC2 run.sh alone goes back to the first agent with the same data', asy
   expect(started.code, started.output).toBe(0);
 
   await page.goto(quotePath);
+  await expectWorkingAs(page, 'Agent A');
   await expectDetails(page, {'Business name': 'Readme Restaurant', Status: 'Issued', Decision: 'Approved'});
   await expect(detail(page, 'Reviewed by')).toContainText('Agent B');
   const quote = new QuoteForm(page);
@@ -134,6 +138,11 @@ test('S08_AC2 run.sh alone goes back to the first agent with the same data', asy
   await expectDetails(page, {'Business name': 'Readme Office', Status: 'Ready'});
   await expect(detail(page, 'Created by')).toContainText('Agent A');
 });
+
+/** What tells a reader that the command worked (S22_AC2). */
+async function expectWorkingAs(page: Page, name: string): Promise<void> {
+  await expect(header(page).getByText(`Working as ${name}`, {exact: true})).toBeVisible();
+}
 
 /** The line that a reader copies, and not one that this test knows. */
 async function startAsAnotherAgent(): Promise<void> {
