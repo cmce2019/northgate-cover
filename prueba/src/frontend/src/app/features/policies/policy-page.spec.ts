@@ -114,7 +114,7 @@ describe('PolicyPage', () => {
   it('S22_AC8_leads_to_both_forms_of_an_active_policy_and_puts_the_focus_on_their_heading', () => {
     const { answer, page } = render();
     answer(POLICY);
-    document.body.append(page().parentElement ?? page());
+    document.body.append(page());
 
     const links = Array.from(page().querySelectorAll<HTMLAnchorElement>('.shortcuts a'));
     expect(links.map((link) => link.textContent?.trim())).toEqual(['Endorse', 'Cancel policy']);
