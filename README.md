@@ -288,10 +288,13 @@ A story is done when the history of `main` has a commit that starts with its ID,
 | 2 | E09 | Argo CD deploys what is approved in Git |
 | 2 | S27 | No repeated code in the page and its tests |
 | 2 | S29 | See every error on the pages of quotes |
+| 2 | S31 | Know which quotes can still become a policy |
+| 2 | S32 | Find a quote or a policy as a customer names it |
 | 3 | E13 | The backend runs on Azure |
 | 3 | E10 | Terraform creates the AKS environment |
 | 3 | E11 | The application runs on AKS |
 | 3 | E07 | See failures and vulnerable dependencies |
 | 3 | S10 | Know how it behaves with many users |
+| 3 | S30 | A second person approves a large change of a policy |
 
 The stories are in [`stories/`](prueba/especificacion/stories/).
