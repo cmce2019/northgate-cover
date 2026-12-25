@@ -29,6 +29,7 @@ import { ErrorAlert } from '../../core/errors/error-alert';
 import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
 import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
 import { StatusLabel } from '../../shared/status-label';
+import { IssuePanel } from './issue-panel';
 import { QuoteDetails } from './quote-details';
 import { QuoteReview } from './quote-review';
 import { QuotesApi, type Quote, type ReviewInput } from './quotes-api';
@@ -56,7 +57,16 @@ function unknownIfNotAnId(failure: unknown): Observable<never> {
 
 @Component({
   selector: 'app-quote-page',
-  imports: [ErrorAlert, MatButton, QuoteDetails, QuoteReview, ReviewForm, RouterLink, StatusLabel],
+  imports: [
+    ErrorAlert,
+    IssuePanel,
+    MatButton,
+    QuoteDetails,
+    QuoteReview,
+    ReviewForm,
+    RouterLink,
+    StatusLabel,
+  ],
   template: `
     <main>
       @let page = state();
@@ -86,38 +96,48 @@ function unknownIfNotAnId(failure: unknown): Observable<never> {
         @case ('ready') {
           @let quote = reviewed() ?? page.data.quote;
           <div class="split">
-            <div class="columns">
+            <div class="columns quote-columns">
               <app-quote-details
-                class="card"
+                class="card roomy"
                 [quote]="quote"
                 [businessTypes]="page.data.reference.businessTypes"
               />
-              @if (quote.reviewReasons.length || quote.status === 'READY') {
+              @if (quote.reviewReasons.length || hasPanel(quote)) {
                 <div>
                   @if (quote.reviewReasons.length) {
                     <app-quote-review
                       [quote]="quote"
                       [businessTypes]="page.data.reference.businessTypes"
-                    />
-                  }
-                  @if (quote.status === 'PENDING_REVIEW') {
-                    <app-review-form
-                      [saving]="saving()"
-                      [error]="actionError()"
-                      (decided)="review(quote.id, $event)"
-                    />
+                    >
+                      @if (quote.status === 'PENDING_REVIEW') {
+                        <app-review-form
+                          [saving]="saving()"
+                          [error]="actionError()"
+                          (decided)="review(quote.id, $event)"
+                        />
+                      }
+                    </app-quote-review>
                   }
                   @if (quote.status === 'READY') {
-                    <div class="card">
-                      <button
-                        matButton="filled"
-                        type="button"
-                        [disabled]="saving()"
-                        (click)="issue(quote.id)"
-                      >
-                        Issue policy
-                      </button>
-                    </div>
+                    <app-issue-panel
+                      [startDate]="quote.startDate"
+                      [premium]="quote.annualPremium"
+                      [saving]="saving()"
+                      (issued)="issue(quote.id)"
+                    />
+                  }
+                  @if (quote.policy; as policy) {
+                    <section class="card roomy" aria-labelledby="policy-heading">
+                      <h2 id="policy-heading">Policy</h2>
+                      <p>
+                        Policy <strong>{{ policy.number }}</strong> was issued from this quote.
+                      </p>
+                      <div class="actions stack">
+                        <a matButton="filled" [routerLink]="['/policies', policy.id]">
+                          Open policy
+                        </a>
+                      </div>
+                    </section>
                   }
                 </div>
               }
@@ -169,6 +189,10 @@ export class QuotePage {
     ),
     { initialValue: { state: 'loading' } as Loaded<Data> },
   );
+
+  protected hasPanel(quote: Quote): boolean {
+    return quote.status === 'READY' || quote.policy !== undefined;
+  }
 
   protected issue(quoteId: string): void {
     this.send(this.api.issue(quoteId, this.key), (policy) => {

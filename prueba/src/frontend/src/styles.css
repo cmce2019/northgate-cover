@@ -292,7 +292,7 @@ h2 {
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  column-gap: 1rem;
+  column-gap: 1.25rem;
   align-items: start;
 }
 
@@ -319,10 +319,32 @@ h2 {
   }
 }
 
+/* Each status of a quote has its panel next to the summary. */
+@media (min-width: 768px) {
+  @container (min-width: 40rem) {
+    .columns.quote-columns {
+      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    }
+
+    .columns.quote-columns > :only-child {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+.card.roomy {
+  padding: min(1.5rem, 6.7vw);
+}
+
+.note {
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+}
+
 /* Terms and values of a quote or policy. */
 .summary {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
   gap: 0.75rem 1rem;
   margin: 0;
 }
@@ -342,15 +364,19 @@ dt {
 
 dd {
   margin: 0;
-  font-weight: 500;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
 /* The largest number of the page. Limited by the screen, so that a large text does not break the amount. */
 .summary .premium dd {
-  font-size: min(2rem, 11vw);
-  font-weight: 700;
+  font-size: min(2.75rem, 13vw);
   line-height: 1.2;
+}
+
+.summary .premium {
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
 }
 
 .status {
@@ -551,7 +577,15 @@ app-data-grid.more-after::after {
 
 .pager {
   justify-content: center;
-  margin-top: 1rem;
+  margin-top: 1.25rem;
+}
+
+/* On a phone, a button that sends or confirms something uses the whole width. */
+@media (max-width: 599px) {
+  .actions.stack {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 /* Twice the class, to win over the fixed height of Material. */

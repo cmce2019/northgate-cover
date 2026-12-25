@@ -94,7 +94,23 @@ describe('QuotePage', () => {
 
     expect(button()).toBeUndefined();
     const link = page().querySelector('a[href="/policies/p1"]');
-    expect(link?.textContent?.trim()).toBe('NC-000123');
+    expect(link?.textContent?.trim()).toBe('Open policy');
+    expect(page().textContent?.replace(/\s+/g, ' ')).toContain(
+      'Policy NC-000123 was issued from this quote.',
+    );
+  });
+
+  it('S22_AC4_shows_the_premium_first_and_what_is_issued_in_the_panel', () => {
+    const { page } = render();
+
+    expect(page().querySelector('dt')?.textContent?.trim()).toBe('Annual premium');
+    expect(Array.from(page().querySelectorAll('li'), (item) => item.textContent?.trim())).toEqual([
+      expect.stringMatching(/^First day with cover\s*23 Dec 2026$/),
+      expect.stringMatching(/^Annual premium\s*€630\.00$/),
+    ]);
+    expect(page().textContent).toContain(
+      'After issue, you can only change the insured value or cancel the policy.',
+    );
   });
 
   it('R02_AC4_disables_the_button_and_repeats_with_the_same_key', () => {
@@ -219,10 +235,22 @@ describe('QuotePage', () => {
     expect(button()).toBeUndefined();
   });
 
+  it('S22_AC4_has_the_reasons_the_comment_and_the_decision_in_one_card', () => {
+    const { page } = waiting();
+
+    const card = page().querySelector('section.card:has(#review-heading)');
+    expect(card?.querySelector('textarea')).not.toBeNull();
+    expect(card?.querySelectorAll('button')).toHaveLength(2);
+    expect(card?.textContent).toContain('Why it needs a review');
+    expect(card?.textContent).toContain(
+      'Your decision is final. If you reject, the agent must create a new quote.',
+    );
+  });
+
   it('R07_AC2_shows_nothing_about_a_review_without_reasons', () => {
     const { page } = render();
 
-    expect(page().querySelector('h2')).toBeNull();
+    expect(page().querySelector('#review-heading')).toBeNull();
     expect(page().querySelector('textarea')).toBeNull();
   });
 

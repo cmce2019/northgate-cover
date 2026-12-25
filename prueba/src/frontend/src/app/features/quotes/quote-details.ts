@@ -1,5 +1,4 @@
 import { Component, computed, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import type { ReferenceData } from '../../core/reference-data/reference-data';
 import { AmountPipe } from '../../shared/amount.pipe';
 import { DayPipe } from '../../shared/day.pipe';
@@ -7,24 +6,24 @@ import type { Quote } from './quotes-api';
 
 @Component({
   selector: 'app-quote-details',
-  imports: [AmountPipe, DayPipe, RouterLink],
+  imports: [AmountPipe, DayPipe],
   template: `
     <dl class="summary">
-      <div>
-        <dt>Business type</dt>
-        <dd>{{ typeName() }}</dd>
+      <div class="premium wide">
+        <dt>Annual premium</dt>
+        <dd>{{ quote().annualPremium | amount }}</dd>
       </div>
       <div>
         <dt>Insured value</dt>
         <dd>{{ quote().insuredValue | amount }}</dd>
       </div>
       <div>
+        <dt>Business type</dt>
+        <dd>{{ typeName() }}</dd>
+      </div>
+      <div>
         <dt>Start date</dt>
         <dd>{{ quote().startDate | day }}</dd>
-      </div>
-      <div class="premium wide">
-        <dt>Annual premium</dt>
-        <dd>{{ quote().annualPremium | amount }}</dd>
       </div>
       <div>
         <dt>Valid until</dt>
@@ -34,14 +33,6 @@ import type { Quote } from './quotes-api';
         <dt>Created by</dt>
         <dd>{{ quote().createdBy.name }}</dd>
       </div>
-      @if (quote().policy; as policy) {
-        <div>
-          <dt>Policy</dt>
-          <dd>
-            <a [routerLink]="['/policies', policy.id]">{{ policy.number }}</a>
-          </dd>
-        </div>
-      }
     </dl>
   `,
 })
