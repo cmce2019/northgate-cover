@@ -7,6 +7,7 @@ import com.northgate.policy.application.port.OperationLog;
 import com.northgate.policy.application.result.Changed;
 import com.northgate.policy.domain.model.MovementId;
 import com.northgate.policy.domain.model.PolicyId;
+import java.time.LocalDate;
 import org.springframework.stereotype.Service;
 
 /** Ends the cover of a policy from a date, once for each key. */
@@ -35,15 +36,12 @@ public class CancelPolicy {
                 command.expectedRevision(),
                 command.effectiveDate().toString(),
                 command.reason());
-        return ChangeTransactions.once(
-                transactions,
-                request,
-                (policy, author, now, today) -> policy.cancel(
-                        command.effectiveDate(),
-                        command.reason(),
-                        author,
-                        now,
-                        today,
-                        () -> new MovementId(ids.newId())));
+        return ChangeTransactions.once(transactions, request, change(command.effectiveDate(), command.reason(), ids));
+    }
+
+    /** The cancellation itself, the same when it is saved and when it is only looked at. */
+    static ChangeTransactions.Change change(LocalDate effectiveDate, String reason, IdGenerator ids) {
+        return (policy, author, now, today) ->
+                policy.cancel(effectiveDate, reason, author, now, today, () -> new MovementId(ids.newId()));
     }
 }

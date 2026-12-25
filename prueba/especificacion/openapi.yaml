@@ -319,6 +319,38 @@ paths:
         '428': {$ref: '#/components/responses/Problem'}
         default: {$ref: '#/components/responses/Problem'}
 
+  /policies/{policyId}/cancellation/preview:
+    parameters:
+      - $ref: '#/components/parameters/PolicyId'
+    post:
+      tags: [policies]
+      operationId: previewCancellation
+      summary: See the refund of a cancellation before making it (R04)
+      description: >-
+        The same rules, errors and order as the cancellation, and the same calculation. Nothing is stored and the ETag stays.
+        No Idempotency-Key is asked for, and one that is sent is ignored.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CancelPolicyRequest'}
+      responses:
+        '200':
+          description: What the cancellation would do
+          headers: {X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CancellationPreview'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '412': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '428': {$ref: '#/components/responses/Problem'}
+        default: {$ref: '#/components/responses/Problem'}
+
 components:
   headers:
     CorrelationId:
@@ -567,6 +599,30 @@ components:
       properties:
         insuredValue: {$ref: '#/components/schemas/Amount'}
         annualPremium: {$ref: '#/components/schemas/Amount'}
+
+    CancellationPreview:
+      type: object
+      required: [effectiveDate, daysRemaining, daysInTerm, lastDayWithCover, refund, reversals, total]
+      description: The amounts have the sign of the movements that the cancellation would add
+      properties:
+        effectiveDate: {type: string, format: date}
+        daysRemaining: {type: integer, minimum: 1, description: Days of the term from the effective date, both ends counted}
+        daysInTerm: {type: integer, minimum: 365}
+        lastDayWithCover:
+          type: [string, 'null']
+          format: date
+          description: The day before the effective date. Null from the term start
+        refund: {$ref: '#/components/schemas/Amount'}
+        reversals:
+          type: array
+          description: In the order the cancellation would record them, the newest endorsement first
+          items:
+            type: object
+            required: [effectiveDate, amount]
+            properties:
+              effectiveDate: {type: string, format: date}
+              amount: {$ref: '#/components/schemas/Amount'}
+        total: {$ref: '#/components/schemas/Amount'}
 
     AppliedRating:
       type: object

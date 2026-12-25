@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 
 /** The days that a policy covers. Both ends are covered. */
 public record Term(LocalDate start, LocalDate end) {
@@ -28,6 +29,11 @@ public record Term(LocalDate start, LocalDate end) {
             throw new IllegalArgumentException(date + " is outside the term from " + start + " to " + end);
         }
         return ChronoUnit.DAYS.between(date, end) + 1;
+    }
+
+    /** The day before a cancellation from the date. None from the start: the policy then never gives cover. */
+    public Optional<LocalDate> lastDayWithCoverIfCancelledFrom(LocalDate date) {
+        return date.isAfter(start) ? Optional.of(date.minusDays(1)) : Optional.empty();
     }
 
     /** The part of an annual amount for the days left. It multiplies first and divides once, so it rounds once. */
