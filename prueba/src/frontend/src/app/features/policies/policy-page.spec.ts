@@ -82,7 +82,7 @@ describe('PolicyPage', () => {
     return { page, answer, details, retry };
   }
 
-  it('R02_AC1_shows_the_policy_with_the_amounts_of_its_newest_version', () => {
+  it('R02_AC1_shows_the_policy_with_its_term_and_its_quote', () => {
     const { answer, details, page } = render();
 
     answer(POLICY);
@@ -91,8 +91,6 @@ describe('PolicyPage', () => {
     expect(details()).toEqual({
       'Term start': '23 Dec 2026',
       'Term end': '22 Dec 2027',
-      'Insured value': '€600,000.00',
-      'Annual premium': '€1,386.00',
       'Premium in force': 'None.',
       Quote: 'Open quote',
     });
@@ -226,10 +224,14 @@ describe('PolicyPage endorsing', () => {
     const text = (selector: string) => page().querySelector(selector)?.textContent?.trim();
     const headings = () =>
       Array.from(page().querySelectorAll('h2'), (heading) => heading.textContent?.trim());
+    /** The type, date and amount of the last row of the movements. */
     const latest = () =>
-      Array.from(page().querySelectorAll('dt'))
-        .find((term) => term.textContent?.trim() === 'Latest movement')
-        ?.nextElementSibling?.textContent?.trim();
+      Array.from(
+        page().querySelectorAll(
+          'table[aria-labelledby=movements-heading] tbody tr:last-child td:nth-child(-n + 3)',
+        ),
+        (cell) => cell.textContent?.trim(),
+      ).join(', ');
     const values = () => ['insuredValue', 'effectiveDate', 'reason'].map((id) => field(id).value);
     const hint = (id: string) => text(`#${id}-hint`)?.replace(/\s+/g, ' ');
     return {
@@ -452,13 +454,12 @@ describe('PolicyPage endorsing', () => {
     expect(open().page().textContent).not.toContain('Cancelled from');
   });
 
-  it('R04_AC7_shows_the_values_of_the_newest_version_that_is_not_reversed', () => {
+  it('R04_AC7_shows_no_value_of_a_reversed_version_in_the_summary', () => {
     const { page } = open(CANCELLED);
-    // The terms only: the table of the versions keeps the values of a reversed one.
+    // The summary only: the table of the versions keeps the values of a reversed one.
     const terms = page().querySelector('app-policy-details')?.textContent;
 
-    expect(terms).toContain('€300,000.00');
-    expect(terms).toContain('€630.00');
+    expect(terms).toContain('Term end');
     expect(terms).not.toContain('€600,000.00');
     expect(terms).not.toContain('€1,386.00');
   });

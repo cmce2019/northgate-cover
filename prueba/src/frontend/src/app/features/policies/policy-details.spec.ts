@@ -63,14 +63,22 @@ describe('PolicyDetails', () => {
     return values;
   }
 
-  it('R05_AC2_shows_the_premium_in_force_and_no_scheduled_premium_without_a_later_version', () => {
+  it('S22_AC5_shows_the_premium_and_the_insured_value_of_today_and_nothing_scheduled', () => {
     const shown = terms(POLICY);
 
-    expect(shown['Premium in force']).toEqual(['€630.00']);
-    expect(shown['Scheduled premium']).toBeUndefined();
+    expect(shown['Annual premium in force today']).toEqual([
+      '€630.00',
+      'Insured value €300,000.00',
+    ]);
+    expect(Object.keys(shown)).toEqual([
+      'Annual premium in force today',
+      'Term start',
+      'Term end',
+      'Quote',
+    ]);
   });
 
-  it('R05_AC2_shows_each_scheduled_premium_with_its_date_under_one_term', () => {
+  it('S22_AC5_shows_each_scheduled_version_under_its_own_date_oldest_first', () => {
     const third = {
       ...SECOND,
       number: 3,
@@ -80,9 +88,27 @@ describe('PolicyDetails', () => {
 
     const shown = terms({ ...POLICY, versions: [FIRST, SECOND, third] });
 
-    expect(shown['Scheduled premium']).toEqual([
-      '€1,386.00 from 24 Jun 2027',
-      '€1,617.00 from 14 Sep 2027',
+    expect(Object.keys(shown).slice(0, 3)).toEqual([
+      'Annual premium in force today',
+      'Scheduled from 24 Jun 2027',
+      'Scheduled from 14 Sep 2027',
+    ]);
+    expect(shown['Scheduled from 24 Jun 2027']).toEqual(['€1,386.00', 'Insured value €600,000.00']);
+  });
+
+  it('S22_AC5_takes_the_insured_value_of_the_version_that_the_api_says_is_in_force', () => {
+    const shown = terms({
+      ...POLICY,
+      premiumInForce: '1386.00',
+      versions: [
+        { ...FIRST, state: 'NOT_IN_FORCE' },
+        { ...SECOND, state: 'IN_FORCE' },
+      ],
+    });
+
+    expect(shown['Annual premium in force today']).toEqual([
+      '€1,386.00',
+      'Insured value €600,000.00',
     ]);
   });
 
