@@ -91,7 +91,7 @@ These are the decisions that the repository records. Each [ADR](prueba/especific
 | `If-Match` to endorse and cancel, `Idempotency-Key` to issue, endorse and cancel | Two agents cannot overwrite each other's change of a policy, and a retry of one of these three adds nothing. Creating a quote has no such key |
 | Every business rule and amount in the Java domain | The page only shows what the API decides. The search by status repeats the rule of the status in its query, and a test checks that both agree |
 | The backend uses a database user with few permissions | It cannot change a premium movement, or delete anything. See [Observations](#observations) |
-| OAuth 2.0 with Keycloak (ADR-003), after R01 to R07. Not built yet | The history needs a reliable author, and the client put login out of scope |
+| OAuth 2.0 with Keycloak (ADR-003), after R01 to R07. The login server runs, but the page and the API do not use it yet | The history needs a reliable author, and the client put login out of scope |
 
 *To complete by the person who delivers:* which of these decisions you took yourself. The history does not say it for each one.
 
@@ -151,7 +151,7 @@ Run every command from the root folder of the repository. The commands were trie
 ### Start the backend and the frontend together
 
 1. Make sure that Docker runs.
-2. Build and start everything: database, two API instances and Nginx. The first time takes longer.
+2. Build and start everything: database, two API instances, Keycloak and Nginx. The first time takes longer.
 
    ```sh
    ./run.sh
@@ -159,7 +159,7 @@ Run every command from the root folder of the repository. The commands were trie
 
 3. Open the address that it prints, `http://localhost:8080`. The header says `Working as Agent A`.
 
-No password or configuration is needed. `run.sh` creates the database passwords in `.local/`, which Git ignores.
+No password or configuration is needed. `run.sh` creates the passwords of the database and of two demo agents in `.local/`, which Git ignores. Nothing uses the two agents yet.
 
 ### Review a quote as another agent
 
