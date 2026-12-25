@@ -124,6 +124,14 @@ describe('PolicyPage', () => {
     document.body.replaceChildren();
   });
 
+  // Chromium writes in the console when such an element arrives while something else has the focus.
+  it('S18_AC6_puts_no_autofocus_in_the_page', () => {
+    const { answer, page } = render();
+    answer(POLICY);
+
+    expect(page().querySelector('[autofocus]')).toBeNull();
+  });
+
   it('R02_AC1_offers_a_new_quote_and_no_retry_for_an_unknown_policy', () => {
     const { answer, page, retry } = render();
 
