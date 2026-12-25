@@ -87,64 +87,120 @@ a {
   color: var(--mat-sys-primary);
 }
 
-/* Header and content share the same maximum width. */
-header {
-  background: var(--mat-sys-surface-container-lowest);
-  border-bottom: 1px solid var(--mat-sys-outline-variant);
+/* The margin at the side of the header and the content, less with a large text on a narrow screen. */
+:root {
+  --page-margin: min(1rem, 4.5vw);
 }
 
+/* Header and content share the same maximum width, with the margin inside. */
 header .bar,
 main,
 footer {
   box-sizing: border-box;
-  max-width: 72rem;
+  max-width: 75rem;
   margin-inline: auto;
-  /* Less on a narrow screen with a large text, to leave room for the content. */
-  padding: 0 min(1rem, 4vw);
+  padding-inline: var(--page-margin);
+}
+
+header {
+  background: var(--app-header);
+  color: var(--app-on-header);
 }
 
 header .bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  column-gap: 1.5rem;
-  padding-block: 0.25rem;
+  column-gap: 1.25rem;
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  min-height: 3.5rem;
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   font-weight: 700;
+}
+
+.brand svg {
+  flex: none;
+  width: 1.625rem;
+  height: 1.625rem;
+  fill: var(--app-logo);
 }
 
 nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
 }
 
 nav a {
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  min-height: 2.75rem;
+  min-height: 3.5rem;
   /* Less on a narrow screen, so that the links stay in one row also with a large text. */
-  padding: 0 min(0.75rem, 3vw);
-  border-block: 0.1875rem solid transparent;
-  color: var(--mat-sys-on-surface-variant);
+  padding: 0 min(0.875rem, 3vw);
+  border-block: 0.25rem solid transparent;
+  color: var(--app-on-header);
   font-weight: 500;
   text-decoration: none;
 }
 
 nav a[aria-current='page'] {
-  border-bottom-color: var(--mat-sys-primary);
-  color: var(--mat-sys-primary);
+  border-bottom-color: var(--app-on-header);
   font-weight: 700;
 }
 
+header a:focus-visible {
+  outline-color: var(--app-on-header);
+  outline-offset: -0.25rem;
+}
+
+.agent {
+  min-width: 0;
+  margin: 0 0 0 auto;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
 main {
-  padding-block: 1rem;
+  padding-block: 1.25rem 1rem;
+}
+
+/* On a phone the links have a row of their own, and the name of the agent stays next to the one of the application. */
+@media (max-width: 599px) {
+  .agent {
+    order: 1;
+  }
+
+  nav {
+    order: 2;
+    width: 100%;
+    margin-inline: calc(-1 * min(0.875rem, 3vw));
+  }
+
+  .agent .working {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 600px) {
+  :root {
+    --page-margin: min(1.5rem, 4.5vw);
+  }
+
+  main {
+    padding-top: 2rem;
+  }
 }
 
 footer {
@@ -157,6 +213,12 @@ h1 {
   margin: 0 0 1rem;
   font-size: min(1.875rem, 13vw);
   line-height: 1.25;
+}
+
+@media (min-width: 600px) {
+  h1 {
+    font-size: min(2rem, 14vw);
+  }
 }
 
 h2 {
