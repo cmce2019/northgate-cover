@@ -27,7 +27,7 @@ function send(path: string, {method = 'GET', headers = {}}: {method?: string; he
   });
 }
 
-for (const [sent, headers] of Object.entries({
+for (const [sent, headers] of Object.entries<Record<string, string>>({
   'the usual Host': {},
   'another Host': {Host: 'other.example.com'},
   'another Host and port': {Host: 'localhost:1'},
