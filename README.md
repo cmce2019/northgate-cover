@@ -165,7 +165,7 @@ No password or configuration is needed. `run.sh` creates the database passwords 
 
 An agent cannot review a quote that they created. Until the login is built, you change the agent with a restart. The data is kept.
 
-1. Start with `./run.sh`. Create a quote for a Restaurant with an insured value of 600,000.00. It waits for review.
+1. Start with `./run.sh`. Create a quote for a Restaurant with an insured value of `600000.00`. It waits for review.
 2. Write a comment and select `Approve`. The page says `Another agent must review a quote that you created.`
 3. Start again as another agent. The header then says `Working as Agent B`.
 
@@ -261,7 +261,7 @@ Known limits of your solution, what you would do with more time, and anything el
 - All users behind one internet address share the limit of 50 requests per second, with short bursts allowed.
 - Search ignores case but not accents.
 - The backend connects to PostgreSQL as `northgate_app`. It owns no table, deletes nothing and cannot change a premium movement. The owner of the database still could.
-- The page to change a policy was found to leave the message of the result out of sight in some cases, above all in WebKit, the engine of Safari. Story S25 is about that page: a commit that starts with `S25: ` in the history of `main` has its correction. The pages of quotes showed the same in WebKit with the text at 200%, and S25 leaves them out.
+- On the pages of quotes, an error can be above the window on a phone, or with the text at 200%, in all three browsers. Story S29 corrects it.
 - There is no CI, so `./verify.sh` has run only on the development machine. Sonar analysed pull requests, such as the ones of S16 and S23. Its result there only informs.
 - [`hld.md`](prueba/especificacion/hld.md#accepted-limits-and-risks) lists the other accepted limits.
 
@@ -287,6 +287,7 @@ A story is done when the history of `main` has a commit that starts with its ID,
 | 2 | E06 | Run on Kubernetes |
 | 2 | E09 | Argo CD deploys what is approved in Git |
 | 2 | S27 | No repeated code in the page and its tests |
+| 2 | S29 | See every error on the pages of quotes |
 | 3 | E13 | The backend runs on Azure |
 | 3 | E10 | Terraform creates the AKS environment |
 | 3 | E11 | The application runs on AKS |
