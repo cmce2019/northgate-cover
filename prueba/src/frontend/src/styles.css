@@ -732,15 +732,6 @@ app-error-alert p {
   background: var(--app-ready-container);
 }
 
-/*
- * The page behind a question stays where it is: a key or the wheel that the question does not use would move it. That
- * takes its scrollbar away, so the question measures its width first, and the page keeps that room free.
- */
-html:has(dialog:modal) {
-  overflow: hidden;
-  padding-right: var(--app-scrollbar-room, 0);
-}
-
 /* A short list ends after its last row, without the room that the grid keeps for one with few rows. */
 .ag-grid-scrolling-rows.ag-layout-auto-height {
   min-height: 0;

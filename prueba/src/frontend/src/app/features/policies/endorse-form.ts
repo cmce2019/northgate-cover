@@ -9,6 +9,7 @@ import { groupThousands } from '../../shared/amount.pipe';
 import { DayPipe } from '../../shared/day.pipe';
 import { formErrors } from './form-errors';
 import type { EndorsementInput, Policy } from './policies-api';
+import { focusInPlace } from './page-still';
 
 const text = () => new FormControl('', { nonNullable: true });
 
@@ -113,7 +114,10 @@ export class EndorseForm {
 
   /** For the focus, when the question that the button opened is closed. */
   focusReview(): void {
-    this.host.nativeElement.querySelector<HTMLElement>('button[type=submit]')?.focus();
+    const button = this.host.nativeElement.querySelector<HTMLElement>('button[type=submit]');
+    if (button) {
+      focusInPlace(button);
+    }
   }
 
   protected submit(): void {

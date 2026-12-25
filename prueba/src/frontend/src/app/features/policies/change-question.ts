@@ -12,22 +12,13 @@ import { MatButton } from '@angular/material/button';
 import type { ApiError } from '../../core/errors/api-error';
 import { ErrorAlert } from '../../core/errors/error-alert';
 import type { QuestionContent } from './change-texts';
+import { keepPageStill } from './page-still';
 
 /** Said with the error of a change that may have been saved. */
 export const UNSURE_TEXT = 'The change may already be saved. Trying again never saves it twice.';
 
 /** The room left above the error when the question scrolls to it. */
 const SHOWN_AROUND_PX = 8;
-
-/**
- * A modal question takes the scrollbar of the page away, and the page would get wider and move. So the width of the
- * scrollbar is measured while it is still there, and the styles give its room back to the page. A scrollbar that lies
- * over the page, or a page without one, gives zero.
- */
-function keepScrollbarRoom(): void {
-  const root = document.documentElement;
-  root.style.setProperty('--app-scrollbar-room', `${window.innerWidth - root.clientWidth}px`);
-}
 
 /**
  * Asks before a change is saved, and shows its money. A modal `dialog`, so the page behind cannot change while it asks,
@@ -144,12 +135,18 @@ export class ChangeQuestion {
 
   /** How many closes of this class still have their event to come. */
   private ownCloses = 0;
+  /** Takes away the listeners that keep the page behind the question still. */
+  private release: (() => void) | undefined;
 
   constructor() {
     afterRenderEffect(() => {
       const dialog = this.dialog().nativeElement;
       const first = this.first()?.nativeElement;
       this.sizes?.disconnect();
+      // Also while it is closed: see keepPageStill.
+      this.release ??= keepPageStill(dialog, () =>
+        [this.part()?.nativeElement, dialog].filter((box) => box !== undefined),
+      );
       if (!first) {
         if (dialog.open) {
           this.ownCloses++;
@@ -160,7 +157,6 @@ export class ChangeQuestion {
       // Set here: in the template the browser would look for it while the dialog is still closed, and complain.
       first.setAttribute('autofocus', '');
       if (!dialog.open) {
-        keepScrollbarRoom();
         dialog.showModal();
       }
       for (const element of [this.part(), this.inside()]) {
@@ -169,7 +165,10 @@ export class ChangeQuestion {
       this.showError();
       this.markMore();
     });
-    inject(DestroyRef).onDestroy(() => this.sizes?.disconnect());
+    inject(DestroyRef).onDestroy(() => {
+      this.sizes?.disconnect();
+      this.release?.();
+    });
   }
 
   /** How wide an amount is, in characters: a comma and a point take about half the room of the others. */
