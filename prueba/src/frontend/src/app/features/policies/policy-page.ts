@@ -33,6 +33,8 @@ import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loade
 import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
 import { StatusLabel } from '../../shared/status-label';
 import { CancelForm } from './cancel-form';
+import { ChangeQuestion, UNSURE_TEXT } from './change-question';
+import { cancellationQuestion, endorsementQuestion, type QuestionContent } from './change-texts';
 import { EndorseForm } from './endorse-form';
 import {
   PoliciesApi,
@@ -55,6 +57,24 @@ const SAVED_TEXTS: Record<Change, string> = {
 interface Failure {
   error: ApiError;
   from?: Change;
+  /** Nobody knows whether a confirmed change was saved. */
+  unsure?: boolean;
+}
+
+/**
+ * A change that the agent was asked about. It keeps what the preview was asked with, and confirming sends exactly that,
+ * never the fields again.
+ */
+interface Asked {
+  change: Change;
+  id: string;
+  content: QuestionContent;
+  save: () => Observable<VersionedPolicy>;
+}
+
+/** Without an answer, or with one of a failure of the server, the change may have been saved. */
+function mayBeSaved(error: ApiError): boolean {
+  return error.status === 0 || error.status >= 500;
 }
 
 interface Data {
@@ -92,6 +112,7 @@ function newKeys(): Record<Change, string> {
   selector: 'app-policy-page',
   imports: [
     CancelForm,
+    ChangeQuestion,
     EndorseForm,
     ErrorAlert,
     MatButton,
@@ -162,8 +183,11 @@ function newKeys(): Record<Change, string> {
                       {{ savedTexts[change] }}
                     </p>
                   }
-                  @if (failure(); as failure) {
+                  @if (!question() && failure(); as failure) {
                     <app-error-alert [error]="failure.error" />
+                    @if (failure.unsure) {
+                      <p>{{ unsureText }}</p>
+                    }
                   }
                   @if (reloadOffered()) {
                     <p>
@@ -180,7 +204,7 @@ function newKeys(): Record<Change, string> {
                       [saving]="saving()"
                       [saves]="saves()"
                       [error]="errorOf('endorse')"
-                      (submitted)="endorse(page.data.current, $event)"
+                      (submitted)="reviewEndorsement(page.data.current, $event)"
                     />
                     <app-cancel-form
                       class="card"
@@ -188,7 +212,7 @@ function newKeys(): Record<Change, string> {
                       [referenceData]="page.data.reference"
                       [saving]="saving()"
                       [error]="errorOf('cancel')"
-                      (confirmed)="cancel(page.data.current, $event)"
+                      (submitted)="reviewCancellation(page.data.current, $event)"
                     />
                   }
                 </div>
@@ -197,6 +221,12 @@ function newKeys(): Record<Change, string> {
           </div>
         }
       }
+      <app-change-question
+        [content]="question()?.content"
+        [error]="unsureError()"
+        (dismissed)="dismiss()"
+        (confirmed)="confirm()"
+      />
     </main>
   `,
 })
@@ -218,7 +248,13 @@ export class PolicyPage {
   /** A new press: a policy that is still being loaded again would be older than the answer to it. */
   private readonly pressed = new Subject<void>();
 
+  /** While a change is calculated or saved. */
   protected readonly saving = signal(false);
+  /** The change that the open question asks about. */
+  protected readonly question = signal<Asked | undefined>(undefined);
+  protected readonly unsureText = UNSURE_TEXT;
+  private readonly endorseForm = viewChild(EndorseForm);
+  private readonly cancelForm = viewChild(CancelForm);
   protected readonly saves = signal(0);
   /** The change that was saved last, until another is sent. */
   protected readonly saved = signal<Change | undefined>(undefined);
@@ -264,14 +300,80 @@ export class PolicyPage {
     return failure?.from === change ? failure.error : undefined;
   }
 
-  protected endorse(current: VersionedPolicy, input: EndorsementInput): void {
-    this.send('endorse', current, (id, etag) =>
-      this.api.endorse(id, input, this.keys.endorse, etag),
-    );
+  /** The error that the question shows. Any other one is shown by the page. */
+  protected unsureError(): ApiError | undefined {
+    const failure = this.failure();
+    return failure?.unsure ? failure.error : undefined;
   }
 
-  protected cancel(current: VersionedPolicy, input: CancellationInput): void {
-    this.send('cancel', current, (id, etag) => this.api.cancel(id, input, this.keys.cancel, etag));
+  protected reviewEndorsement(current: VersionedPolicy, input: EndorsementInput): void {
+    const { id, number } = current.policy;
+    const asked = this.api.previewEndorsement(id, input, current.etag).pipe(
+      map((preview): Asked => ({
+        change: 'endorse',
+        id,
+        content: endorsementQuestion(number, preview),
+        save: () => this.api.endorse(id, input, this.keys.endorse, current.etag),
+      })),
+    );
+    this.review('endorse', id, asked);
+  }
+
+  protected reviewCancellation(current: VersionedPolicy, input: CancellationInput): void {
+    const { id, number } = current.policy;
+    const asked = this.api.previewCancellation(id, input, current.etag).pipe(
+      map((preview): Asked => ({
+        change: 'cancel',
+        id,
+        content: cancellationQuestion(number, preview),
+        save: () => this.api.cancel(id, input, this.keys.cancel, current.etag),
+      })),
+    );
+    this.review('cancel', id, asked);
+  }
+
+  protected confirm(): void {
+    const asked = this.question();
+    // The buttons are only gone once the page is drawn again, and a second click can come first.
+    if (!asked || this.saving()) {
+      return;
+    }
+    this.question.set(undefined);
+    this.start();
+    this.answered(asked.save()).subscribe({
+      next: (changed) => this.changed(asked.change, changed),
+      error: (failure: unknown) => {
+        const error = toApiError(failure);
+        const unsure = mayBeSaved(error);
+        this.rejected(asked.change, asked.id, error, unsure);
+        if (unsure) {
+          this.question.set(asked);
+        }
+      },
+    });
+  }
+
+  /** The browser cannot give the focus back: the button lost it when it was disabled, before the question opened. */
+  protected dismiss(): void {
+    const form = this.question()?.change === 'endorse' ? this.endorseForm : this.cancelForm;
+    this.question.set(undefined);
+    afterNextRender(() => form()?.focusReview(), { injector: this.injector });
+  }
+
+  /** Asks for the money of a change. Only an answer opens the question. */
+  private review(change: Change, id: string, preview: Observable<Asked>): void {
+    // The buttons are only disabled once the page is drawn again, and a second click can come first.
+    if (this.saving()) {
+      return;
+    }
+    this.start();
+    this.answered(preview).subscribe({
+      next: (asked) => {
+        this.saving.set(false);
+        this.question.set(asked);
+      },
+      error: (failure: unknown) => this.rejected(change, id, toApiError(failure)),
+    });
   }
 
   protected reload(id: string): void {
@@ -288,25 +390,13 @@ export class PolicyPage {
       });
   }
 
-  private send(
-    change: Change,
-    current: VersionedPolicy,
-    request: (id: string, etag: string) => Observable<VersionedPolicy>,
-  ): void {
-    // The buttons are only disabled once the page is drawn again, and a second click can come first.
-    if (this.saving()) {
-      return;
-    }
+  /** A new request about a change: what the one before said is over. */
+  private start(): void {
     this.pressed.next();
     this.saving.set(true);
     this.saved.set(undefined);
     this.failure.set(undefined);
     this.reloadOffered.set(false);
-    const { id } = current.policy;
-    this.answered(request(id, current.etag)).subscribe({
-      next: (changed) => this.changed(change, changed),
-      error: (failure: unknown) => this.rejected(change, id, toApiError(failure)),
-    });
   }
 
   private changed(change: Change, changed: VersionedPolicy): void {
@@ -320,9 +410,9 @@ export class PolicyPage {
     afterNextRender(() => this.savedMessage()?.nativeElement.focus(), { injector: this.injector });
   }
 
-  private rejected(from: Change, id: string, error: ApiError): void {
+  private rejected(from: Change, id: string, error: ApiError, unsure = false): void {
     this.saving.set(false);
-    this.failure.set({ error, from });
+    this.failure.set({ error, from, unsure });
     this.reloadOffered.set(RELOAD_OFFERED.includes(error.code ?? ''));
     if (POLICY_OVER.includes(error.code ?? '')) {
       // The message stays. Without an answer, the page shows what it had.
@@ -351,6 +441,7 @@ export class PolicyPage {
     this.left.next();
     this.keys = newKeys();
     this.saving.set(false);
+    this.question.set(undefined);
     this.saved.set(undefined);
     this.failure.set(undefined);
     this.reloadOffered.set(false);

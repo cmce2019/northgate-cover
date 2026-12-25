@@ -58,6 +58,12 @@ html {
   --app-expired-container: #ffffff;
   --app-expired-border: #74777f;
 
+  /* The question before a change: the box of its money, what covers the page behind, and its shadows. */
+  --app-money-container: #eaf0ff;
+  --app-backdrop: rgb(16 20 32 / 55%);
+  --app-question-shadow: 0 16px 48px rgb(0 0 0 / 25%);
+  --app-more-shadow: rgb(0 0 0 / 25%);
+
   /* The boxes that explain: why a quote needs a review, and which fields are wrong. */
   --app-reasons-container: #fff3d6;
   --app-errors: #6b0f0f;
@@ -711,6 +717,11 @@ app-error-alert p,
   border-radius: 0.5rem;
 }
 
+/* In a question the space around the error is the one of the question. */
+dialog app-error-alert p {
+  margin: 0;
+}
+
 app-error-alert p {
   color: var(--mat-sys-on-error-container);
   background: var(--mat-sys-error-container);
@@ -719,21 +730,6 @@ app-error-alert p {
 .saved {
   color: var(--app-ready);
   background: var(--app-ready-container);
-}
-
-dialog {
-  box-sizing: border-box;
-  max-width: min(30rem, calc(100vw - 2rem));
-  max-height: calc(100vh - 2rem);
-  padding: 1.25rem;
-  color: var(--mat-sys-on-surface);
-  background: var(--mat-sys-surface-container-lowest);
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 0.75rem;
-}
-
-dialog::backdrop {
-  background: color-mix(in srgb, var(--mat-sys-scrim) 50%, transparent);
 }
 
 /* A short list ends after its last row, without the room that the grid keeps for one with few rows. */

@@ -2,6 +2,7 @@ import { HttpClient, type HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, type Observable } from 'rxjs';
 import type { components } from '../../api/schema';
+import type { CancellationPreview, EndorsementPreview } from './change-texts';
 
 export type Policy = components['schemas']['Policy'];
 export type PolicySearchResult = components['schemas']['PolicyPage'];
@@ -42,6 +43,23 @@ export class PoliciesApi {
     return this.http.get<Policy>(url(id), { observe: 'response' }).pipe(map(versioned));
   }
 
+  /** What an endorsement would do. Nothing is saved, so it has no key. */
+  previewEndorsement(
+    id: string,
+    input: EndorsementInput,
+    etag: string,
+  ): Observable<EndorsementPreview> {
+    return this.preview(`${url(id)}/endorsements/preview`, input, etag);
+  }
+
+  previewCancellation(
+    id: string,
+    input: CancellationInput,
+    etag: string,
+  ): Observable<CancellationPreview> {
+    return this.preview(`${url(id)}/cancellation/preview`, input, etag);
+  }
+
   endorse(
     id: string,
     input: EndorsementInput,
@@ -58,6 +76,10 @@ export class PoliciesApi {
     etag: string,
   ): Observable<VersionedPolicy> {
     return this.change(`${url(id)}/cancellation`, input, key, etag);
+  }
+
+  private preview<T>(path: string, input: object, etag: string): Observable<T> {
+    return this.http.post<T>(path, input, { headers: { 'If-Match': etag } });
   }
 
   /** The same key makes a repeated request answer with the change already saved. */
