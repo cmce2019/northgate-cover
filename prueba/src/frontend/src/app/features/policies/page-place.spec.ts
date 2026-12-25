@@ -32,7 +32,7 @@ describe('keepPlace', () => {
 describe('focusInPlace', () => {
   function button(
     top: number,
-    element = document.createElement('button'),
+    element: HTMLElement = document.createElement('button'),
   ): {
     element: HTMLElement;
     focus: ReturnType<typeof vi.fn>;
@@ -77,4 +77,16 @@ describe('focusInPlace', () => {
       expect(out.scrollIntoView.mock.calls).toEqual([[{ block: 'nearest', behavior: 'instant' }]]);
     },
   );
+
+  it('S25_AC2_scrolls_to_what_is_around_a_field_in_sight_when_it_ends_below_the_window', () => {
+    const field = button(580, document.createElement('input'));
+    const around = button(620, document.createElement('div'));
+
+    focusInPlace(field.element, around.element);
+
+    expect(field.focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    expect(field.scrollIntoView).not.toHaveBeenCalled();
+    expect(around.focus).not.toHaveBeenCalled();
+    expect(around.scrollIntoView.mock.calls).toEqual([[{ block: 'nearest', behavior: 'instant' }]]);
+  });
 });

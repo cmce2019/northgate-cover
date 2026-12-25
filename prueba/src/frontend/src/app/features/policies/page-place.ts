@@ -13,14 +13,15 @@ export function keepPlace(): () => void {
 }
 
 /**
- * Gives the focus to an element, and only then scrolls to it if it is not whole in sight. These are two steps because
- * `focus()` does not scroll to an element that already has the focus. It must not scroll by itself either: the browser
- * would also move the page for an element that is only near an edge of the window.
+ * Gives the focus to an element, and only then scrolls to what has to be in sight, by default that same element, if it is
+ * not whole in the window. These are two steps because `focus()` does not scroll to an element that already has the
+ * focus, and in WebKit its scroll can be lost when the page gets taller at the same moment. It must not scroll by itself
+ * either: the browser would also move the page for an element that is only near an edge of the window.
  */
-export function focusInPlace(element: HTMLElement): void {
+export function focusInPlace(element: HTMLElement, around: HTMLElement = element): void {
   element.focus({ preventScroll: true });
-  const { top, bottom } = element.getBoundingClientRect();
+  const { top, bottom } = around.getBoundingClientRect();
   if (top < 0 || bottom > window.innerHeight) {
-    element.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    around.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }
 }

@@ -42,6 +42,7 @@ import {
   type QuestionContent,
 } from './change-texts';
 import { EndorseForm } from './endorse-form';
+import { focusInPlace } from './page-place';
 import {
   PoliciesApi,
   type CancellationInput,
@@ -414,7 +415,15 @@ export class PolicyPage {
       this.saves.update((count) => count + 1);
     }
     this.saved.set(message(changed));
-    afterNextRender(() => this.savedMessage()?.nativeElement.focus(), { injector: this.injector });
+    afterNextRender(
+      () => {
+        const saved = this.savedMessage()?.nativeElement;
+        if (saved) {
+          focusInPlace(saved);
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   private rejected(from: Change, id: string, error: ApiError, unsure = false): void {
