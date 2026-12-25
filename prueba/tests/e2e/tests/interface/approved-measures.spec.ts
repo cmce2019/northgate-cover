@@ -112,7 +112,7 @@ for (const size of [COMPUTER, PHONE]) {
       await open(page, POLICY_SCHEDULED);
       const premium = (text: string) => main(page).locator('dl').getByText(text, {exact: true});
       await expectLook(premium('€630.00'), {fontSize: 40, bold: true}, 'premium in force');
-      await expectLook(premium('€1,386.00'), {fontSize: 28, bold: true}, 'scheduled premium');
+      await expectLook(premium('€1,386.00'), {fontSize: 28, bold: false}, 'scheduled premium');
     });
 
     test('S22_AC9 the buttons', async ({page}) => {

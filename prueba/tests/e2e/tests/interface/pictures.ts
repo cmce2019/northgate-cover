@@ -68,6 +68,21 @@ async function visit(page: Page, path: string, answers: Record<string, ReturnTyp
 const listOf = (items: object[]) => json({items, page: 0, size: 20, totalItems: items.length, totalPages: 1});
 const openQuote = (quote: object) => (page: Page) => visit(page, `/quotes/${QUOTE_ID}`, {[`quotes/${QUOTE_ID}`]: json(quote)});
 
+/** The list of quotes with a page of 20 results for each list of premiums, which its rows take in turn. */
+export async function openPremiums(page: Page, ...pages: string[][]): Promise<void> {
+  await page.route('**/api/v1/reference-data', (route) => route.fulfill(json(REFERENCE_DATA)));
+  await page.route((url) => url.pathname === '/api/v1/quotes', (route) => {
+    const number = Number(new URL(route.request().url()).searchParams.get('page') ?? 0);
+    const items = Array.from({length: 20}, (_, index) => ({
+      ...QUOTE_ROWS[index % QUOTE_ROWS.length], id: idOf(QUOTE_ID, number * 20 + index), annualPremium: pages[number][index % pages[number].length],
+    }));
+    return route.fulfill(json({items, page: number, size: 20, totalItems: pages.length * 20, totalPages: pages.length}));
+  });
+  await page.goto('/quotes');
+  await expect(page.getByText(`Page 1 of ${pages.length}`, {exact: true})).toBeVisible();
+  await settled(page);
+}
+
 /** The seven pages of the 14 pictures. */
 export const PICTURES = {
   policies: {name: 'Main', open: (page) => visit(page, '/policies', {policies: listOf(POLICY_ROWS)})},
@@ -104,7 +119,7 @@ export type Place = {
   textLeft: number; textRight: number; textWidth: number;
   paddings: number[]; radius: number;
   /** Of the element that has the text itself. */
-  fontSize: number; weight: number; tabular: boolean;
+  fontSize: number; weight: number; tabular: boolean; letterSpacing: number;
 };
 
 /** Where an element and its text are, as the browser draws them. For a field it is the outlined box around it. */
@@ -134,6 +149,7 @@ export async function place(element: Locator): Promise<Place> {
       textLeft: tenth(textLeft), textRight: tenth(textRight), textWidth: tenth(textRight - textLeft),
       paddings: [style.paddingLeft, style.paddingRight].map(parseFloat), radius: parseFloat(style.borderTopLeftRadius),
       fontSize: parseFloat(text.fontSize), weight: Number(text.fontWeight), tabular: text.fontVariantNumeric.includes('tabular-nums'),
+      letterSpacing: parseFloat(text.letterSpacing) || 0,
     };
   });
 }

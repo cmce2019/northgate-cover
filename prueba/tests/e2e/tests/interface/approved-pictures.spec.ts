@@ -1,12 +1,13 @@
 import {expect, test, type Locator, type Page} from '@playwright/test';
 import {column, movementsTable, versionsTable} from '../policies/history';
 import {detail, titleName, titleStatus} from '../quotes/quotes';
-import {COMPUTER, dataRows, grid, PHONE, type View} from './pages';
-import {openPicture, PICTURES, place, type Place} from './pictures';
+import {COMPUTER, dataRows, grid, PHONE, settled, type View} from './pages';
+import {openPicture, openPremiums, PICTURES, place, type Place} from './pictures';
 import {cardOf, COLOUR, expectLook, look, outline, swipeLine} from './theme';
 
 /*
- * The parts of the 14 pictures that the table of measures of S22 does not have. Each number was measured in the pixels of the picture.
+ * The parts of the 14 pictures that `approved-measures.spec.ts` does not have. Each number was measured in the pixels of the picture, and
+ * the ones that the table of measures of S22 gives are the same.
  *
  * Nothing here depends on the width or the height of a letter, so the system font of another computer gives the same numbers: a place
  * is the edge of a box, the start or the end of a text at its column, or the middle of a line.
@@ -49,7 +50,7 @@ for (const size of [COMPUTER, PHONE]) {
   test.describe(`${size.width} px`, () => {
     test.use({viewport: size});
 
-    test('S22_AC9 a status label is 27 px high with 10 px at each side, in titles, lists and versions', async ({page}) => {
+    test('S22_AC9 a status label is 27 px high, or 25 px in the quotes of a phone, with 10 px at each side', async ({page}) => {
       const looks: Record<string, Place> = {};
       for (const [view, text] of [['review', 'Waiting for review'], ['ready', 'Ready'], ['issued', 'Issued'], ['policy', 'Active']] as const) {
         await openPicture(page, PICTURES[view]);
@@ -67,10 +68,11 @@ for (const size of [COMPUTER, PHONE]) {
         looks[`Quotes, ${text}`] = await place(status(cell(page, row, text)));
       }
       const far = Object.entries(looks).flatMap(([name, {height, lines, paddings, radius}]) => {
-        // On a phone `Waiting for review` has two lines, and the picture has 25 px for one: 2 px are no difference.
-        const [low, high] = [27 + (lines - 1) * 18 - 1, 27 + (lines - 1) * 21 + 1];
+        // On a phone `Waiting for review` has two lines in the list of quotes, and 44 px.
+        const [low, high] = phone && name.startsWith('Quotes, ') ? [25 + (lines - 1) * 19 - 1, 25 + (lines - 1) * 19 + 1]
+          : [27 + (lines - 1) * 18 - 1, 27 + (lines - 1) * 21 + 1];
         return [
-          ...(height < low - (phone ? 2 : 0) || height > high ? [`${name}: ${height} px high`] : []),
+          ...(height < low || height > high ? [`${name}: ${height} px high`] : []),
           ...(paddings.some((padding) => Math.abs(padding - 10) > 1) ? [`${name}: ${paddings.join(' and ')} px at the sides`] : []),
           ...(lines === 1 && radius < height / 2 - 1 ? [`${name}: the ends are not round, ${radius} px`] : []),
         ];
@@ -106,7 +108,52 @@ for (const size of [COMPUTER, PHONE]) {
       expect(other).toEqual([]);
     });
 
-    test('S22_AC9 the weight of labels, headings of tables, links, values and buttons', async ({page}) => {
+    test('S22_AC9 the letters of each title are 0.01em closer', async ({page}) => {
+      const found: Record<string, number> = {};
+      for (const [name, view] of Object.entries(PICTURES)) {
+        await openPicture(page, view);
+        found[name] = (await place(page.getByRole('heading', {level: 1}))).letterSpacing;
+      }
+      const closer = phone ? -0.3 : -0.32;
+      expect(found).toEqual(Object.fromEntries(Object.keys(PICTURES).map((name) => [name, expect.closeTo(closer, 3)])));
+    });
+
+    test('S22_AC9 23 px from the edge of a button to its text', async ({page}) => {
+      const found: Record<string, number[]> = {};
+      for (const [view, names] of [
+        ['policies', ['New quote', 'Previous', 'Next']], ['quotes', ['New quote', 'Previous', 'Next']], ['newQuote', ['Create quote']],
+        ['review', ['Approve', 'Reject']], ['ready', ['Issue policy']], ['issued', ['Open policy']],
+        ['policy', phone ? ['Endorse', 'Cancel policy', 'link Endorse', 'link Cancel policy'] : ['Endorse', 'Cancel policy']],
+      ] as const) {
+        await openPicture(page, PICTURES[view]);
+        for (const name of names) {
+          const button = main(page).getByRole('button', {name, exact: true});
+          const link = main(page).getByRole('link', {name: name.replace('link ', ''), exact: true});
+          const one = name.startsWith('link ') || await button.count() === 0 ? link : button;
+          await expect(one, name).toBeVisible();
+          // As wide as its text needs: a button that uses the whole width has its text far from both edges.
+          await one.evaluate((element) => {
+            (element as HTMLElement).style.cssText += '; width: max-content !important; min-width: 0 !important; flex: none !important';
+          });
+          const {left, right, textLeft, textRight} = await place(one);
+          found[`${view}, ${name}`] = [textLeft - left, right - textRight];
+        }
+      }
+      const near = expect.closeTo(23, 0);
+      expect(found).toEqual(Object.fromEntries(Object.keys(found).map((name) => [name, [near, near]])));
+    });
+
+    test('S22_AC9 16 px between Previous, the page and Next', async ({page}) => {
+      for (const view of [PICTURES.policies, PICTURES.quotes]) {
+        await openPicture(page, view);
+        const [previous, number, next] = await Promise.all([page.getByRole('button', {name: 'Previous', exact: true}),
+          page.getByText('Page 1 of 1', {exact: true}), page.getByRole('button', {name: 'Next', exact: true})].map(place));
+        expect([number.textLeft - previous.right, next.left - number.textRight], view.name)
+          .toEqual([expect.closeTo(16, 0), expect.closeTo(16, 0)]);
+      }
+    });
+
+    test('S22_AC9 the weight of titles, premiums, labels, headings of tables, links, values and buttons', async ({page}) => {
       const other: string[] = [];
       const check = async (parts: Record<string, [Locator, number]>) => {
         for (const [name, [part, weight]] of Object.entries(parts)) {
@@ -118,8 +165,16 @@ for (const size of [COMPUTER, PHONE]) {
       };
       const button = (name: string) =>
         main(page).getByRole('button', {name, exact: true}).or(main(page).getByRole('link', {name, exact: true})).last();
-      await openPicture(page, PICTURES.quotes);
       const nav = page.getByRole('navigation');
+      await openPicture(page, PICTURES.policies);
+      await check({
+        'current link of the header, Policies': [nav.getByRole('link', {name: 'Policies', exact: true}), 600],
+        'other link of the header, Quotes': [nav.getByRole('link', {name: 'Quotes', exact: true}), 400],
+        'heading of the policies': [grid(page).getByRole('columnheader').first(), 600],
+        'number of a policy': [dataRows(page).first().getByRole('link'), 600], 'status of a policy in the list': [cell(page, 0, 'Active'), 600],
+        'title of a list': [page.getByRole('heading', {level: 1}), 700],
+      });
+      await openPicture(page, PICTURES.quotes);
       await check({
         'current link of the header': [nav.getByRole('link', {name: 'Quotes', exact: true}), 600],
         'other link of the header': [nav.getByRole('link', {name: 'Policies', exact: true}), 400],
@@ -136,12 +191,18 @@ for (const size of [COMPUTER, PHONE]) {
       });
       await openPicture(page, PICTURES.review);
       await check({
+        'title of a quote': [page.getByRole('heading', {level: 1}), 700], 'title Review': [heading(page, 'Review'), 700],
+        'premium of a quote': [detail(page, 'Annual premium'), 700],
         'status of a title': [titleStatus(page), 600], 'value of a quote': [detail(page, 'Start date'), 600],
         'title of the yellow box': [page.getByText('Why it needs a review', {exact: true}), 700], Approve: [button('Approve'), 600],
         Reject: [button('Reject'), 600],
       });
       await openPicture(page, PICTURES.policy);
       await check({
+        'title of a policy': [page.getByRole('heading', {level: 1}), 700], 'title Versions': [heading(page, 'Versions'), 700],
+        'premium in force': [detail(page, 'Annual premium in force today'), 700],
+        'scheduled premium': [detail(page, 'Scheduled from 1 Feb 2027'), 600],
+        'heading of the movements': [movementsTable(page).getByRole('columnheader').first(), 600],
         'value of a policy': [detail(page, 'Term start'), 600], 'heading of a table': [versionsTable(page).getByRole('columnheader').first(), 600],
         'state of a version': [versionsTable(page).getByText('In force', {exact: true}), 600], 'label of a form': [label(page, 'Reason'), 600],
         'button of a form': [main(page).getByRole('button', {name: 'Endorse', exact: true}), 600],
@@ -184,6 +245,10 @@ for (const size of [COMPUTER, PHONE]) {
         ['Issue policy and its first line', heading(page, 'Issue policy'), 'first', lines, 'top', 29.5],
         ['the last line and the sentence', last, 'bottom', note, 'first', 26.5],
         ['the first and the last value of the summary', term(page, 'Insured value'), 'first', term(page, 'Created by'), 'first', phone ? 252 : 63],
+        ...(phone ? [
+          // The page that draws both texts in the same pixels as the picture has this space.
+          ['the premium and the next value', detail(page, 'Annual premium'), 'last', term(page, 'Insured value'), 'first', 81.3],
+        ] as Space[] : []),
         ['a term and its value', term(page, 'Start date'), 'first', detail(page, 'Start date'), 'first', 21.5],
       ]);
       // A line above each value, and none below the last one.
@@ -321,6 +386,15 @@ test.describe('only on a computer', () => {
     }, {'start of the search': 81, 'end of the search': 838, 'start of the status': 854, 'end of the status': 1199});
   });
 
+  test('S22_AC9 who recorded a movement and when is in one line', async ({page}) => {
+    await openPicture(page, PICTURES.policy);
+    const recorded = await column(movementsTable(page), 'Recorded');
+    await expect(recorded).toHaveText(['Agent A, 1 Oct 2026, 09:15 UTC', 'Agent A, 24 Dec 2026, 09:15 UTC']);
+    for (const one of await recorded.all()) {
+      expect((await place(one)).lines).toBe(1);
+    }
+  });
+
   test('S22_AC9 the columns of a quote, a policy and its versions are where the pictures have them', async ({page}) => {
     const starts = async (names: string[]) => Object.fromEntries(await Promise.all(names.map(async (name) =>
       [name, (await place(term(page, name))).textLeft] as const)));
@@ -334,6 +408,9 @@ test.describe('only on a computer', () => {
       {Version: 79, From: 195, 'Insured value': 549, 'Annual premium': 731, State: 760});
   });
 });
+
+/** In the list of quotes of a phone: the start of the name, the end of the premium and the start of the status. */
+const QUOTES_AT = {'Business name': 29, 'Annual premium': 217, Status: 235};
 
 test.describe('only on a phone', () => {
   test.use({viewport: PHONE});
@@ -381,6 +458,55 @@ test.describe('only on a phone', () => {
       number: await size(dataRows(page).first().getByRole('link')), business: await size(cell(page, 0, 'Harbour Lane Books')),
       end: await size(cell(page, 0, '30 Sep 2027')),
     }).toEqual({number: 16, business: 14, end: 14});
+  });
+
+  test('S22_AC9 the headings of the lists are where the pictures have them, in a header of 48 px', async ({page}) => {
+    await openPicture(page, PICTURES.quotes);
+    await expectColumns(grid(page).getByRole('columnheader'), ['Annual premium'], QUOTES_AT);
+    expect((await look(grid(page).getByRole('columnheader').first())).height).toBe(48);
+    await openPicture(page, PICTURES.policies);
+    await expectColumns(grid(page).getByRole('columnheader'), [], {'Policy number': 29, Status: 150, 'Term end': 252});
+    expect((await look(grid(page).getByRole('columnheader').first())).height).toBe(48);
+  });
+
+  test('S22_AC9 S18_AC4 a premium over €9,999.99 is whole, takes room only in its page of results, and the console stays empty', async ({page}) => {
+    const written: string[] = [];
+    page.on('console', (message) => written.push(`${message.type()}: ${message.text()}`));
+    page.on('pageerror', (error) => written.push(`error: ${error.message}`));
+    const premiums = [['€150.00', '€9,999.99', '€9,900.00'], ['€150.00', '€10,000.00', '€9,999.99'], ['€150.00', '€2,000,000.00', '€12,345.67'],
+      ['€9,900.00', '€850.00', '€9,999.99']];
+    await openPremiums(page, ...premiums.map((texts) => texts.map((text) => text.replace(/[€,]/g, ''))));
+    for (const [number, move] of [[1, 'Next'], [2, 'Next'], [3, 'Next'], [4, 'Previous'], [3, 'Previous'], [2, 'Previous'], [1, '']] as const) {
+      const texts = premiums[number - 1];
+      const isShort = number === 1 || number === 4;
+      await test.step(`page ${number}`, async () => {
+        await expect(page.getByText(`Page ${number} of 4`, {exact: true})).toBeVisible();
+        await expect(cell(page, 1, texts[1])).toBeVisible();
+        await settled(page);
+        const box = await look(grid(page));
+        for (const [row, premium] of texts.entries()) {
+          const cells = dataRows(page).nth(row).getByRole('gridcell');
+          const [name, amount, state] = [
+            await place(cells.nth(0)), await place(cell(page, row, premium)), await place(status(cells.nth(2).getByText(/\S/).last())),
+          ];
+          expect(amount.lines, `${premium} in one line`).toBe(1);
+          expect(amount.textLeft, `${premium} starts after the name`).toBeGreaterThanOrEqual(name.textRight);
+          expect(amount.textLeft, `${premium} is not cut`).toBeGreaterThanOrEqual((await place(cells.nth(1))).left);
+          expect(amount.textRight, `${premium} ends before the status`).toBeLessThanOrEqual(state.left);
+          expect(state.right, 'the status is whole').toBeLessThanOrEqual(box.right);
+          if (isShort) {
+            expectNear({name: name.textLeft, premium: amount.textRight, status: state.left}, {name: 29, premium: 217, status: 235});
+          }
+        }
+        if (isShort) {
+          await expectColumns(grid(page).getByRole('columnheader'), ['Annual premium'], QUOTES_AT);
+        }
+      });
+      if (move) {
+        await page.getByRole('button', {name: move, exact: true}).click();
+      }
+    }
+    expect(written).toEqual([]);
   });
 
   test('S22_AC9 the space between the line above a list and the list', async ({page}) => {
