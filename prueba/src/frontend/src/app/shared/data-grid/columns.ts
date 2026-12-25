@@ -11,6 +11,8 @@ export interface GridColumn<Row> {
   amount?: boolean;
   /** Narrowest width, in the font size of the page. */
   minRem?: number;
+  /** The same in a wide grid, when it is more than the usual. */
+  wideMinRem?: number;
   /** Share of the room that is left, compared with the other columns. */
   grow?: number;
   /** At the start of a narrow grid, so that a phone shows it without scrolling. */

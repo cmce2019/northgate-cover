@@ -11,7 +11,7 @@ import {
 import { Router } from '@angular/router';
 import { AgGridAngular } from 'ag-grid-angular';
 import type { CellKeyDownEvent, ColDef, FullWidthCellKeyDownEvent } from 'ag-grid-community';
-import { NarrowRuler } from '../narrow';
+import { NarrowRuler, type BoxSize } from '../narrow';
 import { LinkBelowCell, LinkCell, StatusCell } from './cells';
 import { orderColumns, type GridColumn } from './columns';
 import { MODULES, OPTIONS, THEME } from './grid-setup';
@@ -69,7 +69,7 @@ export class DataGrid<Row> {
     const { narrow, fontSize } = this.ruler()?.size() ?? { narrow: false, fontSize: 16 };
     const below = narrow ? this.columns().find((column) => column.below) : undefined;
     return orderColumns(this.columns(), narrow).map((column) =>
-      definition(column, fontSize, below),
+      definition(column, { narrow, fontSize }, below),
     );
   });
 
@@ -111,9 +111,15 @@ export class DataGrid<Row> {
 }
 
 /** The minimum width follows the font size, so that an amount does not break in the middle of a large text. */
+/** A wide grid keeps its words whole, and scrolls sooner. A phone has less room. */
+function minRem<Row>(column: GridColumn<Row>, narrow: boolean): number {
+  const own = column.minRem ?? 6.5;
+  return narrow ? own : Math.max(own, column.wideMinRem ?? 7.5);
+}
+
 function definition<Row>(
   column: GridColumn<Row>,
-  fontSize: number,
+  { narrow, fontSize }: BoxSize,
   below: GridColumn<Row> | undefined,
 ): ColDef<Row> {
   return {
@@ -128,7 +134,7 @@ function definition<Row>(
         ? StatusCell
         : undefined,
     cellRendererParams: { column, below },
-    minWidth: (column.minRem ?? 6.5) * fontSize,
+    minWidth: minRem(column, narrow) * fontSize,
     flex: column.grow ?? 1,
     cellClass: column.amount ? 'amount-cell' : undefined,
     headerClass: column.amount ? 'amount-header' : undefined,

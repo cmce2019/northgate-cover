@@ -264,7 +264,7 @@ h2 {
   }
 
   .shortcuts a {
-    flex: 1;
+    flex: 1 1 8rem;
   }
 }
 

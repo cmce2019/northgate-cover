@@ -34,6 +34,7 @@ export class QuoteTable {
         link: (quote) => ['/quotes', quote.id],
         first: true,
         minRem: 7.25,
+        wideMinRem: 10,
         grow: 1.6,
       },
       {
@@ -44,7 +45,7 @@ export class QuoteTable {
         header: 'Insured value',
         text: (quote) => formatAmount(quote.insuredValue),
         amount: true,
-        minRem: 8.75,
+        minRem: 8.25,
       },
       {
         header: 'Annual premium',
@@ -61,7 +62,8 @@ export class QuoteTable {
         tone: (quote) => STATUS_TONES[quote.status],
         first: true,
         minRem: 6.5,
-        grow: 1.4,
+        wideMinRem: 8.75,
+        grow: 1.6,
       },
       { header: 'Created by', text: (quote) => quote.createdBy.name },
     ];
