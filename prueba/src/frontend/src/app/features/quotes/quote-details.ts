@@ -3,19 +3,13 @@ import { RouterLink } from '@angular/router';
 import type { ReferenceData } from '../../core/reference-data/reference-data';
 import { AmountPipe } from '../../shared/amount.pipe';
 import { DayPipe } from '../../shared/day.pipe';
-import { StatusLabel } from '../../shared/status-label';
 import type { Quote } from './quotes-api';
-import { STATUS_TEXTS, STATUS_TONES } from './status-texts';
 
 @Component({
   selector: 'app-quote-details',
-  imports: [AmountPipe, DayPipe, RouterLink, StatusLabel],
+  imports: [AmountPipe, DayPipe, RouterLink],
   template: `
     <dl class="summary">
-      <div class="wide">
-        <dt>Business name</dt>
-        <dd>{{ quote().businessName }}</dd>
-      </div>
       <div>
         <dt>Business type</dt>
         <dd>{{ typeName() }}</dd>
@@ -35,10 +29,6 @@ import { STATUS_TEXTS, STATUS_TONES } from './status-texts';
       <div>
         <dt>Valid until</dt>
         <dd>{{ quote().validUntil | day }}</dd>
-      </div>
-      <div>
-        <dt>Status</dt>
-        <dd><app-status-label [text]="statusText()" [tone]="statusTone()" /></dd>
       </div>
       <div>
         <dt>Created by</dt>
@@ -64,6 +54,4 @@ export class QuoteDetails {
       this.businessTypes().find((type) => type.code === this.quote().businessType)?.name ??
       this.quote().businessType,
   );
-  protected readonly statusText = computed(() => STATUS_TEXTS[this.quote().status]);
-  protected readonly statusTone = computed(() => STATUS_TONES[this.quote().status]);
 }

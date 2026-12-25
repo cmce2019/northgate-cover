@@ -227,6 +227,31 @@ h2 {
   line-height: 1.3;
 }
 
+/* The title of a quote or policy: its status next to it, and the business below. */
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.875rem;
+  margin-bottom: 0.25rem;
+}
+
+.title h1 {
+  min-width: 0;
+  margin: 0;
+}
+
+.subtitle {
+  margin: 0 0 1.25rem;
+  font-size: 1.125rem;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
 .page-head {
   display: flex;
   flex-wrap: wrap;

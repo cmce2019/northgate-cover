@@ -1,35 +1,15 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { ReferenceData } from '../../core/reference-data/reference-data';
 import { AmountPipe } from '../../shared/amount.pipe';
 import { DayPipe } from '../../shared/day.pipe';
-import { StatusLabel } from '../../shared/status-label';
 import type { Policy } from './policies-api';
-import { MOVEMENT_TEXTS, STATUS_TEXTS, STATUS_TONES } from './policy-texts';
+import { MOVEMENT_TEXTS } from './policy-texts';
 
 @Component({
   selector: 'app-policy-details',
-  imports: [AmountPipe, DayPipe, RouterLink, StatusLabel],
+  imports: [AmountPipe, DayPipe, RouterLink],
   template: `
     <dl class="summary">
-      <div class="wide">
-        <dt>Business name</dt>
-        <dd>{{ policy().businessName }}</dd>
-      </div>
-      <div>
-        <dt>Business type</dt>
-        <dd>{{ typeName() }}</dd>
-      </div>
-      <div>
-        <dt>Status</dt>
-        <dd><app-status-label [text]="statusText()" [tone]="statusTone()" /></dd>
-      </div>
-      @if (policy().cancelledFrom; as date) {
-        <div>
-          <dt>Cancelled from</dt>
-          <dd>{{ date | day }}</dd>
-        </div>
-      }
       <div>
         <dt>Term start</dt>
         <dd>{{ policy().termStart | day }}</dd>
@@ -91,20 +71,17 @@ import { MOVEMENT_TEXTS, STATUS_TEXTS, STATUS_TONES } from './policy-texts';
         <dt>Quote</dt>
         <dd><a [routerLink]="['/quotes', policy().quoteId]">Open quote</a></dd>
       </div>
+      @if (policy().cancelledFrom; as date) {
+        <div>
+          <dt>Cancelled from</dt>
+          <dd>{{ date | day }}</dd>
+        </div>
+      }
     </dl>
   `,
 })
 export class PolicyDetails {
   readonly policy = input.required<Policy>();
-  readonly businessTypes = input.required<ReferenceData['businessTypes']>();
-
-  protected readonly typeName = computed(
-    () =>
-      this.businessTypes().find((type) => type.code === this.policy().businessType)?.name ??
-      this.policy().businessType,
-  );
-  protected readonly statusText = computed(() => STATUS_TEXTS[this.policy().status]);
-  protected readonly statusTone = computed(() => STATUS_TONES[this.policy().status]);
   /** The API sends the versions oldest first. A reversed one no longer says what is insured. */
   protected readonly newest = computed(() =>
     this.policy()

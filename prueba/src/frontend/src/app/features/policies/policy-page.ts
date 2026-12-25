@@ -1,3 +1,4 @@
+import { LowerCasePipe } from '@angular/common';
 import {
   afterNextRender,
   Component,
@@ -30,6 +31,7 @@ import { toApiError, type ApiError } from '../../core/errors/api-error';
 import { ErrorAlert } from '../../core/errors/error-alert';
 import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
 import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
+import { StatusLabel } from '../../shared/status-label';
 import { CancelForm } from './cancel-form';
 import { EndorseForm } from './endorse-form';
 import {
@@ -40,6 +42,7 @@ import {
 } from './policies-api';
 import { PolicyDetails } from './policy-details';
 import { PolicyHistory } from './policy-history';
+import { STATUS_TEXTS, STATUS_TONES } from './policy-texts';
 
 type Change = 'endorse' | 'cancel';
 
@@ -88,12 +91,31 @@ function newKeys(): Record<Change, string> {
     MatButton,
     PolicyDetails,
     PolicyHistory,
+    LowerCasePipe,
     RouterLink,
+    StatusLabel,
   ],
   template: `
     <main>
       @let page = state();
-      <h1>Policy {{ page.state === 'ready' ? page.data.current.policy.number : '' }}</h1>
+      @let opened = page.state === 'ready' ? page.data : undefined;
+      @if (opened) {
+        <a class="back" routerLink="/policies">Back to policies</a>
+      }
+      <div class="title">
+        <h1>Policy {{ opened?.current?.policy?.number }}</h1>
+        @if (opened) {
+          <app-status-label
+            [text]="statusTexts[opened.current.policy.status]"
+            [tone]="statusTones[opened.current.policy.status]"
+          />
+        }
+      </div>
+      @if (opened) {
+        <p class="subtitle">
+          {{ opened.current.policy.businessName }}, {{ typeName(opened) | lowercase }}
+        </p>
+      }
       @switch (page.state) {
         @case ('loading') {
           <p role="status">Loading…</p>
@@ -109,11 +131,7 @@ function newKeys(): Record<Change, string> {
         }
         @case ('ready') {
           @let policy = page.data.current.policy;
-          <app-policy-details
-            class="card"
-            [policy]="policy"
-            [businessTypes]="page.data.reference.businessTypes"
-          />
+          <app-policy-details class="card" [policy]="policy" />
           <div class="split">
             <div class="columns beside-tables">
               <app-policy-history [policy]="policy" />
@@ -185,6 +203,8 @@ export class PolicyPage {
   /** The change that was saved last, until another is sent. */
   protected readonly saved = signal<Change | undefined>(undefined);
   protected readonly savedTexts = SAVED_TEXTS;
+  protected readonly statusTexts = STATUS_TEXTS;
+  protected readonly statusTones = STATUS_TONES;
   protected readonly failure = signal<Failure | undefined>(undefined);
   protected readonly reloadOffered = signal(false);
   protected readonly retry = new Subject<void>();
@@ -204,6 +224,11 @@ export class PolicyPage {
   );
   /** What was opened, with the policy of the last answer. A change keeps the page and its form. */
   protected readonly state = linkedSignal(() => this.opening());
+
+  protected typeName({ current, reference }: Data): string {
+    const { businessType } = current.policy;
+    return reference.businessTypes.find((type) => type.code === businessType)?.name ?? businessType;
+  }
 
   /** The error of a request of this form, for its fields. */
   protected errorOf(change: Change): ApiError | undefined {

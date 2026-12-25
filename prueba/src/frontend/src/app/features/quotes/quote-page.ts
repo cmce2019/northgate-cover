@@ -28,10 +28,12 @@ import { toApiError, type ApiError } from '../../core/errors/api-error';
 import { ErrorAlert } from '../../core/errors/error-alert';
 import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
 import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
+import { StatusLabel } from '../../shared/status-label';
 import { QuoteDetails } from './quote-details';
 import { QuoteReview } from './quote-review';
 import { QuotesApi, type Quote, type ReviewInput } from './quotes-api';
 import { ReviewForm } from './review-form';
+import { STATUS_TEXTS, STATUS_TONES } from './status-texts';
 
 interface Data {
   quote: Quote;
@@ -54,14 +56,23 @@ function unknownIfNotAnId(failure: unknown): Observable<never> {
 
 @Component({
   selector: 'app-quote-page',
-  imports: [ErrorAlert, MatButton, QuoteDetails, QuoteReview, ReviewForm, RouterLink],
+  imports: [ErrorAlert, MatButton, QuoteDetails, QuoteReview, ReviewForm, RouterLink, StatusLabel],
   template: `
     <main>
-      <h1>Quote</h1>
+      @let page = state();
+      @let shown = page.state === 'ready' ? (reviewed() ?? page.data.quote) : undefined;
+      <div class="title">
+        <h1>Quote</h1>
+        @if (shown) {
+          <app-status-label [text]="statusTexts[shown.status]" [tone]="statusTones[shown.status]" />
+        }
+      </div>
+      @if (shown) {
+        <p class="subtitle">{{ shown.businessName }}</p>
+      }
       @if (actionError(); as error) {
         <app-error-alert [error]="error" />
       }
-      @let page = state();
       @switch (page.state) {
         @case ('loading') {
           <p role="status">Loading…</p>
@@ -125,6 +136,8 @@ export class QuotePage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly section = viewChild(QuoteReview);
+  protected readonly statusTexts = STATUS_TEXTS;
+  protected readonly statusTones = STATUS_TONES;
 
   /** One for each quote that is opened: every press of the button repeats the same request. */
   private key = '';

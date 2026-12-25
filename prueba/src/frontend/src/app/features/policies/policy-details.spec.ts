@@ -48,7 +48,6 @@ describe('PolicyDetails', () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(PolicyDetails);
     fixture.componentRef.setInput('policy', policy);
-    fixture.componentRef.setInput('businessTypes', []);
     fixture.detectChanges();
     const values: Record<string, string[]> = {};
     let term = '';

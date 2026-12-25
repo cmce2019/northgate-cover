@@ -75,6 +75,16 @@ describe('QuotePage', () => {
     expect(navigate).toHaveBeenCalledWith(['/policies', 'p1']);
   });
 
+  it('S22_AC3_puts_the_status_next_to_the_title_and_the_business_below_it', () => {
+    const { page } = render();
+
+    expect(page().querySelector('.title h1 + app-status-label')?.textContent?.trim()).toBe('Ready');
+    expect(page().querySelector('.subtitle')?.textContent?.trim()).toBe('Corner Shop');
+    const terms = Array.from(page().querySelectorAll('dt'), (term) => term.textContent?.trim());
+    expect(terms).not.toContain('Status');
+    expect(terms).not.toContain('Business name');
+  });
+
   it('R02_AC3_offers_no_button_for_an_issued_quote_and_links_its_policy', () => {
     const { button, page } = render({
       ...QUOTE,
