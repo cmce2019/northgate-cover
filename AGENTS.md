@@ -23,12 +23,14 @@ Commands run one thing, in `.claude/commands/<name>.md`. Use them instead of gue
 | `/test` | One class, one part or everything |
 | `/start`, `/stop` | The local copy of the application |
 | `/migrate` | Apply the migrations and see which ones ran |
+| `/load-test` | Speed with many rows and users, in a temporary copy |
 
 Skills explain work that repeats and is easy to get wrong, in `.claude/skills/<name>/SKILL.md`. Read the one of your task before you start:
 
 | Skill | When |
 |---|---|
 | `new-migration` | A table, column, index, constraint or permission changes |
+| `fast-queries` | A list, search, filter or order changes, or an answer is slow |
 | `change-api` | An endpoint, a payload or an error code changes |
 | `troubleshoot-app` | The application does not start, or answers with an error |
 
