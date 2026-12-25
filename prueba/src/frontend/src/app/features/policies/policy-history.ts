@@ -12,12 +12,26 @@ import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS, VERSION_STATE_TONES } from './poli
 
 type VersionColumn = 'version' | 'from' | 'insuredValue' | 'annualPremium' | 'state';
 
-const VERSION_COLUMNS: Record<VersionColumn, { heading: string; amount?: boolean }> = {
-  version: { heading: 'Version' },
-  from: { heading: 'From' },
-  insuredValue: { heading: 'Insured value', amount: true },
-  annualPremium: { heading: 'Annual premium', amount: true },
-  state: { heading: 'State' },
+interface VersionHeading {
+  heading: string;
+  amount?: boolean;
+  /** Of the wide table, as in the picture. */
+  width: string;
+  /** At least this wide in the narrow table, for the ones that a phone shows first. */
+  narrowMinWidth?: string;
+}
+
+const VERSION_COLUMNS: Record<VersionColumn, VersionHeading> = {
+  version: { heading: 'Version', width: '14%' },
+  from: { heading: 'From', width: '20%', narrowMinWidth: '5.75rem' },
+  insuredValue: { heading: 'Insured value', amount: true, width: '26%' },
+  annualPremium: {
+    heading: 'Annual premium',
+    amount: true,
+    width: '22%',
+    narrowMinWidth: '4.875rem',
+  },
+  state: { heading: 'State', width: '18%', narrowMinWidth: '6.625rem' },
 };
 const WIDE_ORDER: VersionColumn[] = ['version', 'from', 'insuredValue', 'annualPremium', 'state'];
 /** In a narrow box: what matters first. */
@@ -49,7 +63,14 @@ const NARROW_ORDER: VersionColumn[] = ['from', 'annualPremium', 'state', 'insure
               <thead>
                 <tr>
                   @for (column of versionColumns(); track column.id) {
-                    <th scope="col" [class.amount]="column.amount">{{ column.heading }}</th>
+                    <th
+                      scope="col"
+                      [class.amount]="column.amount"
+                      [style.width]="narrow() ? null : column.width"
+                      [style.min-width]="narrow() ? column.narrowMinWidth : null"
+                    >
+                      {{ column.heading }}
+                    </th>
                   }
                 </tr>
               </thead>
@@ -144,6 +165,15 @@ const NARROW_ORDER: VersionColumn[] = ['from', 'annualPremium', 'state', 'insure
     .swipe {
       padding-inline: min(1.25rem, 5.6vw);
     }
+    .swipe {
+      margin-bottom: 0.75rem;
+    }
+    h2 {
+      margin-bottom: 0.75rem;
+    }
+    h2:has(+ .swipe) {
+      margin-bottom: 0.25rem;
+    }
     .measured {
       position: relative;
     }
@@ -161,6 +191,9 @@ const NARROW_ORDER: VersionColumn[] = ['from', 'annualPremium', 'state', 'insure
       text-align: left;
       vertical-align: middle;
     }
+    td {
+      padding-block: 0.75rem;
+    }
     tbody tr:last-child td {
       border-bottom: 0;
     }
@@ -168,13 +201,16 @@ const NARROW_ORDER: VersionColumn[] = ['from', 'annualPremium', 'state', 'insure
       background: var(--mat-sys-surface-container);
       color: var(--mat-sys-on-surface-variant);
       font-size: 0.875rem;
+      font-weight: 600;
       vertical-align: bottom;
+      padding-block: 0.75rem;
     }
     .amount {
       text-align: right;
     }
     /* Not after the minus of an amount. */
     td.amount {
+      font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
     .reason {
@@ -199,8 +235,8 @@ const NARROW_ORDER: VersionColumn[] = ['from', 'annualPremium', 'state', 'insure
     .narrow td.date {
       white-space: nowrap;
     }
-    table.narrow[aria-labelledby='versions-heading'] td {
-      font-size: 0.875rem;
+    table.narrow[aria-labelledby='versions-heading'] td.date {
+      font-size: 0.9375rem;
     }
     .narrow .recorded {
       min-width: 8rem;

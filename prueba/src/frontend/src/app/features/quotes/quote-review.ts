@@ -62,7 +62,7 @@ const DECISION_TEXTS: Record<NonNullable<Quote['review']>['decision'], string> =
     }
     .reasons {
       margin-bottom: 1rem;
-      padding: 0.875rem min(0.875rem, 4vw);
+      padding: 0.75rem min(0.875rem, 4vw);
       background: var(--app-reasons-container);
       border: 1px solid var(--app-waiting-border);
       border-radius: 0.5rem;

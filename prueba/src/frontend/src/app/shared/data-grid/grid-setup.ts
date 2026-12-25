@@ -16,13 +16,13 @@ export const THEME = themeQuartz.withParams({
   foregroundColor: 'var(--mat-sys-on-surface)',
   headerBackgroundColor: 'var(--mat-sys-surface-container)',
   headerTextColor: 'var(--mat-sys-on-surface-variant)',
-  headerFontWeight: 700,
+  headerFontWeight: 600,
   borderColor: 'var(--mat-sys-outline-variant)',
   rowHoverColor: 'var(--mat-sys-surface-container-low)',
   fontFamily: 'system-ui, sans-serif',
   fontSize: '1rem',
   headerFontSize: '0.875rem',
-  cellHorizontalPadding: '0.875rem',
+  cellHorizontalPadding: '0.75rem',
   wrapperBorderRadius: '0.75rem',
 });
 

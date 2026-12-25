@@ -22,6 +22,7 @@ export class PolicyTable {
   readonly policies = input.required<PolicySearchResult['items']>();
   readonly businessTypes = input.required<ReferenceData['businessTypes']>();
 
+  /** `grow` is the width of each column in the picture, so a wide list shares its room as there. */
   protected readonly columns = computed((): GridColumn<Row>[] => {
     const typeNames = new Map<string, string>(
       this.businessTypes().map((type) => [type.code, type.name]),
@@ -33,11 +34,13 @@ export class PolicyTable {
         link: (policy) => ['/policies', policy.id],
         first: true,
         minRem: 7.5,
+        grow: 162,
       },
-      { header: 'Business name', text: (policy) => policy.businessName, grow: 2, below: true },
+      { header: 'Business name', text: (policy) => policy.businessName, grow: 345, below: true },
       {
         header: 'Business type',
         text: (policy) => typeNames.get(policy.businessType) ?? policy.businessType,
+        grow: 172,
       },
       {
         header: 'Status',
@@ -45,9 +48,10 @@ export class PolicyTable {
         tone: (policy) => STATUS_TONES[policy.status],
         first: true,
         minRem: 6.375,
+        grow: 149,
       },
-      { header: 'Term start', text: (policy) => formatDay(policy.termStart) },
-      { header: 'Term end', text: (policy) => formatDay(policy.termEnd), first: true },
+      { header: 'Term start', text: (policy) => formatDay(policy.termStart), grow: 162 },
+      { header: 'Term end', text: (policy) => formatDay(policy.termEnd), grow: 160, first: true },
     ];
   });
 }

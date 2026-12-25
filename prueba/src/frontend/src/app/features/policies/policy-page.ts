@@ -125,6 +125,7 @@ function newKeys(): Record<Change, string> {
           <div class="shortcuts">
             @for (shortcut of shortcuts; track shortcut.heading) {
               <a
+                class="shortcut"
                 matButton="outlined"
                 [attr.href]="'/policies/' + opened.current.policy.id + '#' + shortcut.heading"
                 (click)="go($event, shortcut.heading)"

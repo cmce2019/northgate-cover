@@ -33,7 +33,7 @@ export interface WrongField<Id> {
     .box {
       margin-bottom: 1.25rem;
       padding: 1rem min(1rem, 4vw);
-      color: var(--app-rejected);
+      color: var(--app-errors);
       background: var(--app-errors-container);
       border: 1px solid var(--app-rejected-border);
       border-radius: 0.75rem;

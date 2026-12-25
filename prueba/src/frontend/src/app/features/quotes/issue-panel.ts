@@ -43,9 +43,6 @@ import { DayPipe } from '../../shared/day.pipe';
       padding: 0.625rem 0;
       border-top: 1px solid var(--mat-sys-outline-variant);
     }
-    li:last-child {
-      border-bottom: 1px solid var(--mat-sys-outline-variant);
-    }
   `,
 })
 export class IssuePanel {

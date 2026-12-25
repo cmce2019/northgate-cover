@@ -129,6 +129,9 @@ const text = () => new FormControl('', { nonNullable: true });
       column-gap: 1.5rem;
       align-items: start;
     }
+    .field {
+      margin-bottom: 1.75rem;
+    }
     .pairs > * {
       min-width: 0;
     }

@@ -56,6 +56,11 @@ import type { ReviewInput } from './quotes-api';
       </div>
     </form>
   `,
+  styles: `
+    .field {
+      margin-bottom: 1rem;
+    }
+  `,
 })
 export class ReviewForm {
   readonly saving = input(false);

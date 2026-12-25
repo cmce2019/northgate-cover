@@ -59,7 +59,8 @@ html {
   --app-expired-border: #74777f;
 
   /* The boxes that explain: why a quote needs a review, and which fields are wrong. */
-  --app-reasons-container: #fff2d1;
+  --app-reasons-container: #fff3d6;
+  --app-errors: #6b0f0f;
   --app-errors-container: #ffedea;
 
   --mat-sys-primary: var(--app-main);
@@ -143,16 +144,16 @@ nav a {
   box-sizing: border-box;
   min-height: 3.5rem;
   /* Less on a narrow screen, so that the links stay in one row also with a large text. */
-  padding: 0 min(0.875rem, 3vw);
+  padding: 0 min(0.875rem, 4vw);
   border-block: 0.25rem solid transparent;
   color: var(--app-on-header);
-  font-weight: 500;
+  font-weight: 400;
   text-decoration: none;
 }
 
 nav a[aria-current='page'] {
   border-bottom-color: var(--app-on-header);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 header a:focus-visible {
@@ -180,7 +181,7 @@ main {
   nav {
     order: 2;
     width: 100%;
-    margin-inline: calc(-1 * min(0.875rem, 3vw));
+    margin-inline: calc(-1 * min(0.875rem, 4vw));
   }
 
   .agent .working {
@@ -213,6 +214,7 @@ h1 {
   margin: 0 0 1rem;
   font-size: min(1.875rem, 13vw);
   line-height: 1.25;
+  letter-spacing: -0.01em;
 }
 
 @media (min-width: 600px) {
@@ -222,7 +224,7 @@ h1 {
 }
 
 h2 {
-  margin: 0 0 0.75rem;
+  margin: 0 0 1rem;
   font-size: 1.25rem;
   line-height: 1.3;
 }
@@ -263,8 +265,9 @@ h2 {
     margin-bottom: 1.25rem;
   }
 
-  .shortcuts a {
+  .mat-mdc-button-base.mat-mdc-button-base.shortcut {
     flex: 1 1 8rem;
+    --mat-button-outlined-outline-color: var(--app-field);
   }
 }
 
@@ -361,7 +364,7 @@ main.form-page {
 .summary {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
-  gap: 1.25rem 1rem;
+  gap: 1.25rem;
   margin: 0;
 }
 
@@ -376,33 +379,37 @@ main.form-page {
 dt {
   color: var(--mat-sys-on-surface-variant);
   font-size: 0.875rem;
+  line-height: 1.1875rem;
 }
 
 dd {
   margin: 0;
-  font-weight: 700;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 /* The largest number of the page. Limited by the screen, so that a large text does not break the amount. */
 .summary .premium dd {
   font-size: min(2.75rem, 13vw);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
 
 .summary .premium {
+  margin-bottom: 0.25rem;
   padding-bottom: 1.25rem;
   border-bottom: 1px solid var(--mat-sys-outline-variant);
 }
 
 .status {
   display: inline-block;
-  padding: 0.125rem 0.75rem;
+  padding: 0.125rem 0.625rem;
   border: 1px solid;
-  border-radius: 0.75rem;
+  border-radius: 0.875rem;
   font-size: 0.875rem;
-  font-weight: 700;
-  line-height: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3125rem;
 }
 
 .status[data-tone='active'] {
@@ -443,9 +450,10 @@ dd {
 
 /* The arrow of a closed list, as a chevron. */
 .field .mat-mdc-form-field-type-mat-native-select .mat-mdc-form-field-infix::after {
-  width: 0.4rem;
-  height: 0.4rem;
-  margin-top: -0.3rem;
+  right: 0.25rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: -0.4375rem;
   border: solid currentcolor;
   border-width: 0 0.125rem 0.125rem 0;
   transform: rotate(45deg);
@@ -460,7 +468,7 @@ dd {
 label {
   display: block;
   margin-bottom: 0.375rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .field .mat-mdc-form-field {
@@ -502,7 +510,7 @@ label {
   display: flex;
   gap: 0.5rem;
   color: var(--mat-sys-error);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* The mark of an error. Drawn, so that it adds nothing to the text that describes a field. */
@@ -599,6 +607,10 @@ app-data-grid.more-after::after {
   margin: 0;
 }
 
+.filters .field.search ~ .field {
+  flex-basis: 21.5625rem;
+}
+
 .filters .field.search {
   flex: 1 1 22.5rem;
 }
@@ -612,6 +624,7 @@ app-data-grid.more-after::after {
 }
 
 .pager {
+  gap: 1rem;
   justify-content: center;
   margin-top: 1.25rem;
 }
@@ -640,15 +653,17 @@ app-data-grid.more-after::after {
   --mat-button-filled-label-text-size: 1rem;
   --mat-button-outlined-label-text-size: 1rem;
   --mat-button-text-label-text-size: 1rem;
-  --mat-button-filled-label-text-weight: 700;
-  --mat-button-outlined-label-text-weight: 700;
-  --mat-button-text-label-text-weight: 700;
+  --mat-button-filled-label-text-weight: 600;
+  --mat-button-outlined-label-text-weight: 600;
+  --mat-button-text-label-text-weight: 600;
   --mat-button-filled-label-text-tracking: 0;
   --mat-button-outlined-label-text-tracking: 0;
   --mat-button-text-label-text-tracking: 0;
   --mat-button-outlined-outline-color: var(--app-card-border);
   --mat-button-outlined-disabled-outline-color: var(--app-card-border);
-  padding-inline: min(1.5rem, 6vw);
+  /* From the edge to the text, border included. */
+  --app-button-edge: min(1.4375rem, 6.4vw);
+  padding-inline: var(--app-button-edge);
   box-sizing: border-box;
   height: auto;
   min-height: 2.75rem;
@@ -667,6 +682,7 @@ button:focus-visible,
 }
 
 .mat-mdc-outlined-button.mat-mdc-button-base {
+  padding-inline: calc(var(--app-button-edge) - 1px);
   background-color: var(--app-card);
 }
 
@@ -727,7 +743,7 @@ dialog::backdrop {
 /* The cells of the lists: whole texts, also a name without spaces. */
 .ag-cell {
   align-content: center;
-  padding-block: 1rem;
+  padding-block: 0.8125rem;
   line-height: 1.25rem;
   overflow-wrap: anywhere;
 }
@@ -735,6 +751,8 @@ dialog::backdrop {
 /* On a phone the cells are smaller, so that the first columns are whole without scrolling. */
 app-data-grid.narrow .ag-cell {
   font-size: 0.875rem;
+  line-height: 1.1875rem;
+  padding-block: 0.6875rem;
   --ag-cell-horizontal-padding: 0.5rem;
 }
 
@@ -753,6 +771,7 @@ app-data-grid.narrow .ag-header-cell-label {
 }
 
 app-data-grid.narrow .ag-cell.amount-cell {
+  font-size: 0.9375rem;
   padding-inline: 0.375rem;
 }
 
@@ -762,15 +781,39 @@ app-data-grid.narrow .ag-header-cell.amount-header {
 
 app-data-grid.narrow .ag-cell a {
   font-size: 1rem;
+  line-height: 1.5rem;
 }
 
-app-data-grid.narrow .status {
-  padding-inline: 0.375rem;
+app-quote-table app-data-grid.narrow .ag-cell a {
+  font-size: 0.9375rem;
+  line-height: 1.40625rem;
+}
+
+app-quote-table app-data-grid.narrow .status {
+  line-height: 1.1875rem;
+}
+
+app-quote-table.long-premium app-data-grid.narrow .ag-cell:first-child {
+  padding-right: 0.25rem;
+}
+
+app-data-grid.narrow .ag-cell:has(.status) {
+  padding-right: 0.25rem;
+}
+
+app-quote-table app-data-grid.narrow .ag-cell:has(.status),
+app-quote-table app-data-grid.narrow .ag-header-cell:nth-child(3) {
+  padding-inline: 0.75rem 0.5rem;
+}
+
+app-quote-table.long-premium app-data-grid.narrow .ag-cell:has(.status),
+app-quote-table.long-premium app-data-grid.narrow .ag-header-cell:nth-child(3) {
+  padding-inline: 0.25rem;
 }
 
 /* What is to the side of a list or table with the layout of a phone, and never from 768 px. */
 .swipe {
-  margin: 0 0 0.75rem;
+  margin: 0 0 1.25rem;
   color: var(--mat-sys-on-surface-variant);
   font-size: 0.875rem;
 }
@@ -787,13 +830,15 @@ app-data-grid.narrow .status {
 }
 
 .ag-cell a {
-  font-weight: 700;
+  font-weight: 600;
 }
 
-/* A label does not make its row higher than a text does. */
-.ag-cell .status {
-  padding-block: 0;
-  line-height: 1.125rem;
+app-status-cell {
+  display: flex;
+}
+
+app-status-label {
+  display: flex;
 }
 
 .ag-header-cell-label {
@@ -802,9 +847,14 @@ app-data-grid.narrow .status {
 
 .amount-cell {
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .amount-header .ag-header-cell-label {
   justify-content: flex-end;
   text-align: right;
+}
+
+app-policy-table app-data-grid.narrow .ag-header-cell:not(:first-child) {
+  --ag-cell-horizontal-padding: 0.75rem;
 }

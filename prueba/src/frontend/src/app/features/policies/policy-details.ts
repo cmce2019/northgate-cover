@@ -78,23 +78,31 @@ import type { Policy } from './policies-api';
     dl > div {
       min-width: 0;
     }
+    dt {
+      line-height: 1.25rem;
+    }
     .figure {
       grid-column: 1 / -1;
+      margin-bottom: 0.75rem;
     }
     /* One height of line, so that the premiums are level. */
     .premium {
       font-size: min(1.75rem, 11vw);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
       line-height: min(3rem, 16vw);
     }
     .premium.now {
+      font-weight: 700;
       font-size: min(2.5rem, 13vw);
     }
     .insured {
       font-weight: 400;
     }
     .quote {
-      display: inline-block;
-      padding-block: 0.5rem 0.25rem;
+      display: inline-flex;
+      align-items: center;
+      min-height: 2.75rem;
       font-weight: 400;
     }
     @container (min-width: 34rem) {
@@ -107,11 +115,12 @@ import type { Policy } from './policies-api';
     }
     @container (min-width: 60rem) {
       dl {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-        column-gap: 2rem;
+        grid-template-columns: repeat(4, minmax(0, 1.074fr)) repeat(2, minmax(0, 1fr));
       }
       .figure {
         grid-row: span 2;
+        padding-right: 1.5rem;
+        margin-bottom: 0;
       }
       .first {
         grid-column: 5;

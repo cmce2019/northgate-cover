@@ -110,13 +110,13 @@ export class DataGrid<Row> {
   }
 }
 
-/** The minimum width follows the font size, so that an amount does not break in the middle of a large text. */
 /** A wide grid keeps its words whole, and scrolls sooner. A phone has less room. */
 function minRem<Row>(column: GridColumn<Row>, narrow: boolean): number {
   const own = column.minRem ?? 6.5;
   return narrow ? own : Math.max(own, column.wideMinRem ?? 7.5);
 }
 
+/** The minimum width follows the font size, so that an amount does not break in the middle of a large text. */
 function definition<Row>(
   column: GridColumn<Row>,
   { narrow, fontSize }: BoxSize,
