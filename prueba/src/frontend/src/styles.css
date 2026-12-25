@@ -277,8 +277,9 @@ h2 {
   border-radius: 0.75rem;
 }
 
-.narrow-page {
-  max-width: 34rem;
+/* The form of a new quote is narrower than the other pages. */
+main.form-page {
+  max-width: 55rem;
 }
 
 /*
