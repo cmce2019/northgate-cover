@@ -20,8 +20,17 @@ export function keepPlace(): () => void {
  */
 export function focusInPlace(element: HTMLElement, around: HTMLElement = element): void {
   element.focus({ preventScroll: true });
-  const { top, bottom } = around.getBoundingClientRect();
+  const { top, bottom, height } = around.getBoundingClientRect();
   if (top < 0 || bottom > window.innerHeight) {
-    around.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    // What is higher than the room between the scroll paddings is cut by 'nearest', also if the window can hold it.
+    const block = height > window.innerHeight - scrollPadding() ? 'center' : 'nearest';
+    around.scrollIntoView({ block, behavior: 'instant' });
   }
+}
+
+/** How much of the height of the window the page keeps free when it scrolls to an element. */
+function scrollPadding(): number {
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
+  // `auto` is no number, and keeps nothing free.
+  return (parseFloat(scrollPaddingTop) || 0) + (parseFloat(scrollPaddingBottom) || 0);
 }

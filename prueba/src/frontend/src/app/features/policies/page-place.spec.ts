@@ -89,4 +89,24 @@ describe('focusInPlace', () => {
     expect(around.focus).not.toHaveBeenCalled();
     expect(around.scrollIntoView.mock.calls).toEqual([[{ block: 'nearest', behavior: 'instant' }]]);
   });
+
+  // The page keeps its scroll padding of each edge free, so less than the window is left for what is scrolled to.
+  it.each([
+    [384, 'nearest'],
+    [385, 'center'],
+    [640, 'center'],
+  ])('S25_AC2_shows_a_block_of_%ipx_whole_with_128px_of_scroll_padding', (height, block) => {
+    const root = document.documentElement;
+    root.style.scrollPaddingTop = '128px';
+    root.style.scrollPaddingBottom = '128px';
+    const field = button(620, document.createElement('input'));
+    const around = button(620, document.createElement('div'));
+    around.element.getBoundingClientRect = () =>
+      ({ top: 620, bottom: 620 + height, height }) as DOMRect;
+
+    focusInPlace(field.element, around.element);
+
+    expect(around.scrollIntoView.mock.calls).toEqual([[{ block, behavior: 'instant' }]]);
+    root.removeAttribute('style');
+  });
 });
