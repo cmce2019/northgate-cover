@@ -1,0 +1,265 @@
+/*
+ * The question before a change, with the measures of S23. Sizes are in rem, except the space around the question: only
+ * the letters grow with the text. It has the layout of a phone unless it is at least 30rem wide.
+ */
+
+dialog {
+  box-sizing: border-box;
+  width: calc(100% - 24px);
+  max-width: 540px;
+  /* At least 12px stay free below it. */
+  max-height: calc(100% - 36px);
+  margin: 24px auto auto;
+  padding: 0;
+  container: question / inline-size;
+  color: var(--mat-sys-on-surface);
+  background: var(--mat-sys-surface-container-lowest);
+  border: 0;
+  border-radius: 20px;
+  box-shadow: var(--app-question-shadow);
+}
+
+@media (min-width: 600px) {
+  dialog {
+    max-height: calc(100% - 108px);
+    margin-top: 96px;
+  }
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog::backdrop {
+  background: var(--app-backdrop);
+}
+
+/* Below this height the question scrolls as a whole, so that it stays usable. */
+.part {
+  flex: 0 1 auto;
+  min-height: 8rem;
+  overflow-y: auto;
+  container-type: inline-size;
+  padding: 20px 20px 0;
+  border-radius: 20px 20px 0 0;
+}
+
+.part:focus-visible {
+  outline-offset: -0.1875rem;
+}
+
+h2 {
+  margin: 0;
+  /* At most a tenth of the width inside the question. */
+  font-size: min(1.5rem, 10cqi);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.whole {
+  white-space: nowrap;
+}
+
+p {
+  margin: 0;
+}
+
+app-error-alert {
+  display: block;
+  margin-top: 16px;
+}
+
+.unsure {
+  margin-top: 8px;
+}
+
+.money {
+  margin-top: 16px;
+  padding: 16px;
+  container-type: inline-size;
+  background: var(--app-money-container);
+  border-radius: 12px;
+}
+
+.label {
+  font-weight: 600;
+}
+
+/*
+ * One line: the amount follows the width of its box and the number of its characters, each at most 0.65 times as wide as it is
+ * high.
+ */
+.amount {
+  font-size: min(2.25rem, calc(100cqi / (var(--characters) * 0.65)));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.below {
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+}
+
+/* The detail has styles of its own: the general ones of a term and its value are for the summaries. */
+dl {
+  margin: 16px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  padding-block: 10px;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+dt {
+  min-width: 0;
+  color: var(--mat-sys-on-surface);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: normal;
+}
+
+.change dt {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
+/* Two amounts that do not fit side by side go one below the other: an amount is never broken. */
+.change dd {
+  flex: 1 1 0;
+  font-weight: 400;
+}
+
+.column {
+  display: block;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+}
+
+.value {
+  display: block;
+  white-space: nowrap;
+}
+
+.new {
+  font-weight: 700;
+}
+
+.cancel dt {
+  flex: 1 1 8rem;
+}
+
+.cancel dd {
+  margin-left: auto;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.heads {
+  display: none;
+}
+
+.last {
+  margin-top: 16px;
+}
+
+.warning {
+  font-weight: 700;
+}
+
+.buttons {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px 20px;
+}
+
+/* More to see above the buttons. */
+.more-below {
+  box-shadow: 0 -6px 8px -3px var(--app-more-shadow);
+}
+
+/* Every button of the application has a minimum height in rem, and these keep the one of a phone. */
+.buttons .mat-mdc-button-base.mat-mdc-button-base {
+  --mat-button-outlined-outline-color: var(--app-field);
+  min-height: 44px;
+  padding-inline: 23px;
+  line-height: 1.25;
+}
+
+.buttons .mat-mdc-outlined-button.mat-mdc-button-base {
+  padding-inline: 22px;
+}
+
+@container question (min-width: 30rem) {
+  .part {
+    padding: 28px 28px 0;
+  }
+
+  .buttons {
+    flex-direction: row;
+    justify-content: flex-end;
+    padding: 16px 28px 28px;
+  }
+
+  /* The names of the columns once, above them. Each amount keeps its own for a screen reader. */
+  .heads,
+  .change > div {
+    display: grid;
+    grid-template-columns: minmax(0, 160fr) minmax(0, 145fr) minmax(0, 159fr);
+    column-gap: 10px;
+  }
+
+  .heads {
+    margin-top: 16px;
+    padding-bottom: 10px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.875rem;
+    text-align: right;
+  }
+
+  .change {
+    margin-top: 0;
+  }
+
+  /* The lines stop between the columns, so each cell has its own. */
+  .change > div {
+    padding-block: 0;
+    border-top: 0;
+  }
+
+  .change dt,
+  .change dd {
+    padding-block: 10px;
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  .change dt {
+    font-weight: 400;
+  }
+
+  .change dd {
+    text-align: right;
+  }
+
+  .column {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

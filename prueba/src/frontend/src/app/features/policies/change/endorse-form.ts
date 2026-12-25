@@ -1,4 +1,4 @@
-import { Component, effect, input, output } from '@angular/core';
+import { Component, effect, ElementRef, inject, input, output } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatFormField } from '@angular/material/form-field';
@@ -9,6 +9,7 @@ import { groupThousands } from '../../../shared/amount.pipe';
 import { DayPipe } from '../../../shared/day.pipe';
 import { formErrors } from './form-errors';
 import type { EndorsementInput, Policy } from '../policies-api';
+import { focusInPlace } from './page-place';
 
 const text = () => new FormControl('', { nonNullable: true });
 
@@ -73,13 +74,16 @@ const text = () => new FormControl('', { nonNullable: true });
           <span class="field-error" id="reason-error">{{ message }}</span>
         }
       </div>
-      <button matButton="filled" class="block" type="submit" [disabled]="saving()">Endorse</button>
+      <button matButton="filled" class="block" type="submit" [disabled]="saving()">
+        Review change
+      </button>
     </form>
   `,
 })
 export class EndorseForm {
   readonly policy = input.required<Policy>();
   readonly referenceData = input.required<ReferenceData>();
+  /** While a change is calculated or saved. */
   readonly saving = input(false);
   /** How many changes were saved. Each one empties the fields. */
   readonly saves = input(0);
@@ -93,6 +97,7 @@ export class EndorseForm {
   });
   protected readonly errors = formErrors(this.form);
   protected readonly group = groupThousands;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
     effect(() => {
@@ -105,6 +110,14 @@ export class EndorseForm {
         this.errors.show(error);
       }
     });
+  }
+
+  /** For the focus, when the question that the button opened is closed. */
+  focusReview(): void {
+    const button = this.host.nativeElement.querySelector<HTMLElement>('button[type=submit]');
+    if (button) {
+      focusInPlace(button);
+    }
   }
 
   protected submit(): void {

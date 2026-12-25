@@ -3,7 +3,8 @@ import {randomUUID} from 'node:crypto';
 import {day, problem, shown, titleStatus} from '../quotes/quotes';
 import {expectPolicy, POLICY, termEnd, UUID} from './policies';
 import {
-  description, ENDORSE_API, ENDORSED, EndorseForm, expectWrong, isEndorse, issuePolicy, POLICY_API, withETag,
+  description, ENDORSE_API, ENDORSED, ENDORSED_AGAIN, EndorseForm, expectWrong, isEndorse, isEndorsePreview, issuePolicy,
+  POLICY_API, withETag,
 } from './endorsements';
 import {expectFigure, expectLatestMovement, IN_FORCE, scheduledFrom} from './summary';
 
@@ -21,7 +22,7 @@ test('R03_AC1 an agent endorses a policy, and then again', async ({page, request
 
   await form.fill('600000.00', day(0), 'New stock');
   const answer = page.waitForResponse((response) => isEndorse(response.request()));
-  await form.endorse.click();
+  await form.send();
 
   const response = await answer;
   expect(response.status()).toBe(200);
@@ -43,7 +44,7 @@ test('R03_AC1 an agent endorses a policy, and then again', async ({page, request
   // The page has the new revision without loading the policy again.
   await form.fill('300000', termEnd(), 'Less stock');
   const second = page.waitForResponse((other) => isEndorse(other.request()));
-  await form.endorse.click();
+  await form.send();
   const repeated = await second;
   expect(repeated.status()).toBe(200);
   expect(repeated.request().headers()['if-match']).toBe('"1"');
@@ -76,7 +77,7 @@ test('R03_AC3 a date outside the limits shows both of them and keeps the form', 
   await expect(form.reload).toHaveCount(0);
 
   await form.date.fill(day(0));
-  await form.endorse.click();
+  await form.send();
   await expect(form.saved).toBeVisible();
   await expect(form.alert).toHaveCount(0);
   await expect(form.date).not.toHaveAttribute('aria-invalid', 'true');
@@ -92,9 +93,10 @@ test('R03_AC4 after a change by another agent, Reload policy keeps the typed val
   });
   expect(other.status(), await other.text()).toBe(200);
   await form.fill('700000.00', day(0), 'More stock');
-  const rejected = page.waitForRequest(isEndorse);
+  const rejected = page.waitForRequest(isEndorsePreview);
   await form.endorse.click();
 
+  expect((await rejected).headers()['if-match']).toBe('"0"');
   await expect(form.alert).toHaveText(CHANGED);
   await expectFigure(page, IN_FORCE, '€630.00', '€300,000.00');
   await form.reload.click();
@@ -105,10 +107,10 @@ test('R03_AC4 after a change by another agent, Reload policy keeps the typed val
   await form.expectValues('700000.00', day(0), 'More stock');
 
   const accepted = page.waitForResponse((response) => isEndorse(response.request()));
-  await form.endorse.click();
+  await form.send();
   expect((await accepted).status()).toBe(200);
   expect((await accepted).request().headers()['if-match']).toBe('"1"');
-  expect((await accepted).request().headers()['idempotency-key']).not.toBe((await rejected).headers()['idempotency-key']);
+  expect((await accepted).request().headers()['idempotency-key']).toMatch(UUID);
   await expect(form.saved).toBeVisible();
   // 1,617.00 - 1,386.00.
   await expectPolicy(page, (await other.json()).number, {});
@@ -134,7 +136,7 @@ test('R03_AC5 R03_AC6 the rules of the API are shown next to their fields', asyn
   await expectWrong(form.value, before.value);
 
   await form.value.fill('600000');
-  await form.endorse.click();
+  await form.send();
   await expect(form.saved).toBeVisible();
 
   await form.fill('700000', day(0), 'Before the latest');
@@ -150,7 +152,7 @@ test('R03_AC7 the page sends what the agent typed, and every wrong field shows i
   await form.open(await issuePolicy(request, 'Browser Fields Shop'));
   const fields = [form.value, form.date, form.reason];
   const before = await Promise.all(fields.map(description));
-  const empty = page.waitForResponse((response) => isEndorse(response.request()));
+  const empty = page.waitForResponse((response) => isEndorsePreview(response.request()));
   await form.endorse.click();
 
   expect((await empty).status()).toBe(400);
@@ -161,7 +163,7 @@ test('R03_AC7 the page sends what the agent typed, and every wrong field shows i
 
   const reason = 'r'.repeat(501);
   await form.fill('600,000', day(0), reason);
-  const wrong = page.waitForResponse((response) => isEndorse(response.request()));
+  const wrong = page.waitForResponse((response) => isEndorsePreview(response.request()));
   await form.endorse.click();
   expect((await wrong).status()).toBe(400);
   expect((await wrong).request().postDataJSON()).toEqual({insuredValue: '600,000', effectiveDate: day(0), reason});
@@ -187,13 +189,15 @@ test('R03_AC8 after a lost answer, the same key gives the endorsement that was s
   await form.open(id);
   await form.fill('600000.00', day(0), 'New stock');
   await form.endorse.click();
+  await form.confirm.click();
   await expect(form.alert).toHaveText(UNAVAILABLE);
-  await expect(form.endorse).toBeEnabled();
+  // The question is open again, and its button sends the same request (S23_AC8).
+  await expect(form.confirm).toBeEnabled();
   await expect(form.reload).toHaveCount(0);
   await form.expectValues('600000.00', day(0), 'New stock');
 
   const repeated = page.waitForResponse((response) => isEndorse(response.request()));
-  await form.endorse.click();
+  await form.confirm.click();
   expect((await repeated).headers()['idempotency-replayed']).toBe('true');
   await expect(form.saved).toBeVisible();
   await expectFigure(page, IN_FORCE, '€1,386.00', '€600,000.00');
@@ -212,7 +216,7 @@ test('R03_AC1 the answer replaces the policy on the page', async ({page}) => {
   await form.openMocked();
   await expectLatestMovement(page, 'Issue, 23 Dec 2026, €630.00');
   await form.fill('600000.00', '2027-06-24', 'New stock');
-  await form.endorse.click();
+  await form.send();
 
   await expect(form.saved).toBeFocused();
   await expectPolicy(page, 'NC-000123', {});
@@ -233,15 +237,15 @@ test('R03_AC1 the button is disabled while the change is saved, and the message 
     if (requests === 2) {
       await new Promise<void>((done) => (release = done));
     }
-    await route.fulfill(withETag(ENDORSED, `"${requests}"`));
+    await route.fulfill(withETag(requests === 1 ? ENDORSED : ENDORSED_AGAIN, `"${requests}"`));
   });
   await form.openMocked();
   await form.fill('600000.00', '2027-06-24', 'New stock');
-  await form.endorse.click();
+  await form.send();
   await expect(form.saved).toBeVisible();
 
   await form.fill('700000.00', '2027-06-24', 'More stock');
-  await form.endorse.click();
+  await form.send();
   await expect(form.endorse).toBeDisabled();
   await expect(form.saved).toHaveCount(0);
   await form.value.press('Enter');
@@ -290,7 +294,7 @@ for (const {criterion, code, field, params, message, plain} of [
 ]) {
   test(`${criterion} the message of ${code} uses the params, and is readable without them`, async ({page}) => {
     const form = new EndorseForm(page);
-    await form.answer((press) => problem(422, code, press === 1 ? params : {}, {effectiveDate: field}));
+    await form.answerPreview((_, press) => problem(422, code, press === 1 ? params : {}, {effectiveDate: field}));
     await form.openMocked();
     const before = await description(form.date);
     await form.endorse.click();
@@ -306,10 +310,10 @@ for (const [status, code] of [[412, 'POLICY_CHANGED'], [409, 'CONCURRENT_CHANGE'
   test(`R03_AC4 after ${code}, Reload policy loads the new revision and makes a new key`, async ({page}) => {
     const form = new EndorseForm(page);
     let current = withETag(POLICY, '"0"');
-    const sent = await form.answer((press) => (press === 1 ? problem(status, code) : withETag(ENDORSED, '"8"')));
+    const sent = await form.answer((press) => (press === 1 ? problem(status, code) : withETag(ENDORSED_AGAIN, '"8"')));
     await form.openMocked(() => current);
     await form.fill('700000.00', '2027-06-24', 'More stock');
-    await form.endorse.click();
+    await form.send();
     await expect(form.alert).toBeVisible();
 
     current = withETag(ENDORSED, '"7"');
@@ -318,7 +322,7 @@ for (const [status, code] of [[412, 'POLICY_CHANGED'], [409, 'CONCURRENT_CHANGE'
     await expect(form.alert).toHaveCount(0);
     await expect(form.reload).toHaveCount(0);
     await form.expectValues('700000.00', '2027-06-24', 'More stock');
-    await form.endorse.click();
+    await form.send();
 
     await expect(form.saved).toBeVisible();
     expect(sent.map(({ifMatch}) => ifMatch)).toEqual(['"0"', '"7"']);
@@ -331,7 +335,7 @@ for (const [status, code] of [[412, 'POLICY_CHANGED'], [409, 'CONCURRENT_CHANGE'
 test('R03_AC4 if the policy cannot be loaded again, the button stays', async ({page}) => {
   const form = new EndorseForm(page);
   let current: ReturnType<typeof problem> | ReturnType<typeof withETag> = withETag(POLICY, '"0"');
-  await form.answer(() => problem(412, 'POLICY_CHANGED'));
+  await form.answerPreview(() => problem(412, 'POLICY_CHANGED'));
   await page.route(POLICY_API, (route) => route.fulfill(current));
   await form.open();
   await form.fill('700000.00', '2027-06-24', 'More stock');
@@ -356,20 +360,22 @@ test('R03_AC8 the key stays the same until an endorsement is saved', async ({pag
     problem(503, 'SERVICE_UNAVAILABLE'),
     problem(422, 'INSURED_VALUE_UNCHANGED', {}, {insuredValue: 'INVALID_VALUE'}),
     withETag(ENDORSED, '"1"'),
-    withETag(ENDORSED, '"2"'),
+    withETag(ENDORSED_AGAIN, '"2"'),
   ][press - 1]);
   await form.openMocked();
   await form.fill('300000.00', '2027-06-24', 'New stock');
+  await form.endorse.click();
   for (const message of [UNAVAILABLE, 'The new insured value is the same as the current one.']) {
-    await form.endorse.click();
+    // After the first message the question is open again (S23_AC8).
+    await form.confirm.click();
     await expect(form.alert).toHaveText(message);
   }
   await form.value.fill('600000.00');
-  await form.endorse.click();
+  await form.send();
   await expect(form.saved).toBeVisible();
   await expect(form.alert).toHaveCount(0);
   await form.fill('700000.00', '2027-06-24', 'More stock');
-  await form.endorse.click();
+  await form.send();
   await expect.poll(() => sent.length).toBe(4);
 
   const keys = sent.map(({key}) => key);
@@ -391,7 +397,7 @@ for (const [status, text, message] of [
     });
     await form.openMocked(() => withETag(policy, '"0"'));
     await form.fill('600000.00', '2027-06-24', 'New stock');
-    await form.endorse.click();
+    await form.send();
 
     await expect(titleStatus(page)).toHaveText(text);
     await expect(form.alert).toHaveText(message);

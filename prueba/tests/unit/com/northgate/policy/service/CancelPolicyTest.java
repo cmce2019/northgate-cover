@@ -107,6 +107,9 @@ class CancelPolicyTest {
     private final CancelPolicy cancelPolicy = new CancelPolicy(
             new ChangeTransactions(log, policies, keys, agent, CLOCK, MADRID), agent, UUID::randomUUID);
 
+    private final PreviewCancellation previewCancellation = new PreviewCancellation(
+            new ChangeTransactions(log, policies, keys, agent, CLOCK, MADRID), UUID::randomUUID);
+
     private static AppliedRating applied() {
         return new AppliedRating(BigDecimal.ONE, Money.of("1.00"), BigDecimal.ONE, Money.of("150.00"), true, false);
     }
@@ -280,5 +283,20 @@ class CancelPolicyTest {
         assertThatThrownBy(() -> cancelPolicy.cancel(command(KEY, 0))).isSameAs(keyFailure);
 
         assertThat(log.lines).containsExactly(line(""), "CANCEL_POLICY key=" + KEY);
+    }
+
+    @Test
+    void S23_AC2_a_preview_answers_with_the_money_of_the_cancellation() {
+        CancellationPreview preview = previewCancellation.preview(
+                new PreviewCancellationCommand(policy.id().value(), LATER, "Shop closed", 0));
+
+        assertThat(preview.effectiveDate()).isEqualTo(LATER);
+        assertThat(preview.daysInTerm()).isEqualTo(365);
+        assertThat(preview.lastDayWithCover()).isEqualTo(LATER.minusDays(1));
+        assertThat(preview.reversals()).isEmpty();
+        assertThat(preview.total()).isEqualTo(preview.refund());
+        assertThatThrownBy(() -> preview.reversals().add(null)).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(records).isEmpty();
+        assertThat(log.lines).isEmpty();
     }
 }

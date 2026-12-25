@@ -8,6 +8,8 @@ import com.northgate.policy.port.IdGenerator;
 import com.northgate.policy.port.OperationLog;
 import com.northgate.policy.result.Changed;
 import com.northgate.rating.contract.PremiumRating;
+import com.northgate.shared.Money;
+import java.time.LocalDate;
 import org.springframework.stereotype.Service;
 
 /** Changes the insured value of a policy from a date, once for each key. */
@@ -42,14 +44,13 @@ public class EndorsePolicy {
         return ChangeTransactions.once(
                 transactions,
                 request,
-                (policy, author, now, today) -> policy.endorse(
-                        command.insuredValue(),
-                        command.effectiveDate(),
-                        command.reason(),
-                        author,
-                        now,
-                        today,
-                        () -> new MovementId(ids.newId()),
-                        rating));
+                change(command.insuredValue(), command.effectiveDate(), command.reason(), ids, rating));
+    }
+
+    /** The endorsement itself, the same when it is saved and when it is only looked at. */
+    static ChangeTransactions.Change change(
+            Money insuredValue, LocalDate effectiveDate, String reason, IdGenerator ids, PremiumRating rating) {
+        return (policy, author, now, today) -> policy.endorse(
+                insuredValue, effectiveDate, reason, author, now, today, () -> new MovementId(ids.newId()), rating);
     }
 }

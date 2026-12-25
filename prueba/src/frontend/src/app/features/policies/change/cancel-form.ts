@@ -1,14 +1,4 @@
-import {
-  ChangeDetectorRef,
-  Component,
-  effect,
-  ElementRef,
-  inject,
-  input,
-  output,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, effect, ElementRef, inject, input, output } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatFormField } from '@angular/material/form-field';
@@ -18,18 +8,17 @@ import type { ReferenceData } from '../../../core/reference-data/reference-data'
 import { DayPipe } from '../../../shared/day.pipe';
 import { formErrors } from './form-errors';
 import type { CancellationInput, Policy } from '../policies-api';
+import { focusInPlace } from './page-place';
 
 const text = () => new FormControl('', { nonNullable: true });
 
-/**
- * Asks before it sends, because a cancellation cannot be undone. Like the form to endorse, it has no rules of its own.
- */
+/** Like the form to endorse, it has no rules of its own. The page asks before anything is saved. */
 @Component({
   selector: 'app-cancel-form',
   imports: [DayPipe, MatButton, MatFormField, MatInput, ReactiveFormsModule],
   template: `
     <h2 id="cancel-heading" tabindex="-1">Cancel policy</h2>
-    <form [formGroup]="form" (ngSubmit)="ask()">
+    <form [formGroup]="form" (ngSubmit)="submit()">
       <div class="field">
         <label for="cancellationDate">Cancellation date</label>
         <mat-form-field>
@@ -65,39 +54,22 @@ const text = () => new FormControl('', { nonNullable: true });
         }
       </div>
       <button matButton="outlined" class="danger block" type="submit" [disabled]="saving()">
-        Cancel policy
+        Review cancellation
       </button>
     </form>
-    <!-- Modal: the page behind cannot change while it asks, and Escape closes it. -->
-    <dialog #question aria-labelledby="cancellation-question">
-      <h2 id="cancellation-question">
-        Cancel policy {{ policy().number }}{{ askedDate() ? ' from ' + (askedDate() | day) : '' }}?
-      </h2>
-      <p>This cannot be undone.</p>
-      <p>Endorsements that take effect after this date will be reversed.</p>
-      <div class="actions stack">
-        <button matButton="outlined" type="button" (click)="question.close()">Keep policy</button>
-        <button matButton="filled" class="danger" type="button" (click)="confirm()">
-          Confirm cancellation
-        </button>
-      </div>
-    </dialog>
   `,
 })
 export class CancelForm {
   readonly policy = input.required<Policy>();
   readonly referenceData = input.required<ReferenceData>();
+  /** While a change is calculated or saved. */
   readonly saving = input(false);
   readonly error = input<ApiError>();
-  readonly confirmed = output<CancellationInput>();
+  readonly submitted = output<CancellationInput>();
 
   protected readonly form = new FormGroup({ effectiveDate: text(), reason: text() });
   protected readonly errors = formErrors(this.form);
-  /** The date that the question names. Empty when none was typed. */
-  protected readonly askedDate = signal('');
-
-  private readonly question = viewChild.required<ElementRef<HTMLDialogElement>>('question');
-  private readonly changes = inject(ChangeDetectorRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
     effect(() => {
@@ -108,16 +80,16 @@ export class CancelForm {
     });
   }
 
-  protected ask(): void {
-    this.askedDate.set(this.form.controls.effectiveDate.value);
-    // The question has its name before it opens, so that it is announced with it.
-    this.changes.detectChanges();
-    this.question().nativeElement.showModal();
+  /** For the focus, when the question that the button opened is closed. */
+  focusReview(): void {
+    const button = this.host.nativeElement.querySelector<HTMLElement>('button[type=submit]');
+    if (button) {
+      focusInPlace(button);
+    }
   }
 
-  protected confirm(): void {
-    this.question().nativeElement.close();
+  protected submit(): void {
     this.errors.clear();
-    this.confirmed.emit(this.form.getRawValue());
+    this.submitted.emit(this.form.getRawValue());
   }
 }
