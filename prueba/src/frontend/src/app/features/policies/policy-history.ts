@@ -119,7 +119,7 @@ const NARROW_ORDER: VersionColumn[] = ['from', 'annualPremium', 'state', 'insure
                     </td>
                   } @else {
                     <!-- Written by the directive: no space of the template shows next to the line breaks. -->
-                    <td class="reason" [appHyphenBreaks]="movement.reason"></td>
+                    <td class="reason written" [appHyphenBreaks]="movement.reason"></td>
                   }
                   <td class="recorded">
                     {{ movement.recordedBy.name }}, {{ movement.recordedAt | dateTime }}
@@ -179,6 +179,9 @@ const NARROW_ORDER: VersionColumn[] = ['from', 'annualPremium', 'state', 'insure
     }
     .reason {
       min-width: 9rem;
+    }
+    /* The lines that the agent wrote stay. */
+    .written {
       white-space: pre-wrap;
     }
     .recorded {

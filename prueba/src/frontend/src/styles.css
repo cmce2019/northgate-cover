@@ -252,7 +252,7 @@ h2 {
 }
 
 @media (max-width: 599px) {
-  .subtitle {
+  .subtitle:has(+ .shortcuts) {
     margin-bottom: 0.75rem;
   }
 
@@ -272,6 +272,7 @@ h2 {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
+  margin-bottom: 0.25rem;
 }
 
 .page-head {
@@ -360,7 +361,7 @@ main.form-page {
 .summary {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
-  gap: 0.75rem 1rem;
+  gap: 1.25rem 1rem;
   margin: 0;
 }
 
@@ -390,7 +391,7 @@ dd {
 }
 
 .summary .premium {
-  padding-bottom: 1rem;
+  padding-bottom: 1.25rem;
   border-bottom: 1px solid var(--mat-sys-outline-variant);
 }
 
@@ -438,6 +439,16 @@ dd {
   color: var(--app-expired);
   background: var(--app-expired-container);
   border-color: var(--app-expired-border);
+}
+
+/* The arrow of a closed list, as a chevron. */
+.field .mat-mdc-form-field-type-mat-native-select .mat-mdc-form-field-infix::after {
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-top: -0.3rem;
+  border: solid currentcolor;
+  border-width: 0 0.125rem 0.125rem 0;
+  transform: rotate(45deg);
 }
 
 /* A field: its label above the box of Material, its error and hint below, and space before the next one. */
@@ -498,6 +509,7 @@ label {
 .field-error::before,
 .error-mark::before {
   content: '';
+  display: block;
   flex: none;
   width: 1rem;
   height: 1rem;
@@ -604,6 +616,14 @@ app-data-grid.more-after::after {
   margin-top: 1.25rem;
 }
 
+.pager .mat-mdc-button-base.mat-mdc-button-base {
+  --mat-button-outlined-disabled-label-text-color: color-mix(
+    in srgb,
+    var(--app-secondary) 80%,
+    var(--app-card)
+  );
+}
+
 /* On a phone, a button that sends or confirms something uses the whole width. */
 @media (max-width: 599px) {
   .actions.stack {
@@ -706,7 +726,8 @@ dialog::backdrop {
 
 /* The cells of the lists: whole texts, also a name without spaces. */
 .ag-cell {
-  padding-block: 0.875rem;
+  align-content: center;
+  padding-block: 1rem;
   line-height: 1.25rem;
   overflow-wrap: anywhere;
 }
@@ -714,11 +735,21 @@ dialog::backdrop {
 /* On a phone the cells are smaller, so that the first columns are whole without scrolling. */
 app-data-grid.narrow .ag-cell {
   font-size: 0.875rem;
-  --ag-cell-horizontal-padding: 0.625rem;
+  --ag-cell-horizontal-padding: 0.5rem;
 }
 
 app-data-grid.narrow .ag-header-cell {
-  --ag-cell-horizontal-padding: 0.625rem;
+  --ag-cell-horizontal-padding: 0.5rem;
+}
+
+app-data-grid.narrow .ag-cell:first-child,
+app-data-grid.narrow .ag-header-cell:first-child {
+  padding-left: 0.75rem;
+}
+
+app-data-grid.narrow .ag-header-cell-label {
+  align-items: flex-end;
+  padding-bottom: 0.25rem;
 }
 
 app-data-grid.narrow .ag-cell.amount-cell {
@@ -757,6 +788,12 @@ app-data-grid.narrow .status {
 
 .ag-cell a {
   font-weight: 700;
+}
+
+/* A label does not make its row higher than a text does. */
+.ag-cell .status {
+  margin-block: -0.1875rem;
+  vertical-align: top;
 }
 
 .ag-header-cell-label {

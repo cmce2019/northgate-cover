@@ -81,20 +81,20 @@ import type { Policy } from './policies-api';
     .figure {
       grid-column: 1 / -1;
     }
+    /* One height of line, so that the premiums are level. */
     .premium {
       font-size: min(1.75rem, 11vw);
-      line-height: 1.3;
+      line-height: min(3rem, 16vw);
     }
     .premium.now {
       font-size: min(2.5rem, 13vw);
-      line-height: 1.2;
     }
     .insured {
       font-weight: 400;
     }
     .quote {
       display: inline-block;
-      padding-block: 0.25rem;
+      padding-block: 0.5rem 0.25rem;
       font-weight: 400;
     }
     @container (min-width: 34rem) {

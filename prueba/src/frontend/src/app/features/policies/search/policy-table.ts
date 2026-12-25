@@ -32,6 +32,7 @@ export class PolicyTable {
         text: (policy) => policy.number,
         link: (policy) => ['/policies', policy.id],
         first: true,
+        minRem: 7.5,
       },
       { header: 'Business name', text: (policy) => policy.businessName, grow: 2, below: true },
       {
@@ -43,6 +44,7 @@ export class PolicyTable {
         text: (policy) => STATUS_TEXTS[policy.status],
         tone: (policy) => STATUS_TONES[policy.status],
         first: true,
+        minRem: 6.375,
       },
       { header: 'Term start', text: (policy) => formatDay(policy.termStart) },
       { header: 'Term end', text: (policy) => formatDay(policy.termEnd), first: true },
