@@ -1,11 +1,12 @@
 import {expect, test, type Page} from '@playwright/test';
 import {CancelForm} from '../policies/cancellations';
 import {issueButton} from '../policies/policies';
-import {day, detail, QuoteForm} from '../quotes/quotes';
+import {expectFigure, IN_FORCE} from '../policies/summary';
+import {day, detail, QuoteForm, titleStatus} from '../quotes/quotes';
 import {measure} from './measure';
 import {
-  dataRows, doubleText, grid, header, LIST_OF_QUOTES, LISTS, LONG_NAME, NEW_QUOTE, openList, openView, PHONE, SEARCH, settled, SIZES,
-  VIEWS,
+  dataRows, doubleText, grid, header, LIST_OF_QUOTES, LISTS, LONG_NAME, NEW_QUOTE, openList, openView, PHONE, phoneColumns, SEARCH,
+  settled, SIZES, VIEWS,
 } from './pages';
 
 const NOTHING_LOST = {sideways: 0, hidden: [], overlaps: [], scrolled: []};
@@ -77,7 +78,13 @@ for (const list of LISTS) {
       for (const size of SIZES) {
         await page.setViewportSize(size);
         await settled(page);
-        await expect(grid(page).getByRole('columnheader')).toHaveCount(list.columns.length);
+        const headings = grid(page).getByRole('columnheader');
+        if (text === 100) {
+          await expect(headings).toHaveCount(size === PHONE ? phoneColumns(list).length : list.columns.length);
+        } else {
+          // With the text at 200% a wider window can also be narrow for the grid.
+          await expect.poll(() => headings.count()).toBeGreaterThanOrEqual(phoneColumns(list).length);
+        }
         cut[size.width] = await cutHeadings(page);
       }
       expect(cut).toEqual({360: [], 768: [], 1280: []});
@@ -177,12 +184,12 @@ test('S18_AC4 on a phone an agent creates a quote, issues it, endorses the polic
 
   const policy = new CancelForm(page);
   await expect(page).toHaveURL(/\/policies\/[0-9a-f-]{36}$/);
-  await expect(detail(page, 'Status')).toHaveText('Active');
+  await expect(titleStatus(page)).toHaveText('Active');
   await expectFits();
   await policy.endorsement.fill('600000.00', day(0), 'More stock');
   await policy.endorsement.endorse.click();
   await expect(policy.endorsement.saved).toBeVisible();
-  await expect(detail(page, 'Annual premium')).toHaveText('€1,386.00');
+  await expectFigure(page, IN_FORCE, '€1,386.00', '€600,000.00');
   await expectFits();
 
   await policy.fill(day(1), 'Shop closed');
@@ -191,6 +198,6 @@ test('S18_AC4 on a phone an agent creates a quote, issues it, endorses the polic
   expect(await measure(page, {inside: 'dialog[open]'})).toEqual(NOTHING_LOST);
   await policy.confirm.click();
   await expect(policy.saved).toBeVisible();
-  await expect(detail(page, 'Status')).toHaveText('Cancelled');
+  await expect(titleStatus(page)).toHaveText('Cancelled');
   await expectFits();
 });

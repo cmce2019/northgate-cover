@@ -82,24 +82,54 @@ describe('PolicyPage', () => {
     return { page, answer, details, retry };
   }
 
-  it('R02_AC1_shows_the_policy_with_the_amounts_of_its_newest_version', () => {
+  it('R02_AC1_shows_the_policy_with_its_term_and_its_quote', () => {
     const { answer, details, page } = render();
 
     answer(POLICY);
 
     expect(page().querySelector('h1')?.textContent?.trim()).toBe('Policy NC-000123');
     expect(details()).toEqual({
-      'Business name': 'Corner Shop',
-      'Business type': 'Retail shop',
-      Status: 'Active',
       'Term start': '23 Dec 2026',
       'Term end': '22 Dec 2027',
-      'Insured value': '€600,000.00',
-      'Annual premium': '€1,386.00',
       'Premium in force': 'None.',
       Quote: 'Open quote',
     });
     expect(page().querySelector('a[href="/quotes/q1"]')).not.toBeNull();
+  });
+
+  it('S22_AC3_puts_the_status_next_to_the_title_and_the_business_below_it', () => {
+    const { answer, page } = render();
+
+    answer(POLICY);
+
+    expect(page().querySelector('.title h1 + app-status-label')?.textContent?.trim()).toBe(
+      'Active',
+    );
+    expect(page().querySelector('.subtitle')?.textContent?.trim()).toBe('Corner Shop, retail shop');
+    expect(page().querySelector('a[href="/policies"]')?.textContent?.trim()).toBe(
+      'Back to policies',
+    );
+  });
+
+  it('S22_AC8_leads_to_both_forms_of_an_active_policy_and_puts_the_focus_on_their_heading', () => {
+    const { answer, page } = render();
+    answer(POLICY);
+    document.body.append(page());
+
+    const links = Array.from(page().querySelectorAll<HTMLAnchorElement>('.shortcuts a'));
+    expect(links.map((link) => link.textContent?.trim())).toEqual(['Endorse', 'Cancel policy']);
+    links[1].click();
+
+    expect(document.activeElement?.id).toBe('cancel-heading');
+    document.body.replaceChildren();
+  });
+
+  // Chromium writes in the console when such an element arrives while something else has the focus.
+  it('S18_AC6_puts_no_autofocus_in_the_page', () => {
+    const { answer, page } = render();
+    answer(POLICY);
+
+    expect(page().querySelector('[autofocus]')).toBeNull();
   });
 
   it('R02_AC1_offers_a_new_quote_and_no_retry_for_an_unknown_policy', () => {
@@ -133,13 +163,13 @@ describe('PolicyPage', () => {
   });
 
   it('R02_AC1_asks_again_after_a_failure', () => {
-    const { answer, retry, details } = render();
+    const { answer, retry, page } = render();
     answer({ code: 'SERVICE_UNAVAILABLE' }, 503);
 
     retry()?.click();
     answer(POLICY);
 
-    expect(details()['Status']).toBe('Active');
+    expect(page().querySelector('.title app-status-label')?.textContent?.trim()).toBe('Active');
   });
 });
 
@@ -215,10 +245,14 @@ describe('PolicyPage endorsing', () => {
     const text = (selector: string) => page().querySelector(selector)?.textContent?.trim();
     const headings = () =>
       Array.from(page().querySelectorAll('h2'), (heading) => heading.textContent?.trim());
+    /** The type, date and amount of the last row of the movements. */
     const latest = () =>
-      Array.from(page().querySelectorAll('dt'))
-        .find((term) => term.textContent?.trim() === 'Latest movement')
-        ?.nextElementSibling?.textContent?.trim();
+      Array.from(
+        page().querySelectorAll(
+          'table[aria-labelledby=movements-heading] tbody tr:last-child td:nth-child(-n + 3)',
+        ),
+        (cell) => cell.textContent?.trim(),
+      ).join(', ');
     const values = () => ['insuredValue', 'effectiveDate', 'reason'].map((id) => field(id).value);
     const hint = (id: string) => text(`#${id}-hint`)?.replace(/\s+/g, ' ');
     return {
@@ -429,25 +463,24 @@ describe('PolicyPage endorsing', () => {
     versions: [POLICY.versions[0], { ...POLICY.versions[1], state: 'REVERSED' }],
   };
 
-  it('R04_AC1_shows_the_date_of_the_cancellation_after_the_status', () => {
+  it('R04_AC1_shows_the_date_of_the_cancellation_after_the_quote', () => {
     const terms = Array.from(open(CANCELLED).page().querySelectorAll('dt'), (term) =>
       term.textContent?.trim(),
     );
 
-    expect(terms[terms.indexOf('Status') + 1]).toBe('Cancelled from');
+    expect(terms[terms.indexOf('Quote') + 1]).toBe('Cancelled from');
   });
 
   it('R04_AC1_shows_no_date_of_a_cancellation_for_a_policy_without_one', () => {
     expect(open().page().textContent).not.toContain('Cancelled from');
   });
 
-  it('R04_AC7_shows_the_values_of_the_newest_version_that_is_not_reversed', () => {
+  it('R04_AC7_shows_no_value_of_a_reversed_version_in_the_summary', () => {
     const { page } = open(CANCELLED);
-    // The terms only: the table of the versions keeps the values of a reversed one.
+    // The summary only: the table of the versions keeps the values of a reversed one.
     const terms = page().querySelector('app-policy-details')?.textContent;
 
-    expect(terms).toContain('€300,000.00');
-    expect(terms).toContain('€630.00');
+    expect(terms).toContain('Term end');
     expect(terms).not.toContain('€600,000.00');
     expect(terms).not.toContain('€1,386.00');
   });

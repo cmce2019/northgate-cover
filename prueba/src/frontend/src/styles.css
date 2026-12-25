@@ -24,16 +24,55 @@ html {
   --mat-sys-title-medium-font: var(--app-font);
   --mat-sys-title-small-font: var(--app-font);
 
-  --app-positive: #0b5323;
-  --app-positive-container: #d5efda;
-  --app-waiting: #6b4500;
-  --app-waiting-container: #ffe7ad;
-  --app-negative: #93000a;
-  --app-negative-container: #ffdad6;
-  --app-neutral: #3a3d45;
-  --app-neutral-container: #e3e2e6;
-  --app-done: #00458f;
-  --app-done-container: #d7e3ff;
+  /* The measures of S22. Components use these variables and have no colour of their own. */
+  --app-page: #f4f4f9;
+  --app-text: #1a1b1f;
+  --app-secondary: #44474e;
+  --app-header: #002f65;
+  --app-on-header: #ffffff;
+  --app-logo: #a9c7ff;
+  --app-card: #ffffff;
+  --app-card-border: #d5d6de;
+  --app-main: #005cbb;
+  --app-danger: #ba1a1a;
+  --app-field: #74777f;
+  --app-table-header: #f0f1f7;
+
+  /* One tone for each kind of status label. */
+  --app-active: #00458f;
+  --app-active-container: #d7e3ff;
+  --app-active-border: #a9c0ee;
+  --app-ready: #0b3d22;
+  --app-ready-container: #dff3e6;
+  --app-ready-border: #86bf9b;
+  --app-waiting: #4a3500;
+  --app-waiting-container: #ffdf9b;
+  --app-waiting-border: #d9ae4e;
+  --app-rejected: #8c0009;
+  --app-rejected-container: #ffdad6;
+  --app-rejected-border: #e9a59e;
+  --app-cancelled: #3a3c42;
+  --app-cancelled-container: #e3e2e6;
+  --app-cancelled-border: #b9bac1;
+  --app-expired: #44474e;
+  --app-expired-container: #ffffff;
+  --app-expired-border: #74777f;
+
+  /* The boxes that explain: why a quote needs a review, and which fields are wrong. */
+  --app-reasons-container: #fff3d6;
+  --app-errors: #6b0f0f;
+  --app-errors-container: #ffedea;
+
+  --mat-sys-primary: var(--app-main);
+  --mat-sys-error: var(--app-danger);
+  --mat-sys-surface: var(--app-page);
+  --mat-sys-on-surface: var(--app-text);
+  --mat-sys-on-surface-variant: var(--app-secondary);
+  --mat-sys-surface-container-lowest: var(--app-card);
+  --mat-sys-surface-container: var(--app-table-header);
+  --mat-sys-surface-container-low: var(--app-page);
+  --mat-sys-outline: var(--app-field);
+  --mat-sys-outline-variant: var(--app-card-border);
 }
 
 body {
@@ -49,64 +88,120 @@ a {
   color: var(--mat-sys-primary);
 }
 
-/* Header and content share the same maximum width. */
-header {
-  background: var(--mat-sys-surface-container-lowest);
-  border-bottom: 1px solid var(--mat-sys-outline-variant);
+/* The margin at the side of the header and the content, less with a large text on a narrow screen. */
+:root {
+  --page-margin: min(1rem, 4.5vw);
 }
 
+/* Header and content share the same maximum width, with the margin inside. */
 header .bar,
 main,
 footer {
   box-sizing: border-box;
-  max-width: 72rem;
+  max-width: 75rem;
   margin-inline: auto;
-  /* Less on a narrow screen with a large text, to leave room for the content. */
-  padding: 0 min(1rem, 4vw);
+  padding-inline: var(--page-margin);
+}
+
+header {
+  background: var(--app-header);
+  color: var(--app-on-header);
 }
 
 header .bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  column-gap: 1.5rem;
-  padding-block: 0.25rem;
+  column-gap: 1.25rem;
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  min-height: 3.5rem;
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   font-weight: 700;
+}
+
+.brand svg {
+  flex: none;
+  width: 1.625rem;
+  height: 1.625rem;
+  fill: var(--app-logo);
 }
 
 nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
 }
 
 nav a {
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  min-height: 2.75rem;
+  min-height: 3.5rem;
   /* Less on a narrow screen, so that the links stay in one row also with a large text. */
-  padding: 0 min(0.75rem, 3vw);
-  border-block: 0.1875rem solid transparent;
-  color: var(--mat-sys-on-surface-variant);
-  font-weight: 500;
+  padding: 0 min(0.875rem, 4vw);
+  border-block: 0.25rem solid transparent;
+  color: var(--app-on-header);
+  font-weight: 400;
   text-decoration: none;
 }
 
 nav a[aria-current='page'] {
-  border-bottom-color: var(--mat-sys-primary);
-  color: var(--mat-sys-primary);
-  font-weight: 700;
+  border-bottom-color: var(--app-on-header);
+  font-weight: 600;
+}
+
+header a:focus-visible {
+  outline-color: var(--app-on-header);
+  outline-offset: -0.25rem;
+}
+
+.agent {
+  min-width: 0;
+  margin: 0 0 0 auto;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 
 main {
-  padding-block: 1rem;
+  padding-block: 1.25rem 1rem;
+}
+
+/* On a phone the links have a row of their own, and the name of the agent stays next to the one of the application. */
+@media (max-width: 599px) {
+  .agent {
+    order: 1;
+  }
+
+  nav {
+    order: 2;
+    width: 100%;
+    margin-inline: calc(-1 * min(0.875rem, 4vw));
+  }
+
+  .agent .working {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 600px) {
+  :root {
+    --page-margin: min(1.5rem, 4.5vw);
+  }
+
+  main {
+    padding-top: 2rem;
+  }
 }
 
 footer {
@@ -114,16 +209,73 @@ footer {
   font-size: 0.875rem;
 }
 
+/* The sizes are limited by the window, so that a large text does not break a word or an amount. */
 h1 {
   margin: 0 0 1rem;
-  font-size: 1.75rem;
+  font-size: min(1.875rem, 13vw);
   line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+@media (min-width: 600px) {
+  h1 {
+    font-size: min(2rem, 14vw);
+  }
 }
 
 h2 {
-  margin: 0 0 0.75rem;
+  margin: 0 0 1rem;
   font-size: 1.25rem;
   line-height: 1.3;
+}
+
+/* The title of a quote or policy: its status next to it, and the business below. */
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.875rem;
+  margin-bottom: 0.25rem;
+}
+
+.title h1 {
+  min-width: 0;
+  margin: 0;
+}
+
+.subtitle {
+  margin: 0 0 1.25rem;
+  font-size: 1.125rem;
+}
+
+/* Only on a phone: elsewhere the forms are next to the tables, or close. */
+.shortcuts {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .subtitle:has(+ .shortcuts) {
+    margin-bottom: 0.75rem;
+  }
+
+  .shortcuts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .mat-mdc-button-base.mat-mdc-button-base.shortcut {
+    flex: 1 1 8rem;
+    --mat-button-outlined-outline-color: var(--app-field);
+  }
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-bottom: 0.25rem;
 }
 
 .page-head {
@@ -132,7 +284,7 @@ h2 {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 1rem;
+  margin-bottom: 1.25rem;
 }
 
 .page-head h1 {
@@ -141,16 +293,19 @@ h2 {
 
 .card {
   display: block;
+  box-sizing: border-box;
   min-width: 0;
-  margin-bottom: 1rem;
-  padding: min(1rem, 4vw);
+  margin-bottom: 1.25rem;
+  /* Less with a large text on a phone: it would cut the text of an empty date field. */
+  padding: min(1.25rem, 5.6vw);
   background: var(--mat-sys-surface-container-lowest);
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 0.75rem;
 }
 
-.narrow-page {
-  max-width: 34rem;
+/* The form of a new quote is narrower than the other pages. */
+main.form-page {
+  max-width: 55rem;
 }
 
 /*
@@ -164,7 +319,7 @@ h2 {
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  column-gap: 1rem;
+  column-gap: 1.25rem;
   align-items: start;
 }
 
@@ -176,26 +331,40 @@ h2 {
   grid-column: 1 / -1;
 }
 
+/* The tables of a policy stay whole: its forms go beside them only when both fit. */
+@container (min-width: 68rem) {
+  .columns.beside-tables {
+    grid-template-columns: minmax(0, 1fr) 18.75rem;
+  }
+}
+
+/* Each status of a quote has its panel next to the summary. */
 @media (min-width: 768px) {
   @container (min-width: 40rem) {
-    .columns {
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    .columns.quote-columns {
+      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    }
+
+    .columns.quote-columns > :only-child {
+      grid-column: 1 / -1;
     }
   }
 }
 
-/* The tables of a policy stay whole: its forms go beside them only when both fit. */
-@container (max-width: 67.99rem) {
-  .columns.beside-tables {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.card.roomy {
+  padding: min(1.5rem, 6.7vw);
+}
+
+.note {
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
 }
 
 /* Terms and values of a quote or policy. */
 .summary {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
-  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  gap: 1.25rem;
   margin: 0;
 }
 
@@ -210,57 +379,87 @@ h2 {
 dt {
   color: var(--mat-sys-on-surface-variant);
   font-size: 0.875rem;
+  line-height: 1.1875rem;
 }
 
 dd {
   margin: 0;
-  font-weight: 500;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 /* The largest number of the page. Limited by the screen, so that a large text does not break the amount. */
 .summary .premium dd {
-  font-size: min(2rem, 11vw);
+  font-size: min(2.75rem, 13vw);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
+}
+
+.summary .premium {
+  margin-bottom: 0.125rem;
+  padding-bottom: 1.375rem;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
 }
 
 .status {
   display: inline-block;
-  padding: 0 0.5rem;
+  padding: 0.125rem 0.625rem;
   border: 1px solid;
-  border-radius: 0.75rem;
+  border-radius: 0.875rem;
   font-size: 0.875rem;
   font-weight: 600;
-  line-height: 1.25rem;
+  line-height: 1.3125rem;
 }
 
-.status[data-tone='positive'] {
-  color: var(--app-positive);
-  background: var(--app-positive-container);
+.status[data-tone='active'] {
+  color: var(--app-active);
+  background: var(--app-active-container);
+  border-color: var(--app-active-border);
+}
+
+.status[data-tone='ready'] {
+  color: var(--app-ready);
+  background: var(--app-ready-container);
+  border-color: var(--app-ready-border);
 }
 
 .status[data-tone='waiting'] {
   color: var(--app-waiting);
   background: var(--app-waiting-container);
+  border-color: var(--app-waiting-border);
 }
 
-.status[data-tone='negative'] {
-  color: var(--app-negative);
-  background: var(--app-negative-container);
+.status[data-tone='rejected'] {
+  color: var(--app-rejected);
+  background: var(--app-rejected-container);
+  border-color: var(--app-rejected-border);
 }
 
-.status[data-tone='neutral'] {
-  color: var(--app-neutral);
-  background: var(--app-neutral-container);
+.status[data-tone='cancelled'] {
+  color: var(--app-cancelled);
+  background: var(--app-cancelled-container);
+  border-color: var(--app-cancelled-border);
 }
 
-.status[data-tone='done'] {
-  color: var(--app-done);
-  background: var(--app-done-container);
+.status[data-tone='expired'] {
+  color: var(--app-expired);
+  background: var(--app-expired-container);
+  border-color: var(--app-expired-border);
 }
 
-/* A field: its label above the box of Material, its hint and error below, and space before the next one. */
+/* The arrow of a closed list, as a chevron. */
+.field .mat-mdc-form-field-type-mat-native-select .mat-mdc-form-field-infix::after {
+  right: 0.125rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: -0.4375rem;
+  border: solid currentcolor;
+  border-width: 0 0.125rem 0.125rem 0;
+  transform: rotate(45deg);
+}
+
+/* A field: its label above the box of Material, its error and hint below, and space before the next one. */
 .field {
   min-width: 0;
   margin: 0 0 1.25rem;
@@ -268,18 +467,38 @@ dd {
 
 label {
   display: block;
-  margin-bottom: 0.25rem;
-  font-weight: 500;
+  margin-bottom: 0.375rem;
+  font-weight: 600;
 }
 
 .field .mat-mdc-form-field {
   width: 100%;
+  --mat-form-field-container-height: 3rem;
+  --mat-form-field-container-vertical-padding: 0.75rem;
+  --mat-form-field-container-text-size: 1rem;
+  --mat-form-field-container-text-line-height: 1.5rem;
+  --mat-form-field-container-text-tracking: 0;
+  --mat-form-field-outlined-container-shape: 0.375rem;
+  --mat-form-field-outlined-outline-color: var(--app-field);
+  --mat-form-field-outlined-error-outline-color: var(--app-danger);
+  --mat-form-field-outlined-error-hover-outline-color: var(--app-danger);
+  --mat-form-field-outlined-error-focus-outline-color: var(--app-danger);
+}
+
+.field .mat-mdc-form-field.mat-form-field-invalid {
+  --mat-form-field-outlined-outline-width: 2px;
+}
+
+/* The red border of a wrong field is there with and without the focus, so the focus needs a mark of its own. */
+.field .mat-form-field-invalid.mat-focused .mat-mdc-text-field-wrapper {
+  outline: 0.1875rem solid var(--mat-sys-primary);
+  outline-offset: 0.125rem;
 }
 
 .hint,
 .field-error {
   display: block;
-  margin-top: 0.25rem;
+  margin-top: 0.375rem;
   font-size: 0.875rem;
 }
 
@@ -288,7 +507,26 @@ label {
 }
 
 .field-error {
+  display: flex;
+  gap: 0.5rem;
   color: var(--mat-sys-error);
+  font-weight: 600;
+}
+
+/* The mark of an error. Drawn, so that it adds nothing to the text that describes a field. */
+.field-error::before,
+.error-mark::before {
+  content: '';
+  display: block;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.125rem;
+  border-radius: 50%;
+  background:
+    linear-gradient(var(--app-card), var(--app-card)) center 0.1875rem / 0.125rem 0.375rem no-repeat,
+    linear-gradient(var(--app-card), var(--app-card)) center 0.6875rem / 0.125rem 0.125rem no-repeat,
+    var(--app-danger);
 }
 
 /*
@@ -353,15 +591,29 @@ app-data-grid.more-after::after {
   border-radius: 0 0.5rem 0.5rem 0;
 }
 
+/* The filters of a list, in a card above it. */
 .filters {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 1rem;
+  gap: 1rem;
+}
+
+.card.filters {
+  padding: 1rem min(1rem, 4.5vw);
 }
 
 .filters .field {
-  flex: 0 1 20rem;
-  margin-bottom: 1rem;
+  flex: 0 1 22.5rem;
+  margin: 0;
+}
+
+/* The width of the status next to the search, as in the picture. */
+.filters .field.search ~ .field {
+  flex-basis: 21.5625rem;
+}
+
+.filters .field.search {
+  flex: 1 1 22.5rem;
 }
 
 .actions,
@@ -373,12 +625,46 @@ app-data-grid.more-after::after {
 }
 
 .pager {
+  gap: 1rem;
   justify-content: center;
-  margin-top: 1rem;
+  margin-top: 1.25rem;
+}
+
+.pager .mat-mdc-button-base.mat-mdc-button-base {
+  --mat-button-outlined-disabled-label-text-color: color-mix(
+    in srgb,
+    var(--app-secondary) 80%,
+    var(--app-card)
+  );
+}
+
+/* On a phone, a button that sends or confirms something uses the whole width. */
+@media (max-width: 599px) {
+  .actions.stack {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 /* Twice the class, to win over the fixed height of Material. */
 .mat-mdc-button-base.mat-mdc-button-base {
+  --mat-button-filled-container-shape: 999px;
+  --mat-button-outlined-container-shape: 999px;
+  --mat-button-text-container-shape: 999px;
+  --mat-button-filled-label-text-size: 1rem;
+  --mat-button-outlined-label-text-size: 1rem;
+  --mat-button-text-label-text-size: 1rem;
+  --mat-button-filled-label-text-weight: 600;
+  --mat-button-outlined-label-text-weight: 600;
+  --mat-button-text-label-text-weight: 600;
+  --mat-button-filled-label-text-tracking: 0;
+  --mat-button-outlined-label-text-tracking: 0;
+  --mat-button-text-label-text-tracking: 0;
+  --mat-button-outlined-outline-color: var(--app-card-border);
+  --mat-button-outlined-disabled-outline-color: var(--app-card-border);
+  /* From the edge to the text, border included. */
+  --app-button-edge: min(1.4375rem, 6.4vw);
+  padding-inline: var(--app-button-edge);
   box-sizing: border-box;
   height: auto;
   min-height: 2.75rem;
@@ -396,8 +682,18 @@ button:focus-visible,
   outline-offset: 0.125rem;
 }
 
+.mat-mdc-outlined-button.mat-mdc-button-base {
+  padding-inline: calc(var(--app-button-edge) - 1px);
+  background-color: var(--app-card);
+}
+
+.mat-mdc-button-base.mat-mdc-button-base.block {
+  width: 100%;
+}
+
 /* An action that undoes or refuses something. */
 .mat-mdc-button-base.mat-mdc-button-base.danger {
+  --mat-button-outlined-outline-color: var(--app-danger);
   color: var(--mat-sys-error);
 }
 
@@ -421,8 +717,8 @@ app-error-alert p {
 }
 
 .saved {
-  color: var(--app-positive);
-  background: var(--app-positive-container);
+  color: var(--app-ready);
+  background: var(--app-ready-container);
 }
 
 dialog {
@@ -447,9 +743,90 @@ dialog::backdrop {
 
 /* The cells of the lists: whole texts, also a name without spaces. */
 .ag-cell {
-  padding-block: 0.625rem;
+  align-content: center;
+  padding-block: 0.8125rem;
   line-height: 1.25rem;
   overflow-wrap: anywhere;
+}
+
+/* On a phone the cells are smaller, so that the first columns are whole without scrolling. */
+app-data-grid.narrow .ag-cell {
+  font-size: 0.875rem;
+  line-height: 1.1875rem;
+  padding-block: 0.6875rem;
+  --ag-cell-horizontal-padding: 0.5rem;
+}
+
+app-data-grid.narrow .ag-header-cell {
+  --ag-cell-horizontal-padding: 0.5rem;
+}
+
+app-data-grid.narrow .ag-cell:first-child,
+app-data-grid.narrow .ag-header-cell:first-child {
+  padding-left: 0.75rem;
+}
+
+app-data-grid.narrow .ag-header-cell-label {
+  align-items: flex-end;
+  padding-bottom: 0.25rem;
+}
+
+app-data-grid.narrow .ag-cell.amount-cell {
+  font-size: 0.9375rem;
+  padding-inline: 0.375rem;
+}
+
+app-data-grid.narrow .ag-header-cell.amount-header {
+  padding-inline: 0.375rem;
+}
+
+app-data-grid.narrow .ag-cell a {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+app-quote-table app-data-grid.narrow .ag-cell a {
+  font-size: 0.9375rem;
+  line-height: 1.40625rem;
+}
+
+app-quote-table app-data-grid.narrow .status {
+  line-height: 1.1875rem;
+}
+
+/*
+ * The places of the columns of a list on a phone, as in the pictures: the status of a quote starts a little further right
+ * than its cell would put it, unless a long premium needs the room.
+ */
+app-quote-table.long-premium app-data-grid.narrow .ag-cell:first-child {
+  padding-right: 0.25rem;
+}
+
+app-data-grid.narrow .ag-cell:has(.status) {
+  padding-right: 0.25rem;
+}
+
+app-quote-table app-data-grid.narrow .ag-cell:has(.status),
+app-quote-table app-data-grid.narrow .ag-header-cell:nth-child(3) {
+  padding-inline: 0.75rem 0.5rem;
+}
+
+app-quote-table.long-premium app-data-grid.narrow .ag-cell:has(.status),
+app-quote-table.long-premium app-data-grid.narrow .ag-header-cell:nth-child(3) {
+  padding-inline: 0.25rem;
+}
+
+/* What is to the side of a list or table with the layout of a phone, and never from 768 px. */
+.swipe {
+  margin: 0 0 1.25rem;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+}
+
+@media (min-width: 768px) {
+  .swipe {
+    display: none;
+  }
 }
 
 .ag-cell:focus {
@@ -461,15 +838,30 @@ dialog::backdrop {
   font-weight: 600;
 }
 
+/* Without the room that a line of text leaves below an inline box, so a label is as high as its own lines. */
+app-status-cell {
+  display: flex;
+}
+
+app-status-label {
+  display: flex;
+}
+
 .ag-header-cell-label {
   overflow-wrap: break-word;
 }
 
 .amount-cell {
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .amount-header .ag-header-cell-label {
   justify-content: flex-end;
   text-align: right;
+}
+
+/* The headings of the other columns of a policy start further right on a phone, as in the picture. */
+app-policy-table app-data-grid.narrow .ag-header-cell:not(:first-child) {
+  --ag-cell-horizontal-padding: 0.75rem;
 }

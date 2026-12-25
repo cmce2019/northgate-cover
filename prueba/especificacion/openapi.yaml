@@ -41,6 +41,24 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
 
+  /agent:
+    get:
+      tags: [system]
+      operationId: getCurrentAgent
+      summary: Tell who is working, for the header of the page (S22)
+      responses:
+        '200':
+          description: The configured agent
+          headers:
+            X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}
+            Cache-Control:
+              schema: {type: string, const: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Agent'}
+              example: {id: agent-a, name: Agent A}
+        default: {$ref: '#/components/responses/Problem'}
+
   /reference-data:
     get:
       tags: [quotes]
