@@ -51,7 +51,7 @@ const SHOWN_AROUND_PX = 8;
             }
             <div class="money">
               <p class="label">{{ question.label }}</p>
-              <p class="amount" [style.--characters]="question.amount.length">
+              <p class="amount" [style.--characters]="widthInCharacters(question.amount)">
                 {{ question.amount }}
               </p>
               <p class="below">{{ question.below }}</p>
@@ -159,6 +159,11 @@ export class ChangeQuestion {
       this.markMore();
     });
     inject(DestroyRef).onDestroy(() => this.sizes?.disconnect());
+  }
+
+  /** How wide an amount is, in characters: a comma and a point take about half the room of the others. */
+  protected widthInCharacters(amount: string): number {
+    return amount.length - (amount.match(/[.,]/g)?.length ?? 0) / 2;
   }
 
   /**

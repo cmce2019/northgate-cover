@@ -87,7 +87,7 @@ app-error-alert {
 }
 
 /*
- * One line: the amount follows the width of its box and the number of its characters, each at most 0.65 as wide as it is
+ * One line: the amount follows the width of its box and the number of its characters, each at most 0.65 times as wide as it is
  * high.
  */
 .amount {
