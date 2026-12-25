@@ -1,4 +1,4 @@
-import { focusInPlace, keepPlace } from './page-place';
+import { bringIntoSight, focusInPlace, keepPlace } from './page-place';
 
 describe('keepPlace', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -109,4 +109,44 @@ describe('focusInPlace', () => {
     expect(around.scrollIntoView.mock.calls).toEqual([[{ block, behavior: 'instant' }]]);
     root.removeAttribute('style');
   });
+});
+
+describe('bringIntoSight', () => {
+  function alert(top: number) {
+    const element = document.createElement('p');
+    const focus = vi.fn();
+    const scrollIntoView = vi.fn();
+    element.getBoundingClientRect = () => ({ top, bottom: top + 40, height: 40 }) as DOMRect;
+    element.focus = focus;
+    element.scrollIntoView = scrollIntoView;
+    return { element, focus, scrollIntoView };
+  }
+
+  beforeEach(() => vi.stubGlobal('innerHeight', 640));
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([0, 300, 600])(
+    'S28_AC2_does_not_scroll_to_an_alert_in_sight_with_its_top_at_%ipx',
+    (top) => {
+      const seen = alert(top);
+
+      bringIntoSight(seen.element);
+
+      expect(seen.scrollIntoView).not.toHaveBeenCalled();
+      expect(seen.focus).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([-298, -20, 620])(
+    'S28_AC1_scrolls_to_an_alert_with_its_top_at_%ipx_and_gives_it_no_focus',
+    (top) => {
+      const out = alert(top);
+
+      bringIntoSight(out.element);
+
+      expect(out.scrollIntoView.mock.calls).toEqual([[{ block: 'nearest', behavior: 'instant' }]]);
+      expect(out.focus).not.toHaveBeenCalled();
+    },
+  );
 });

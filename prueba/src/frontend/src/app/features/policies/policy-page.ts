@@ -42,7 +42,7 @@ import {
   type QuestionContent,
 } from './change-texts';
 import { EndorseForm } from './endorse-form';
-import { focusInPlace } from './page-place';
+import { bringIntoSight, focusInPlace } from './page-place';
 import {
   PoliciesApi,
   type CancellationInput,
@@ -90,6 +90,8 @@ interface Data {
 const RELOAD_OFFERED = ['POLICY_CHANGED', 'CONCURRENT_CHANGE', 'IDEMPOTENCY_KEY_REUSED'];
 /** After these errors the policy is no longer what the page shows. */
 const POLICY_OVER = ['POLICY_CANCELLED', 'POLICY_EXPIRED'];
+
+const FORMS: Record<Change, string> = { endorse: 'app-endorse-form', cancel: 'app-cancel-form' };
 
 /** To each form, which on a phone is far below. */
 const SHORTCUTS = [
@@ -394,7 +396,10 @@ export class PolicyPage {
           this.failure.set(undefined);
           this.reloadOffered.set(false);
         },
-        error: (failure: unknown) => this.failure.set({ error: toApiError(failure) }),
+        error: (failure: unknown) => {
+          this.failure.set({ error: toApiError(failure) });
+          this.showAlert();
+        },
       });
   }
 
@@ -430,12 +435,35 @@ export class PolicyPage {
     this.saving.set(false);
     this.failure.set({ error, from, unsure });
     this.reloadOffered.set(RELOAD_OFFERED.includes(error.code ?? ''));
+    // The question opens again with an error after which the change may be saved.
+    if (!unsure) {
+      this.showAlert(from);
+    }
     if (POLICY_OVER.includes(error.code ?? '')) {
       // The message stays. Without an answer, the page shows what it had.
       this.answered(this.api.get(id))
         .pipe(takeUntil(this.pressed))
         .subscribe({ next: (current) => this.show(current), error: () => undefined });
     }
+  }
+
+  /**
+   * Brings the alert of the page into sight once it is drawn. Not if the form that sent the request has a wrong field:
+   * that field gets the focus and is what has to be in sight. The other form may still show one of an earlier answer.
+   */
+  private showAlert(from?: Change): void {
+    afterNextRender(
+      () => {
+        if (from && this.host.querySelector(`${FORMS[from]} [aria-invalid="true"]`)) {
+          return;
+        }
+        const alert = this.host.querySelector<HTMLElement>('[role="alert"]');
+        if (alert) {
+          bringIntoSight(alert);
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   private show(current: VersionedPolicy): void {
