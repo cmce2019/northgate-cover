@@ -4,6 +4,7 @@ import {appendFileSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {Checkout, execute, ownSlot, type Result} from '../checkout';
 import {header} from '../interface/pages';
+import {hideAgentPasswords} from '../login/own-copy-login';
 import {expectRows, movementsTable} from '../policies/history';
 import {issueButton} from '../policies/policies';
 import {day, expectDetails, detail, QuoteForm} from '../quotes/quotes';
@@ -153,14 +154,14 @@ async function startAsAnotherAgent(): Promise<void> {
   expect(started.code, started.output).toBe(0);
 }
 
-/** Runs what a reader copied, in the root folder of the checkout. */
-function terminal(commands: string): Promise<Result> {
+/** Runs what a reader copied, in the root folder of the checkout. A failure shows the output, so the passwords of the agents are hidden in it. */
+async function terminal(commands: string): Promise<Result> {
   // Another slot would start a copy that nobody removes.
   expect(commands).not.toContain('HARNESS_SLOT');
   const file = join(checkout.tools, 'terminal.sh');
   // This copy has another port: 8080 may be the application of the person who runs the tests.
   writeFileSync(file, `${commands.replace(/\b(localhost|127\.0\.0\.1):8080\b/g, `$1:${PORT}`)}\n`);
-  return execute('/bin/bash', ['-e', file], {cwd: checkout.path, env: environment()});
+  return hideAgentPasswords(checkout.path, await execute('/bin/bash', ['-e', file], {cwd: checkout.path, env: environment()}));
 }
 
 function environment(): NodeJS.ProcessEnv {

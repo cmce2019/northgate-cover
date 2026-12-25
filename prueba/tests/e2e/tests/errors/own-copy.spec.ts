@@ -9,7 +9,7 @@ import { answersOf } from './many-requests';
 import { CLIENT, DISCOVERY, expectDiscovery, login, OIDC, passwordsOf } from '../login/login';
 
 // These tests use up the request limit, and freeze and stop containers, so they start a copy that no other test uses.
-// Slot + 100 and + 200 belong to the tests of run.sh, which can run at the same time.
+// Slot + 100 and + 200 belong to the tests of run.sh, and + 400 to the ones of the README. These files never run at the same time.
 const ROOT = join(__dirname, '../../../../..');
 const SLOT = Number(process.env['HARNESS_SLOT'] ?? '0') + 300;
 const URL_OF_COPY = `http://localhost:${8080 + SLOT}`;
