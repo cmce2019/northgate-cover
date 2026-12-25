@@ -37,11 +37,11 @@ The evidence is the commit history, [`ai-log.md`](prueba/especificacion/ai-log.m
 | Tool and model | For what |
 |---|---|
 | Claude Code | The agents, with the rules, commands, skills and hooks in `.claude/`. A harness (`harness.json`) builds each story in its own worktree |
-| Claude Opus 5.6 | Co-author of the commits of the acceptance tests and evals, and of commits of the specification |
-| Claude Sonnet 5.6 | Co-author of most commits of the application code, and of some of the specification |
+| Claude Opus 5.6 | Co-author of commits of the specification, of the acceptance tests and evals, of the setup in `.claude/` and `AGENTS.md`, of this README, and of some application code: corrections of the page in S23 and the database indexes of S24. Also of a change of `verify.sh` |
+| Claude Sonnet 5.6 | Co-author of most commits of the application code and its unit tests, of commits of the scripts and `compose.yaml`, and of some of the specification |
 | AI reviewers, apart from the agent that built | Review of the specification and of the code, with the running application. The history does not say which model |
 
-Some commits name no model, such as the ones that merge a story and most that start with `Specify`.
+Some commits name no model, such as most that merge a story and most that start with `Specify`.
 
 **Questionnaire:** its rules forbid AI. The history has no evidence either way. *To complete by the person who delivers:* confirm it, and name any AI tool that was used outside this repository.
 
@@ -58,9 +58,9 @@ The full text is [`spec.md`](prueba/especificacion/spec.md). The design is [`hld
 - R01 to R05: quote with its premium, issue once, endorse and cancel with a pro rata amount, and the history of versions and movements.
 - R06: search by business name or policy number, and filter by status.
 - R07: a second agent reviews a quote above a threshold: any type above 1,000,000, a Restaurant or Workshop above 500,000.
-- NFR1 and NFR2: each movement keeps its author, time and reason, and nothing can change it. All errors have one format.
+- NFR1 and NFR2: each movement keeps its author, time and reason. The database rejects a change or removal of it, also from the application; the owner of the database could remove that protection. All errors of the API have one format.
 
-**Assumptions** that change amounts or what an agent can do. `spec.md` has all of them (A1 to A29):
+**Assumptions** that change amounts or what an agent can do. `spec.md` has all of them:
 
 - Amounts are rounded `HALF_UP` to two decimals. A pro rata amount uses the rounded annual premiums and real days, with the effective date included (A1 to A4).
 - A quote whose start date passed cannot be issued (A7). A review is final and does not extend the quote (A24, A25).
@@ -86,11 +86,11 @@ These are the decisions that the repository records. Each [ADR](prueba/especific
 |---|---|
 | One application with modules `quoting`, `policy` and `rating` (ADR-001), one Maven project for each layer (ADR-010) | One team and one database. The compiler checks the direction of the layers, and ArchUnit the limits between modules |
 | PostgreSQL (ADR-002) | It enforces one policy per quote, and a trigger blocks changes to past movements |
-| Direct calls in one transaction (ADR-004) | A quote and its policy are stored together or not at all |
+| Direct calls in one transaction (ADR-004) | A policy is stored and its quote marked as issued together, or neither |
 | Docker Compose as the way to run (ADR-005) | A reviewer needs one command and no cluster |
-| `If-Match` and `Idempotency-Key` on changes | Two agents cannot overwrite each other, and a retry adds nothing |
-| Every rule and amount in the Java domain | The page only shows what the API decides |
-| The backend uses a database user with few permissions | It cannot change the history. See [Observations](#observations) |
+| `If-Match` to endorse and cancel, `Idempotency-Key` to issue, endorse and cancel | Two agents cannot overwrite each other's change of a policy, and a retry of one of these three adds nothing. Creating a quote has no such key |
+| Every business rule and amount in the Java domain | The page only shows what the API decides. The search by status repeats the rule of the status in its query, and a test checks that both agree |
+| The backend uses a database user with few permissions | It cannot change a premium movement, or delete anything. See [Observations](#observations) |
 | OAuth 2.0 with Keycloak (ADR-003), after R01 to R07. Not built yet | The history needs a reliable author, and the client put login out of scope |
 
 *To complete by the person who delivers:* which of these decisions you took yourself. The history does not say it for each one.
@@ -184,13 +184,14 @@ An agent cannot review a quote that they created. Until the login is built, you 
 
 The page `Policies` searches by part of a business name or policy number, and filters by status.
 
-Each change that the API saves leaves one line in its log, with `"event":"transaction"`, the operation, the outcome and the IDs. This shows them:
+Each transaction that tries to change a quote or a policy leaves a line in the log of the API, with `"event":"transaction"`, the operation, the outcome and the IDs. The outcome is `COMMITTED` for a saved change, `ROLLED_BACK` for one that ended before its commit, and `UNKNOWN` when the commit failed, so that it may or may not be stored. A request that is rejected before its transaction starts has no such line.
+
+To see the lines, keep the application running, as either agent, and save a change in it, such as a new quote. Then run this. It does not start or restart anything. Without a running application, or without a line, it says so:
 
 ```sh
-./run.sh
 docker ps --quiet --filter "label=com.docker.compose.project.working_dir=$(pwd -P)" --filter label=com.docker.compose.service=api |
   while read -r container; do docker logs "$container" 2>&1; done |
-  grep '"event":"transaction"' || echo "No change was saved since these containers started"
+  grep '"event":"transaction"' || echo "No line to show: start the application and save a change, then run this again"
 ```
 
 A restart that replaces the containers, such as a change of agent, starts new logs.
@@ -203,7 +204,7 @@ Stop the application and keep its data:
 ./run.sh stop
 ```
 
-Delete its containers, data and images:
+Delete its containers, its data and the images built for it:
 
 ```sh
 ./run.sh reset
@@ -211,7 +212,7 @@ Delete its containers, data and images:
 
 ### Run the tests
 
-This runs everything: architecture, backend, frontend and browser tests. It starts its own copy of the application on port 18080 and removes it at the end. It takes a long time.
+This runs the architecture, backend, frontend and browser tests. It starts its own copy of the application on port 18080 and removes it at the end. It takes a long time.
 
 ```sh
 ./verify.sh
@@ -227,9 +228,9 @@ One part at a time. These have no browser tests:
 
 | Folder | Tests |
 |---|---|
-| `prueba/src/backend/` | Unit and integration tests of the Java code, in the `src/test/` of each project |
-| `prueba/src/frontend/src/` | Unit tests of components and services (`*.spec.ts`) |
-| `prueba/tests/` | Acceptance tests of the API (`backend/`), browser tests (`e2e/`) and checks of the architecture rules (`evals/`) |
+| `prueba/src/backend/` | Unit and integration tests of the Java code, in `src/test/` of the projects that have them. The tests of the database are in `bootstrap` |
+| `prueba/src/frontend/src/` | Unit tests of the Angular code (`*.spec.ts`) |
+| `prueba/tests/` | Acceptance tests of the backend (`backend/com/`), checks of the architecture rules (`backend/architecture/`), tests with Playwright of the pages, the scripts and this README (`e2e/`), and patches that each break an architecture rule, to prove that its check fails (`evals/`). `./verify.sh` does not apply the patches |
 
 ### Git hooks
 
@@ -239,7 +240,7 @@ Activate them once in your clone. They work in every worktree:
 git config core.hooksPath .githooks
 ```
 
-- A commit checks the format of the staged Java and Angular files, and the lint rules of the Angular ones.
+- A commit checks the format of the staged Java and Angular files in `prueba/src/`, and the lint rules of the Angular ones.
 - A push runs `./verify.sh`, and nothing is pushed if it fails.
 
 ### Correct the format
@@ -260,7 +261,7 @@ Known limits of your solution, what you would do with more time, and anything el
 - All users behind one internet address share the limit of 50 requests per second, with short bursts allowed.
 - Search ignores case but not accents.
 - The backend connects to PostgreSQL as `northgate_app`. It owns no table, deletes nothing and cannot change a premium movement. The owner of the database still could.
-- The page to change a policy was found to leave the message of the result out of sight in some cases, above all in WebKit, the engine of Safari. Story S25 is about it. A commit that starts with `S25: ` in the history of `main` means it is corrected.
+- The page to change a policy was found to leave the message of the result out of sight in some cases, above all in WebKit, the engine of Safari. Story S25 is about that page: a commit that starts with `S25: ` in the history of `main` has its correction. The pages of quotes showed the same in WebKit with the text at 200%, and S25 leaves them out.
 - There is no CI, so the checks have run only on the development machine.
 - [`hld.md`](prueba/especificacion/hld.md#accepted-limits-and-risks) lists the other accepted limits.
 
