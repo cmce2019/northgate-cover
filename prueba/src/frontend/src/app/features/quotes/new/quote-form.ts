@@ -115,7 +115,7 @@ const text = () => new FormControl('', { nonNullable: true });
       </div>
       <div class="actions stack">
         <button matButton="filled" type="submit" [disabled]="saving()">Create quote</button>
-        <a matButton routerLink="/policies">Back to policies</a>
+        <a matButton routerLink="/quotes">Back to quotes</a>
       </div>
     </form>
   `,

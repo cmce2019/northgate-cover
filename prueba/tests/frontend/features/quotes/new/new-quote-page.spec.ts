@@ -66,6 +66,14 @@ describe('NewQuotePage', () => {
     expect(document.activeElement).toBe(page.querySelector('#businessType'));
   });
 
+  it('S26_AC3_the_link_next_to_the_button_leads_back_to_the_quotes', async () => {
+    const { page } = await rejected(503, 'SERVICE_UNAVAILABLE', []);
+
+    const link = page.querySelector('.actions a');
+    expect(link?.textContent?.trim()).toBe('Back to quotes');
+    expect(link?.getAttribute('href')).toBe('/quotes');
+  });
+
   it('S22_AC7_keeps_the_alert_of_an_error_without_a_field', async () => {
     const { alerts } = await rejected(503, 'SERVICE_UNAVAILABLE', []);
 
