@@ -43,7 +43,7 @@ const SHOWN_AROUND_PX = 8;
             <h2 id="change-question-title">
               {{ question.kind === 'endorse' ? 'Change' : 'Cancel' }} policy
               <span class="whole">{{ question.number }}</span> from
-              <span class="whole">{{ question.date }}</span>?
+              <span class="whole">{{ question.date }}?</span>
             </h2>
             @if (error(); as error) {
               <app-error-alert [error]="error" />
@@ -132,6 +132,9 @@ export class ChangeQuestion {
   private readonly sizes =
     typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => this.markMore());
 
+  /** How many closes of this class still have their event to come. */
+  private ownCloses = 0;
+
   constructor() {
     afterRenderEffect(() => {
       const dialog = this.dialog().nativeElement;
@@ -139,6 +142,7 @@ export class ChangeQuestion {
       this.sizes?.disconnect();
       if (!first) {
         if (dialog.open) {
+          this.ownCloses++;
           dialog.close();
         }
         return;
@@ -157,9 +161,14 @@ export class ChangeQuestion {
     inject(DestroyRef).onDestroy(() => this.sizes?.disconnect());
   }
 
-  /** Closed by a button or by the browser. After a confirmation there is no content left. */
+  /**
+   * The event of a closed dialog. It can come a frame late, when the question is open again, so the ones of the closes
+   * of this class are counted and left aside. The others are of a button or of the browser.
+   */
   protected closed(): void {
-    if (this.content()) {
+    if (this.ownCloses > 0) {
+      this.ownCloses--;
+    } else {
       this.dismissed.emit(undefined);
     }
   }
