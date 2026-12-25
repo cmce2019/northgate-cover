@@ -20,6 +20,16 @@ export const UNSURE_TEXT = 'The change may already be saved. Trying again never 
 const SHOWN_AROUND_PX = 8;
 
 /**
+ * A modal question takes the scrollbar of the page away, and the page would get wider and move. So the width of the
+ * scrollbar is measured while it is still there, and the styles give its room back to the page. A scrollbar that lies
+ * over the page, or a page without one, gives zero.
+ */
+function keepScrollbarRoom(): void {
+  const root = document.documentElement;
+  root.style.setProperty('--app-scrollbar-room', `${window.innerWidth - root.clientWidth}px`);
+}
+
+/**
  * Asks before a change is saved, and shows its money. A modal `dialog`, so the page behind cannot change while it asks,
  * and Escape closes it. It is open while it has a content, and has nothing in it while it is closed.
  *
@@ -150,6 +160,7 @@ export class ChangeQuestion {
       // Set here: in the template the browser would look for it while the dialog is still closed, and complain.
       first.setAttribute('autofocus', '');
       if (!dialog.open) {
+        keepScrollbarRoom();
         dialog.showModal();
       }
       for (const element of [this.part(), this.inside()]) {
