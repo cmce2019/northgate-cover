@@ -56,6 +56,11 @@ final class PolicyDatabase implements AutoCloseable {
         }
     }
 
+    /** Everything that PostgreSQL has written to its log. */
+    String log() {
+        return container.getLogs();
+    }
+
     /** The number of policies, versions, movements and keys. */
     Map<String, String> totals() {
         return query("""
