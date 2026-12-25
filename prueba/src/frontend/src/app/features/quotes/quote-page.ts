@@ -89,7 +89,9 @@ function unknownIfNotAnId(failure: unknown): Observable<never> {
         }
         @case ('failed') {
           <app-error-alert [error]="page.error" />
-          @if (page.error.code !== 'QUOTE_NOT_FOUND') {
+          @if (page.error.code === 'QUOTE_NOT_FOUND') {
+            <p><a matButton="outlined" routerLink="/quotes/new">New quote</a></p>
+          } @else {
             <button matButton="outlined" type="button" (click)="retry.next()">Try again</button>
           }
         }
@@ -145,7 +147,6 @@ function unknownIfNotAnId(failure: unknown): Observable<never> {
           </div>
         }
       }
-      <p><a matButton="outlined" routerLink="/quotes/new">New quote</a></p>
     </main>
   `,
 })

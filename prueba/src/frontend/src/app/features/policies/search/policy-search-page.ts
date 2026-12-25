@@ -41,7 +41,7 @@ interface Data {
     <main>
       <div class="page-head">
         <h1>Policies</h1>
-        <a matButton="filled" routerLink="/quotes/new">New quote</a>
+        <a matButton="outlined" routerLink="/quotes/new">New quote</a>
       </div>
       @let status = asked().status;
       <div class="filters card">

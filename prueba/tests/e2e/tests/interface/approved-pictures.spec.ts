@@ -185,7 +185,7 @@ for (const size of [COMPUTER, PHONE]) {
       await openPicture(page, PICTURES.newQuote);
       await check({
         'label of a field': [label(page, 'Business name'), 600], 'Create quote': [button('Create quote'), 600],
-        'Back to policies': [button('Back to policies'), 600],
+        'Back to quotes': [button('Back to quotes'), 600],
         'message next to a field': [main(page).locator('#insuredValue-error'), 600],
         'sentence of the box': [page.getByText('Correct 2 fields to create the quote.', {exact: true}), 700],
       });

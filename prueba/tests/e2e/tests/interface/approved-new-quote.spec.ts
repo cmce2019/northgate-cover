@@ -79,16 +79,16 @@ test('S22_AC7 the insured value has a euro sign, which is not in its name or its
   await expect(sign).toBeVisible();
 });
 
-test('S22_AC7 next to Create quote a link leads back to the policies', async ({page}) => {
+test('S22_AC7 next to Create quote a link leads back to the quotes', async ({page}) => {
   await openView(page, NEW_QUOTE);
   const create = new QuoteForm(page).create;
-  const back = page.getByRole('main').getByRole('link', {name: 'Back to policies', exact: true});
-  await expect(back).toHaveAttribute('href', '/policies');
+  const back = page.getByRole('main').getByRole('link', {name: 'Back to quotes', exact: true});
+  await expect(back).toHaveAttribute('href', '/quotes');
   const [link, button] = [await look(back), await look(create)];
   expect(link.y, 'in the row of the button').toBeLessThan(button.bottom);
   expect(link.bottom).toBeGreaterThan(button.y);
   await back.click();
-  await expect(page.getByRole('heading', {name: 'Policies', exact: true})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Quotes', exact: true})).toBeVisible();
 });
 
 for (const how of ['a click', 'the keyboard']) {
