@@ -258,9 +258,8 @@ async function expectAskedAgain(page: Page, form: {question: Locator; alert: Loc
   await expect(form.question.getByRole('alert')).toHaveText(UNAVAILABLE);
   await expect(page.getByText(UNSURE, {exact: true})).toHaveCount(1);
   await expect(form.question.getByText(UNSURE, {exact: true})).toBeVisible();
-  const text = await seen(form.question);
-  expect(text).toContain(`${UNAVAILABLE} ${UNSURE}`);
-  expect(text.replace(` ${UNAVAILABLE} ${UNSURE}`, '').replace(`${UNAVAILABLE} ${UNSURE} `, '')).toBe(content);
+  // Below the heading, which ends with the only question mark.
+  expect(await seen(form.question)).toBe(content.replace('? ', `? ${UNAVAILABLE} ${UNSURE} `));
 }
 
 // With answers that the test gives in place of the API.
@@ -516,9 +515,8 @@ for (const kind of ['change', 'cancellation'] as const) {
         const message = await question.getByRole('alert').innerText();
         expect(message).toMatch(/\w+ \w+/);
         expect(message).not.toContain('may already be saved');
-        const text = await seen(question);
-        expect(text).toContain(`${message} ${UNSURE}`);
-        expect(text.replace(`${message} ${UNSURE} `, '')).toBe(content);
+        // Below the heading, which ends with the only question mark.
+        expect(await seen(question)).toBe(content.replace('? ', `? ${message} ${UNSURE} `));
       };
       await lose(1);
       await lose(2);
