@@ -20,11 +20,16 @@ export function keepPlace(): () => void {
  */
 export function focusInPlace(element: HTMLElement, around: HTMLElement = element): void {
   element.focus({ preventScroll: true });
-  const { top, bottom, height } = around.getBoundingClientRect();
+  bringIntoSight(around);
+}
+
+/** Scrolls to an element only if it is not whole in the window, and leaves the focus where it is. */
+export function bringIntoSight(element: HTMLElement): void {
+  const { top, bottom, height } = element.getBoundingClientRect();
   if (top < 0 || bottom > window.innerHeight) {
     // What is higher than the room between the scroll paddings is cut by 'nearest', also if the window can hold it.
     const block = height > window.innerHeight - scrollPadding() ? 'center' : 'nearest';
-    around.scrollIntoView({ block, behavior: 'instant' });
+    element.scrollIntoView({ block, behavior: 'instant' });
   }
 }
 
