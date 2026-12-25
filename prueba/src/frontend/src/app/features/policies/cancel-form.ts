@@ -41,13 +41,13 @@ const text = () => new FormControl('', { nonNullable: true });
             [attr.aria-describedby]="errors.describedBy('effectiveDate', 'cancellationDate', true)"
           />
         </mat-form-field>
-        @if (errors.errorOf('effectiveDate'); as message) {
-          <span class="field-error" id="cancellationDate-error">{{ message }}</span>
-        }
         <span class="hint" id="cancellationDate-hint">
           First day without cover. From {{ policy().termStart | day }} to
           {{ policy().termEnd | day }}, today or later ({{ referenceData().businessTimeZone }})
         </span>
+        @if (errors.errorOf('effectiveDate'); as message) {
+          <span class="field-error" id="cancellationDate-error">{{ message }}</span>
+        }
       </div>
       <div class="field">
         <label for="cancellationReason">Cancellation reason</label>
@@ -59,10 +59,10 @@ const text = () => new FormControl('', { nonNullable: true });
             [attr.aria-describedby]="errors.describedBy('reason', 'cancellationReason', true)"
           ></textarea>
         </mat-form-field>
+        <span class="hint" id="cancellationReason-hint">Do not write personal or health data.</span>
         @if (errors.errorOf('reason'); as message) {
           <span class="field-error" id="cancellationReason-error">{{ message }}</span>
         }
-        <span class="hint" id="cancellationReason-hint">Do not write personal or health data.</span>
       </div>
       <button matButton="outlined" class="danger block" type="submit" [disabled]="saving()">
         Cancel policy

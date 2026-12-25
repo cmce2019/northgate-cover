@@ -45,7 +45,7 @@ export class QuoteTable {
         header: 'Insured value',
         text: (quote) => formatAmount(quote.insuredValue),
         amount: true,
-        minRem: 8.25,
+        minRem: 8.75,
       },
       {
         header: 'Annual premium',
@@ -54,8 +54,8 @@ export class QuoteTable {
         minRem: 6.5,
         first: true,
       },
-      { header: 'Start date', text: (quote) => formatDay(quote.startDate) },
-      { header: 'Valid until', text: (quote) => formatDay(quote.validUntil) },
+      { header: 'Start date', text: (quote) => formatDay(quote.startDate), wideMinRem: 8 },
+      { header: 'Valid until', text: (quote) => formatDay(quote.validUntil), wideMinRem: 8 },
       {
         header: 'Status',
         text: (quote) => STATUS_TEXTS[quote.status],

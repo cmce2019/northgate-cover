@@ -34,10 +34,10 @@ import type { ReviewInput } from './quotes-api';
             [attr.aria-describedby]="message() ? 'comment-hint comment-error' : 'comment-hint'"
           ></textarea>
         </mat-form-field>
+        <span class="hint" id="comment-hint">Do not write personal or health data.</span>
         @if (message(); as text) {
           <span class="field-error" id="comment-error">{{ text }}</span>
         }
-        <span class="hint" id="comment-hint">Do not write personal or health data.</span>
       </div>
       <p class="note">Your decision is final. If you reject, the agent must create a new quote.</p>
       <div class="actions stack">
