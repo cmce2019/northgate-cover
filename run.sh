@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Starts, stops or deletes one copy of the application. Must work with Bash 3.2 and only Docker.
+# Starts, stops or deletes one copy of the application, or shows the passwords of its demo agents. Must work with Bash 3.2 and only Docker.
 set -euo pipefail
 
 usage() {
-  echo "Usage: ./run.sh [stop|reset]" >&2
+  echo "Usage: ./run.sh [stop|reset|agents]" >&2
   exit 2
 }
 
 [ $# -le 1 ] || usage
 command=${1:-start}
-case $command in start | stop | reset) ;; *) usage ;; esac
+case $command in start | stop | reset | agents) ;; *) usage ;; esac
 
 root=$(cd "$(dirname "$0")" && pwd -P)
 slot=${HARNESS_SLOT:-0}
@@ -38,7 +38,12 @@ compose() {
 }
 
 random_password() {
-  od -An -N24 -tx1 /dev/urandom | tr -d ' \n'
+  od -An -N"${1:-24}" -tx1 /dev/urandom | tr -d ' \n'
+}
+
+# Empty without the file or without the line of this variable.
+password_of() {
+  if [ -f "$passwords" ]; then sed -n "s/^$1=//p" "$passwords"; fi
 }
 
 start() {
@@ -57,9 +62,18 @@ start() {
     password=$(random_password)
     echo "DB_APP_PASSWORD=$password" >>"$passwords"
   fi
-  DB_PASSWORD=$(sed -n 's/^DB_PASSWORD=//p' "$passwords")
-  DB_APP_PASSWORD=$(sed -n 's/^DB_APP_PASSWORD=//p' "$passwords")
-  export DB_PASSWORD DB_APP_PASSWORD
+  # A person types the passwords of the demo agents, so they are shorter: 8 random bytes are 16 letters and numbers.
+  for variable in AGENT_A_PASSWORD AGENT_B_PASSWORD; do
+    if ! grep -q "^$variable=" "$passwords"; then
+      password=$(random_password 8)
+      echo "$variable=$password" >>"$passwords"
+    fi
+  done
+  DB_PASSWORD=$(password_of DB_PASSWORD)
+  DB_APP_PASSWORD=$(password_of DB_APP_PASSWORD)
+  AGENT_A_PASSWORD=$(password_of AGENT_A_PASSWORD)
+  AGENT_B_PASSWORD=$(password_of AGENT_B_PASSWORD)
+  export DB_PASSWORD DB_APP_PASSWORD AGENT_A_PASSWORD AGENT_B_PASSWORD
 
   # Without a running API, web still remembers the instances it could not reach, and Compose restarts it only when it
   # replaces an API container. Stopped here, it starts again once both instances are healthy.
@@ -83,8 +97,20 @@ reset() {
   rm -f "$passwords"
 }
 
+# Only on request: what a start prints can be public, for example in CI.
+agents() {
+  agent_a=$(password_of AGENT_A_PASSWORD)
+  agent_b=$(password_of AGENT_B_PASSWORD)
+  if [ -z "$agent_a" ] || [ -z "$agent_b" ]; then
+    echo "This copy has no passwords for its two agents yet. ./run.sh creates them and starts the application." >&2
+    exit 1
+  fi
+  printf 'agent-a %s\nagent-b %s\n' "$agent_a" "$agent_b"
+}
+
 case $command in
   start) start ;;
+  agents) agents ;;
   stop) compose stop ;;
   reset) reset ;;
 esac
