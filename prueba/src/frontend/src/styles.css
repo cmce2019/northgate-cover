@@ -607,6 +607,7 @@ app-data-grid.more-after::after {
   margin: 0;
 }
 
+/* The width of the status next to the search, as in the picture. */
 .filters .field.search ~ .field {
   flex-basis: 21.5625rem;
 }
@@ -793,6 +794,10 @@ app-quote-table app-data-grid.narrow .status {
   line-height: 1.1875rem;
 }
 
+/*
+ * The places of the columns of a list on a phone, as in the pictures: the status of a quote starts a little further right
+ * than its cell would put it, unless a long premium needs the room.
+ */
 app-quote-table.long-premium app-data-grid.narrow .ag-cell:first-child {
   padding-right: 0.25rem;
 }
@@ -833,6 +838,7 @@ app-quote-table.long-premium app-data-grid.narrow .ag-header-cell:nth-child(3) {
   font-weight: 600;
 }
 
+/* Without the room that a line of text leaves below an inline box, so a label is as high as its own lines. */
 app-status-cell {
   display: flex;
 }
@@ -855,6 +861,7 @@ app-status-label {
   text-align: right;
 }
 
+/* The headings of the other columns of a policy start further right on a phone, as in the picture. */
 app-policy-table app-data-grid.narrow .ag-header-cell:not(:first-child) {
   --ag-cell-horizontal-padding: 0.75rem;
 }
