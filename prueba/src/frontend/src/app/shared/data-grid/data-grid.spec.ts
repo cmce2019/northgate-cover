@@ -13,7 +13,7 @@ interface Row {
 
 const COLUMNS: GridColumn<Row>[] = [
   { header: 'Name', text: (row) => row.name, link: (row) => ['/things', row.id] },
-  { header: 'Status', text: (row) => row.state, tone: () => 'positive' },
+  { header: 'Status', text: (row) => row.state, tone: () => 'active' },
 ];
 
 describe('DataGrid', () => {
@@ -44,7 +44,7 @@ describe('DataGrid', () => {
     expect(link?.textContent?.trim()).toBe('<b>Bar</b>');
     expect(link?.getAttribute('href')).toBe('/things/7');
     expect(link?.getAttribute('tabindex')).toBe('-1');
-    expect(cells()[1].querySelector('[data-tone=positive]')).not.toBeNull();
+    expect(cells()[1].querySelector('[data-tone=active]')).not.toBeNull();
     expect(grid.querySelector('[aria-sort]')).toBeNull();
   });
 

@@ -1,9 +1,10 @@
 import {expect, test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
-import {day, detail, problem, shown} from '../quotes/quotes';
+import {day, detail, problem, shown, titleStatus} from '../quotes/quotes';
 import {expectPolicy, POLICY, termEnd, UUID} from './policies';
 import {description, ENDORSE_API, ENDORSED, expectWrong, issuePolicy, withETag} from './endorsements';
 import {CANCEL_API, CANCELLED, CancelForm, isCancel, lastDayRefund, openPage, REVERSED} from './cancellations';
+import {expectFigure, expectLatestMovement, expectNewestVersion, IN_FORCE, scheduledFrom, summary} from './summary';
 
 const UNAVAILABLE = 'The service is not available. Try again in a moment.';
 const CHANGED = 'The policy has changed since you opened it. Reload it and try again.';
@@ -32,14 +33,15 @@ test('R04_AC1 R04_AC4 R04_AC5 an agent cancels a policy from a future day', asyn
   await expect(form.saved).toBeFocused();
   await form.expectNoForms();
   const {number} = await response.json();
-  const details = {
-    Status: 'Cancelled', 'Cancelled from': shown(termEnd()), 'Insured value': '€300,000.00', 'Annual premium': '€630.00',
-    'Latest movement': `Cancellation, ${shown(termEnd())}, ${lastDayRefund(day(0))}`,
+  const expectCancelled = async () => {
+    await expectPolicy(page, number, {Status: 'Cancelled', 'Cancelled from': shown(termEnd())});
+    await expectFigure(page, IN_FORCE, '€630.00', '€300,000.00');
+    await expectLatestMovement(page, `Cancellation, ${shown(termEnd())}, ${lastDayRefund(day(0))}`);
   };
-  await expectPolicy(page, number, details);
+  await expectCancelled();
 
   await page.reload();
-  await expectPolicy(page, number, details);
+  await expectCancelled();
   await form.expectNoForms();
   await expect(form.saved).toHaveCount(0);
 });
@@ -51,7 +53,7 @@ test('R04_AC7 a cancellation reverses the endorsement that takes effect later', 
   await form.endorsement.fill('600000.00', termEnd(), 'New stock');
   await form.endorsement.endorse.click();
   await expect(form.endorsement.saved).toBeVisible();
-  await expect(detail(page, 'Insured value')).toHaveText('€600,000.00');
+  await expectFigure(page, scheduledFrom(termEnd()), '€1,386.00', '€600,000.00');
 
   await form.fill(day(0), 'Shop closed');
   const answer = page.waitForResponse((response) => isCancel(response.request()));
@@ -62,9 +64,10 @@ test('R04_AC7 a cancellation reverses the endorsement that takes effect later', 
   expect((await answer).status()).toBe(200);
   await expect(form.saved).toBeVisible();
   await expectPolicy(page, (await (await answer).json()).number, {
-    Status: 'Cancelled', 'Cancelled from': shown(day(0)), 'Insured value': '€300,000.00', 'Annual premium': '€630.00',
-    'Latest movement': `Cancellation, ${shown(day(0))}, -€630.00`,
+    Status: 'Cancelled', 'Cancelled from': shown(day(0)),
   });
+  await expectNewestVersion(page, '€300,000.00', '€630.00');
+  await expectLatestMovement(page, `Cancellation, ${shown(day(0))}, -€630.00`);
   const policy = await (await request.get(`/api/v1/policies/${id}`)).json();
   expect(policy.movements.map(({amount}: {amount: string}) => amount)).toEqual(['630.00', '2.07', '-2.07', '-630.00']);
   expect(policy.versions.map(({state}: {state: string}) => state)).toEqual(['NOT_IN_FORCE', 'REVERSED']);
@@ -105,17 +108,16 @@ test('R04_AC6 after a change by another agent, Reload policy keeps the typed val
 
   await expect(form.alert).toHaveText(CHANGED);
   await form.reload.click();
-  await expect(detail(page, 'Insured value')).toHaveText('€600,000.00');
+  await expectFigure(page, IN_FORCE, '€1,386.00', '€600,000.00');
   await expect(form.alert).toHaveCount(0);
   await expect(form.reload).toHaveCount(0);
   await form.expectValues(day(0), 'Shop closed');
 
   await form.send();
   await expect(form.saved).toBeVisible();
-  await expectPolicy(page, (await other.json()).number, {
-    Status: 'Cancelled', 'Insured value': '€600,000.00', 'Annual premium': '€1,386.00',
-    'Latest movement': `Cancellation, ${shown(day(0))}, -€1,386.00`,
-  });
+  await expectPolicy(page, (await other.json()).number, {Status: 'Cancelled'});
+  await expectNewestVersion(page, '€600,000.00', '€1,386.00');
+  await expectLatestMovement(page, `Cancellation, ${shown(day(0))}, -€1,386.00`);
 });
 
 test('R04_AC4 a policy that another agent has cancelled loses both forms when it is loaded again', async ({page, request}) => {
@@ -132,7 +134,7 @@ test('R04_AC4 a policy that another agent has cancelled loses both forms when it
   await expect(form.alert).toHaveText(CHANGED);
   await form.reload.click();
 
-  await expect(detail(page, 'Status')).toHaveText('Cancelled');
+  await expect(titleStatus(page)).toHaveText('Cancelled');
   await expect(detail(page, 'Cancelled from')).toHaveText(shown(termEnd()));
   await form.expectNoForms();
   await expect(form.alert).toHaveCount(0);
@@ -188,7 +190,7 @@ test('R04_AC6 after a lost answer, the same key gives the cancellation that was 
   await form.send();
   expect((await repeated).headers()['idempotency-replayed']).toBe('true');
   await expect(form.saved).toBeVisible();
-  await expect(detail(page, 'Status')).toHaveText('Cancelled');
+  await expect(titleStatus(page)).toHaveText('Cancelled');
   expect(keys).toHaveLength(2);
   expect(keys[0]).toMatch(UUID);
   expect(keys[1]).toBe(keys[0]);
@@ -206,12 +208,11 @@ test('R04_AC1 the answer replaces the policy on the page', async ({page}) => {
   await form.send();
 
   await expect(form.saved).toBeFocused();
-  await expectPolicy(page, 'NC-000123', {
-    Status: 'Cancelled', 'Cancelled from': '14 Sep 2027', 'Insured value': '€600,000.00', 'Annual premium': '€1,386.00',
-    'Latest movement': 'Cancellation, 14 Sep 2027, -€379.73',
-  });
-  const terms = (await page.getByRole('term').allInnerTexts()).map((term) => term.trim());
-  expect(terms[terms.indexOf('Status') + 1]).toBe('Cancelled from');
+  await expectPolicy(page, 'NC-000123', {Status: 'Cancelled', 'Cancelled from': '14 Sep 2027'});
+  await expectFigure(page, scheduledFrom('2027-06-24'), '€1,386.00', '€600,000.00');
+  await expectLatestMovement(page, 'Cancellation, 14 Sep 2027, -€379.73');
+  const terms = (await summary(page)).map(({label}) => label);
+  expect(terms[terms.indexOf('Quote') + 1]).toBe('Cancelled from');
   await form.expectNoForms();
   expect(sent).toEqual([{
     key: expect.stringMatching(UUID), ifMatch: '"1"', body: {effectiveDate: '2027-09-14', reason: 'Shop closed'},
@@ -267,10 +268,12 @@ for (const {criterion, name, versions, value, premium} of [
   test(`${criterion} the page never shows the value of a reversed version: ${name}`, async ({page}) => {
     await openPage(page, {...REVERSED, versions});
 
-    await expectPolicy(page, 'NC-000123', {
-      Status: 'Cancelled', 'Cancelled from': '6 Jun 2027', 'Insured value': value, 'Annual premium': premium,
-      'Latest movement': 'Cancellation, 6 Jun 2027, -€345.21',
-    });
+    await expectPolicy(page, 'NC-000123', {Status: 'Cancelled', 'Cancelled from': '6 Jun 2027'});
+    await expectNewestVersion(page, value, premium);
+    await expectLatestMovement(page, 'Cancellation, 6 Jun 2027, -€345.21');
+    // The summary says only what is true today, so it has no value of another version, reversed or not.
+    await expectFigure(page, IN_FORCE, '€630.00', '€300,000.00');
+    expect((await summary(page)).map(({label, text}) => `${label} ${text}`).join('\n')).not.toMatch(/600,000|700,000|1,386|1,617|Scheduled/);
   });
 }
 
@@ -296,7 +299,7 @@ test('R04_AC9 the button only asks, and only Confirm cancellation sends', async 
     await expect(form.question).toHaveCount(0);
     await form.expectValues('2027-09-14', 'Shop closed');
     await form.endorsement.expectValues('700000.00', '2027-10-01', 'More stock');
-    await expect(detail(page, 'Status')).toHaveText('Active');
+    await expect(titleStatus(page)).toHaveText('Active');
     await expect(form.cancel).toBeEnabled();
   }
   expect(sent).toEqual([]);
@@ -372,7 +375,7 @@ for (const [status, code] of [[412, 'POLICY_CHANGED'], [409, 'CONCURRENT_CHANGE'
 
     current = withETag(ENDORSED, '"7"');
     await form.reload.click();
-    await expect(detail(page, 'Insured value')).toHaveText('€600,000.00');
+    await expectFigure(page, scheduledFrom('2027-06-24'), '€1,386.00', '€600,000.00');
     await expect(form.alert).toHaveCount(0);
     await expect(form.reload).toHaveCount(0);
     await form.endorsement.expectValues('700000.00', '2027-10-01', 'More stock');
@@ -461,7 +464,7 @@ for (const [status, text, message] of [
     await form.fill('2027-09-14', 'Shop closed');
     await form.send();
 
-    await expect(detail(page, 'Status')).toHaveText(text);
+    await expect(titleStatus(page)).toHaveText(text);
     await expect(form.alert).toHaveText(message);
     await form.expectNoForms();
     // An answer without the date of the cancellation does not break the page.

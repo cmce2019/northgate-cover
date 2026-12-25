@@ -21,7 +21,14 @@ export const VERSION_STATE_TEXTS: Record<Policy['versions'][number]['state'], st
 };
 
 export const STATUS_TONES: Record<Policy['status'], Tone> = {
-  ACTIVE: 'positive',
-  CANCELLED: 'negative',
-  EXPIRED: 'neutral',
+  ACTIVE: 'active',
+  CANCELLED: 'cancelled',
+  EXPIRED: 'expired',
+};
+
+export const VERSION_STATE_TONES: Record<Policy['versions'][number]['state'], Tone> = {
+  IN_FORCE: 'active',
+  SCHEDULED: 'expired',
+  NOT_IN_FORCE: 'cancelled',
+  REVERSED: 'cancelled',
 };

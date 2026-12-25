@@ -27,9 +27,12 @@ for (const view of VIEWS.filter(({dialog}) => !dialog)) {
 
 test('S18_AC2 the header has the same place and texts on every page, and the section follows the agent', async ({page}) => {
   await openView(page, UNKNOWN_ADDRESS);
+  // The name of the agent comes from the API (S22_AC2).
+  await expect(header(page)).toContainText('Agent A');
   const texts = await header(page).innerText();
   const place = await header(page).boundingBox();
   const expectSame = async () => {
+    await expect(header(page)).toContainText('Agent A');
     expect(await header(page).innerText()).toBe(texts);
     expect(await header(page).boundingBox()).toEqual(place);
   };

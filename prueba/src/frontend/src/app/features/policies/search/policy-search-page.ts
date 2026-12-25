@@ -44,8 +44,8 @@ interface Data {
         <a matButton="filled" routerLink="/quotes/new">New quote</a>
       </div>
       @let status = asked().status;
-      <div class="filters">
-        <div class="field">
+      <div class="filters card">
+        <div class="field search">
           <label for="search">Policy number or business name</label>
           <mat-form-field>
             <input

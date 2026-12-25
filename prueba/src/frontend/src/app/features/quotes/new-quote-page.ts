@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { Router } from '@angular/router';
@@ -7,14 +7,15 @@ import { toApiError, type ApiError } from '../../core/errors/api-error';
 import { ErrorAlert } from '../../core/errors/error-alert';
 import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
 import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
-import { QuoteForm } from './quote-form';
+import { ErrorBox } from './error-box';
+import { FIELDS, QuoteForm } from './quote-form';
 import { QuotesApi, type QuoteInput } from './quotes-api';
 
 @Component({
   selector: 'app-new-quote-page',
-  imports: [ErrorAlert, MatButton, QuoteForm],
+  imports: [ErrorAlert, ErrorBox, MatButton, QuoteForm],
   template: `
-    <main>
+    <main class="form-page">
       <h1>New quote</h1>
       @let reference = referenceData();
       @switch (reference.state) {
@@ -26,17 +27,20 @@ import { QuotesApi, type QuoteInput } from './quotes-api';
           <button matButton="outlined" type="button" (click)="retry.next()">Try again</button>
         }
         @case ('ready') {
-          <div class="narrow-page">
-            @if (error(); as error) {
+          @if (error(); as error) {
+            @if (wrongFields().length) {
+              <app-error-box [fields]="wrongFields()" (chosen)="form.focus($event)" />
+            } @else {
               <app-error-alert [error]="error" />
             }
-            <app-quote-form
-              [referenceData]="reference.data"
-              [saving]="saving()"
-              [error]="error()"
-              (submitted)="create($event)"
-            />
-          </div>
+          }
+          <app-quote-form
+            #form
+            [referenceData]="reference.data"
+            [saving]="saving()"
+            [error]="error()"
+            (submitted)="create($event)"
+          />
         }
       }
     </main>
@@ -58,6 +62,12 @@ export class NewQuotePage {
   );
   protected readonly saving = signal(false);
   protected readonly error = signal<ApiError | undefined>(undefined);
+
+  /** The fields that the API did not accept, in the order of the form. */
+  protected readonly wrongFields = computed(() => {
+    const wrong = new Set(this.error()?.errors.map(({ field }) => field));
+    return FIELDS.filter(({ id }) => wrong.has(id));
+  });
 
   protected create(input: QuoteInput): void {
     if (this.saving()) {

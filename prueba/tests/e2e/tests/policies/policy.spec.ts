@@ -1,6 +1,7 @@
 import {expect, test} from '@playwright/test';
 import {detail, json, loading, problem, QUOTE_ID} from '../quotes/quotes';
 import {expectPolicy, POLICY, POLICY_ID} from './policies';
+import {expectFigure, IN_FORCE, scheduledFrom} from './summary';
 
 const POLICY_API = `**/api/v1/policies/${POLICY_ID}`;
 
@@ -15,9 +16,8 @@ for (const [status, text] of Object.entries({ACTIVE: 'Active', CANCELLED: 'Cance
       Status: text,
       'Term start': '23 Dec 2026',
       'Term end': '22 Dec 2027',
-      'Insured value': '€300,000.00',
-      'Annual premium': '€630.00',
     });
+    await expectFigure(page, IN_FORCE, '€630.00', '€300,000.00');
     await expect(detail(page, 'Quote').getByRole('link', {name: 'Open quote', exact: true})).toHaveAttribute('href', `/quotes/${QUOTE_ID}`);
   });
 }
@@ -34,7 +34,8 @@ test('R02_AC1 the page shows the premium of the newest version, also before the 
   })));
   await page.goto(`/policies/${POLICY_ID}`);
 
-  await expectPolicy(page, 'NC-000123', {'Insured value': '€600,000.00', 'Annual premium': '€1,386.00'});
+  await expectPolicy(page, 'NC-000123', {});
+  await expectFigure(page, scheduledFrom('2026-12-23'), '€1,386.00', '€600,000.00');
 });
 
 test('R02_AC1 an unknown policy shows its message and a link to create a quote', async ({page}) => {
@@ -66,6 +67,7 @@ test('R02_AC1 the page waits for the policy, and can ask again after a failure',
   await expect(page.getByRole('alert')).toHaveText('The service is not available. Try again in a moment.');
   fails = false;
   await page.getByRole('button', {name: 'Try again', exact: true}).click();
-  await expectPolicy(page, 'NC-000123', {'Annual premium': '€630.00'});
+  await expectPolicy(page, 'NC-000123', {});
+  await expectFigure(page, IN_FORCE, '€630.00', '€300,000.00');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

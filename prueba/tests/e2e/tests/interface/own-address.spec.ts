@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {expect, test, type Page} from '@playwright/test';
 import {
   doubleText, grid, LIST_OF_QUOTES, LISTS, NEW_QUOTE_WITH_ERRORS, openList, openPolicyWith, openQuoteWith, openView,
-  POLICY_WITH_HISTORY, SEARCH, settled, VIEWS,
+  phoneColumns, POLICY_WITH_HISTORY, SEARCH, settled, VIEWS,
 } from './pages';
 
 const FRONTEND = join(__dirname, '../../../../src/frontend');
@@ -91,7 +91,8 @@ for (const list of LISTS) {
 
     // As wide as when the list is opened with this text: a grid that does not notice the change would also write nothing.
     const grown = await columns();
-    expect(grown).toHaveLength(list.columns.length);
+    // At 200% this window can be narrow for the grid, which then has the columns of a phone.
+    expect([list.columns.length, phoneColumns(list).length]).toContain(grown.length);
     await doubleText(page);
     await page.reload();
     await settled(page);

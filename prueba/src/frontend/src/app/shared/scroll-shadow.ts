@@ -1,11 +1,14 @@
-import { afterNextRender, DestroyRef, Directive, ElementRef, inject } from '@angular/core';
+import { afterNextRender, DestroyRef, Directive, ElementRef, inject, signal } from '@angular/core';
 
 /**
  * Around a box that scrolls sideways: marks each edge that has more to see, however little, so that a shadow is drawn
  * there over the content. The frame does not scroll, so the shadow stays at the edge.
  */
-@Directive({ selector: '[appScrollShadow]' })
+@Directive({ selector: '[appScrollShadow]', exportAs: 'appScrollShadow' })
 export class ScrollShadow {
+  /** Whether the box has more to the side than it shows, wherever it is scrolled to. */
+  readonly overflows = signal(false);
+
   constructor() {
     const frame = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const mark = () => {
@@ -18,6 +21,7 @@ export class ScrollShadow {
           'more-after',
           box.scrollWidth - box.clientWidth - box.scrollLeft > 1,
         );
+        this.overflows.set(box.scrollWidth - box.clientWidth > 1);
       }
     };
     // A scroll event does not come up to the frame by itself.

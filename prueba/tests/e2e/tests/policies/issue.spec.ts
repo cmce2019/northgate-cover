@@ -1,6 +1,7 @@
 import {expect, test, type APIRequestContext, type Page} from '@playwright/test';
 import {day, detail, expectDetails, json, problem, QUOTE, QUOTE_ID, shown} from '../quotes/quotes';
 import {expectPolicy, isIssue, issueButton, ISSUED_QUOTE, POLICY, POLICY_ID, termEnd, UUID} from './policies';
+import {expectFigure, IN_FORCE} from './summary';
 
 const QUOTE_API = `**/api/v1/quotes/${QUOTE_ID}`;
 const ISSUE_API = '**/api/v1/policies';
@@ -12,6 +13,11 @@ async function createQuote(request: APIRequestContext, businessName: string): Pr
   expect(created.status(), await created.text()).toBe(201);
   return (await created.json()).id;
 }
+
+/** The panel `Policy` of an issued quote (S22_AC4). */
+const policyLink = (page: Page) => page.getByRole('main').getByRole('link', {name: 'Open policy', exact: true});
+const issuedSentence = (page: Page, number: string) =>
+  page.getByRole('main').getByText(`Policy ${number} was issued from this quote.`, {exact: true});
 
 /** Shows a quote that no API has. `current` is what the API answers now. */
 async function showQuote(page: Page, current: () => object = () => QUOTE): Promise<void> {
@@ -43,18 +49,19 @@ test('R02_AC1 an agent issues a policy from a quote and sees it', async ({page, 
     Status: 'Active',
     'Term start': shown(day(0)),
     'Term end': shown(termEnd()),
-    'Insured value': '€300,000.00',
-    'Annual premium': '€630.00',
   };
   await expectPolicy(page, policy.number, details);
+  await expectFigure(page, IN_FORCE, '€630.00', '€300,000.00');
   await page.reload();
   await expectPolicy(page, policy.number, details);
+  await expectFigure(page, IN_FORCE, '€630.00', '€300,000.00');
 
   await detail(page, 'Quote').getByRole('link', {name: 'Open quote', exact: true}).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${quoteId}$`));
-  await expectDetails(page, {Status: 'Issued', Policy: policy.number});
+  await expectDetails(page, {Status: 'Issued'});
+  await expect(issuedSentence(page, policy.number)).toBeVisible();
   await expect(issueButton(page)).toHaveCount(0);
-  await detail(page, 'Policy').getByRole('link', {name: policy.number, exact: true}).click();
+  await policyLink(page).click();
   await expect(page).toHaveURL(new RegExp(`/policies/${policy.id}$`));
 });
 
@@ -65,7 +72,8 @@ for (const status of ['PENDING_REVIEW', 'REJECTED', 'EXPIRED', 'ISSUED']) {
 
     await expectDetails(page, {'Business name': 'Corner Shop'});
     await expect(issueButton(page)).toHaveCount(0);
-    await expect(detail(page, 'Policy').getByRole('link')).toHaveCount(status === 'ISSUED' ? 1 : 0);
+    await expect(policyLink(page)).toHaveCount(status === 'ISSUED' ? 1 : 0);
+    await expect(issuedSentence(page, 'NC-000123')).toHaveCount(status === 'ISSUED' ? 1 : 0);
   });
 }
 
@@ -158,8 +166,8 @@ test('R02_AC3 a quote that another agent issued shows a link to its policy', asy
 
   await expectDetails(page, {Status: 'Issued'});
   await expect(page.getByRole('alert')).toHaveText('This quote already has a policy.');
-  await expect(detail(page, 'Policy').getByRole('link', {name: 'NC-000123', exact: true}))
-    .toHaveAttribute('href', `/policies/${POLICY_ID}`);
+  await expect(issuedSentence(page, 'NC-000123')).toBeVisible();
+  await expect(policyLink(page)).toHaveAttribute('href', `/policies/${POLICY_ID}`);
   await expect(issueButton(page)).toHaveCount(0);
 });
 

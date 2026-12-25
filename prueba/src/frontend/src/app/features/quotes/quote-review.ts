@@ -14,19 +14,22 @@ const DECISION_TEXTS: Record<NonNullable<Quote['review']>['decision'], string> =
   selector: 'app-quote-review',
   imports: [AmountPipe, DateTimePipe],
   template: `
-    <section class="card" aria-labelledby="review-heading">
+    <section class="card roomy" aria-labelledby="review-heading">
       <h2 #heading id="review-heading" tabindex="-1">Review</h2>
-      <ul>
-        @for (reason of quote().reviewReasons; track reason.code) {
-          <li>
-            @if (reason.code === 'HIGH_VALUE') {
-              Insured value above {{ reason.threshold | amount }}
-            } @else {
-              {{ typeName() }} with an insured value above {{ reason.threshold | amount }}
-            }
-          </li>
-        }
-      </ul>
+      <div class="reasons">
+        <strong>Why it needs a review</strong>
+        <ul>
+          @for (reason of quote().reviewReasons; track reason.code) {
+            <li>
+              @if (reason.code === 'HIGH_VALUE') {
+                Insured value above {{ reason.threshold | amount }}
+              } @else {
+                {{ typeName() }} with an insured value above {{ reason.threshold | amount }}
+              }
+            </li>
+          }
+        </ul>
+      </div>
       @if (quote().status === 'PENDING_REVIEW') {
         <p>Another agent must review this quote before a policy can be issued.</p>
       }
@@ -50,9 +53,32 @@ const DECISION_TEXTS: Record<NonNullable<Quote['review']>['decision'], string> =
           </div>
         </dl>
       }
+      <ng-content />
     </section>
   `,
-  styles: ':host { display: block; } .comment { white-space: pre-wrap; }',
+  styles: `
+    :host {
+      display: block;
+    }
+    .reasons {
+      margin-bottom: 1rem;
+      padding: 0.75rem min(0.875rem, 4vw);
+      background: var(--app-reasons-container);
+      border: 1px solid var(--app-waiting-border);
+      border-radius: 0.5rem;
+    }
+    ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .summary {
+      margin-bottom: 1rem;
+    }
+    .comment {
+      white-space: pre-wrap;
+    }
+  `,
 })
 export class QuoteReview {
   readonly quote = input.required<Quote>();

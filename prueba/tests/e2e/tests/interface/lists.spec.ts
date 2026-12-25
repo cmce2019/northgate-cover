@@ -1,7 +1,9 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {expect, test, type Locator, type Page} from '@playwright/test';
-import {answerList, COMPUTER, dataRows, grid, LISTS, openList, PHONE, settled, TABLET, type List} from './pages';
+import {
+  answerList, cellTexts, COMPUTER, dataRows, grid, LISTS, openList, PHONE, phoneColumns, settled, TABLET, type List,
+} from './pages';
 
 const headers = (page: Page): Locator => grid(page).getByRole('columnheader');
 const search = (page: Page) => Object.fromEntries(new URL(page.url()).searchParams);
@@ -9,7 +11,7 @@ const search = (page: Page) => Object.fromEntries(new URL(page.url()).searchPara
 /** The texts of these cells in the order of the document, and in the order of their place on the screen. */
 async function orders(cells: Locator): Promise<{document: string[]; screen: string[]}> {
   const found = await cells.evaluateAll((elements) =>
-    elements.map((element) => ({text: element.textContent!.trim(), left: element.getBoundingClientRect().left})));
+    elements.map((element) => ({text: (element as HTMLElement).innerText.replace(/\s+/g, ' ').trim(), left: element.getBoundingClientRect().left})));
   return {
     document: found.map(({text}) => text),
     screen: [...found].sort((one, other) => one.left - other.left).map(({text}) => text),
@@ -18,10 +20,9 @@ async function orders(cells: Locator): Promise<{document: string[]; screen: stri
 
 /** Headers and the first two rows, for the eye and for a screen reader. */
 async function expectOrder(page: Page, list: List, columns: string[]): Promise<void> {
-  const inThisOrder = (texts: string[]) => columns.map((column) => texts[list.columns.indexOf(column)]);
   await expect.poll(() => orders(headers(page))).toEqual({document: columns, screen: columns});
   for (const row of [0, 1]) {
-    const texts = inThisOrder(list.texts(row));
+    const texts = cellTexts(list, row, columns);
     await expect.poll(() => orders(dataRows(page).nth(row).getByRole('gridcell'))).toEqual({document: texts, screen: texts});
   }
   // AG Grid also says the number of each column, which a screen reader can use instead of the order of the document.
@@ -127,7 +128,7 @@ for (const list of LISTS) {
   }
 
   test(`S18_AC7 ${list.heading}: the columns keep their order on the screen and for a screen reader, also after the size changed`, async ({page}) => {
-    const onAPhone = [...list.first, ...list.columns.filter((column) => !list.first.includes(column))];
+    const onAPhone = phoneColumns(list);
     await page.setViewportSize(TABLET);
     await openList(page, list, 6);
     await expectOrder(page, list, list.columns);

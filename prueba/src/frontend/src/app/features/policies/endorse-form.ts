@@ -17,7 +17,7 @@ const text = () => new FormControl('', { nonNullable: true });
   selector: 'app-endorse-form',
   imports: [DayPipe, MatButton, MatFormField, MatInput, ReactiveFormsModule],
   template: `
-    <h2>Endorse policy</h2>
+    <h2 id="endorse-heading" tabindex="-1">Endorse policy</h2>
     <form [formGroup]="form" (ngSubmit)="submit()">
       <div class="field">
         <label for="insuredValue">New insured value</label>
@@ -73,7 +73,7 @@ const text = () => new FormControl('', { nonNullable: true });
           <span class="field-error" id="reason-error">{{ message }}</span>
         }
       </div>
-      <button matButton="filled" type="submit" [disabled]="saving()">Endorse</button>
+      <button matButton="filled" class="block" type="submit" [disabled]="saving()">Endorse</button>
     </form>
   `,
 })
