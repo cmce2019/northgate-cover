@@ -34,7 +34,13 @@ import { ReferenceDataService, type ReferenceData } from '../../core/reference-d
 import { StatusLabel } from '../../shared/status-label';
 import { CancelForm } from './cancel-form';
 import { ChangeQuestion, UNSURE_TEXT } from './change-question';
-import { cancellationQuestion, endorsementQuestion, type QuestionContent } from './change-texts';
+import {
+  cancellationQuestion,
+  cancelledMessage,
+  endorsedMessage,
+  endorsementQuestion,
+  type QuestionContent,
+} from './change-texts';
 import { EndorseForm } from './endorse-form';
 import {
   PoliciesApi,
@@ -47,11 +53,6 @@ import { PolicyHistory } from './policy-history';
 import { STATUS_TEXTS, STATUS_TONES } from './policy-texts';
 
 type Change = 'endorse' | 'cancel';
-
-const SAVED_TEXTS: Record<Change, string> = {
-  endorse: 'Endorsement saved.',
-  cancel: 'Policy cancelled.',
-};
 
 /** The error of the page, and the form that sent the request, if one did. */
 interface Failure {
@@ -70,6 +71,8 @@ interface Asked {
   id: string;
   content: QuestionContent;
   save: () => Observable<VersionedPolicy>;
+  /** Says the money that the saved movements have, from the policy of the answer. */
+  message: (changed: VersionedPolicy) => string;
 }
 
 /** Without an answer, or with one of a failure of the server, the change may have been saved. */
@@ -178,10 +181,8 @@ function newKeys(): Record<Change, string> {
               <app-policy-history [policy]="policy" />
               @if (saved() || failure() || policy.status === 'ACTIVE') {
                 <div>
-                  @if (saved(); as change) {
-                    <p #savedMessage class="saved" role="status" tabindex="-1">
-                      {{ savedTexts[change] }}
-                    </p>
+                  @if (saved(); as message) {
+                    <p #savedMessage class="saved" role="status" tabindex="-1">{{ message }}</p>
                   }
                   @if (!question() && failure(); as failure) {
                     <app-error-alert [error]="failure.error" />
@@ -256,9 +257,8 @@ export class PolicyPage {
   private readonly endorseForm = viewChild(EndorseForm);
   private readonly cancelForm = viewChild(CancelForm);
   protected readonly saves = signal(0);
-  /** The change that was saved last, until another is sent. */
-  protected readonly saved = signal<Change | undefined>(undefined);
-  protected readonly savedTexts = SAVED_TEXTS;
+  /** The message of the change that was saved last, until another is asked for. */
+  protected readonly saved = signal<string | undefined>(undefined);
   protected readonly statusTexts = STATUS_TEXTS;
   protected readonly statusTones = STATUS_TONES;
   protected readonly shortcuts = SHORTCUTS;
@@ -307,13 +307,16 @@ export class PolicyPage {
   }
 
   protected reviewEndorsement(current: VersionedPolicy, input: EndorsementInput): void {
-    const { id, number } = current.policy;
+    const { id, number, movements } = current.policy;
     const asked = this.api.previewEndorsement(id, input, current.etag).pipe(
       map((preview): Asked => ({
         change: 'endorse',
         id,
         content: endorsementQuestion(number, preview),
         save: () => this.api.endorse(id, input, this.keys.endorse, current.etag),
+        // The first movement that the page did not have, and not the last one: after a repeated key the answer is the
+        // policy as it is now, and another agent may have changed it.
+        message: ({ policy }) => endorsedMessage(policy.movements[movements.length].amount),
       })),
     );
     this.review('endorse', id, asked);
@@ -327,6 +330,7 @@ export class PolicyPage {
         id,
         content: cancellationQuestion(number, preview),
         save: () => this.api.cancel(id, input, this.keys.cancel, current.etag),
+        message: ({ policy }) => cancelledMessage(policy.cancelledFrom as string, preview.total),
       })),
     );
     this.review('cancel', id, asked);
@@ -341,7 +345,7 @@ export class PolicyPage {
     this.question.set(undefined);
     this.start();
     this.answered(asked.save()).subscribe({
-      next: (changed) => this.changed(asked.change, changed),
+      next: (changed) => this.changed(asked, changed),
       error: (failure: unknown) => {
         const error = toApiError(failure);
         const unsure = mayBeSaved(error);
@@ -399,14 +403,14 @@ export class PolicyPage {
     this.reloadOffered.set(false);
   }
 
-  private changed(change: Change, changed: VersionedPolicy): void {
+  private changed({ change, message }: Asked, changed: VersionedPolicy): void {
     this.show(changed);
     this.keys[change] = crypto.randomUUID();
     this.saving.set(false);
     if (change === 'endorse') {
       this.saves.update((count) => count + 1);
     }
-    this.saved.set(change);
+    this.saved.set(message(changed));
     afterNextRender(() => this.savedMessage()?.nativeElement.focus(), { injector: this.injector });
   }
 

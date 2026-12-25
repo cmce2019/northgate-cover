@@ -1,4 +1,11 @@
-import { cancellationQuestion, endorsementQuestion, opposite, totalText } from './change-texts';
+import {
+  cancellationQuestion,
+  cancelledMessage,
+  endorsedMessage,
+  endorsementQuestion,
+  opposite,
+  totalText,
+} from './change-texts';
 
 const ENDORSEMENT = {
   effectiveDate: '2027-06-24',
@@ -68,5 +75,20 @@ describe('the texts of a question before a change', () => {
     expect(question.kind === 'cancel' && question.lines[0].text).toBe(
       'Premium of the 1 day without cover',
     );
+  });
+
+  it.each([
+    ['376.96', 'Endorsement saved. Additional premium: €376.96.'],
+    ['-376.96', 'Endorsement saved. Premium to give back: €376.96.'],
+    ['0.00', 'Endorsement saved. No change in the premium: €0.00.'],
+  ])('S23_AC7_says_the_money_of_a_saved_endorsement_of_%s', (amount, message) => {
+    expect(endorsedMessage(amount)).toBe(message);
+  });
+
+  it.each([
+    ['-722.17', 'Policy cancelled from 6 Jun 2027. Total refund: €722.17.'],
+    ['10.00', 'Policy cancelled from 6 Jun 2027. Additional premium: €10.00.'],
+  ])('S23_AC7_says_the_money_of_a_saved_cancellation_of_%s', (total, message) => {
+    expect(cancelledMessage('2027-06-06', total)).toBe(message);
   });
 });

@@ -100,3 +100,13 @@ export function cancellationQuestion(
     ],
   };
 }
+
+export function endorsedMessage(amount: string): string {
+  const money = premiumText(amount);
+  return `Endorsement saved. ${money.label}: ${money.amount}.`;
+}
+
+export function cancelledMessage(cancelledFrom: string, total: string): string {
+  const money = totalText(total);
+  return `Policy cancelled from ${formatDay(cancelledFrom)}. ${money.label}: ${money.amount}.`;
+}

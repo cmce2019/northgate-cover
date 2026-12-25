@@ -354,7 +354,7 @@ describe('PolicyPage endorsing', () => {
 
     expect(latest()).toBe('Endorsement, 24 Jun 2027, -€376.96');
     expect(values()).toEqual(['', '', '']);
-    expect(text('[role=status]')).toBe('Endorsement saved.');
+    expect(text('[role=status]')).toBe('Endorsement saved. Premium to give back: €376.96.');
     expect(document.activeElement).toBe(page().querySelector('[role=status]'));
     expect(button('Review change')?.disabled).toBe(false);
   });
