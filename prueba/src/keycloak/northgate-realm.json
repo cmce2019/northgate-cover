@@ -1,0 +1,118 @@
+{
+  "realm": "northgate",
+  "enabled": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "bruteForceProtected": true,
+  "loginWithEmailAllowed": false,
+  "eventsListeners": [],
+  "roles": {
+    "realm": [
+      {
+        "name": "agent"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "northgate-web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "${NORTHGATE_URL}/"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${NORTHGATE_URL}/"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "profile"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "northgate-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "northgate-web",
+      "roles": [
+        "agent"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "5f0c6a52-0d1e-4c57-9a37-6d1c1b0a0001",
+      "username": "agent-a",
+      "enabled": true,
+      "firstName": "Alba",
+      "lastName": "Marsh",
+      "email": "agent-a@example.com",
+      "emailVerified": true,
+      "realmRoles": [
+        "agent"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${AGENT_A_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "5f0c6a52-0d1e-4c57-9a37-6d1c1b0a0002",
+      "username": "agent-b",
+      "enabled": true,
+      "firstName": "Bruno",
+      "lastName": "Field",
+      "email": "agent-b@example.com",
+      "emailVerified": true,
+      "realmRoles": [
+        "agent"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${AGENT_B_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}
