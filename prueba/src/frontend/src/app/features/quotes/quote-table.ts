@@ -44,7 +44,7 @@ export class QuoteTable {
         header: 'Insured value',
         text: (quote) => formatAmount(quote.insuredValue),
         amount: true,
-        minRem: 6.75,
+        minRem: 8.75,
       },
       {
         header: 'Annual premium',

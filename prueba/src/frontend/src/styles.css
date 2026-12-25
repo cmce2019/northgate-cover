@@ -765,7 +765,7 @@ app-data-grid.narrow .ag-cell a {
 }
 
 app-data-grid.narrow .status {
-  padding-inline: 0.5rem;
+  padding-inline: 0.375rem;
 }
 
 /* What is to the side of a list or table with the layout of a phone, and never from 768 px. */
@@ -792,8 +792,8 @@ app-data-grid.narrow .status {
 
 /* A label does not make its row higher than a text does. */
 .ag-cell .status {
-  margin-block: -0.1875rem;
-  vertical-align: top;
+  padding-block: 0;
+  line-height: 1.125rem;
 }
 
 .ag-header-cell-label {
