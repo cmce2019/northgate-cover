@@ -305,18 +305,10 @@ main.form-page {
   grid-column: 1 / -1;
 }
 
-@media (min-width: 768px) {
-  @container (min-width: 40rem) {
-    .columns {
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    }
-  }
-}
-
 /* The tables of a policy stay whole: its forms go beside them only when both fit. */
-@container (max-width: 67.99rem) {
+@container (min-width: 68rem) {
   .columns.beside-tables {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 18.75rem;
   }
 }
 
@@ -627,6 +619,10 @@ button:focus-visible,
   background-color: var(--app-card);
 }
 
+.mat-mdc-button-base.mat-mdc-button-base.block {
+  width: 100%;
+}
+
 /* An action that undoes or refuses something. */
 .mat-mdc-button-base.mat-mdc-button-base.danger {
   --mat-button-outlined-outline-color: var(--app-danger);
@@ -682,6 +678,45 @@ dialog::backdrop {
   padding-block: 0.875rem;
   line-height: 1.25rem;
   overflow-wrap: anywhere;
+}
+
+/* On a phone the cells are smaller, so that the first columns are whole without scrolling. */
+app-data-grid.narrow .ag-cell {
+  font-size: 0.875rem;
+  --ag-cell-horizontal-padding: 0.625rem;
+}
+
+app-data-grid.narrow .ag-header-cell {
+  --ag-cell-horizontal-padding: 0.625rem;
+}
+
+app-data-grid.narrow .ag-cell.amount-cell {
+  padding-inline: 0.375rem;
+}
+
+app-data-grid.narrow .ag-header-cell.amount-header {
+  padding-inline: 0.375rem;
+}
+
+app-data-grid.narrow .ag-cell a {
+  font-size: 1rem;
+}
+
+app-data-grid.narrow .status {
+  padding-inline: 0.5rem;
+}
+
+/* What is to the side of a list or table with the layout of a phone, and never from 768 px. */
+.swipe {
+  margin: 0 0 0.75rem;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+}
+
+@media (min-width: 768px) {
+  .swipe {
+    display: none;
+  }
 }
 
 .ag-cell:focus {

@@ -5,7 +5,10 @@ import type { ICellRendererParams } from 'ag-grid-community';
 import { StatusLabel, type Tone } from '../status-label';
 import type { GridColumn } from './columns';
 
-export type CellParams<Row> = ICellRendererParams<Row> & { column: GridColumn<Row> };
+export type CellParams<Row> = ICellRendererParams<Row> & {
+  column: GridColumn<Row>;
+  below?: GridColumn<Row>;
+};
 
 /** The grid is one stop for Tab: its arrows move between cells and Enter opens the link, so the link is not a stop. */
 @Component({
@@ -25,6 +28,40 @@ export class LinkCell<Row> implements ICellRendererAngularComp {
     if (data) {
       this.link.set(column.link?.(data) ?? []);
       this.text.set(column.text(data));
+    }
+    return true;
+  }
+}
+
+/** The link of a narrow grid, with the text of another column below it. */
+@Component({
+  selector: 'app-link-below-cell',
+  imports: [RouterLink],
+  template: `
+    <a [routerLink]="link()" tabindex="-1">{{ text() }}</a>
+    <span class="below">{{ below() }}</span>
+  `,
+  styles: `
+    a,
+    .below {
+      display: block;
+    }
+  `,
+})
+export class LinkBelowCell<Row> implements ICellRendererAngularComp {
+  protected readonly link = signal<string[]>([]);
+  protected readonly text = signal('');
+  protected readonly below = signal('');
+
+  agInit(params: CellParams<Row>): void {
+    this.refresh(params);
+  }
+
+  refresh({ column, below, data }: CellParams<Row>): boolean {
+    if (data) {
+      this.link.set(column.link?.(data) ?? []);
+      this.text.set(column.text(data));
+      this.below.set(below?.text(data) ?? '');
     }
     return true;
   }

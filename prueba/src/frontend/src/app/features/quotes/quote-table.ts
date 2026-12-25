@@ -12,7 +12,12 @@ type Row = QuotePage['items'][number];
 @Component({
   selector: 'app-quote-table',
   imports: [DataGrid],
-  template: '<app-data-grid [rows]="quotes()" [columns]="columns()" />',
+  template: `
+    @if (grid.swipeable()) {
+      <p class="swipe">Swipe the table for insured value, dates and author.</p>
+    }
+    <app-data-grid #grid [rows]="quotes()" [columns]="columns()" />
+  `,
 })
 export class QuoteTable {
   readonly quotes = input.required<QuotePage['items']>();
@@ -29,7 +34,7 @@ export class QuoteTable {
         link: (quote) => ['/quotes', quote.id],
         first: true,
         minRem: 6.5,
-        grow: 2,
+        grow: 1.6,
       },
       {
         header: 'Business type',
@@ -56,6 +61,7 @@ export class QuoteTable {
         tone: (quote) => STATUS_TONES[quote.status],
         first: true,
         minRem: 6.75,
+        grow: 1.4,
       },
       { header: 'Created by', text: (quote) => quote.createdBy.name },
     ];

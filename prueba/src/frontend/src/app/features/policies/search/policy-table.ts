@@ -11,7 +11,12 @@ type Row = PolicySearchResult['items'][number];
 @Component({
   selector: 'app-policy-table',
   imports: [DataGrid],
-  template: '<app-data-grid [rows]="policies()" [columns]="columns()" />',
+  template: `
+    @if (grid.swipeable()) {
+      <p class="swipe">Swipe the table for the business type and term start.</p>
+    }
+    <app-data-grid #grid [rows]="policies()" [columns]="columns()" />
+  `,
 })
 export class PolicyTable {
   readonly policies = input.required<PolicySearchResult['items']>();
@@ -28,7 +33,7 @@ export class PolicyTable {
         link: (policy) => ['/policies', policy.id],
         first: true,
       },
-      { header: 'Business name', text: (policy) => policy.businessName, grow: 2 },
+      { header: 'Business name', text: (policy) => policy.businessName, grow: 2, below: true },
       {
         header: 'Business type',
         text: (policy) => typeNames.get(policy.businessType) ?? policy.businessType,

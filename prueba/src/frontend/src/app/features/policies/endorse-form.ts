@@ -17,7 +17,7 @@ const text = () => new FormControl('', { nonNullable: true });
   selector: 'app-endorse-form',
   imports: [DayPipe, MatButton, MatFormField, MatInput, ReactiveFormsModule],
   template: `
-    <h2>Endorse policy</h2>
+    <h2 id="endorse-heading" tabindex="-1">Endorse policy</h2>
     <form [formGroup]="form" (ngSubmit)="submit()">
       <div class="field">
         <label for="insuredValue">New insured value</label>
@@ -30,13 +30,13 @@ const text = () => new FormControl('', { nonNullable: true });
             [attr.aria-describedby]="errors.describedBy('insuredValue', 'insuredValue', true)"
           />
         </mat-form-field>
+        @if (errors.errorOf('insuredValue'); as message) {
+          <span class="field-error" id="insuredValue-error">{{ message }}</span>
+        }
         <span class="hint" id="insuredValue-hint">
           From {{ group(referenceData().minInsuredValue) }} to
           {{ group(referenceData().maxInsuredValue) }} euros, without thousands separators
         </span>
-        @if (errors.errorOf('insuredValue'); as message) {
-          <span class="field-error" id="insuredValue-error">{{ message }}</span>
-        }
       </div>
       <div class="field">
         <label for="effectiveDate">Effective date</label>
@@ -49,14 +49,14 @@ const text = () => new FormControl('', { nonNullable: true });
             [attr.aria-describedby]="errors.describedBy('effectiveDate', 'effectiveDate', true)"
           />
         </mat-form-field>
+        @if (errors.errorOf('effectiveDate'); as message) {
+          <span class="field-error" id="effectiveDate-error">{{ message }}</span>
+        }
         <span class="hint" id="effectiveDate-hint">
           From {{ policy().termStart | day }} to {{ policy().termEnd | day }}, today or later ({{
             referenceData().businessTimeZone
           }})
         </span>
-        @if (errors.errorOf('effectiveDate'); as message) {
-          <span class="field-error" id="effectiveDate-error">{{ message }}</span>
-        }
       </div>
       <div class="field">
         <label for="reason">Reason</label>
@@ -68,12 +68,12 @@ const text = () => new FormControl('', { nonNullable: true });
             [attr.aria-describedby]="errors.describedBy('reason', 'reason', true)"
           ></textarea>
         </mat-form-field>
-        <span class="hint" id="reason-hint">Do not write personal or health data.</span>
         @if (errors.errorOf('reason'); as message) {
           <span class="field-error" id="reason-error">{{ message }}</span>
         }
+        <span class="hint" id="reason-hint">Do not write personal or health data.</span>
       </div>
-      <button matButton="filled" type="submit" [disabled]="saving()">Endorse</button>
+      <button matButton="filled" class="block" type="submit" [disabled]="saving()">Endorse</button>
     </form>
   `,
 })

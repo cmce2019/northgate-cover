@@ -1,4 +1,5 @@
-import { isNarrow, orderColumns, type GridColumn } from './columns';
+import { isNarrow } from '../narrow';
+import { orderColumns, type GridColumn } from './columns';
 
 const column = (header: string, first?: boolean): GridColumn<object> => ({
   header,
@@ -14,6 +15,13 @@ describe('columns of the grid', () => {
       'Status',
       'Type',
     ]);
+  });
+
+  it('S22_AC8_has_no_column_of_its_own_for_the_text_below_the_link_of_a_narrow_grid', () => {
+    const columns = [COLUMNS[0], { ...column('Business'), below: true }];
+
+    expect(orderColumns(columns, true).map(({ header }) => header)).toEqual(['Name']);
+    expect(orderColumns(columns, false)).toEqual(columns);
   });
 
   it('S18_AC7_keeps_the_order_when_the_grid_is_wide', () => {
