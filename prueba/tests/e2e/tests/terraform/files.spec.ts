@@ -36,6 +36,7 @@ type Provider = keyof typeof HASHES;
 const PROVIDERS: Record<(typeof FOLDERS)[number], Provider[]> = {
   bootstrap: ['hashicorp/azurerm'],
   'container-apps': ['hashicorp/azurerm', 'hashicorp/random'],
+  aks: ['hashicorp/azurerm'],
 };
 
 test('E20_AC3 the password of PostgreSQL comes from Key Vault, and never from the random value', () => {
@@ -125,7 +126,7 @@ test('E20_AC4 a bad file that somebody adds with --force is found', async () => 
 });
 
 for (const folder of FOLDERS) {
-  test(`E20_AC5 ${folder} has exact versions, and its lock file in Git has the hashes for the five systems`, async () => {
+  test(`${folder === 'aks' ? 'E10_AC5' : 'E20_AC5'} ${folder} has exact versions, and its lock file in Git has the hashes for the five systems`, async () => {
     const text = source(join(ROOT, 'infra', folder));
     expect(text).toMatch(/^\s*required_version\s*=\s*"(= ?)?1\.17\.3"/m);
     const versions = [...text.matchAll(/\bsource\s*=\s*"(?:registry\.terraform\.io\/)?(hashicorp\/\w+)"\s*\n\s*version\s*=\s*"([^"]+)"/g)]
@@ -251,7 +252,7 @@ test('E20_AC6 the README prepares the state and the permissions, also for a seco
 });
 
 test('E20_AC6 "Start from zero" of the README deletes the environment without Terraform', () => {
-  expect(wrongInStartFromZero(readFileSync(README, 'utf8'))).toEqual([]);
+  expect(wrongInStartFromZero(readFileSync(README, 'utf8'), ZERO)).toEqual([]);
 });
 
 const ZERO = [
@@ -274,7 +275,7 @@ const ZERO_CASES: [string, string[], boolean][] = [
 
 for (const [name, lines, good] of ZERO_CASES) {
   test(`E20_AC6 the check of "Start from zero" ${good ? 'accepts' : 'refuses'} ${name}`, () => {
-    const wrong = wrongInStartFromZero(['## Start from zero', '', '```sh', ...lines, '```', '', 'The last one says `false`.', '', '## Cost', ''].join('\n'));
+    const wrong = wrongInStartFromZero(['## Start from zero', '', '```sh', ...lines, '```', '', 'The last one says `false`.', '', '## Cost', ''].join('\n'), ZERO);
     expect(wrong.length === 0, wrong.join('\n')).toBe(good);
   });
 }
@@ -408,7 +409,7 @@ function commandsAnywhere(readme: string): ReturnType<typeof option>[] {
 }
 
 /** What is wrong in the section "Start from zero", which must work without Terraform and without its state. */
-function wrongInStartFromZero(readme: string): string[] {
+function wrongInStartFromZero(readme: string, commandsOfZero: string[]): string[] {
   // A heading, and not a comment in a block of code.
   const parts = readme.replace(/^ *```[\s\S]*?^ *```/gm, (block) => block.replace(/^#/gm, ' #')).split(/^(?=#{1,6} )/m);
   const section = parts.filter((part) => /^#+ .*start from zero/i.test(part));
@@ -420,7 +421,7 @@ function wrongInStartFromZero(readme: string): string[] {
     const {yes, ...others} = options;
     return JSON.stringify([name, Object.entries(others).sort()]);
   });
-  const expected = ZERO.map(option).map(({name, options}) => JSON.stringify([name, Object.entries(options).sort()]));
+  const expected = commandsOfZero.map(option).map(({name, options}) => JSON.stringify([name, Object.entries(options).sort()]));
   const wrong = JSON.stringify(found) === JSON.stringify(expected) ? [] : [`Not the four commands in their order: ${found.join('\n')}`];
   if (!/\bfalse\b/.test(section[0])) {
     wrong.push('It does not say that the last command must answer false');
