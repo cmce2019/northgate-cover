@@ -27,6 +27,9 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -103,9 +106,11 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
     /**
      * No place for a save, or no connection: in time, but without a result. A failed commit ends here or below, also
      * when the change was stored and only the answer was lost. Every repository writes in its save, so a commit only
-     * confirms and each of its failures means "try again".
+     * confirms and each of its failures means "try again". The last one: the keys of the login server cannot be read,
+     * so nobody knows whether the token is good.
      */
     @ExceptionHandler({
+        AuthenticationServiceException.class,
         NoPlaceForSave.class,
         CannotCreateTransactionException.class,
         DataAccessResourceFailureException.class
@@ -119,6 +124,17 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
                 "SERVICE_UNAVAILABLE",
                 "The service is not available. Try again in a moment.",
                 request);
+    }
+
+    /** Without the reason: it would help to make a false token. */
+    @ExceptionHandler
+    ResponseEntity<Object> unauthenticated(AuthenticationException failure, WebRequest request) {
+        return answer(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Log in and try again.", request);
+    }
+
+    @ExceptionHandler
+    ResponseEntity<Object> forbidden(AccessDeniedException failure, WebRequest request) {
+        return answer(HttpStatus.FORBIDDEN, "FORBIDDEN", "You are not allowed to do this.", request);
     }
 
     /** The database also raises errors of this type, for example from a trigger. Those stay unexpected. */

@@ -3,6 +3,7 @@ package com.northgate.app.web.error;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.northgate.acceptance.Postgres;
+import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import com.northgate.app.RawHttp;
 import jakarta.servlet.Filter;
@@ -115,6 +116,7 @@ class RejectedRequestsTest {
         String request = RawHttp.request(
                         "PUT /api/v1/nothing HTTP/1.1",
                         "Host: localhost",
+                        "Authorization: " + Tokens.agentA(),
                         "Content-Type: application/x-www-form-urlencoded",
                         "Content-Length: 5")
                 + "x=%zz";
@@ -125,7 +127,8 @@ class RejectedRequestsTest {
 
     @Test
     void NFR2_AC4_a_failing_filter_gives_an_internal_error_and_one_log_entry(CapturedOutput output) {
-        RawHttp.Answer answer = send(RawHttp.request("GET /api/v1/failing-filter HTTP/1.1", "Host: localhost"));
+        RawHttp.Answer answer = send(RawHttp.request(
+                "GET /api/v1/failing-filter HTTP/1.1", "Host: localhost", "Authorization: " + Tokens.agentA()));
 
         assertProblem(answer, 500, "INTERNAL_ERROR");
         assertThat(answer.body()).doesNotContain("filter-probe-text", "IllegalStateException");
