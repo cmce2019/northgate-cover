@@ -3,7 +3,7 @@ import {existsSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {backendUserTests} from './backend-user';
 import {Checkout, docker, dockerLines, execute, ownSlot, projectPrefix, type Result} from './checkout';
-import {expectDiscovery, logIn} from './login/login';
+import {expectDiscovery, forgetTokens, logIn} from './login/login';
 import {HIDDEN, hideAgentPasswords, loginTestsAfterReset, loginTestsOfOneCopy, loginTestsOfTwoCopies, type Copy} from './login/own-copy-login';
 
 // Two copies started with run.sh from a clean checkout. Their slots are never the own one: a person may be using it.
@@ -132,7 +132,7 @@ test('E16_AC2 E18_AC1 new API containers also restart web, and a run without cha
     .toEqual(['healthy', 'healthy', 'healthy', 'healthy', 'healthy']);
   const before = await containers(name);
 
-  const changed = await run(slotA, [], {NORTHGATE_AGENT_ID: 'agent-b'});
+  const changed = await run(slotA, [], {NORTHGATE_TIME_ZONE: 'Atlantic/Canary'});
   expect(changed.code, changed.output).toBe(0);
   await expectHealth(slotA, 200, 'UP');
 
@@ -144,7 +144,7 @@ test('E16_AC2 E18_AC1 new API containers also restart web, and a run without cha
     expect(Date.parse(web.State.StartedAt), `web started after ${api.Name}`).toBeGreaterThan(Date.parse(api.State.StartedAt));
   }
 
-  const again = await run(slotA, [], {NORTHGATE_AGENT_ID: 'agent-b'});
+  const again = await run(slotA, [], {NORTHGATE_TIME_ZONE: 'Atlantic/Canary'});
   expect(again.code, again.output).toBe(0);
   const all = ['db', 'api', 'web', 'keycloak'];
   expect(starts(await containers(name), ...all), 'nothing was restarted').toEqual(starts(after, ...all));
@@ -159,7 +159,7 @@ test('E16_AC3 run.sh replaces the API while web is still unhealthy from a databa
   await expect.poll(async () => service(await containers(name), 'web')[0].State.Health.Status, {timeout: 120_000}).toBe('unhealthy');
   await docker('start', db.Id);
 
-  const result = await run(slotA, [], {NORTHGATE_AGENT_ID: 'agent-c'});
+  const result = await run(slotA, [], {NORTHGATE_TIME_ZONE: 'Europe/Paris'});
   expect(result.code, result.output).toBe(0);
   await expectHealth(slotA, 200, 'UP');
   // Without new API containers the run would prove nothing.
@@ -167,14 +167,14 @@ test('E16_AC3 run.sh replaces the API while web is still unhealthy from a databa
 });
 
 test('S14_AC9 run.sh starts both stopped API containers at once and the next request works', async () => {
-  const before = await startWithDefaultAgent();
+  const before = await startWithDefaultSettings();
   await docker('stop', ...before);
   await expectRunRepairs();
   expect(await apiIds(), 'the same API containers').toEqual(before);
 });
 
 test('S14_AC9 run.sh starts both stopped API containers while web is unhealthy and the next request works', async () => {
-  const before = await startWithDefaultAgent();
+  const before = await startWithDefaultSettings();
   await docker('stop', ...before);
   const name = await project(slotA);
   await expect.poll(async () => service(await containers(name), 'web')[0].State.Health.Status, {timeout: 120_000}).toBe('unhealthy');
@@ -183,7 +183,7 @@ test('S14_AC9 run.sh starts both stopped API containers while web is unhealthy a
 });
 
 test('S14_AC9 run.sh creates both removed API containers and the next request works', async () => {
-  const before = await startWithDefaultAgent();
+  const before = await startWithDefaultSettings();
   await docker('rm', '-f', ...before);
   await expectRunRepairs();
   const after = await apiIds();
@@ -233,11 +233,12 @@ test('E01_AC1 a volume without its password file is not deleted', async () => {
 backendUserTests({url: url(slotB), checkout: () => checkout, run: () => run(slotB), project: () => project(slotB)});
 loginTestsAfterReset(copyOf(slotB));
 
-/** The agent of the person who runs the tests must not reach the copies. */
+/** The settings of the person who runs the tests must not reach the copies. */
 async function run(slot: number, args: string[] = [], env: NodeJS.ProcessEnv = {}): Promise<Result> {
   const result = await checkout.run('run.sh', args, {
-    HARNESS_SLOT: String(slot), PATH: `${checkout.tools}:/usr/bin:/bin:/usr/sbin:/sbin`, NORTHGATE_AGENT_ID: undefined, ...env,
+    HARNESS_SLOT: String(slot), PATH: `${checkout.tools}:/usr/bin:/bin:/usr/sbin:/sbin`, NORTHGATE_TIME_ZONE: undefined, ...env,
   });
+  forgetTokens();
   return hideAgentPasswords(checkout.path, result);
 }
 
@@ -246,10 +247,10 @@ function copyOf(slot: number): Copy {
 }
 
 /**
- * The test before may have left another agent. Compose would then replace the API and restart web, and the tests of
+ * The test before may have left another setting. Compose would then replace the API and restart web, and the tests of
  * S14_AC9 would prove nothing. Returns the IDs of both API containers.
  */
-async function startWithDefaultAgent(): Promise<string[]> {
+async function startWithDefaultSettings(): Promise<string[]> {
   const result = await run(slotA);
   expect(result.code, result.output).toBe(0);
   const ids = await apiIds();
