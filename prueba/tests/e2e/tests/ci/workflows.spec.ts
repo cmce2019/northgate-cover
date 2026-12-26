@@ -12,6 +12,8 @@ import {
 /** The first use of `actionlint` downloads its image. */
 const DOWNLOAD = 3 * 60_000;
 
+const STORY_GROUP = "${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}";
+
 type Broken = [name: string, change: (document: Document) => void, problem: string];
 
 /** Puts a step before the one that runs `./verify.sh`. */
@@ -24,6 +26,11 @@ function before(document: Document, step: object): void {
 const jobOf = (document: Document) => verifyStep(document).slice(0, 2);
 const set = (path: string[], value: unknown) => (document: Document) => document.setIn(path, document.createNode(value));
 const setInJob = (key: string, value: unknown) => (document: Document) => document.setIn([...jobOf(document), key], document.createNode(value));
+/** In the place of every group that is there, also of one in the job. */
+const setConcurrency = (value: unknown) => (document: Document) => {
+  document.deleteIn([...jobOf(document), 'concurrency']);
+  document.set('concurrency', document.createNode(value));
+};
 const setInStep = (key: string, value: unknown) => (document: Document) => document.setIn([...verifyStep(document), key], document.createNode(value));
 
 function expectFound(broken: Broken[], check: (text: string) => string[]): void {
@@ -34,7 +41,7 @@ function expectFound(broken: Broken[], check: (text: string) => string[]): void 
   }
 }
 
-test('E05_AC1 verify.yaml runs ./verify.sh on ubuntu-24.04 for every push and every pull request, except those of release', () => {
+test('E05_AC1 verify.yaml runs ./verify.sh on ubuntu-24.04 for every branch and pull request, except release, and for no tag', () => {
   expect(triggerProblems(readWorkflow(VERIFY))).toEqual([]);
 });
 
@@ -42,7 +49,15 @@ test('E05_AC1 a workflow that leaves out a change is found', () => {
   expectFound([
     ['only main', set(['on', 'push'], {branches: ['main']}), 'push of the branch feature does not start it'],
     ['only branches without a slash', set(['on', 'push'], {branches: ['*', '!release']}), 'push of the branch feature/with/slash does not start it'],
-    ['also release', set(['on', 'push'], null), 'push of the branch release starts it'],
+    ['also release', set(['on', 'push'], {branches: ['**']}), 'push to the branch release starts it'],
+    ['a pull request into release', set(['on', 'pull_request'], null), 'pull_request into the branch release starts it'],
+    ['no pull request into main', set(['on', 'pull_request'], {'branches-ignore': ['release', 'main']}),
+      'pull_request of the branch main does not start it'],
+    ['every tag, without a filter', set(['on', 'push'], null), 'the tag v1.0.0 starts it'],
+    ['every tag, with its filter', set(['on', 'push'], {'branches-ignore': ['release'], tags: ['**']}), 'the tag v1.0.0 starts it'],
+    ['some tags', set(['on', 'push'], {'branches-ignore': ['release'], tags: ['v*']}), 'the tag v1.0.0 starts it'],
+    ['every tag but some', set(['on', 'push'], {'branches-ignore': ['release'], 'tags-ignore': ['v*']}), 'the tag release starts it'],
+    ['a new tag', set(['on', 'create'], null), 'the tag v1.0.0 starts it'],
     ['only tags', set(['on', 'push'], {tags: ['v*']}), 'push of the branch main does not start it'],
     ['without documents', set(['on', 'push'], {'branches-ignore': ['release'], 'paths-ignore': ['**.md']}), 'push has paths-ignore'],
     ['no pull requests', (document) => document.deleteIn(['on', 'pull_request']), 'pull_request does not start it'],
@@ -50,11 +65,38 @@ test('E05_AC1 a workflow that leaves out a change is found', () => {
     ['another system', setInJob('runs-on', 'ubuntu-latest'), 'does not run on ubuntu-24.04'],
     ['a container', setInJob('container', 'ubuntu:26.04'), 'does not run on ubuntu-24.04'],
     ['another name', setInJob('name', 'Everything'), 'the check is called Everything'],
-    ['one run at a time', set(['concurrency'], {group: '${{ github.workflow }}-${{ github.ref }}', 'cancel-in-progress': false}),
+    ['another job name', (document) => {
+      const job = document.getIn(jobOf(document));
+      document.deleteIn(jobOf(document));
+      document.setIn(['jobs', 'checks'], job);
+    }, 'the job is called checks'],
+    ['a matrix', setInJob('strategy', {matrix: {java: [25]}}), 'has a strategy'],
+    ['one run at a time', setConcurrency({group: '${{ github.workflow }}-${{ github.ref }}', 'cancel-in-progress': false}),
       'two commits of main are in the same concurrency group'],
+    ['one run at a time in the job', setInJob('concurrency', 'verify-${{ github.ref }}'), 'two commits of main are in the same concurrency group'],
+    ['a group for each commit', setConcurrency({group: '${{ github.sha }}', 'cancel-in-progress': true}),
+      'a new push to a branch does not cancel the run of the one before'],
+    ['a group for each commit of a pull request',
+      setConcurrency({group: "${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref || github.sha }}", 'cancel-in-progress': true}),
+      'a new push to a pull request does not cancel the run of the one before'],
+    ['nothing is cancelled', setConcurrency({group: STORY_GROUP, 'cancel-in-progress': false}),
+      'a new push to a branch does not cancel the run of the one before'],
+    ['no groups', setConcurrency(undefined), 'a new push to a branch does not cancel the run of the one before'],
+    ['one group for every branch',
+      setConcurrency({group: "${{ github.ref == 'refs/heads/main' && github.sha || 'branch' }}", 'cancel-in-progress': true}),
+      'two branches or pull requests are in the same concurrency group'],
   ], triggerProblems);
-  const oneCommit = '${{ github.ref == \'refs/heads/main\' && github.sha || github.ref }}';
-  expect(triggerProblems(changed(readWorkflow(VERIFY), set(['concurrency'], {group: oneCommit, 'cancel-in-progress': true})))).toEqual([]);
+});
+
+test('E05_AC1 other ways to write the same are right', () => {
+  const right: [name: string, change: (document: Document) => void][] = [
+    ['the group of the story', setConcurrency({group: STORY_GROUP, 'cancel-in-progress': true})],
+    ['every branch but release', set(['on', 'push'], {branches: ['**', '!release']})],
+    ['no tag, written', set(['on', 'push'], {'branches-ignore': ['release'], 'tags-ignore': ['**']})],
+  ];
+  for (const [name, change] of right) {
+    expect.soft(triggerProblems(changed(readWorkflow(VERIFY), change)), name).toEqual([]);
+  }
 });
 
 test('E05_AC2 verify.yaml only gets the code, installs, and runs ./verify.sh once, and nothing hides its failure', () => {

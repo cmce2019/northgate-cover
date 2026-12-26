@@ -19,10 +19,10 @@ export const EXCEPTIONS: Exceptions = {};
 export const OTHER_JOBS: string[] = [];
 
 type Step = {uses?: string; run?: string; if?: unknown; with?: Record<string, unknown>; shell?: string; 'continue-on-error'?: unknown};
-type Concurrency = string | {group: string};
+type Concurrency = string | {group: string; 'cancel-in-progress'?: unknown};
 type Defaults = {run?: {shell?: string}};
 type Job = {
-  name?: string; if?: unknown; uses?: string; 'runs-on'?: unknown; container?: unknown; steps?: Step[]; permissions?: unknown;
+  name?: string; if?: unknown; uses?: string; 'runs-on'?: unknown; container?: unknown; strategy?: unknown; steps?: Step[]; permissions?: unknown;
   'continue-on-error'?: unknown; concurrency?: Concurrency; defaults?: Defaults;
 };
 type Trigger = Record<string, string[] | string | undefined> | null;
@@ -44,9 +44,12 @@ export function parsed(text: string): Document {
   return document;
 }
 
-/** With standard input: a mount does not work where Docker runs on another machine. */
+/**
+ * With standard input: a mount does not work where Docker runs on another machine. Without a network, because it runs next to the tests of
+ * the pages: on Linux a new network interface breaks the connections that the browser is opening.
+ */
 export function actionlint(text: string): Promise<Result> {
-  return execute('docker', ['run', '--rm', '-i', ACTIONLINT, '-no-color', '-'], {input: text});
+  return execute('docker', ['run', '--rm', '-i', '--network', 'none', ACTIONLINT, '-no-color', '-'], {input: text});
 }
 
 const list = (value: unknown): string[] => (value === undefined || value === null ? [] : [value].flat().map(String));
@@ -77,6 +80,18 @@ function runsFor(trigger: Trigger, branch: string): boolean {
   return tags === undefined && ignoredTags === undefined;
 }
 
+/** With a filter only for branches, a pushed tag starts nothing. Without any filter, it does. */
+function runsForTag(trigger: Trigger, tag: string): boolean {
+  const {branches, 'branches-ignore': ignored, tags, 'tags-ignore': ignoredTags} = trigger ?? {};
+  if (tags !== undefined) {
+    return matches(list(tags), tag);
+  }
+  if (ignoredTags !== undefined) {
+    return !matches(list(ignoredTags), tag);
+  }
+  return branches === undefined && ignored === undefined;
+}
+
 /** The value of an expression for one push. An expression with something that is not here fails the test, and its message names it. */
 function evaluate(text: string, github: Record<string, unknown>): string {
   return text.replace(/\$\{\{(.*?)\}\}/gs, (_, expression: string) => {
@@ -86,11 +101,45 @@ function evaluate(text: string, github: Record<string, unknown>): string {
   });
 }
 
-function pushToMain(commit: number): Record<string, unknown> {
+type Run = Record<string, unknown>;
+
+function push(branch: string, commit: number): Run {
   return {
-    workflow: 'verify', event_name: 'push', ref: 'refs/heads/main', ref_name: 'main', head_ref: '', base_ref: '', event: {},
+    workflow: 'verify', event_name: 'push', ref: `refs/heads/${branch}`, ref_name: branch, head_ref: '', base_ref: '', event: {},
     sha: String(commit).repeat(40), run_id: String(1000 + commit), run_number: String(commit), run_attempt: '1',
   };
+}
+
+/** Its commit is the one that GitHub makes to try the merge. */
+function pullRequest(number: number, commit: number): Run {
+  return {
+    ...push('', commit), event_name: 'pull_request', ref: `refs/pull/${number}/merge`, ref_name: `${number}/merge`,
+    head_ref: 'feature', base_ref: 'main', event: {number, pull_request: {number}},
+  };
+}
+
+function concurrencyProblems(concurrencies: Concurrency[]): string[] {
+  const all = concurrencies.map((one) => (typeof one === 'string' ? {group: one} : one));
+  const together = (group: string, one: Run, other: Run) => evaluate(group, one) === evaluate(group, other);
+  const cancelled = (before: Run, now: Run) => all.some(({group, 'cancel-in-progress': cancel}) =>
+    together(group, before, now) && evaluate(String(cancel ?? false), now) === 'true');
+  const problems: string[] = [];
+  // GitHub keeps one waiting run for each group: a third commit cancels the second one, whatever `cancel-in-progress` says.
+  if (all.some(({group}) => together(group, push('main', 1), push('main', 2)))) {
+    problems.push('two commits of main are in the same concurrency group, so GitHub can cancel one of them');
+  }
+  if (!cancelled(push('feature', 1), push('feature', 2))) {
+    problems.push('a new push to a branch does not cancel the run of the one before');
+  }
+  if (!cancelled(pullRequest(1, 1), pullRequest(1, 2))) {
+    problems.push('a new push to a pull request does not cancel the run of the one before');
+  }
+  // The same commit can be in two places, and each one has its own check.
+  const places = [push('main', 1), push('feature', 1), push('other', 1), pullRequest(1, 1), pullRequest(2, 1)];
+  if (all.some(({group}) => new Set(places.map((place) => evaluate(group, place))).size < places.length)) {
+    problems.push('two branches or pull requests are in the same concurrency group');
+  }
+  return problems;
 }
 
 /** E05_AC1 */
@@ -98,6 +147,11 @@ export function triggerProblems(text: string): string[] {
   const workflow = parsed(text).toJS() as Workflow;
   const triggers = triggersOf(workflow);
   const problems: string[] = [];
+  for (const tag of ['v1.0.0', 'release']) {
+    if ('create' in triggers || ('push' in triggers && runsForTag(triggers.push, tag))) {
+      problems.push(`the tag ${tag} starts it`);
+    }
+  }
   for (const event of ['push', 'pull_request']) {
     if (!(event in triggers)) {
       problems.push(`${event} does not start it`);
@@ -110,7 +164,7 @@ export function triggerProblems(text: string): string[] {
       }
     }
     if (runsFor(trigger, 'release')) {
-      problems.push(`${event} of the branch release starts it`);
+      problems.push(`${event} ${event === 'push' ? 'to' : 'into'} the branch release starts it`);
     }
     for (const key of ['paths', 'paths-ignore'].filter((name) => trigger && name in trigger)) {
       problems.push(`${event} has ${key}, so some changes are not verified`);
@@ -129,17 +183,17 @@ export function triggerProblems(text: string): string[] {
     if (String(job['runs-on']) !== 'ubuntu-24.04' || job.container !== undefined) {
       problems.push(`the job ${id} does not run on ubuntu-24.04 itself`);
     }
-    // A person makes this check required by its name.
+    // A person makes this check required by its name. GitHub takes it from the job, and adds the values of a matrix.
+    if (id !== 'verify') {
+      problems.push(`the job is called ${id}, not verify`);
+    }
     if ((job.name ?? id) !== 'verify') {
       problems.push(`the check is called ${job.name ?? id}, not verify`);
     }
-    // GitHub keeps one waiting run for each group: a third commit cancels the second one, whatever `cancel-in-progress` says.
-    for (const concurrency of [workflow.concurrency, job.concurrency].filter((one) => one !== undefined)) {
-      const group = typeof concurrency === 'string' ? concurrency : concurrency.group;
-      if (evaluate(group, pushToMain(1)) === evaluate(group, pushToMain(2))) {
-        problems.push('two commits of main are in the same concurrency group, so GitHub can cancel one of them');
-      }
+    if (job.strategy !== undefined) {
+      problems.push(`the job ${id} has a strategy, which changes the name of the check`);
     }
+    problems.push(...concurrencyProblems([workflow.concurrency, job.concurrency].flatMap((one) => one ?? [])));
   }
   return problems;
 }
