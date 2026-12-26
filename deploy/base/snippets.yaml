@@ -39,10 +39,11 @@ spec:
         # Per client address, one for /api/ and one for the login: requests to one never use up the other.
         limit_req_zone $binary_remote_addr zone=per_client:10m rate=50r/s;
         limit_req_zone $binary_remote_addr zone=login:10m rate=50r/s;
-        access_log /var/log/nginx/access.log request if=$is_logged;
     - context: http.server
       value: |
         client_max_body_size 64k;
+        # In the server, not in http: there the gateway says access_log off, which would turn this one off too.
+        access_log /dev/stdout request if=$is_logged;
         # Errors that Nginx creates, in the format of the API. 494 is a request header that is too large.
         error_page 400 413 414 494 501 505 =400 /_error/malformed;
         error_page 405 =405 /_error/method-not-allowed;
@@ -113,9 +114,9 @@ spec:
         proxy_set_header X-Correlation-Id $request_id;
         # Without a pod this gateway answers 503 with a body of its own. These pages replace it.
         proxy_intercept_errors on;
-        # An error_page here replaces the ones of the server, so all of them are here.
-        error_page 400 413 414 494 501 505 =400 /_error/malformed;
-        error_page 405 =405 /_error/method-not-allowed;
+        # Only these are replaced. With 400 or 405 here, the ones of the API and of Keycloak would be lost too. An error_page
+        # here replaces the ones of the server, which are for what happens before an address is chosen.
+        error_page 413 =400 /_error/malformed;
         error_page 429 @rate_limited;
         error_page 502 503 504 =503 @unavailable;
 ---
@@ -130,6 +131,9 @@ spec:
       value: |
         limit_req zone=login burst=100 nodelay;
         limit_req_status 429;
+        # Keycloak gets the path that was matched here, without `..` or `%2e%2e`, and not the one that was sent: it could
+        # read that one in another way. The query stays.
+        rewrite ^(.*)$ $1 break;
         # A stopped or frozen pod must not block a request. The longest answer of the API takes 9 s.
         proxy_connect_timeout 2s;
         proxy_read_timeout 10s;
@@ -137,9 +141,9 @@ spec:
         proxy_set_header X-Correlation-Id $request_id;
         # Without a pod this gateway answers 503 with a body of its own. These pages replace it.
         proxy_intercept_errors on;
-        # An error_page here replaces the ones of the server, so all of them are here.
-        error_page 400 413 414 494 501 505 =400 /_error/malformed;
-        error_page 405 =405 /_error/method-not-allowed;
+        # Only these are replaced. With 400 or 405 here, the ones of the API and of Keycloak would be lost too. An error_page
+        # here replaces the ones of the server, which are for what happens before an address is chosen.
+        error_page 413 =400 /_error/malformed;
         error_page 429 @rate_limited;
         error_page 502 503 504 =503 @unavailable;
 ---
@@ -159,8 +163,10 @@ spec:
         proxy_set_header X-Correlation-Id $request_id;
         # Without a pod this gateway answers 503 with a body of its own. These pages replace it.
         proxy_intercept_errors on;
-        # An error_page here replaces the ones of the server, so all of them are here.
-        error_page 400 413 414 494 501 505 =400 /_error/malformed;
+        # Only these are replaced. With 400 or 405 here, the ones of the API and of Keycloak would be lost too. An error_page
+        # here replaces the ones of the server, which are for what happens before an address is chosen.
+        # The Nginx of the page answers a POST with 405 in HTML.
         error_page 405 =405 /_error/method-not-allowed;
+        error_page 413 =400 /_error/malformed;
         error_page 429 @rate_limited;
         error_page 502 503 504 =503 @unavailable;
