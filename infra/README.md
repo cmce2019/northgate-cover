@@ -69,7 +69,7 @@ Azure also creates the group `northgate-container-apps-platform` for the environ
   az postgres flexible-server list-skus --location spaincentral --output json
   ```
 
-  The table of regions of Azure has no mark for Burstable in Spain Central, but it names only a newer series, so it does not decide. If `Standard_B1ms` is missing, find a region that has it with the same command (West Europe has the mark) and give it as `location` before the first `apply`. If it only fails while creating: `terraform destroy`, change `location`, start again. The state can stay in its region.
+  The table of regions of Azure has no mark for Burstable in Spain Central, but it names only a newer series, so it does not decide. If `Standard_B1ms` is missing, find a region that has it with the same command (West Europe has the mark) and write `location = "<region>"` in the `terraform.tfvars` of step 3 of "Prepare". If it only fails while creating: `terraform destroy`, change `location`, start again. The state can stay in its region.
 
 Git ignores `*.tfvars`, plans, states and `.terraform/`. Keep your values only there.
 
@@ -106,7 +106,7 @@ The commands start at the root of the repository. Keep the same terminal.
    allowed_addresses = ["192.0.2.7/32"] # your public address, followed by /32
    ```
 
-4. Connect `container-apps/` to the state. In another terminal, set `account` again first: `account=$(terraform -chdir=../bootstrap output -raw storage_account_name)`.
+4. Connect `container-apps/` to the state. If you opened another terminal, set `account` again first, in `infra/bootstrap`, with the first command of step 2. A `403` here means that the permission does not work yet: wait and run `init` again.
 
    ```sh
    cd ../container-apps
@@ -166,6 +166,8 @@ Three steps, in `infra/container-apps`. The backend needs the tables, so it come
 Between steps 1 and 3 of new passwords the backend can fail for some minutes. Step 3 starts it with the new ones: nothing to restart.
 
 ## See
+
+In `infra/container-apps`:
 
 ```sh
 terraform output api_url
