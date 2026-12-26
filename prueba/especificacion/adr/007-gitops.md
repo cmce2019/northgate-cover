@@ -1,6 +1,6 @@
 # ADR-007: GitHub Actions publishes, Argo CD deploys
 
-**Status:** accepted, changed on 2026-12-26: a development environment in a cluster, and production only from the branch `release`. ADR-006 is reserved for secrets (E06).
+**Status:** accepted, changed on 2026-12-26: a development environment in a cluster, and production only from the branch `release`. Passwords: [ADR-006](006-secrets.md).
 
 ## Context
 

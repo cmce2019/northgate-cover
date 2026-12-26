@@ -50,9 +50,9 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | ID | Risk | Answer |
 |---|---|---|
 | RISK-1 | Stories cannot be built in parallel or checked without a running base | E01 |
-| RISK-2 | The author of a movement is not proven | E18, E19, E04 |
+| RISK-2 | The author of a movement is not proven | E18, E19, E04, S33, S34, S35 |
 | RISK-3 | Checks pass only on one machine | E05 |
-| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E21, E22, E23 |
+| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E20, E21, E22, E23 |
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured in S10 |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | S14, S15, E07 |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
@@ -331,6 +331,11 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `./verify.sh backend` | Format, likely bugs, length and complexity (E12), then all Java tests, and PIT on `*.domain.*` with at least 85% |
 | `./verify.sh frontend` | Generated types are current, format (E12), lint, production build, unit tests |
 | `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application |
+| `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
+| `infra/check.sh`, from E20 | Format, `validate` and tests of Terraform with simulated providers, in Docker |
+
+The checks of the workflow (E05), the manifests (E06) and Terraform (E20) are Playwright files in `prueba/tests/e2e/tests/ci/`, `kubernetes/` and `terraform/`, so `./verify.sh` runs them without a change. Their tools run in containers with a fixed version: a reviewer needs only Docker, JDK 25 and Node 24.
+The tests with a cluster need about 2.3 GiB more, so they run only with `NORTHGATE_CLUSTER=1`. The harness sets it for the stories that change `deploy/` (`harness.json`). Without it each one is in the list of results as skipped, with the reason in its name.
 
 Stories are built at the same time, each in its own worktree. The harness gives each one `HARNESS_SLOT` (1 to 90) and
 `COMPOSE_PROJECT_NAME`, which contains the story ID. Without them the slot is 0 and `<name>` is `northgate`; with them `<name>` is
@@ -394,7 +399,7 @@ Java 25. Latest stable Spring Boot 4, Angular, PostgreSQL and Nginx on the day E
 
 ### Checked before building
 
-Tested on the development machine on 2026-12-23, so that E01 does not have to find them out:
+Tested on the development machine on 2026-12-23, so that E01 does not have to find them out. The last three on 2026-12-26:
 
 | Fact | Consequence |
 |---|---|
@@ -403,6 +408,9 @@ Tested on the development machine on 2026-12-23, so that E01 does not have to fi
 | The Docker engine cannot mount files from the temporary folder of the system, where the harness proves the evals | No bind mounts, in Compose or in tests. Configuration is copied into images |
 | The PostgreSQL 18 image keeps its data under `/var/lib/postgresql`, not `/var/lib/postgresql/data` | The volume goes there. It runs with `user: postgres`, a read-only root and `tmpfs` in `/tmp` and `/var/run/postgresql` |
 | Nginx 1.30 without root finds the API again after a stop and a start, and answers `503` in about 2 s meanwhile | `resolver 127.0.0.11 valid=5s`, `zone`, `resolve`, `proxy_connect_timeout 2s`, temporary paths in `/tmp` |
+| NGINX Gateway Fabric 2.9.2 gives the limits and errors of `nginx/default.conf` with its snippets. Without API pods it answers with its own body until its errors are intercepted | E06 uses it and intercepts `413`, `429`, `502`, `503` and `504` |
+| `kind load` fails with an image that is pinned by digest | The node downloads PostgreSQL. Only our own images are loaded |
+| With two Docker machines on one Mac, a port that both publish goes to only one of them, without an error in the other | See the accepted limits |
 
 ## Code quality
 
@@ -482,13 +490,16 @@ flowchart LR
   E04 --> S31
   S19 --> S32
   E04 --> S30
+  E04 --> S33
+  E04 --> S34
+  E04 --> S35
   S12 --> S30
   S21 --> S24
   S23 --> S25
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
-start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. S31, S17 and S19 change the contract, the web layer or the lists after them, and S19 and S32 the queries that S31 changes. S11 changes the forms that S29 touches and has to know a session that ended. S12 and S32 are specified only after the stories before them are built. E04, E05, E06, E08, E09, E10, E14, E18, E19, E20, E21, E22, E23, S09, S11, S12, S17, S19, S27, S29, S31 and S32 are level 2, E07, E11, E13, S10 and S30 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. S31, S17 and S19 change the contract, the web layer or the lists after them, and S19 and S32 the queries that S31 changes. S11 changes the forms that S29 touches and has to know a session that ended. S12 and S32 are specified only after the stories before them are built. E04, E05, E06, E08, E09, E10, E14, E18, E19, E20, E21, E22, E23, S09, S11, S12, S17, S19, S27, S29, S31 and S32 are level 2, E07, E11, E13, S10 and S30 level 3, S33, S34 and S35 level 4: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
@@ -554,6 +565,10 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | `./run.sh` can fail once, or answer 503 for some seconds, when both API containers were stopped and a person started only one again by hand. With a paused API it exits 1 with the message of Docker | Rare, and nothing is lost. The next run works, for a paused API after `docker unpause` (S14) |
 | With Colima, Ryuk (the cleanup container of Testcontainers) or a container of `NginxErrorsTest` can get a port that a Mac program has, and the checks fail | Rare and loud, never a false pass. Testcontainers offers no retry for Ryuk (E17) |
 | Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
+| Two Docker machines on one Mac use the same range of random ports, 32768 to 60999. If both give the same port, a Java test can reach the container of another story | Not seen yet. The slot keeps the fixed ports apart. It ends if one machine gets another range (`net.ipv4.ip_local_port_range`), which a person decides |
+| In a cluster, a request whose first line or `Host` Nginx cannot read gets HTML and not the error format | No browser sends one (E06) |
+| Nobody runs the tests with a cluster in CI until E09 | `./verify.sh` shows them as skipped. The harness runs them for each story that changes `deploy/` |
+| With a wide font of the system, such as DejaVu Sans on Linux, a premium such as €2,000,000.00 breaks into two lines on a phone, and part of the state of a version is outside the table until it is scrolled | Nothing is lost. Phones have narrower fonts: Roboto and San Francisco are fine. An own font would end it, for about 100 kB more (E05) |
 | Nginx holds about 4,000 connections at once. With 4,000 new ones it drops about 1 in 10, without an answer. 2,000 were all answered (S14) | A browser opens about 6. The limit of requests does not count connections. A limit per address would also affect an office behind one address |
 | With Colima, all copies together share about 1,000 connections, and more are dropped | Only tests open so many. S14 makes them use 50 |
 | Agents behind one internet address share the limit of 50 requests per second | Enough for normal use of one office. After E04 the limit can be per agent |
