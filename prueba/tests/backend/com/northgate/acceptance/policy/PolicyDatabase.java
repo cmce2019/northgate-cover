@@ -110,7 +110,8 @@ final class PolicyDatabase implements AutoCloseable {
         container.stop();
     }
 
-    private int waiting() {
+    /** The requests that wait for a lock of another transaction. */
+    int waiting() {
         return Integer.parseInt(query("""
                 select count(*) as total from pg_stat_activity
                 where wait_event_type = 'Lock' and datname = current_database()
