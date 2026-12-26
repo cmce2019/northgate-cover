@@ -213,6 +213,7 @@ sequenceDiagram
    does not come gives `CONCURRENT_CHANGE`, every other limit `SERVICE_UNAVAILABLE`.
 6. Every `save` of a repository writes at once, and the commit only confirms. A commit that fails gives `SERVICE_UNAVAILABLE` for every save (S13). After a 503 the change may have been stored: the same key tells.
    A review and a new quote have no key: a repeated review gives `QUOTE_ALREADY_REVIEWED`, and a repeated creation can add a second quote.
+7. A read takes no lock, so everything of a policy is read by one statement (E25). With several, a change saved in between mixes two states. Reads under the lock may use several.
 
 ### Data protection
 
@@ -332,10 +333,13 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `./verify.sh frontend` | Generated types are current, format (E12), lint, production build, unit tests |
 | `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application |
 | `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
+| `deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. Only a person uses it. The tests use the same command with the cluster `northgate` |
+| `NORTHGATE_IMAGES=<folder> ./verify.sh`, from E08 | Also leaves the three images that the browser tests used, if every check passed. For CI |
 | `infra/check.sh`, from E20 | Format, `validate` and tests of Terraform with simulated providers, in Docker |
+| `infra/aks.sh`, from E10 | `check`, `create`, `stop`, `start` and `delete` of the AKS cluster. Only a person uses it |
 
 The checks of the workflow (E05), the manifests (E06) and Terraform (E20) are Playwright files in `prueba/tests/e2e/tests/ci/`, `kubernetes/` and `terraform/`, so `./verify.sh` runs them without a change. Their tools run in containers with a fixed version: a reviewer needs only Docker, JDK 25 and Node 24.
-The tests with a cluster need about 2.3 GiB more, so they run only with `NORTHGATE_CLUSTER=1`. The harness sets it for the stories that change `deploy/` (`harness.json`). Without it each one is in the list of results as skipped, with the reason in its name.
+The tests with a cluster need about 2.3 GiB more, and with Argo CD about 2.9 (E09), so they run only with `NORTHGATE_CLUSTER=1`. The harness sets it for the stories that change `deploy/` (`harness.json`). Without it each one is in the list of results as skipped, with the reason in its name.
 
 Stories are built at the same time, each in its own worktree. The harness gives each one `HARNESS_SLOT` (1 to 90) and
 `COMPOSE_PROJECT_NAME`, which contains the story ID. Without them the slot is 0 and `<name>` is `northgate`; with them `<name>` is
@@ -410,6 +414,8 @@ Tested on the development machine on 2026-12-23, so that E01 does not have to fi
 | Nginx 1.30 without root finds the API again after a stop and a start, and answers `503` in about 2 s meanwhile | `resolver 127.0.0.11 valid=5s`, `zone`, `resolve`, `proxy_connect_timeout 2s`, temporary paths in `/tmp` |
 | NGINX Gateway Fabric 2.9.2 gives the limits and errors of `nginx/default.conf` with its snippets. Without API pods it answers with its own body until its errors are intercepted | E06 uses it and intercepts `413`, `429`, `502`, `503` and `504` |
 | `kind load` fails with an image that is pinned by digest | The node downloads PostgreSQL. Only our own images are loaded |
+| Flyway refuses a database that has a migration it does not know, if its number is earlier than its own last one. With a later number it passes | A rollback needs `ignoreMigrationPatterns` in the job of the cluster (E09) |
+| AKS does not support `Standard_B2s_v2` for the pool that every cluster needs | One `Standard_D4s_v5` (E10) |
 | With two Docker machines on one Mac, a port that both publish goes to only one of them, without an error in the other | See the accepted limits |
 
 ## Code quality
@@ -459,6 +465,7 @@ flowchart LR
   E19 --> S11
   S17 --> S12
   E01 --> E05
+  S23 --> E25 --> E05
   E01 --> E12
   E03 --> E15
   E15 --> E17
@@ -499,7 +506,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
-start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. S31, S17 and S19 change the contract, the web layer or the lists after them, and S19 and S32 the queries that S31 changes. S11 changes the forms that S29 touches and has to know a session that ended. S12 and S32 are specified only after the stories before them are built. E04, E05, E06, E08, E09, E10, E14, E18, E19, E20, E21, E22, E23, S09, S11, S12, S17, S19, S27, S29, S31 and S32 are level 2, E07, E11, E13, S10 and S30 level 3, S33, S34 and S35 level 4: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. S31, S17 and S19 change the contract, the web layer or the lists after them, and S19 and S32 the queries that S31 changes. S11 changes the forms that S29 touches and has to know a session that ended. S12 and S32 are specified only after the stories before them are built. E04, E05, E06, E08, E09, E10, E14, E18, E19, E20, E21, E22, E23, E25, S09, S11, S12, S17, S19, S27, S29, S31 and S32 are level 2, E07, E11, E13, S10 and S30 level 3, S33, S34 and S35 level 4: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
@@ -510,7 +517,7 @@ flowchart LR
   PR[Merge to main] --> CI[GitHub Actions<br/>verify.sh]
   CI -->|the tested images| REG[(Registry ghcr.io)]
   CI -->|the new digests| DEVGIT[deploy/overlays/dev<br/>for main]
-  CI --> REL[Pull request<br/>from main into release]
+  CI --> REL[Pull request<br/>files of main and digests]
   REL -->|a person merges it| GIT[deploy/overlays/prod<br/>in release]
   subgraph dev [Mac: cluster northgate-dev]
     ARGOD[Argo CD] --> APPD[Nginx, backend, PostgreSQL, Keycloak]
@@ -523,6 +530,8 @@ flowchart LR
   APPD -.->|pulls| REG
   APP -.->|pulls| REG
 ```
+
+How a release and a rollback work, and every case that was thought of, is in E09. Nothing is built from `release`: the workflow of E05 leaves it out, and only the job `publish` of a push to `main` can write images (E08).
 
 Agents work only in the cluster `northgate`, never in `northgate-dev` or `northgate-prod`, and never push. A person creates the repository and confirms the first run.
 
@@ -567,6 +576,8 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
 | Two Docker machines on one Mac use the same range of random ports, 32768 to 60999. If both give the same port, a Java test can reach the container of another story | Not seen yet. The slot keeps the fixed ports apart. It ends if one machine gets another range (`net.ipv4.ip_local_port_range`), which a person decides |
 | In a cluster, a request whose first line or `Host` Nginx cannot read gets HTML and not the error format | No browser sends one (E06) |
+| If a rollback happens while a release is proposed, merging that proposal mixes both | The first step of a rollback closes it, and `release` asks for branches that are up to date (E09) |
+| A commit whose run in CI failed is not published by the next one if that changes no code | Its run can be repeated for 30 days (E08) |
 | Nobody runs the tests with a cluster in CI until E09 | `./verify.sh` shows them as skipped. The harness runs them for each story that changes `deploy/` |
 | With a wide font of the system, such as DejaVu Sans on Linux, a premium such as €2,000,000.00 breaks into two lines on a phone, and part of the state of a version is outside the table until it is scrolled | Nothing is lost. Phones have narrower fonts: Roboto and San Francisco are fine. An own font would end it, for about 100 kB more (E05) |
 | Nginx holds about 4,000 connections at once. With 4,000 new ones it drops about 1 in 10, without an answer. 2,000 were all answered (S14) | A browser opens about 6. The limit of requests does not count connections. A limit per address would also affect an office behind one address |
@@ -574,4 +585,5 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | Agents behind one internet address share the limit of 50 requests per second | Enough for normal use of one office. After E04 the limit can be per agent |
 | While one policy is stuck, saves of other policies on the same API instance may get `SERVICE_UNAVAILABLE` for a few seconds | Reads keep working, nothing is lost, and the same request can be sent again. A queue per policy would be more complex |
 | A frozen API instance costs one request in about 10 s up to 10 s. A `GET` then goes to the other instance, a `POST` gets 503 | Nginx cannot know that it is frozen without asking. A `POST` is never sent twice (S13) |
+| The total of a list and its rows are read one after the other. If something changes in between, they can differ by that change (E25) | Each row is right, no amount is involved, and the next load corrects it |
 | Search with `%text%` uses a trigram index, and pages use `OFFSET` | Fine for thousands of policies. Change to keyset pages if deep pages get slow |

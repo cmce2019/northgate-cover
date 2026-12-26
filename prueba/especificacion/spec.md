@@ -263,7 +263,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S20-S26, S28 |
-| 2 Should | Undoing a scheduled endorsement, two agents on one policy, sorted lists, OAuth 2.0 (E18, E19, E04), folders without the layer twice, the version of the API in one place, CI, demo data, published images, local production-like environment with Argo CD, Terraform code for Azure | In this order: E18, E19, E04, S37, S36, S29, S31, S11, S17, S19, S12, S32. Beside them E05, E08, E14, E06, E09, E20, E10, E22, E23. Then E21, S09, S27 |
+| 2 Should | Undoing a scheduled endorsement, two agents on one policy, sorted lists, OAuth 2.0 (E18, E19, E04), folders without the layer twice, the version of the API in one place, CI, demo data, published images, local production-like environment with Argo CD, Terraform code for Azure | In this order: E18, E19, E04, S37, S36, S29, S31, S11, S17, S19, S12, S32. Beside them E25, E05, E08, E14, E06, E09, E20, E10, E22, E23. Then E21, S09, S27 |
 | 3 Could | Backend on Azure, application on AKS, load test, metrics and scanning, approval of large changes | E13, E11, E24, E07, S10, S30 |
 | 4 Last | The three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended` | S33, S34, S35. Only after everything else, and the first to leave out |
 
@@ -273,7 +273,7 @@ false (`stories/S08.md`).
 | Version | Content | Stories |
 |---|---|---|
 | `v1.0` | The complete application with Compose | Level 1 |
-| `v2.0` | Login, CI, published images | E18, E19, E04, E05, E08, E14 |
+| `v2.0` | Login, CI, published images | E18, E19, E04, E25, E05, E08, E14 |
 | `v3.0` | Local development and production environments with Argo CD, production only from the branch `release` | E06, E09, E21, E22, E23 |
 | `v4.0` | The backend runs on Azure Container Apps, created with Terraform | E20, E13 |
 | `v5.0` | Terraform creates AKS | E10 |

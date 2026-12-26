@@ -77,6 +77,7 @@ requirements only cover quotes.
 - Modules use each other only through their public `api` package and never read another module's tables.
 - Each policy version stores the rate and rules used to price it.
 - API versioned as `/api/v1`, stateless, two instances behind Nginx.
+- A policy is read without a lock by one SQL statement, never by several (E25).
 - Optimistic locking with `If-Match`. `Idempotency-Key` on issue, endorse and cancel.
 - HTTP caching only for reference data. Never cache premiums, status or search.
 - Health checks, structured logs, correlation ID in every response.
