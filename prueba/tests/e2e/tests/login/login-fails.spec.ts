@@ -105,7 +105,13 @@ for (const [name, answer] of Object.entries(TOKEN_ANSWERS)) {
       const asked = page.waitForRequest(TOKEN_API);
       await page.goto('/policies?status=ACTIVE');
       await asked;
-      await page.clock.pauseAt(new Date(Date.now() + LIMIT_MS));
+      // The library throws an error of its own for a body that it cannot read. In a timer that runs while the test moves the clock, Playwright
+      // gives it to the test. The clock is at its new time then too. No other error is accepted, and none for an answer that never comes.
+      await page.clock.pauseAt(new Date(Date.now() + LIMIT_MS)).catch((error: Error) => {
+        if (name.startsWith('no answer') || !error.message.includes("reading 'access_token'")) {
+          throw error;
+        }
+      });
       // The page needs its clock to draw too. In steps of 10 ms, so that a much longer limit is not reached.
       await expect(async () => {
         await page.clock.runFor(10);
