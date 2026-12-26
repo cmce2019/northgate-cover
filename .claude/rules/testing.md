@@ -23,6 +23,20 @@ paths:
 - Mock only external systems. Never mock domain classes.
 - Mutation testing with PIT on `domain`: at least 85%. Coverage alone proves nothing.
 
+## Unit tests
+
+A unit test exists to fail when the logic is wrong. On 2026-12-26 a review broke the code more than 250 times: 39 of 749 tests could pass
+without their logic, and one stayed green with the line that saves a quote deleted.
+
+| Rule | How |
+|---|---|
+| **Behaviour only** | Assert results, errors, what is stored and what a person sees. Never annotations, names of classes, constants, getters, source files, private members or the class of a library. A hook refuses the usual ones |
+| **Seen to fail** | Run each new test before its logic exists, and read that it fails for the missing behaviour, not for an import or a null. A test for code that exists already: break the line it protects, see it fail, restore the line |
+| **The name is a promise** | For each thing that the name says (saves, once, locks, rejects), deleting the line that does it makes this test fail |
+| **Exact values** | Amounts, days and dates calculated by hand, in the test. Two results of the code that are equal to each other prove nothing: both can be 0.00 |
+| **A fake is not kinder than the real thing** | A repository in memory stores and returns copies, or counts the saves. A server answers later, not at once, when the test is about waiting or two requests |
+| **Nothing happens, with its opposite** | "Accepts", "shows nothing" and "does nothing" also pass without any code. The same test first shows the case where something does happen |
+
 ## Learned in this project
 
 Each of these made a test fail with correct code.
