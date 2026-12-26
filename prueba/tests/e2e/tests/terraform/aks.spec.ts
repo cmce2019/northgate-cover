@@ -62,13 +62,16 @@ for (const [name, runs, missing] of [
   });
 }
 
-/** check.sh passes, and it did each run: without the folder aks in check.sh nobody would look at them. */
+/** check.sh passes, and it did terraform validate and each run: without the folder aks in check.sh nobody would look at them. */
 async function expectPassed(runs: string): Promise<void> {
   infra.addRuns('aks', runs);
-  // Another file each time, because Docker shows no text for a step whose result it kept.
-  infra.write('aks/verifier_now.tf', `# ${Date.now()}\n`);
+  // Other files each time, because Docker shows no text for a step whose result it kept.
+  for (const folder of FOLDERS) {
+    infra.write(`${folder}/verifier_now.tf`, `# ${Date.now()}\n`);
+  }
   const result = await infra.check();
   expect(result.code, result.output).toBe(0);
+  expect(result.output.match(/The configuration is valid/g) ?? [], 'terraform validate of the three folders').toHaveLength(FOLDERS.length);
   const names = [...readFileSync(join(infra.path, 'infra/aks/verifier.tftest.hcl'), 'utf8').matchAll(/^run "(\w+)"/gm)].map(([, name]) => name);
   expect(names.length).toBeGreaterThan(0);
   expect(names.filter((name) => !result.output.includes(`run "${name}"... pass`)), result.output).toEqual([]);
