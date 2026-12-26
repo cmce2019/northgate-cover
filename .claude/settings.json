@@ -21,6 +21,11 @@
             "type": "command",
             "command": "python3 -B \"$CLAUDE_PROJECT_DIR/.claude/hooks/java_quality.py\" edit",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR/.claude/hooks/unit_tests.py\" edit",
+            "timeout": 60
           }
         ]
       }
@@ -37,6 +42,11 @@
             "type": "command",
             "command": "python3 -B \"$CLAUDE_PROJECT_DIR/.claude/hooks/java_quality.py\" finish",
             "timeout": 180
+          },
+          {
+            "type": "command",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR/.claude/hooks/unit_tests.py\" finish",
+            "timeout": 60
           }
         ]
       }
