@@ -559,6 +559,8 @@ flowchart LR
   E[Microsoft Entra ID] -.->|login| B
 ```
 
+The database user and the tables must exist before the backend starts, so a person creates it in three steps: what the migrations need, the migrations, the backend. The budget counts both resource groups, ours and the one where Azure puts the load balancer and its address (E20).
+
 AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/` creates the cluster, and Argo CD fills it from
 `deploy/overlays/aks`. They never manage the same thing.
 
