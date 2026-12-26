@@ -29,8 +29,8 @@ variable "monthly_budget" {
   type        = number
 
   validation {
-    condition     = var.monthly_budget > 0
-    error_message = "monthly_budget must be greater than 0."
+    condition     = var.monthly_budget >= 1
+    error_message = "monthly_budget must be at least 1: Azure accepts no smaller budget."
   }
 }
 

@@ -11,6 +11,8 @@ locals {
   tags = { project = "northgate" }
   # The names of the server and of the Key Vault are unique in all of Azure.
   suffix = substr(sha256(var.subscription_id), 0, 8)
+  # Azure creates this second group for the environment, and bills in it the load balancer and an address.
+  platform_group = "northgate-container-apps-platform"
 }
 
 resource "azurerm_resource_group" "main" {
@@ -19,12 +21,20 @@ resource "azurerm_resource_group" "main" {
   tags     = local.tags
 }
 
-# It only warns: it stops nothing.
-resource "azurerm_consumption_budget_resource_group" "monthly" {
-  name              = "northgate-monthly"
-  resource_group_id = azurerm_resource_group.main.id
-  amount            = var.monthly_budget
-  time_grain        = "Monthly"
+# It only warns: it stops nothing. On the subscription, because it counts both groups of the environment.
+resource "azurerm_consumption_budget_subscription" "monthly" {
+  # Names are unique in a subscription.
+  name            = "northgate-container-apps"
+  subscription_id = "/subscriptions/${var.subscription_id}"
+  amount          = var.monthly_budget
+  time_grain      = "Monthly"
+
+  filter {
+    dimension {
+      name   = "ResourceGroupName"
+      values = [azurerm_resource_group.main.name, local.platform_group]
+    }
+  }
 
   # Azure wants the first day of a month, and not an old one for a new budget.
   time_period {

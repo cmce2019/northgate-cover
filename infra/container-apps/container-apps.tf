@@ -57,7 +57,7 @@ resource "azurerm_container_app_environment" "main" {
   logs_destination           = "log-analytics"
   log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
   # Azure creates this group. Without a name here, a later plan would replace the environment.
-  infrastructure_resource_group_name = "northgate-container-apps-platform"
+  infrastructure_resource_group_name = local.platform_group
   tags                               = local.tags
 
   workload_profile {
