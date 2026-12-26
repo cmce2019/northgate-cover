@@ -4,7 +4,7 @@ import { docker } from '../checkout';
 import { authorization, forgetTokens } from '../login/login';
 import { day } from '../quotes/quotes';
 import { Containers, type LogLine, type Logs } from './container-logs';
-import { answersOf, type HttpRequest } from './many-requests';
+import { answersOf, useUpTheLimit, type HttpRequest } from './many-requests';
 import { expectProblem, type Answer } from './problem';
 
 type Sent = Answer & { id: string };
@@ -263,7 +263,11 @@ export function logTests(port: number, startAgain: () => void): void {
           ? requestOf('POST', QUOTES, quoteBody(markers['name over the limit']))
           : searchFor(`q=${markers['search over the limit']}`),
       );
-      const answers = (await answersOf(url, await Promise.all(requests.map(signed)))).map((answer, i) => ({
+      // With the token before the limit is used up: a login takes time, in which Nginx accepts requests again.
+      const withToken = await Promise.all(requests.map(signed));
+      // A search and a save are slow on a busy machine, too slow to go over the limit by themselves.
+      await useUpTheLimit(url, '/api/v1');
+      const answers = (await answersOf(url, withToken)).map((answer, i) => ({
         method: requests[i].method, path: requests[i].path.split('?')[0], answer: withId(answer),
       }));
       expect(answers).toHaveLength(600);

@@ -4,7 +4,7 @@ import {existsSync, statSync} from 'node:fs';
 import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {docker, execute, ownSlot} from '../checkout';
-import {answersOf, type HttpRequest} from '../errors/many-requests';
+import {answersOf, BURST, useUpTheLimit, type HttpRequest} from '../errors/many-requests';
 import {expectProblem, type Answer} from '../errors/problem';
 import {DISCOVERY, login, OIDC} from '../login/login';
 import {day} from '../quotes/quotes';
@@ -375,12 +375,15 @@ clusterTest('E06_AC4 the errors of the API pass unchanged, and the gateway repla
   }
 });
 
-const [LIMIT_PER_SECOND, BURST, MANY] = [50, 100, 600];
+const [LIMIT_PER_SECOND, MANY] = [50, 600];
 
 /** Uses up one limit, and at once sends requests that count for the other one. Both must be unused before. */
 async function expectOwnLimit(used: string, other: string): Promise<void> {
   const many = (total: number, path: string) => answersOf(URL_OF_CLUSTER, Array.from({length: total}, () => ({method: 'GET', path})));
   const started = performance.now();
+  // However slow the application is, a burst is accepted, and a request after more than the burst is not.
+  const burst = await many(BURST, used);
+  const between = await useUpTheLimit(URL_OF_CLUSTER, used.startsWith('/api/') ? '/api/v1' : '/auth/resources/x');
   const answers = await many(MANY, used);
   const seconds = (performance.now() - started) / 1000;
   const others = await many(50, other);
@@ -390,9 +393,11 @@ async function expectOwnLimit(used: string, other: string): Promise<void> {
   expect(limited.length + accepted.length, 'answers with 200 or 429').toBe(MANY);
   expect(limited.length).toBeGreaterThan(0);
   limited.forEach((one) => expectErrorOfCompose(one, 429, 'RATE_LIMITED'));
-  expect(accepted.length).toBeGreaterThanOrEqual(BURST);
+  expect(burst.filter(({status}) => status !== 200).map(({status}) => status), `the burst of ${used}`).toEqual([]);
   // One more than the burst at once, and then 50 for each second that passed.
-  expect(accepted.length).toBeLessThanOrEqual(BURST + 1 + Math.ceil(LIMIT_PER_SECOND * seconds));
+  const all = [...burst, ...between, ...answers].filter(({status}) => status !== 429).length;
+  expect(all, 'accepted requests').toBeGreaterThanOrEqual(BURST);
+  expect(all, 'accepted requests').toBeLessThanOrEqual(BURST + 1 + Math.ceil(LIMIT_PER_SECOND * seconds));
   expect(others.filter(({status}) => status !== 200).map(({status}) => status), other).toEqual([]);
 }
 
