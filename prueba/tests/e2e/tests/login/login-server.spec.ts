@@ -294,6 +294,19 @@ test('E18_AC5 a logout with id_token_hint ends the session and leads back to the
   await expectEnded(tokens);
 });
 
+test('E19_AC1 at http://localhost no cookie of the login server is marked Secure, which Safari would not keep, and all are SameSite=Lax', async () => {
+  expect(new URL(url).protocol + new URL(url).hostname).toBe('http:localhost');
+  const page = new LoginPage(url);
+  const tokens = await login(url, 'agent-a', (await passwordsOf(url))['agent-a'], page);
+  expect((await page.logout({id_token_hint: tokens.id, post_logout_redirect_uri: `${url}/`})).status, 'status of the logout').toBe(302);
+  expect(page.cookiesSet.length, 'answers of the login page, the login and the logout').toBe(3);
+  const [ofThePage, ofTheLogin] = page.cookiesSet;
+  expect(ofThePage.length, 'cookies of the login page').toBeGreaterThan(0);
+  expect(ofTheLogin.length, 'cookies of the login').toBeGreaterThan(0);
+  const all = page.cookiesSet.flat();
+  expect(all).toEqual(all.map((cookie) => `${cookie.split(';')[0]}; samesite=lax`));
+});
+
 test('E18_AC5 a logout without id_token_hint asks first, and its form ends the session', async () => {
   const page = new LoginPage(url);
   const tokens = await login(url, 'agent-b', (await passwordsOf(url))['agent-b'], page);

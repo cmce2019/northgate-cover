@@ -1,9 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { Session } from '../../../../src/frontend/src/app/core/login/session';
 import { Navigation } from '../../../../src/frontend/src/app/core/layout/navigation';
 
 @Component({ template: '' })
@@ -16,6 +17,7 @@ describe('Navigation', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: Session, useValue: { name: signal(null) } },
         provideRouter([
           {
             path: 'quotes',
@@ -50,33 +52,55 @@ describe('Navigation', () => {
     expect(await currentAt(url)).toEqual(expected);
   });
 
-  function renderHeader() {
+  function renderHeader(name: string | null) {
+    const session = { name: signal(name), logOut: vi.fn() };
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: Session, useValue: session },
+      ],
     });
     const fixture = TestBed.createComponent(Navigation);
-    fixture.detectChanges();
-    const request = TestBed.inject(HttpTestingController).expectOne('/api/v1/agent');
+    const header = fixture.nativeElement as HTMLElement;
     const text = () => {
       fixture.detectChanges();
-      return (fixture.nativeElement as HTMLElement).textContent?.replace(/\s+/g, ' ').trim();
+      return header.textContent?.replace(/\s+/g, ' ').trim();
     };
-    return { request, text };
+    return { session, header, text };
   }
 
-  it('S22_AC2_says_who_is_working_with_the_name_of_the_api_as_text', () => {
-    const { request, text } = renderHeader();
-    expect(text()).toBe('Northgate Cover Policies Quotes');
+  it('E19_AC4_says_who_is_working_with_the_name_of_the_login_as_text_without_asking_the_api', () => {
+    const { text } = renderHeader('<b>Zoë</b>');
 
-    request.flush({ id: 'agent-x', name: '<b>Zoë</b>' });
-
-    expect(text()).toBe('Northgate Cover Policies Quotes Working as <b>Zoë</b>');
+    expect(text()).toBe('Northgate Cover Policies Quotes Working as <b>Zoë</b> Log out');
+    TestBed.inject(HttpTestingController).expectNone(() => true);
   });
 
-  it('S22_AC2_shows_no_name_when_the_request_fails', () => {
-    const { request, text } = renderHeader();
+  it('E19_AC4_keeps_the_name_and_log_out_together', () => {
+    const { header, text } = renderHeader('Alba Marsh');
+    text();
 
-    request.flush(null, { status: 503, statusText: 'Unavailable' });
+    const inTheSameBox = Array.from(header.querySelectorAll('.who > *'), (child) => child.tagName);
+
+    expect(inTheSameBox).toEqual(['P', 'BUTTON']);
+  });
+
+  it('E19_AC4_logs_out', () => {
+    const { session, header, text } = renderHeader('Alba Marsh');
+    text();
+
+    header.querySelector('button')?.click();
+
+    expect(session.logOut).toHaveBeenCalled();
+  });
+
+  it('E19_AC4_has_neither_a_name_nor_log_out_without_a_session', () => {
+    const { session, text } = renderHeader('Alba Marsh');
+    text();
+
+    session.name.set(null);
 
     expect(text()).toBe('Northgate Cover Policies Quotes');
   });

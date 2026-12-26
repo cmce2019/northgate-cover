@@ -167,9 +167,35 @@ header a:focus-visible {
   outline-offset: -0.25rem;
 }
 
+/* The classes of Material twice, to win over its rules for a button and for its focus. */
+header .mat-mdc-button-base.mat-mdc-button-base.log-out {
+  --mat-button-text-label-text-color: var(--app-on-header);
+  --mat-button-text-state-layer-color: var(--app-on-header);
+  --mat-button-text-ripple-color: color-mix(in srgb, var(--app-on-header) 12%, transparent);
+  --mat-button-text-label-text-size: 0.875rem;
+  padding-inline: min(0.75rem, 3.5vw);
+}
+
+header .mat-mdc-button-base.mat-mdc-button-base.log-out:focus-visible {
+  outline-color: var(--app-on-header);
+}
+
+/* One box, so that the name and the button stay together at the right end, also in a second row of the header. */
+.who {
+  display: flex;
+  align-items: center;
+  column-gap: 1.25rem;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.who .log-out {
+  flex: none;
+}
+
 .agent {
   min-width: 0;
-  margin: 0 0 0 auto;
+  margin: 0;
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
@@ -178,16 +204,36 @@ main {
   padding-block: 1.25rem 1rem;
 }
 
-/* On a phone the links have a row of their own, and the name of the agent stays next to the one of the application. */
+/*
+ * On a phone the links have a second row, with the button to log out at its right end, and the name of the agent stays
+ * next to the one of the application.
+ */
 @media (max-width: 599px) {
+  /* Its two parts are in different rows here. */
+  .who {
+    display: contents;
+  }
+
   .agent {
     order: 1;
+    margin-left: auto;
+  }
+
+  /* Ends the first row. */
+  header .bar::after {
+    content: '';
+    order: 1;
+    width: 100%;
   }
 
   nav {
     order: 2;
-    width: 100%;
-    margin-inline: calc(-1 * min(0.875rem, 4vw));
+    margin-left: calc(-1 * min(0.875rem, 4vw));
+  }
+
+  .log-out {
+    order: 3;
+    margin-left: auto;
   }
 
   .agent .working {
@@ -208,6 +254,14 @@ main {
   main {
     padding-top: 2rem;
   }
+}
+
+/*
+ * No "Try again" after the end of a session: it could only repeat the message, which has a button of its own. Here and
+ * not in each page, and the classes of Material twice, to win over its rules.
+ */
+app-error-alert:has(button) + .mat-mdc-button-base.mat-mdc-button-base {
+  display: none;
 }
 
 footer {
@@ -710,6 +764,7 @@ button:focus-visible,
 }
 
 app-error-alert p,
+.alert,
 .saved {
   margin: 0 0 1rem;
   padding: 0.75rem 1rem;
@@ -717,12 +772,22 @@ app-error-alert p,
   border-radius: 0.5rem;
 }
 
+/* The button of an error, such as the one to log in again, is below its text. */
+app-error-alert p:has(button),
+.alert:has(button) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
 /* In a question the space around the error is the one of the question. */
 dialog app-error-alert p {
   margin: 0;
 }
 
-app-error-alert p {
+app-error-alert p,
+.alert {
   color: var(--mat-sys-on-error-container);
   background: var(--mat-sys-error-container);
 }
