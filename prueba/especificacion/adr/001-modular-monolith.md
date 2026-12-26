@@ -8,7 +8,7 @@ One team and one database. The rules change more often than the technology, and 
 
 ## Decision
 
-One deployable with modules `quoting`, `policy` and `rating`. Each has `domain`, `application`, `infrastructure` and a public `api`. `com.northgate.app` connects them and belongs to no module: it may use their `application` ports, never their `domain` or `infrastructure`, and nothing depends on it.
+One deployable with modules `quoting`, `policy` and `rating`. Each has `domain`, `application`, `infrastructure` and a public `api` (from S37 `contract`). `com.northgate.app` connects them and belongs to no module: it may use their `application` ports, never their `domain` or `infrastructure`, and nothing depends on it.
 
 ## Rejected
 
