@@ -20,6 +20,26 @@ const QUOTE = {
   reviewReasons: [],
 };
 
+/** Everything is above the window, so whatever has to be in sight is scrolled to. Returns what was. */
+function aboveTheWindow(): Element[] {
+  const scrolled: Element[] = [];
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    top: -100,
+    bottom: -60,
+    height: 40,
+  } as DOMRect);
+  // jsdom has no scrollIntoView.
+  HTMLElement.prototype.scrollIntoView = function () {
+    scrolled.push(this);
+  };
+  return scrolled;
+}
+
+function restoreTheWindow(): void {
+  vi.restoreAllMocks();
+  delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+}
+
 describe('QuotePage', () => {
   const route = new BehaviorSubject(convertToParamMap({ id: 'q1' }));
 
@@ -60,7 +80,12 @@ describe('QuotePage', () => {
       return http.expectOne('/api/v1/policies');
     };
     const alert = () => page().querySelector('[role=alert]')?.textContent?.trim();
-    return { http, navigate, page, button, press, alert, load };
+    const settled = async () => {
+      page();
+      await fixture.whenStable();
+      page();
+    };
+    return { http, navigate, page, button, press, alert, load, settled };
   }
 
   it('R02_AC1_issues_the_quote_and_opens_the_policy', () => {
@@ -355,5 +380,76 @@ describe('QuotePage', () => {
     expect(page.querySelector('button')).toBeNull();
     // S26_AC2: here the link is the way out.
     expect(page.querySelector('a[href="/quotes/new"]')?.textContent?.trim()).toBe('New quote');
+  });
+
+  describe('in sight', () => {
+    let scrolled: Element[];
+    beforeEach(() => (scrolled = aboveTheWindow()));
+    afterEach(() => restoreTheWindow());
+
+    const alertsIn = () => scrolled.filter((element) => element.matches('[role=alert]'));
+    const unavailable = [
+      { code: 'SERVICE_UNAVAILABLE' },
+      { status: 503, statusText: 'x' },
+    ] as const;
+
+    it('S29_AC1_brings_the_alert_of_a_rejected_issue_into_sight_each_time', async () => {
+      const { press, settled, page } = render();
+
+      press().flush(...unavailable);
+      await settled();
+      const first = page().querySelector('[role=alert]') as Element;
+      expect(scrolled).toEqual([first]);
+      expect(document.activeElement).not.toBe(first);
+
+      press().flush(...unavailable);
+      await settled();
+      expect(scrolled).toEqual([first, page().querySelector('[role=alert]')]);
+    });
+
+    it('S29_AC1_brings_the_alert_of_a_rejected_review_into_sight', async () => {
+      const { send, settled, page } = waiting();
+
+      send('Mine').flush({ code: 'REVIEWER_IS_CREATOR' }, { status: 422, statusText: 'x' });
+      await settled();
+
+      expect(scrolled).toEqual([page().querySelector('[role=alert]')]);
+    });
+
+    it('S29_AC1_brings_the_alert_into_sight_only_once_the_quote_is_loaded_again', async () => {
+      const { press, load, settled, page } = render();
+
+      press().flush({ code: 'QUOTE_EXPIRED' }, { status: 422, statusText: 'x' });
+      await settled();
+      expect(scrolled).toEqual([]);
+
+      load({ ...QUOTE, status: 'EXPIRED' });
+      await settled();
+      expect(scrolled).toEqual([page().querySelector('[role=alert]')]);
+    });
+
+    it('S29_AC3_leaves_the_alert_where_it_is_with_a_wrong_comment', async () => {
+      const { send, settled, comment } = waiting();
+
+      send('').flush(
+        { code: 'VALIDATION_FAILED', errors: [{ field: 'comment', code: 'REQUIRED' }] },
+        { status: 400, statusText: 'x' },
+      );
+      await settled();
+
+      expect(alertsIn()).toEqual([]);
+      expect(scrolled).toEqual([comment().closest('.field')]);
+    });
+
+    it('S29_AC1_gives_the_review_the_focus_in_place_after_a_decision', async () => {
+      const { send, settled, page } = waiting();
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+      send('Seen').flush(APPROVED);
+      await settled();
+
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+      expect(scrolled).toEqual([page().querySelector('#review-heading')]);
+    });
   });
 });
