@@ -13,5 +13,5 @@
   {"id": "ARC-12", "type": "auto", "command": "./verify.sh architecture", "violation": "prueba/tests/evals/ARC-12.patch", "expect": "ARC-12 violated"},
   {"id": "ARC-13", "type": "auto", "command": "./verify.sh architecture", "violation": "prueba/tests/evals/ARC-13.patch", "expect": "ARC-13 violated"},
   {"id": "ARC-14", "type": "auto", "command": "./verify.sh architecture", "violation": "prueba/tests/evals/ARC-14.patch", "expect": "ARC-14 violated"},
-  {"id": "ARC-15", "type": "judge", "question": "Does every endpoint except health reject a request without a valid token (401) and a token without the agent role (403), and does a test that ./verify.sh runs list all endpoints from the running application to prove it?", "note": "Becomes auto in E04. Before E04 the answer is no: it is not a finding in a story review, but the final verdict must say no if E04 is not built."}
+  {"id": "ARC-15", "type": "auto", "command": "./verify.sh architecture", "violation": "prueba/tests/evals/ARC-15.patch", "expect": "ARC-15 violated"}
 ]}

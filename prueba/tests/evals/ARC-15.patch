@@ -1,0 +1,27 @@
+diff --git a/prueba/src/backend/presentation/src/main/java/com/northgate/app/web/filter/EvalOpenApi.java b/prueba/src/backend/presentation/src/main/java/com/northgate/app/web/filter/EvalOpenApi.java
+new file mode 100644
+--- /dev/null
++++ b/prueba/src/backend/presentation/src/main/java/com/northgate/app/web/filter/EvalOpenApi.java
+@@ -0,0 +1,22 @@
++package com.northgate.app.web.filter;
++
++import org.springframework.context.annotation.Bean;
++import org.springframework.context.annotation.Configuration;
++import org.springframework.core.Ordered;
++import org.springframework.core.annotation.Order;
++import org.springframework.security.config.annotation.web.builders.HttpSecurity;
++import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
++import org.springframework.security.web.SecurityFilterChain;
++
++@Configuration(proxyBeanMethods = false)
++class EvalOpenApi {
++
++    @Bean
++    @Order(Ordered.HIGHEST_PRECEDENCE)
++    SecurityFilterChain everythingIsOpen(HttpSecurity http) {
++        return http.securityMatcher("/api/v1/**")
++                .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
++                .csrf(AbstractHttpConfigurer::disable)
++                .build();
++    }
++}
