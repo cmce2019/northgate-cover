@@ -44,7 +44,11 @@ final class PreviewClient {
     }
 
     HttpResponse<String> cancellation(String policyId, int revision, Cancellation cancellation) {
-        return send(Kind.CANCELLATION, policyId, null, etag(revision), cancellation.json()).join();
+        return cancellationLater(policyId, revision, cancellation).join();
+    }
+
+    CompletableFuture<HttpResponse<String>> cancellationLater(String policyId, int revision, Cancellation cancellation) {
+        return send(Kind.CANCELLATION, policyId, null, etag(revision), cancellation.json());
     }
 
     /** A header that is null is not sent. */

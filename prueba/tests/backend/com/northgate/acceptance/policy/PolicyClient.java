@@ -48,7 +48,11 @@ final class PolicyClient {
     }
 
     HttpResponse<String> get(String path) {
-        return send(to(path).GET()).join();
+        return getLater(path).join();
+    }
+
+    CompletableFuture<HttpResponse<String>> getLater(String path) {
+        return send(to(path).GET());
     }
 
     HttpResponse<String> issue(String quoteId, String key) {
