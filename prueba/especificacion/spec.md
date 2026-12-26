@@ -263,8 +263,8 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S20-S26, S28 |
-| 2 Should | Undoing a scheduled endorsement, two agents on one policy, sorted lists, OAuth 2.0 (E18, E19, E04), CI, demo data, published images, local production-like environment with Argo CD | In this order: E18, E19, E04, S29, S31, S11, S17, S19, S12, S32. Then E05, E14, S09, E08, E06, E09, S27 |
-| 3 Could | Backend on Azure, AKS with Terraform, load test, metrics and scanning, approval of large changes | E13, E10, E11, E07, S10, S30 |
+| 2 Should | Undoing a scheduled endorsement, two agents on one policy, sorted lists, OAuth 2.0 (E18, E19, E04), CI, demo data, published images, local production-like environment with Argo CD, Terraform code for Azure | In this order: E18, E19, E04, S29, S31, S11, S17, S19, S12, S32. Beside them E05, E08, E14, E06, E09, E20, E10. Then E21, S09, S27 |
+| 3 Could | Backend on Azure, application on AKS, load test, metrics and scanning, approval of large changes | E13, E11, E07, S10, S30 |
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. The README says what is not in `v1.0`. A later story changes it only if it makes one of its sentences
 false (`stories/S08.md`).
@@ -273,13 +273,13 @@ false (`stories/S08.md`).
 |---|---|---|
 | `v1.0` | The complete application with Compose | Level 1 |
 | `v2.0` | Login, CI, published images | E18, E19, E04, E05, E08, E14 |
-| `v3.0` | Local production-like environment with Argo CD | E06, E09 |
-| `v4.0` | The backend runs on Azure Container Apps, created with Terraform | E13 |
+| `v3.0` | Local production-like environment with Argo CD | E06, E09, E21 |
+| `v4.0` | The backend runs on Azure Container Apps, created with Terraform | E20, E13 |
 | `v5.0` | Terraform creates AKS | E10 |
 | `v6.0` | The application runs on AKS | E11 |
 
 The login comes before the changes of the pages. Its tests are written or planned for the pages of today, and each later story is then built and tested once, with two real agents (S31_AC4). The price: S31 takes one screenshot again and changes the steps of the README that E04 writes.
-E06 and E09 are of type `story` and not `enabler`: the harness builds no story of a level while one of its enablers is open, and no story of the application needs them. E05, E08 and E14 were too, until E19 failed three reviews on 2026-12-26: a `story` waits for the login, and these three do not need it. They are now `enabler`, so they are built beside it. The price: the stories of the application also wait for them. A person confirms the first run of E05 and E14 afterwards.
+E05, E08, E14, E06 and E09 were of type `story`, and E10 of level 3, until E19 failed three reviews on 2026-12-26: the harness builds no story while an enabler of its level is open, so they waited for a login that they do not need. They are now enablers of level 2, with E20, the part of E13 that needs no login, and are built beside it. E21 then adds the login to the cluster. The price: the stories of the application also wait for all of them. A person confirms the first run of E05 and E14, and everything in Azure, afterwards.
 
 S09, S11, S12, S17, S19, S30, S31 and S32 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
 
