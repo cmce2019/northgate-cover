@@ -74,13 +74,15 @@ spec:
             add_header Cache-Control no-store always;
             return 404 '{"type":"urn:northgate:error:NOT_FOUND","title":"Not Found","status":404,"detail":"There is nothing at this address.","code":"NOT_FOUND","correlationId":"$request_id","params":{}}';
         }
+        # The next three answer at any address below a prefix or of the request. Without types, an address that ends in
+        # .css or .js would give its type to the answer.
         location /auth/ {
+            types { }
             default_type application/problem+json;
             add_header X-Correlation-Id $request_id always;
             add_header Cache-Control no-store always;
             return 404 '{"type":"urn:northgate:error:NOT_FOUND","title":"Not Found","status":404,"detail":"There is nothing at this address.","code":"NOT_FOUND","correlationId":"$request_id","params":{}}';
         }
-        # Without types, an address that ends in .css or .js would give its type to the answer.
         location @rate_limited {
             types { }
             default_type application/problem+json;
