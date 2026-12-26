@@ -11,6 +11,8 @@ export default defineConfig({
   testDir: 'tests',
   forbidOnly: true,
   retries: 0,
+  // The harness asks for it only before the code of a story exists, to see that its new tests fail. 0 is no limit.
+  maxFailures: process.env.HARNESS_FIRST_FAILURE ? 1 : 0,
   timeout: 30_000,
   reporter: 'list',
   use: {
