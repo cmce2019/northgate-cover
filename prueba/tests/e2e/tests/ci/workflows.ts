@@ -158,13 +158,10 @@ export function triggerProblems(text: string): string[] {
       continue;
     }
     const trigger = triggers[event];
-    for (const branch of ['main', 'feature', 'feature/with/slash', 'release-notes', 'release/1', 'dependabot/npm_and_yarn/x-1.2']) {
+    for (const branch of ['main', 'release', 'feature', 'feature/with/slash', 'release-notes', 'release/1', 'dependabot/npm_and_yarn/x-1.2']) {
       if (!runsFor(trigger, branch)) {
         problems.push(`${event} of the branch ${branch} does not start it`);
       }
-    }
-    if (runsFor(trigger, 'release')) {
-      problems.push(`${event} ${event === 'push' ? 'to' : 'into'} the branch release starts it`);
     }
     for (const key of ['paths', 'paths-ignore'].filter((name) => trigger && name in trigger)) {
       problems.push(`${event} has ${key}, so some changes are not verified`);

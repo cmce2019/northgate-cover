@@ -41,27 +41,28 @@ function expectFound(broken: Broken[], check: (text: string) => string[]): void 
   }
 }
 
-test('E05_AC1 verify.yaml runs ./verify.sh on ubuntu-24.04 for every branch and pull request, except release, and for no tag', () => {
+test('E05_AC1 verify.yaml runs ./verify.sh on ubuntu-24.04 for every branch and pull request, also release, and for no tag', () => {
   expect(triggerProblems(readWorkflow(VERIFY))).toEqual([]);
 });
 
 test('E05_AC1 a workflow that leaves out a change is found', () => {
   expectFound([
     ['only main', set(['on', 'push'], {branches: ['main']}), 'push of the branch feature does not start it'],
-    ['only branches without a slash', set(['on', 'push'], {branches: ['*', '!release']}), 'push of the branch feature/with/slash does not start it'],
-    ['also release', set(['on', 'push'], {branches: ['**']}), 'push to the branch release starts it'],
-    ['a pull request into release', set(['on', 'pull_request'], null), 'pull_request into the branch release starts it'],
-    ['no pull request into main', set(['on', 'pull_request'], {'branches-ignore': ['release', 'main']}),
-      'pull_request of the branch main does not start it'],
+    ['only branches without a slash', set(['on', 'push'], {branches: ['*']}), 'push of the branch feature/with/slash does not start it'],
+    ['no push to release', set(['on', 'push'], {'branches-ignore': ['release']}), 'push of the branch release does not start it'],
+    ['no push to release, with a pattern', set(['on', 'push'], {branches: ['**', '!release']}), 'push of the branch release does not start it'],
+    ['no pull request into release', set(['on', 'pull_request'], {'branches-ignore': ['release']}),
+      'pull_request of the branch release does not start it'],
+    ['no pull request into main', set(['on', 'pull_request'], {'branches-ignore': ['main']}), 'pull_request of the branch main does not start it'],
     ['every tag, without a filter', set(['on', 'push'], null), 'the tag v1.0.0 starts it'],
-    ['every tag, with its filter', set(['on', 'push'], {'branches-ignore': ['release'], tags: ['**']}), 'the tag v1.0.0 starts it'],
-    ['some tags', set(['on', 'push'], {'branches-ignore': ['release'], tags: ['v*']}), 'the tag v1.0.0 starts it'],
-    ['every tag but some', set(['on', 'push'], {'branches-ignore': ['release'], 'tags-ignore': ['v*']}), 'the tag release starts it'],
+    ['every tag, with its filter', set(['on', 'push'], {branches: ['**'], tags: ['**']}), 'the tag v1.0.0 starts it'],
+    ['some tags', set(['on', 'push'], {branches: ['**'], tags: ['v*']}), 'the tag v1.0.0 starts it'],
+    ['every tag but some', set(['on', 'push'], {branches: ['**'], 'tags-ignore': ['v*']}), 'the tag release starts it'],
     ['a new tag', set(['on', 'create'], null), 'the tag v1.0.0 starts it'],
     ['only tags', set(['on', 'push'], {tags: ['v*']}), 'push of the branch main does not start it'],
-    ['without documents', set(['on', 'push'], {'branches-ignore': ['release'], 'paths-ignore': ['**.md']}), 'push has paths-ignore'],
+    ['without documents', set(['on', 'push'], {branches: ['**'], 'paths-ignore': ['**.md']}), 'push has paths-ignore'],
     ['no pull requests', (document) => document.deleteIn(['on', 'pull_request']), 'pull_request does not start it'],
-    ['only new pull requests', set(['on', 'pull_request'], {'branches-ignore': ['release'], types: ['opened']}), 'when it is synchronize'],
+    ['only new pull requests', set(['on', 'pull_request'], {types: ['opened']}), 'when it is synchronize'],
     ['another system', setInJob('runs-on', 'ubuntu-latest'), 'does not run on ubuntu-24.04'],
     ['a container', setInJob('container', 'ubuntu:26.04'), 'does not run on ubuntu-24.04'],
     ['another name', setInJob('name', 'Everything'), 'the check is called Everything'],
@@ -91,8 +92,8 @@ test('E05_AC1 a workflow that leaves out a change is found', () => {
 test('E05_AC1 other ways to write the same are right', () => {
   const right: [name: string, change: (document: Document) => void][] = [
     ['the group of the story', setConcurrency({group: STORY_GROUP, 'cancel-in-progress': true})],
-    ['every branch but release', set(['on', 'push'], {branches: ['**', '!release']})],
-    ['no tag, written', set(['on', 'push'], {'branches-ignore': ['release'], 'tags-ignore': ['**']})],
+    ['pull requests into every branch, written', set(['on', 'pull_request'], {branches: ['**']})],
+    ['no tag, written', set(['on', 'push'], {branches: ['**'], 'tags-ignore': ['**']})],
   ];
   for (const [name, change] of right) {
     expect.soft(triggerProblems(changed(readWorkflow(VERIFY), change)), name).toEqual([]);
