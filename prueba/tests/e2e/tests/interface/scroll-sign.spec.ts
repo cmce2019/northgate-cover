@@ -1,7 +1,7 @@
 import {expect, type Locator, type Page} from '@playwright/test';
 import {test} from '../login/login';
 import {movementsTable, scrollBox, versionsTable} from '../policies/history';
-import {doubleText, openView, POLICY_WITH_HISTORY, SIZES} from './pages';
+import {doubleText, openView, POLICY_WITH_HISTORY, settled, SIZES} from './pages';
 import {different, pixels} from './pixels';
 
 // Playwright hides every scrollbar, also one that the page draws itself and that would be a good sign.
@@ -93,6 +93,8 @@ for (const size of SIZES) {
       await hideTexts(page);
       for (const [name, table] of [['versions', versionsTable(page)], ['movements', movementsTable(page)]] as const) {
         await hideEnd(table);
+        // The page answers to the new width a moment later and moves the table. Then every pixel changes, also without a sign.
+        await settled(page);
         const box = await scrollBox(table);
         expect(box, `the table of ${name} scrolls`).toBeTruthy();
         await expectSign(box!, name);
