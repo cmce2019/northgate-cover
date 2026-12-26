@@ -1,10 +1,13 @@
-import {expect, type Page} from '@playwright/test';
+import {expect, type BrowserContext, type Page, type Route} from '@playwright/test';
 import {Containers} from '../errors/container-logs';
 import {COMPUTER, doubleText, header, openView, PHONE, SEARCH, settled} from '../interface/pages';
 import {look, seen} from '../interface/theme';
-import {QuoteForm} from '../quotes/quotes';
-import {AGENTS, expectLoginForm, OIDC, passwordsOf, renew, takeTurn, test, testWithKeptPages, testWithOwnSession, testWithoutSession, typeLogin, userName} from './login';
-import {hasToken, isApi, KeptPages, place, placesWithTokens, refusedRenewal, setClock, TokenAnswers, visitsOf} from './tokens';
+import {problem, QuoteForm} from '../quotes/quotes';
+import {AGENTS, expectLoginForm, passwordsOf, renew, takeTurn, test, testWithKeptPages, testWithOwnSession, testWithoutSession, typeLogin, userName} from './login';
+import {
+  expectAfterLogOut, hasToken, isApi, isLogout, KeptPages, LOG_OUT_FAILED, LOGGING_OUT, logOutAgain, LOGOUT_FAILED, place, placesWithTokens, setClock,
+  TokenAnswers, visitsOf,
+} from './tokens';
 
 const url = process.env['BASE_URL']!;
 const heading = (page: Page, name: string) => page.getByRole('heading', {name, exact: true});
@@ -175,11 +178,16 @@ testWithoutSession('E19_AC2 no token is stored, in the address or in a log after
 testWithOwnSession('E19_AC4 after Log out every tab asks for the password, and another agent can log in', async ({page, context}) => {
   testWithOwnSession.slow();
   const answers = await TokenAnswers.of(page);
+  // Only whether an address has a token, never the address.
+  const withToken: boolean[] = [];
+  page.on('request', (request) => withToken.push(request.url().includes('id_token_hint') || hasToken(request.url(), answers.given)));
   await page.goto('/quotes');
   await expect(heading(page, 'Quotes')).toBeVisible();
   await expect(header(page)).toContainText('Alba Marsh');
   await header(page).getByRole('button', {name: 'Log out', exact: true}).click();
   await expectLoginPage(page);
+  expect(withToken.length, 'requests of the page').toBeGreaterThan(0);
+  expect(withToken.includes(true), 'a request of the page has a token in its address').toBe(false);
 
   // Only the status: the session has ended in the login server too, and not only in the page.
   const newest = answers.newest;
@@ -322,23 +330,195 @@ testWithOwnSession('E19_AC4 a double click on Log out leads to the login page an
   await expectLoginPage(page);
 });
 
-testWithOwnSession('E19_AC4 Log out after the session has ended opens the application again and not the logout of the login server', async ({page}) => {
-  const answers = await TokenAnswers.of(page);
+/** Before a step that ends at the login page. Its styles, fonts and scripts are 10 more requests to the login, so it counts as two addresses. */
+async function takeTurnForTheLoginPage(): Promise<void> {
+  await takeTurn();
+  await takeTurn();
+}
+
+/** Opening the application again asks for the password. */
+async function expectNewTabAsks(context: BrowserContext): Promise<void> {
+  const tab = await context.newPage();
+  await takeTurnForTheLoginPage();
+  await tab.goto('/policies');
+  await expectLoginPage(tab);
+  await tab.close();
+}
+
+/** A new tab works without a password: the session in the login server lives. */
+async function expectNewTabWorksAs(context: BrowserContext, name: string): Promise<void> {
+  const tab = await context.newPage();
+  await takeTurn();
+  await tab.goto('/policies');
+  await expect(header(tab).getByText(`Working as ${name}`, {exact: true})).toBeVisible({timeout: 15_000});
+  await tab.close();
+}
+
+async function openQuotes(page: Page): Promise<void> {
   await page.goto('/quotes');
   await expect(heading(page, 'Quotes')).toBeVisible();
-  await page.waitForLoadState('networkidle');
-  answers.answerRenewals(refusedRenewal);
-  const visits = visitsOf(page);
-  const logouts: string[] = [];
-  page.on('request', (request) => new URL(request.url()).pathname === `${OIDC}/logout` && logouts.push('logout'));
-  await takeTurn();
-  await logOut(page).click();
-  await expect.poll(() => visits.asked, 'visits to the login server').toBe(1);
-  expect({logouts, renewals: answers.renewals}).toEqual({logouts: [], renewals: 1});
-  // Only this test refuses the renewal. The login server still knows the agent, so `/` opens the first page.
-  await expect(heading(page, 'Policies')).toBeVisible();
-  expect(place(page)).toBe('/policies');
   await expect(header(page).getByText('Working as Alba Marsh', {exact: true})).toBeVisible();
+  await page.waitForLoadState('networkidle');
+}
+
+testWithOwnSession('E19_AC4 Log out ends the session when only this tab can no longer renew its token', async ({page, context}) => {
+  testWithOwnSession.slow();
+  const answers = await TokenAnswers.of(page);
+  await openQuotes(page);
+  // Each renewal token works once, and a second use makes the ones of this tab useless.
+  const tokens = {code: '', ...answers.newest};
+  const useTwice = async () => [(await renew(url, tokens)).answer.status, (await renew(url, tokens)).answer.status];
+  expect(await useTwice(), 'the two uses of the renewal token').toEqual([200, 400]);
+  // The login server still knows the agent after it.
+  await expectNewTabWorksAs(context, 'Alba Marsh');
+  // For about a second a new tab makes the token of this one work again, so it is used twice again. Only the last answer is always the same.
+  expect((await useTwice())[1], 'the last use of the renewal token').toBe(400);
+
+  await takeTurnForTheLoginPage();
+  await logOut(page).click();
+  await expectLoginPage(page);
+  await expectNewTabAsks(context);
+});
+
+testWithOwnSession('E19_AC4 Log out leads to the login page when another tab has already ended the session', async ({page, context}) => {
+  testWithOwnSession.slow();
+  await openQuotes(page);
+  const other = await context.newPage();
+  await takeTurn();
+  await other.goto('/policies');
+  await takeTurnForTheLoginPage();
+  await logOut(other).click();
+  await expectLoginPage(other);
+
+  await takeTurnForTheLoginPage();
+  await logOut(page).click();
+  await expectLoginPage(page);
+  await expectNewTabAsks(context);
+});
+
+testWithOwnSession('E19_AC4 while Log out waits for its answer the page is gone, and neither a 401 of the API nor a click changes that', async ({page}) => {
+  testWithOwnSession.slow();
+  await page.goto('/policies');
+  await expect(heading(page, 'Policies')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const [lists, logouts]: [Route[], Route[]] = [[], []];
+  await page.route((address) => address.pathname === '/api/v1/quotes', (route) => void lists.push(route));
+  await page.route(isLogout, (route) => void logouts.push(route));
+  await header(page).getByRole('link', {name: 'Quotes', exact: true}).click();
+  await expect.poll(() => lists.length, 'requests for the list of quotes that wait').toBe(1);
+  const sent: string[] = [];
+  page.on('request', (request) => isApi(request) && sent.push(new URL(request.url()).pathname));
+
+  await logOut(page).click();
+  await expectAfterLogOut(page, LOGGING_OUT);
+  await expect.poll(() => logouts.length, 'logouts that wait').toBe(1);
+
+  // The page may have given up this request already, and then nobody gets the answer.
+  await lists[0].fulfill(problem(401, 'UNAUTHENTICATED')).catch(() => undefined);
+  await settled(page);
+  await expectAfterLogOut(page, LOGGING_OUT);
+  await header(page).getByRole('link', {name: 'Policies', exact: true}).click();
+  await settled(page);
+  await expectAfterLogOut(page, LOGGING_OUT);
+  expect({sent, logouts: logouts.length}).toEqual({sent: [], logouts: 1});
+
+  await takeTurnForTheLoginPage();
+  await logouts[0].continue();
+  await expectLoginPage(page);
+  expect(sent, 'requests to the API after Log out').toEqual([]);
+});
+
+const FAILED_LOGOUTS: Record<string, (route: Route) => Promise<void>> = {
+  '503': (route) => route.fulfill(problem(503, 'SERVICE_UNAVAILABLE')),
+  '429': (route) => route.fulfill(problem(429, 'RATE_LIMITED')),
+  '500 with a page of HTML': (route) => route.fulfill({status: 500, contentType: 'text/html', body: '<!doctype html><h1>We are sorry</h1>'}),
+  'a page that is not there': (route) => route.fulfill({status: 404, contentType: 'text/html', body: '<!doctype html><h1>Not Found</h1>'}),
+  'no connection': (route) => route.abort('internetdisconnected'),
+};
+for (const [name, answer] of Object.entries(FAILED_LOGOUTS)) {
+  testWithOwnSession(`E19_AC4 when Log out gets ${name} the page says that it did not work, and Log out again does it`, async ({page, context}) => {
+    testWithOwnSession.slow();
+    await openQuotes(page);
+    await page.route(isLogout, answer);
+    await logOut(page).click();
+    await expectAfterLogOut(page, LOG_OUT_FAILED);
+    // The message is true: the login server got nothing.
+    await expectNewTabWorksAs(context, 'Alba Marsh');
+
+    await page.unroute(isLogout, answer);
+    await takeTurnForTheLoginPage();
+    await logOutAgain(page).click();
+    await expectLoginPage(page);
+    await expectNewTabAsks(context);
+  });
+}
+
+testWithOwnSession('E19_AC4 the message of a Log out that did not work and its button are in sight at 360 px', async ({page}) => {
+  await page.setViewportSize(PHONE);
+  await openQuotes(page);
+  await page.route(isLogout, FAILED_LOGOUTS['503']);
+  await logOut(page).click();
+  await expectAfterLogOut(page, LOG_OUT_FAILED);
+  await settled(page);
+  const [message, button] = [await look(page.getByRole('main').getByText(LOGOUT_FAILED)), await look(logOutAgain(page))];
+  const inSight = ({x, y, right, bottom}: typeof button) => x >= 0 && y >= 0 && right <= PHONE.width && bottom <= PHONE.height;
+  expect({message: inSight(message), button: inSight(button)}, 'in sight').toEqual({message: true, button: true});
+  expect(button.height, 'height of the button').toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'width of the page').toBeLessThanOrEqual(PHONE.width);
+});
+
+/** From the design of E19, as the one of the login in login-fails.spec.ts: the message must be there in 15 s. */
+const LOGOUT_LIMIT_MS = 12_000;
+testWithOwnSession('E19_AC4 a Log out that never gets an answer says after 12 s that it did not work, and Log out again does it', async ({page, context}) => {
+  testWithOwnSession.slow();
+  // The test moves the clock of the page, and does not wait for it.
+  await page.clock.install();
+  await openQuotes(page);
+  const logouts: Route[] = [];
+  const hold = (route: Route) => void logouts.push(route);
+  await page.route(isLogout, hold);
+  await logOut(page).click();
+  await expect.poll(() => logouts.length, 'logouts that wait').toBe(1);
+  await expectAfterLogOut(page, LOGGING_OUT);
+  await page.clock.pauseAt(new Date(Date.now() + LOGOUT_LIMIT_MS));
+  // The page needs its clock to draw too. In steps of 10 ms, so that a much longer limit is not reached.
+  await expect(async () => {
+    await page.clock.runFor(10);
+    await expectAfterLogOut(page, LOG_OUT_FAILED, 100);
+  }).toPass({timeout: 15_000});
+  await page.clock.resume();
+
+  await page.unroute(isLogout, hold);
+  await takeTurnForTheLoginPage();
+  await logOutAgain(page).click();
+  await expectLoginPage(page);
+  await expectNewTabAsks(context);
+});
+
+testWithOwnSession('E19_AC4 after the login of another agent in this browser, Log out asks first, and Logout ends that session', async ({page, context}) => {
+  testWithOwnSession.slow();
+  const withToken: boolean[] = [];
+  page.on('request', (request) => withToken.push(request.url().includes('id_token_hint')));
+  await openQuotes(page);
+  const other = await context.newPage();
+  await takeTurn();
+  await other.goto('/policies');
+  await takeTurnForTheLoginPage();
+  await logOut(other).click();
+  await expectLoginPage(other);
+  await typeLogin(other, 'agent-b', (await passwordsOf(url))['agent-b']);
+  await expect(header(other).getByText('Working as Bruno Field', {exact: true})).toBeVisible({timeout: 15_000});
+
+  await takeTurnForTheLoginPage();
+  await logOut(page).click();
+  await expect.poll(() => page.getByText('Do you want to log out?').isVisible().catch(() => false), {message: 'the question of the login server', timeout: 15_000})
+    .toBe(true);
+  await takeTurnForTheLoginPage();
+  await page.getByRole('button', {name: 'Logout', exact: true}).click();
+  await expectLoginPage(page);
+  await expectNewTabAsks(context);
+  expect(withToken.length, 'requests of the page').toBeGreaterThan(0);
+  expect(withToken.includes(true), 'a request of the page has a token in its address').toBe(false);
 });
 
 for (const text of [100, 200]) {

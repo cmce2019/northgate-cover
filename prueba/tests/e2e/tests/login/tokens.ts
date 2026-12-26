@@ -213,3 +213,40 @@ function decoded(text: string): string {
 export async function setClock(page: Page, start: Date, seconds = 0): Promise<void> {
   await page.clock.setFixedTime(new Date(start.getTime() + seconds * 1000));
 }
+
+const LOGOUT_PATH = `${OIDC}/logout`;
+export const isLogout = (address: URL): boolean => address.pathname === LOGOUT_PATH;
+export const LOGOUT_FAILED = 'Log out did not work, and you may still be logged in. Try again in a moment.';
+
+/** The page after `Log out`, before the browser goes on to the login. `headings` are the ones of the pages that these tests leave. */
+export type AfterLogOut = {header: string; loggingOut: boolean; message: boolean; again: boolean; headings: number; sessionEnded: boolean};
+const NOTHING_LEFT = {header: 'Northgate Cover Policies Quotes', headings: 0, sessionEnded: false};
+export const LOGGING_OUT: AfterLogOut = {...NOTHING_LEFT, loggingOut: true, message: false, again: false};
+export const LOG_OUT_FAILED: AfterLogOut = {...NOTHING_LEFT, loggingOut: false, message: true, again: true};
+
+/** `undefined` while the browser changes the document. */
+async function afterLogOut(page: Page): Promise<AfterLogOut | undefined> {
+  const main = page.getByRole('main');
+  const visible = (text: string) => main.getByText(text).first().isVisible();
+  try {
+    return {
+      header: (await page.getByRole('banner').allInnerTexts()).join(' ').replace(/\s+/g, ' ').trim(),
+      loggingOut: await visible('Logging out…'),
+      message: await main.getByRole('alert').filter({hasText: LOGOUT_FAILED}).first().isVisible(),
+      again: await logOutAgain(page).isVisible(), headings: await main.getByRole('heading', {name: /^(Policies|Quotes)$/}).count(),
+      sessionEnded: await visible('Your session has ended'),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Waits for this state of the page. As `expectLoginForm`, not with the assertions of a locator, whose failure lists the addresses that the
+ * page went to.
+ */
+export async function expectAfterLogOut(page: Page, expected: AfterLogOut, timeout = 15_000): Promise<void> {
+  await expect.poll(() => afterLogOut(page), {message: 'the page after Log out', timeout}).toEqual(expected);
+}
+
+export const logOutAgain = (page: Page) => page.getByRole('main').getByRole('button', {name: 'Log out again', exact: true});
