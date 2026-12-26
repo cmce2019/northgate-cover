@@ -4,6 +4,10 @@ import {CANCEL_API, CANCEL_PREVIEW_API, CancelForm, CANCELLED} from '../policies
 import {ENDORSE_API, ENDORSE_PREVIEW_API, ENDORSED, POLICY_API, withETag} from '../policies/endorsements';
 import {POLICY} from '../policies/policies';
 import {problem} from '../quotes/quotes';
+import {
+  countAnnounced, hasFocus, IN_THE_MIDDLE, loseTheScrollOfFocus, NEAR_THE_LOWER_EDGE, NEAR_THE_UPPER_EDGE, outside, pressEnterAt, scrollTo,
+  type TopIn, WHOLE,
+} from './in-sight';
 import {doubleText, PHONE, SESSION_ENDED_TEXT, settled} from './pages';
 
 /*
@@ -14,13 +18,6 @@ import {doubleText, PHONE, SESSION_ENDED_TEXT, settled} from './pages';
  */
 
 type Kind = 'change' | 'cancellation';
-/** Where the top of the element with the focus is in the window, from the heights of both, when the agent presses Enter. */
-type TopIn = (window: number, element: number) => number;
-
-const IN_THE_MIDDLE: TopIn = (window, element) => (window - element) / 2;
-const NEAR_THE_LOWER_EDGE: TopIn = (window, element) => window - element - 46;
-const NEAR_THE_UPPER_EDGE: TopIn = () => 4;
-
 type Sender = 'the button' | 'New insured value' | 'Effective date' | 'Cancellation date';
 type Start = {kind: Kind; text: 100 | 200; from: Sender; place: string; topIn: TopIn};
 
@@ -56,41 +53,10 @@ async function openFilled(form: CancelForm, {kind, text}: Start): Promise<void> 
 async function send(form: CancelForm, {kind, from, topIn}: Start): Promise<void> {
   const {page, endorsement} = form;
   const sender = from === 'the button' ? (kind === 'change' ? endorsement.endorse : form.cancel) : page.getByLabel(from, {exact: true});
-  const {top, height} = await sender.evaluate((element: HTMLElement) => {
-    element.focus({preventScroll: true});
-    const box = element.getBoundingClientRect();
-    return {top: box.top, height: box.height};
-  });
-  const wanted = topIn(PHONE.height, height);
-  await page.evaluate((by) => scrollBy({top: by, behavior: 'instant'}), top - wanted);
-  await settled(page);
-  const reached = await sender.evaluate((element) => element.getBoundingClientRect().top);
-  expect(Math.abs(reached - wanted), 'the page can be scrolled to this place').toBeLessThanOrEqual(1);
-  await expect(sender).toBeFocused();
-  await page.keyboard.press('Enter');
+  await pressEnterAt(sender, topIn);
 }
 
 const confirmOf = (form: CancelForm, kind: Kind): Locator => (kind === 'change' ? form.endorsement.confirm : form.confirm);
-
-/** How many px of the box of an element are outside the window. */
-const outside = (element: Element) => {
-  const {top, bottom, left, right} = element.getBoundingClientRect();
-  return {above: Math.max(0, -top), below: Math.max(0, bottom - innerHeight), beside: Math.max(0, -left, right - innerWidth)};
-};
-const WHOLE = {above: 0, below: 0, beside: 0};
-
-/**
- * No person's browser does this. Chromium shows the message by itself, but in WebKit the scroll of `focus()` can be lost when the page
- * changes its height at the same moment. Here it is always lost. A page that scrolls in a step of its own does not notice it.
- */
-async function loseTheScrollOfFocus(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const focus = HTMLElement.prototype.focus;
-    HTMLElement.prototype.focus = function (options) {
-      focus.call(this, {...options, preventScroll: true});
-    };
-  });
-}
 
 test.use({viewport: PHONE});
 
@@ -276,20 +242,6 @@ for (const kind of KINDS) {
   });
 }
 
-/** Puts an element at a place in the window without the focus, and returns where the page is then. */
-async function scrollTo(element: Locator, topIn: TopIn): Promise<number> {
-  const {top, height} = await element.evaluate((one) => {
-    const box = one.getBoundingClientRect();
-    return {top: box.top, height: box.height};
-  });
-  const wanted = topIn(PHONE.height, height);
-  await element.page().evaluate((by) => scrollBy({top: by, behavior: 'instant'}), top - wanted);
-  await settled(element.page());
-  const now = await element.evaluate((one) => ({top: one.getBoundingClientRect().top, scrollY}));
-  expect(Math.abs(now.top - wanted), 'the page can be scrolled to this place').toBeLessThanOrEqual(1);
-  return now.scrollY;
-}
-
 /** Opens a policy whose change got POLICY_CHANGED, and that can not be loaded again. */
 async function openChanged(page: Page): Promise<CancelForm> {
   const form = new CancelForm(page);
@@ -357,32 +309,6 @@ for (const [place, topIn] of Object.entries(IN_SIGHT)) {
   });
 }
 
-/** Counts how often a screen reader is told of something: a text that comes into the page, or changes, in an element that announces it. */
-async function countAnnounced(page: Page): Promise<() => Promise<string[]>> {
-  await page.evaluate(() => {
-    const LIVE = '[role=alert], [role=status], [role=log], [aria-live]:not([aria-live=off])';
-    const told: string[] = [];
-    Object.assign(window, {told});
-    new MutationObserver((changes) => {
-      // An element that comes in several steps before the browser draws it is told once.
-      const now = new Set<Element>();
-      for (const {type, target, addedNodes} of changes) {
-        const around = (target instanceof Element ? target : target.parentElement)?.closest(LIVE);
-        if (around && (type === 'characterData' || addedNodes.length > 0)) {
-          now.add(around);
-        }
-        for (const node of addedNodes) {
-          if (node instanceof Element) {
-            [node, ...node.querySelectorAll('*')].filter((one) => one.matches(LIVE)).forEach((one) => now.add(one));
-          }
-        }
-      }
-      told.push(...[...now].map((one) => one.textContent!.trim()).filter(Boolean));
-    }).observe(document.documentElement, {childList: true, subtree: true, characterData: true});
-  });
-  return () => page.evaluate(() => (window as unknown as {told: string[]}).told);
-}
-
 for (const kind of KINDS) {
   for (const step of ['preview', 'confirmation'] as const) {
     test(`S28_AC2 the alert after the ${step} of a ${kind} gets no focus, is announced once and leaves what was typed`, async ({page}) => {
@@ -401,11 +327,7 @@ for (const kind of KINDS) {
       await expect(form.alert).toHaveCount(1);
       await expect(page.getByText(CHANGED.message)).toHaveCount(1);
       expect(await announced()).toEqual([CHANGED.message]);
-      // The alert, something in it or something around it.
-      expect(await form.alert.evaluate((alert) => {
-        const active = document.activeElement;
-        return active !== document.body && !!active && (active.contains(alert) || alert.contains(active));
-      }), 'the alert has the focus').toBe(false);
+      expect(await form.alert.evaluate(hasFocus), 'the alert has the focus').toBe(false);
       if (step === 'preview') {
         await expect(page.getByLabel(start.from, {exact: true}), 'the focus stays where it was').toBeFocused();
       }
