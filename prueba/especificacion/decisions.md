@@ -101,7 +101,7 @@ requirements only cover quotes.
 | 003 | OAuth 2.0 and OpenID Connect, PKCE, Keycloak locally, single role `agent` | Own login, unverified header, Entra ID locally | Tokens must not reach the browser: backend-for-frontend |
 | 004 | Direct calls in one transaction | Event-driven: nothing consumes the events | Another system needs policy changes: transactional outbox |
 | 005 | Docker Compose as the main way to run, Kubernetes for the local production-like environment | Kubernetes only: a reviewer may not have a cluster | Production deployment |
-| 007 | GitHub Actions tests and publishes, Argo CD deploys from Git | A deploy command: nothing corrects a manual change. A GitHub runner on the Mac: a public repository could run foreign code on it | A cluster that GitHub can reach, or several environments |
+| 007 | GitHub Actions tests and publishes, Argo CD deploys from Git: development follows `main`, production the branch `release` | A deploy command: nothing corrects a manual change. A GitHub runner on the Mac: a public repository could run foreign code on it | A cluster that GitHub can reach, or several versions at once |
 | 009 | Backend on Azure Container Apps, with the page on the local machine | App Service: also valid, less close to Kubernetes. AKS first: a whole cluster for one container | The page must be public |
 | 008 | AKS created with Terraform, temporary and without public access | Bicep: only for Azure. Clicking in the portal: cannot be repeated or reviewed | It must stay on, or real users need it |
 

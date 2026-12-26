@@ -52,7 +52,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-1 | Stories cannot be built in parallel or checked without a running base | E01 |
 | RISK-2 | The author of a movement is not proven | E18, E19, E04 |
 | RISK-3 | Checks pass only on one machine | E05 |
-| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E21 |
+| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E21, E22, E23 |
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured in S10 |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | S14, S15, E07 |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
@@ -466,6 +466,7 @@ flowchart LR
   E05 --> E14
   E18 --> E06 --> E09 --> E21 --> E11
   E04 --> E21
+  E09 --> E22 --> E23
   E18 --> E20 --> E10 --> E11
   E08 --> E13
   E04 --> E13
@@ -487,26 +488,32 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
-start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. S31, S17 and S19 change the contract, the web layer or the lists after them, and S19 and S32 the queries that S31 changes. S11 changes the forms that S29 touches and has to know a session that ended. S12 and S32 are specified only after the stories before them are built. E04, E05, E06, E08, E09, E10, E14, E18, E19, E20, E21, S09, S11, S12, S17, S19, S27, S29, S31 and S32 are level 2, E07, E11, E13, S10 and S30 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. S31, S17 and S19 change the contract, the web layer or the lists after them, and S19 and S32 the queries that S31 changes. S11 changes the forms that S29 touches and has to know a session that ended. S12 and S32 are specified only after the stories before them are built. E04, E05, E06, E08, E09, E10, E14, E18, E19, E20, E21, E22, E23, S09, S11, S12, S17, S19, S27, S29, S31 and S32 are level 2, E07, E11, E13, S10 and S30 level 3: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
-Development is Compose. The production-like environment is a local `kind` cluster that only Argo CD changes ([ADR-007](adr/007-gitops.md)).
+A developer works with Compose. Development and production are two local `kind` clusters that only Argo CD changes: development follows `main`, production follows the branch `release` ([ADR-007](adr/007-gitops.md), E09, E22, E23).
 
 ```mermaid
 flowchart LR
   PR[Merge to main] --> CI[GitHub Actions<br/>verify.sh]
   CI -->|the tested images| REG[(Registry ghcr.io)]
-  CI --> REL[Pull request<br/>with the new digests]
-  REL -->|a person merges it| GIT[deploy/overlays/prod<br/>in main]
-  subgraph mac [Mac: cluster northgate-prod]
+  CI -->|the new digests| DEVGIT[deploy/overlays/dev<br/>for main]
+  CI --> REL[Pull request<br/>from main into release]
+  REL -->|a person merges it| GIT[deploy/overlays/prod<br/>in release]
+  subgraph dev [Mac: cluster northgate-dev]
+    ARGOD[Argo CD] --> APPD[Nginx, backend, PostgreSQL, Keycloak]
+  end
+  subgraph prod [Mac: cluster northgate-prod]
     ARGO[Argo CD] --> APP[Nginx, backend, PostgreSQL, Keycloak]
   end
+  ARGOD -.->|reads| DEVGIT
   ARGO -.->|reads| GIT
+  APPD -.->|pulls| REG
   APP -.->|pulls| REG
 ```
 
-Agents work only in the cluster `northgate`, never in `northgate-prod`, and never push. A person creates the repository and confirms the first run.
+Agents work only in the cluster `northgate`, never in `northgate-dev` or `northgate-prod`, and never push. A person creates the repository and confirms the first run.
 
 The backend can also run on Azure while the page stays on the local machine ([ADR-009](adr/009-container-apps.md)):
 
