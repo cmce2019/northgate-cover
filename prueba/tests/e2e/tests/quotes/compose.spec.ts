@@ -4,8 +4,10 @@ import {resolve} from 'node:path';
 
 const FILE = resolve(__dirname, '../../../../../compose.yaml');
 
+type Service = {environment: Record<string, string>; depends_on?: Record<string, unknown>};
+
 /** What Compose would give to the API. It starts nothing. */
-function apiEnvironment(chosen: Record<string, string | undefined>): Record<string, string> {
+function api(chosen: Record<string, string | undefined>): Service {
   const compose = (env: NodeJS.ProcessEnv, ...options: string[]) =>
     execFileSync('docker', ['compose', '-p', 'northgate-config', '-f', FILE, 'config', '--no-env-resolution', ...options],
       {env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
@@ -16,14 +18,25 @@ function apiEnvironment(chosen: Record<string, string | undefined>): Record<stri
       env[name] ??= '1';
     }
   }
-  return JSON.parse(compose(env, '--format', 'json')).services.api.environment;
+  return (JSON.parse(compose(env, '--format', 'json')) as {services: {api: Service}}).services.api;
 }
 
-test('R01_AC1 Compose gives the configured agent and time zone to the API', () => {
-  const chosen = {NORTHGATE_AGENT_ID: 'agent-b', NORTHGATE_AGENT_NAME: 'Agent B', NORTHGATE_TIME_ZONE: 'Atlantic/Canary'};
-  expect(apiEnvironment(chosen)).toMatchObject(chosen);
+test('R01_AC1 Compose gives the configured time zone to the API', () => {
+  expect(api({NORTHGATE_TIME_ZONE: 'Atlantic/Canary'}).environment).toMatchObject({NORTHGATE_TIME_ZONE: 'Atlantic/Canary'});
+  expect(api({NORTHGATE_TIME_ZONE: undefined}).environment).toMatchObject({NORTHGATE_TIME_ZONE: 'Europe/Madrid'});
+});
 
-  const nothing = {NORTHGATE_AGENT_ID: undefined, NORTHGATE_AGENT_NAME: undefined, NORTHGATE_TIME_ZONE: undefined};
-  expect(apiEnvironment(nothing)).toMatchObject(
-    {NORTHGATE_AGENT_ID: 'agent-a', NORTHGATE_AGENT_NAME: 'Agent A', NORTHGATE_TIME_ZONE: 'Europe/Madrid'});
+test('E04_AC2 NFR1_AC3 the API of a copy accepts the tokens of its own login, and has no configured agent', () => {
+  const {environment} = api({WEB_PORT: '18123', NORTHGATE_AGENT_ID: 'agent-b', NORTHGATE_AGENT_NAME: 'Agent B'});
+
+  // The issuer is the address that the browser uses. The API reads the keys inside the network of the copy.
+  expect(environment).toMatchObject({
+    OIDC_ISSUER_URI: 'http://localhost:18123/auth/realms/northgate',
+    OIDC_JWK_SET_URI: 'http://keycloak:8080/auth/realms/northgate/protocol/openid-connect/certs',
+  });
+  expect(Object.keys(environment).filter((name) => /agent/i.test(name)), 'variables of an agent').toEqual([]);
+});
+
+test('E04_AC8 the API does not wait for Keycloak to start', () => {
+  expect(Object.keys(api({}).depends_on ?? {})).not.toContain('keycloak');
 });
