@@ -6,8 +6,10 @@ import { day } from '../quotes/quotes';
 import { answerOf, expectProblem, UNAVAILABLE_MESSAGE, type Answer } from './problem';
 import { logTests } from './own-copy-logs';
 import { answersOf } from './many-requests';
-import { CLIENT, DISCOVERY, expectDiscovery, expectLoginForm, logIn, login, OIDC, passwordsOf, typeLogin, userName } from '../login/login';
-import { expectAfterLogOut, LOG_OUT_FAILED, logOutAgain, place, visitsOf, type Visits } from '../login/tokens';
+import { AGENTS, CLIENT, DISCOVERY, expectDiscovery, expectLoginForm, logIn, login, OIDC, passwordsOf, typeLogin, userName, type Agent } from '../login/login';
+import {
+  documentsOf, expectAfterLogOut, expectQuestion, LOG_OUT_FAILED, logOutAgain, logoutOfTheQuestion, place, visitsOf, type Visits,
+} from '../login/tokens';
 
 // These tests use up the request limit, and freeze and stop containers, so they start a copy that no other test uses.
 // Slot + 100 and + 200 belong to the tests of run.sh, and + 400 to the ones of the README. These files never run at the same time.
@@ -441,6 +443,70 @@ test('E19_AC4 after a new start of Keycloak Log out leads to the login page, and
   await expectLoginForm(page);
   await typeLogin(page, 'agent-a', (await passwordsOf(URL_OF_COPY))['agent-a']);
   await expect(banner).toContainText('Alba Marsh', { timeout: 15_000 });
+});
+
+async function expectWorkingAs(page: Page, agent: Agent): Promise<void> {
+  await expect(page.getByRole('banner').getByText(`Working as ${AGENTS[agent].name}`, { exact: true })).toBeVisible({ timeout: 15_000 });
+}
+
+/** The session of a login in another tab: the login server asks, the application never opens, and `Logout` ends that session. */
+async function expectQuestionThenLoginPage(page: Page, documents: string[]): Promise<void> {
+  await expectQuestion(page, documents);
+  await logoutOfTheQuestion(page).click();
+  await expectLoginForm(page);
+  await expectNewTabAsks(page);
+}
+
+for (const agent of ['agent-b', 'agent-a'] as const) {
+  test(`E19_AC4 after a new start of Keycloak and a login of ${agent} in another tab, Log out asks and does not open the application`, async ({ page }) => {
+    test.setTimeout(4 * 60_000);
+    await logIn(page, URL_OF_COPY);
+    await page.goto('/quotes');
+    await expectWorkingAs(page, 'agent-a');
+    const other = await page.context().newPage();
+    await other.goto('/policies');
+    await expectWorkingAs(other, 'agent-a');
+    const keycloak = containersOf('keycloak');
+    run('docker', 'restart', ...keycloak);
+    await expectWorksAgain(120, async () => (await expectDiscovery(URL_OF_COPY), true));
+    await expectHealthyAgain(keycloak);
+    await other.reload();
+    await expectLoginForm(other);
+    await typeLogin(other, agent, (await passwordsOf(URL_OF_COPY))[agent]);
+    await expectWorkingAs(other, agent);
+
+    // This tab still has the ID token of before, which the new Keycloak refuses.
+    await expectWorkingAs(page, 'agent-a');
+    const documents = documentsOf(page);
+    await logOut(page).click();
+    await expectQuestionThenLoginPage(page, documents);
+  });
+}
+
+test('E19_AC4 after a Log out with Keycloak stopped and a login of another agent, Log out again asks and does not open the application', async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  await logIn(page, URL_OF_COPY);
+  await page.goto('/quotes');
+  await expectWorkingAs(page, 'agent-a');
+  const keycloak = containersOf('keycloak');
+  run('docker', 'stop', ...keycloak);
+  try {
+    await expectLogOutFails(page);
+  } finally {
+    run('docker', 'start', ...keycloak);
+  }
+  await expectWorksAgain(120, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await expectHealthyAgain(keycloak);
+  const other = await page.context().newPage();
+  await other.goto('/policies');
+  await expectLoginForm(other);
+  await typeLogin(other, 'agent-b', (await passwordsOf(URL_OF_COPY))['agent-b']);
+  await expectWorkingAs(other, 'agent-b');
+
+  await expectAfterLogOut(page, LOG_OUT_FAILED);
+  const documents = documentsOf(page);
+  await logOutAgain(page).click();
+  await expectQuestionThenLoginPage(page, documents);
 });
 
 test('NFR2_AC6 with both API containers stopped the answer is a problem and the page says it', async ({
