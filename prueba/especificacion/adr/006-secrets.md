@@ -11,6 +11,7 @@ The repository is public. Each local cluster needs a password for the owner of t
 - The command that creates the cluster creates the passwords, 24 random bytes each, and saves them as a Kubernetes `Secret`. This happens before anything that uses them starts.
 - If the `Secret` exists, the command keeps it. A new password would not open the database that is already there.
 - `deploy/` only has the name of the `Secret` and of its keys. No password is in Git, an image, the output, a log or the arguments of a program.
+- One command shows the passwords of the two demo agents, only when somebody asks for them (E21).
 - Argo CD does not manage the `Secret`: it is not in the manifests, so Argo CD neither changes nor deletes it.
 - Each cluster has its own passwords. Nothing copies them from one to another.
 - In Azure the same rule holds with Key Vault (E20, ADR-009).

@@ -342,6 +342,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application |
 | `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
 | `deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. It runs what the branch `deployed/prod` says. Only a person uses it. The tests use the same command with the cluster `northgate` |
+| `deploy/cluster.sh agents northgate`, `deploy/environment.sh agents prod`, from E21 | The passwords of the two demo agents of that cluster |
 | `NORTHGATE_IMAGES=<folder> ./verify.sh`, from E08 | Also leaves the three images that the browser tests used, if every check passed. For CI |
 | `infra/check.sh`, from E20 | Format, `validate` and tests of Terraform with simulated providers, in Docker |
 | `infra/aks.sh`, from E10 | `check`, `create`, `stop`, `start` and `delete` of the AKS cluster. Only a person uses it |
@@ -449,7 +450,7 @@ Claude Code hooks (`.claude/hooks/`) answer even earlier. After an agent edits a
 finishes they check all its files, and for Java also length, complexity, Error Prone and warnings.
 
 There is no coverage target: weak tests can reach it. SonarQube Cloud analyses each pull request and adds what the others do not have: duplicated code
-and a history. It only informs, it never stops a merge. It gets the coverage from CI in E14.
+and a history. It only informs, it never stops a merge. It gets the coverage from CI in E14: Java from all its tests, the page only from its unit tests. No script of the repository sends anything to it.
 
 ## Work plan
 
@@ -491,6 +492,7 @@ flowchart LR
   S31 --> S17
   E05 --> E08 --> E09
   E05 --> E14
+  S37 --> E14
   E18 --> E06 --> E09 --> E21 --> E11
   E04 --> E21
   E09 --> E22 --> E23
