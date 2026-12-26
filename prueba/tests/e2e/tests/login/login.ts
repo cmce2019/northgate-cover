@@ -241,6 +241,14 @@ export async function logIn(page: Page, url: string, agent: Agent = 'agent-a'): 
 /** The login page of Keycloak, in a browser. */
 export const userName = (page: Page) => page.getByLabel('Username', {exact: true});
 
+/**
+ * Waits for the login page. Not with `toBeVisible`, whose failure lists the addresses that the page went to: the one of a logout has a
+ * part of the ID token.
+ */
+export async function expectLoginForm(page: Page): Promise<void> {
+  await expect.poll(() => userName(page).isVisible(), {message: 'the login page is there', timeout: 15_000}).toBe(true);
+}
+
 /** Types the login as a person does. The page shows the login page already, or will. */
 export async function typeLogin(page: Page, agent: Agent, password: string): Promise<void> {
   await expect(page.getByRole('button', {name: 'Sign In'})).toBeEnabled({timeout: 15_000});
@@ -291,5 +299,14 @@ export const test = base.extend<object, {sharedSession: Session}>({
 });
 
 export const testWithOwnSession = test.extend({storageState: async ({}, use) => use(await sessionOf(process.env['BASE_URL']!))});
+
+/**
+ * Chromium with its memory of the pages that were left, which Back shows again as they were. Playwright switches it off, and the small
+ * browser that it uses for the other tests does not have it. A test must prove with `KeptPages` that a page came from there.
+ */
+export const testWithKeptPages = testWithOwnSession.extend<object, object>({
+  channel: ['chromium', {scope: 'worker'}],
+  launchOptions: [{ignoreDefaultArgs: ['--disable-back-forward-cache']}, {scope: 'worker'}],
+});
 
 export const testWithoutSession = test.extend({storageState: async ({}, use) => use({cookies: [], origins: []})});

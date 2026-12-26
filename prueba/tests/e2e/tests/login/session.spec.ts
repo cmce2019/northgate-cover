@@ -1,16 +1,16 @@
 import {expect, type Page} from '@playwright/test';
 import {Containers} from '../errors/container-logs';
-import {COMPUTER, header, PHONE} from '../interface/pages';
-import {look} from '../interface/theme';
+import {COMPUTER, doubleText, header, openView, PHONE, SEARCH, settled} from '../interface/pages';
+import {look, seen} from '../interface/theme';
 import {QuoteForm} from '../quotes/quotes';
-import {AGENTS, passwordsOf, renew, test, testWithOwnSession, testWithoutSession, typeLogin, userName} from './login';
-import {hasToken, isApi, place, placesWithTokens, setClock, TokenAnswers, visitsOf} from './tokens';
+import {AGENTS, expectLoginForm, OIDC, passwordsOf, renew, takeTurn, test, testWithKeptPages, testWithOwnSession, testWithoutSession, typeLogin, userName} from './login';
+import {hasToken, isApi, KeptPages, place, placesWithTokens, refusedRenewal, setClock, TokenAnswers, visitsOf} from './tokens';
 
 const url = process.env['BASE_URL']!;
 const heading = (page: Page, name: string) => page.getByRole('heading', {name, exact: true});
 
 async function expectLoginPage(page: Page): Promise<void> {
-  await expect(userName(page)).toBeVisible({timeout: 15_000});
+  await expectLoginForm(page);
   expect(new URL(page.url()).origin).toBe(url);
 }
 
@@ -92,6 +92,37 @@ test('E19_AC1 the first page is still the search, and an address with // stays i
   expect(others).toEqual([]);
 });
 
+/** The longest searches that the API accepts. It counts UTF-16 units, so an emoji is two. */
+const LONG_SEARCHES = {'200 Cyrillic': 'я'.repeat(200), '200 Chinese': '漢'.repeat(200), '200 accented': 'é'.repeat(200), '100 emoji': '😀'.repeat(100)};
+for (const [name, text] of Object.entries(LONG_SEARCHES)) {
+  const address = `/policies?q=${encodeURIComponent(text)}&status=ACTIVE`;
+  const expectSearch = async (page: Page, open: () => Promise<unknown>) => {
+    const answer = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/policies', {timeout: 15_000});
+    await open();
+    // First what a person sees: a failure of the login never asks the API.
+    await expect(heading(page, 'Policies')).toBeVisible();
+    await expect(header(page), 'the agent is logged in').toContainText('Alba Marsh');
+    expect((await answer).status(), 'status of the search').toBe(200);
+    expect((await page.getByLabel('Policy number or business name').inputValue()) === text, 'the field has the whole text').toBe(true);
+    const {pathname, searchParams} = new URL(page.url());
+    expect({pathname, sameText: searchParams.get('q') === text, status: searchParams.get('status'), parameters: searchParams.size})
+      .toEqual({pathname: '/policies', sameText: true, status: 'ACTIVE', parameters: 2});
+  };
+
+  test(`E19_AC1 a search of ${name} characters opens and reloads with a session`, async ({page}) => {
+    const visits = visitsOf(page);
+    await expectSearch(page, () => page.goto(address));
+    await expectSearch(page, () => page.reload());
+    expect(visits.loginPages, 'login pages').toBe(0);
+  });
+
+  testWithoutSession(`E19_AC1 a search of ${name} characters is there after the login`, async ({page}) => {
+    await page.goto(address);
+    await expectLoginPage(page);
+    await expectSearch(page, async () => typeLogin(page, 'agent-a', (await passwordsOf(url))['agent-a']));
+  });
+}
+
 testWithoutSession('E19_AC2 no token is stored, in the address or in a log after a login, a renewal and a reload', async ({page}) => {
   testWithoutSession.slow();
   const start = new Date();
@@ -164,6 +195,176 @@ testWithOwnSession('E19_AC4 after Log out every tab asks for the password, and a
   await expect(header(page).getByText('Working as Bruno Field', {exact: true})).toBeVisible();
   await expect(header(page)).not.toContainText('Alba');
 });
+
+const logOut = (page: Page) => header(page).getByRole('button', {name: 'Log out', exact: true});
+
+testWithKeptPages('E19_AC4 after Log out, Back to a page that the browser kept shows nothing of it and asks for the password', async ({page}) => {
+  const kept = await KeptPages.of(page);
+  await page.goto('/policies');
+  await expect(heading(page, 'Policies')).toBeVisible();
+  await page.goto('/quotes');
+  await expect(heading(page, 'Quotes')).toBeVisible();
+  await logOut(page).click();
+  await expectLoginPage(page);
+
+  const visits = visitsOf(page);
+  const sent: string[] = [];
+  page.on('request', (request) => isApi(request) && sent.push(new URL(request.url()).pathname));
+  await takeTurn();
+  await KeptPages.go(page, -1);
+  await expect.poll(() => kept.shown, 'pages from the memory of the browser').toEqual([{path: '/policies', visible: false}]);
+  await expectLoginPage(page);
+  await expect(page.getByText(/Alba Marsh|Working as|Policies/)).toHaveCount(0);
+  // The visit also proves that the test still sees the requests of this page.
+  expect({sent, asked: visits.asked}).toEqual({sent: [], asked: 1});
+});
+
+testWithKeptPages('E19_AC4 after the login of another agent, Back to a page that the browser kept opens it as that agent', async ({page}) => {
+  testWithKeptPages.slow();
+  const kept = await KeptPages.of(page);
+  const authorizations: string[] = [];
+  page.on('request', (request) => isApi(request) && authorizations.push(request.headers()['authorization'] ?? ''));
+  await page.goto('/policies');
+  await expect(header(page).getByText('Working as Alba Marsh', {exact: true})).toBeVisible();
+  await expect.poll(() => authorizations.length, 'requests of the first agent').toBeGreaterThan(0);
+  await page.goto('/quotes');
+  await expect(heading(page, 'Quotes')).toBeVisible();
+  await logOut(page).click();
+  await expectLoginPage(page);
+  const ofTheFirst = new Set(authorizations.splice(0));
+  await typeLogin(page, 'agent-b', (await passwordsOf(url))['agent-b']);
+  await expect(header(page).getByText('Working as Bruno Field', {exact: true})).toBeVisible();
+  await expect(heading(page, 'Policies')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  authorizations.length = 0;
+
+  // The page of the second agent is one step after the login page, so the kept one is two steps back.
+  await takeTurn();
+  await KeptPages.go(page, -2);
+  await expect.poll(() => kept.shown, 'pages from the memory of the browser').toEqual([{path: '/policies', visible: false}]);
+  await expect(header(page).getByText('Working as Bruno Field', {exact: true})).toBeVisible({timeout: 15_000});
+  await expect(heading(page, 'Policies')).toBeVisible();
+  await expect(page.getByText('Alba Marsh')).toHaveCount(0);
+  await expect.poll(() => authorizations.length, 'requests of the second agent').toBeGreaterThan(0);
+  expect(authorizations.filter((one) => ofTheFirst.has(one)).length, 'requests with a token of the first agent').toBe(0);
+});
+
+testWithKeptPages('E19_AC4 after Log out in another tab, Back and Forward to pages that the browser kept ask for the password', async ({page, context}) => {
+  testWithKeptPages.slow();
+  // This tab never runs its own Log out, so nothing but the return of the page can end its session.
+  const kept = await KeptPages.of(page);
+  await page.goto('/policies');
+  await expect(heading(page, 'Policies')).toBeVisible();
+  await page.goto('/quotes');
+  await expect(heading(page, 'Quotes')).toBeVisible();
+  const other = await context.newPage();
+  await takeTurn();
+  await other.goto('/policies');
+  await logOut(other).click();
+  await expectLoginPage(other);
+
+  await page.waitForLoadState('networkidle');
+  const sent: string[] = [];
+  page.on('request', (request) => isApi(request) && sent.push(new URL(request.url()).pathname));
+  await takeTurn();
+  await KeptPages.go(page, -1);
+  await expect.poll(() => kept.shown, 'pages from the memory of the browser').toEqual([{path: '/policies', visible: false}]);
+  await expectLoginPage(page);
+  await takeTurn();
+  await KeptPages.go(page, 1);
+  await expect.poll(() => kept.shown, 'pages from the memory of the browser')
+    .toEqual([{path: '/policies', visible: false}, {path: '/quotes', visible: false}]);
+  await expectLoginPage(page);
+  expect(sent, 'requests to the API').toEqual([]);
+});
+
+test('E19_AC4 a page that is left shows and sends nothing more, and starts again when the browser shows it from its memory', async ({page}) => {
+  await page.goto('/policies');
+  await expect(heading(page, 'Policies')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const everything = page.locator('html');
+  expect(await seen(everything)).toContain('Working as Alba Marsh');
+  const visits = visitsOf(page);
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (isApi(request) || new URL(request.url()).pathname.startsWith('/auth/')) {
+      sent.push(new URL(request.url()).pathname);
+    }
+  });
+  // The events alone, as while a slow server does not answer the new load: the old page is there all that time.
+  const send = (type: string) => page.evaluate((name) => void dispatchEvent(new PageTransitionEvent(name, {persisted: true})), type);
+  await send('pagehide');
+  expect(await seen(everything), 'what can be seen').toBe('');
+  // Not by its role: a hidden element has none.
+  await page.locator('header nav a', {hasText: 'Quotes'}).evaluate((link: HTMLElement) => link.click());
+  // The page of the quotes is there, and has the answer to its request: nothing was sent for it.
+  await expect(page.locator('main h1')).toHaveText('Quotes');
+  await expect(page.locator('main [role=alert]')).toHaveCount(1);
+  expect(await seen(everything), 'what can be seen after the click').toBe('');
+  expect({sent, documents: visits.documents}).toEqual({sent: [], documents: 0});
+
+  await takeTurn();
+  await send('pageshow');
+  await expect(heading(page, 'Quotes')).toBeVisible({timeout: 15_000});
+  await expect(header(page).getByText('Working as Alba Marsh', {exact: true})).toBeVisible();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  expect({asked: visits.asked, loginPages: visits.loginPages}, 'one new start').toEqual({asked: 1, loginPages: 0});
+  expect(sent.filter((path) => path === '/api/v1/quotes').length, 'the page works').toBeGreaterThan(0);
+});
+
+testWithOwnSession('E19_AC4 a double click on Log out leads to the login page and ends the session', async ({page}) => {
+  await page.goto('/quotes');
+  await expect(heading(page, 'Quotes')).toBeVisible();
+  await logOut(page).dblclick();
+  await expectLoginPage(page);
+  await page.goto('/quotes');
+  await expectLoginPage(page);
+});
+
+testWithOwnSession('E19_AC4 Log out after the session has ended opens the application again and not the logout of the login server', async ({page}) => {
+  const answers = await TokenAnswers.of(page);
+  await page.goto('/quotes');
+  await expect(heading(page, 'Quotes')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  answers.answerRenewals(refusedRenewal);
+  const visits = visitsOf(page);
+  const logouts: string[] = [];
+  page.on('request', (request) => new URL(request.url()).pathname === `${OIDC}/logout` && logouts.push('logout'));
+  await takeTurn();
+  await logOut(page).click();
+  await expect.poll(() => visits.asked, 'visits to the login server').toBe(1);
+  expect({logouts, renewals: answers.renewals}).toEqual({logouts: [], renewals: 1});
+  // Only this test refuses the renewal. The login server still knows the agent, so `/` opens the first page.
+  await expect(heading(page, 'Policies')).toBeVisible();
+  expect(place(page)).toBe('/policies');
+  await expect(header(page).getByText('Working as Alba Marsh', {exact: true})).toBeVisible();
+});
+
+for (const text of [100, 200]) {
+  test(`E19_AC4 from 600 px the name and Log out are in one row, at the right end of the content, with text at ${text}%`, async ({page}) => {
+    if (text === 200) {
+      await doubleText(page);
+    }
+    await page.setViewportSize({width: 1280, height: 800});
+    await openView(page, SEARCH);
+    const places: Record<string, object> = {};
+    const right = {oneRow: true, nameFirst: true, close: true, atTheEnd: true};
+    const widths = [600, 640, 680, 768, 1280];
+    for (const width of widths) {
+      await page.setViewportSize({width, height: 800});
+      await settled(page);
+      const [name, button] = [await look(header(page).getByText(/Alba Marsh\s*$/).last()), await look(logOut(page))];
+      const end = await page.getByRole('main')
+        .evaluate((main) => main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight));
+      places[width] = {
+        oneRow: Math.abs(name.y + name.height / 2 - button.y - button.height / 2) < 4, nameFirst: button.x >= name.right,
+        close: button.x - name.right < 60, atTheEnd: Math.abs(button.right - end) < 1,
+      };
+    }
+    expect(places).toEqual(Object.fromEntries(widths.map((width) => [width, right])));
+  });
+}
 
 for (const size of [COMPUTER, PHONE]) {
   test(`E19_AC4 name, links and Log out do not overlap and stay in their rows, ${size.width} px`, async ({page}) => {

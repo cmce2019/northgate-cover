@@ -20,6 +20,8 @@ const FORBIDDEN = 'Your account cannot use Northgate Cover. Ask for access or lo
 const HEADER_WITHOUT_AGENT = 'Northgate Cover Policies Quotes';
 
 const main = (page: Page) => page.getByRole('main');
+/** Of the pages that could not load their data. Not the link of a login that failed. */
+const tryAgain = (page: Page) => main(page).getByRole('button', {name: 'Try again', exact: true});
 const logInAgain = (page: Page) => main(page).getByRole('button', {name: 'Log in again', exact: true});
 
 /** How the session ends: `end` is called when the page is open and the agent has typed. */
@@ -121,6 +123,7 @@ for (const {name, end, reachesTheApi} of ENDS) {
     await page.goBack();
 
     await expect(main(page).getByText(SESSION_ENDED_TEXT)).toBeVisible();
+    await expect(tryAgain(page), 'it could only repeat the message').toHaveCount(0);
     expect(await seen(header(page))).toBe(HEADER_WITHOUT_AGENT);
     expect(work.visits).toEqual({asked: 0, loginPages: 0, documents: 0});
     expect(work.sent.filter((request) => isList(new URL(request.url()))).length).toBeLessThanOrEqual(reachesTheApi);
@@ -148,6 +151,7 @@ for (const {name, end, reachesTheApi} of ENDS) {
     await expect(page.getByRole('heading', {name: 'Policies', exact: true})).toBeVisible();
     // In the login server too, which would only refuse again.
     await work.expectEnded(0);
+    await expect(tryAgain(page), 'it could only repeat the message').toHaveCount(0);
     expect(work.toTheLogin, 'requests to the login server').toEqual([]);
   });
 
@@ -212,6 +216,29 @@ for (const {name, end, reachesTheApi} of ENDS) {
       await expect(main(page).getByRole('heading', {name: `Policy ${POLICY.number}`, exact: true})).toBeVisible();
     });
   }
+}
+
+const OPENED = {
+  'a new quote': {path: '/quotes/new', api: '**/api/v1/reference-data'},
+  'a quote': {path: `/quotes/${PENDING.id}`, api: `**/api/v1/quotes/${PENDING.id}`},
+  'a policy': {path: `/policies/${POLICY_ID}`, api: `**/api/v1/policies/${POLICY_ID}`},
+};
+for (const [name, {path, api}] of Object.entries(OPENED)) {
+  test(`E19_AC5 opening ${name} with a 401 offers only Log in again`, async ({page}) => {
+    await page.route(api, (route) => route.fulfill(problem(401, 'UNAUTHENTICATED')));
+    await page.goto(path);
+    await expect(main(page).getByText(SESSION_ENDED_TEXT)).toBeVisible();
+    await expect(logInAgain(page)).toBeVisible();
+    await expect(tryAgain(page), 'it could only repeat the message').toHaveCount(0);
+  });
+
+  test(`E19_AC5 opening ${name} with a 503 still offers Try again`, async ({page}) => {
+    await page.route(api, (route) => route.fulfill(problem(503, 'SERVICE_UNAVAILABLE')));
+    await page.goto(path);
+    await expect(main(page).getByRole('alert')).toHaveText(UNAVAILABLE);
+    await expect(tryAgain(page)).toBeVisible();
+    await expect(logInAgain(page)).toHaveCount(0);
+  });
 }
 
 /** Of a proxy or a filter in front of the API, which do not know our format. */

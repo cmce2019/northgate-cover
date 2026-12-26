@@ -203,6 +203,8 @@ test('E19_AC6 a login server that always sends the browser back with an error is
 const WRONG_CLAIMS: Record<string, Record<string, unknown>> = {
   'another nonce': {nonce: 'nonce-of-another-login'}, 'another issuer': {iss: 'http://localhost:1/auth/realms/northgate'},
   'another audience': {aud: 'another-client', azp: 'another-client'},
+  // Nobody could see who works, and there would be no Log out.
+  'no name': {name: undefined}, 'a blank name': {name: ' \t '},
 };
 for (const [name, changes] of Object.entries(WRONG_CLAIMS)) {
   test(`E19_AC6 a login whose ID token has ${name} is not used`, async ({page}) => {

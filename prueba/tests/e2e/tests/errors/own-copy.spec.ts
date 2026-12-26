@@ -6,7 +6,7 @@ import { day } from '../quotes/quotes';
 import { answerOf, expectProblem, UNAVAILABLE_MESSAGE, type Answer } from './problem';
 import { logTests } from './own-copy-logs';
 import { answersOf } from './many-requests';
-import { CLIENT, DISCOVERY, expectDiscovery, logIn, login, OIDC, passwordsOf, typeLogin, userName } from '../login/login';
+import { CLIENT, DISCOVERY, expectDiscovery, expectLoginForm, logIn, login, OIDC, passwordsOf, typeLogin, userName } from '../login/login';
 import { place, visitsOf, type Visits } from '../login/tokens';
 
 // These tests use up the request limit, and freeze and stop containers, so they start a copy that no other test uses.
@@ -367,6 +367,25 @@ test('E19_AC6 with Keycloak stopped a page says it, and after a new start Try ag
   await expect(userName(page)).toBeVisible({ timeout: 15_000 });
   await typeLogin(page, 'agent-a', (await passwordsOf(URL_OF_COPY))['agent-a']);
   await expect(page.getByRole('banner')).toContainText('Alba Marsh', { timeout: 15_000 });
+});
+
+// After the two above: Keycloak starts again, which takes seconds. A new start has new keys and has forgotten every session.
+test('E19_AC4 after a new start of Keycloak Log out leads to the login page, and a login works', async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  await logIn(page, URL_OF_COPY);
+  await page.goto('/policies');
+  const banner = page.getByRole('banner');
+  await expect(banner).toContainText('Alba Marsh', { timeout: 15_000 });
+  const keycloak = containersOf('keycloak');
+  run('docker', 'restart', ...keycloak);
+  await expectWorksAgain(120, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await expectHealthyAgain(keycloak);
+
+  // The old page is still there, with its agent: only the button ends it.
+  await banner.getByRole('button', { name: 'Log out', exact: true }).click();
+  await expectLoginForm(page);
+  await typeLogin(page, 'agent-a', (await passwordsOf(URL_OF_COPY))['agent-a']);
+  await expect(banner).toContainText('Alba Marsh', { timeout: 15_000 });
 });
 
 test('NFR2_AC6 with both API containers stopped the answer is a problem and the page says it', async ({

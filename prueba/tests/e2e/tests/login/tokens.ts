@@ -96,6 +96,33 @@ export function visitsOf(page: Page): Visits {
   return visits;
 }
 
+/**
+ * The pages that the browser shows again from its memory (`persisted`), and whether something could be seen at that moment. Without this
+ * proof a test of Back would also pass in a browser that only loads the page again.
+ */
+export class KeptPages {
+  readonly shown: {path: string; visible: boolean}[] = [];
+
+  /** Call it before the page is opened, so that it listens before the application does. */
+  static async of(page: Page): Promise<KeptPages> {
+    const pages = new KeptPages();
+    await page.exposeFunction('tellTheTest', (path: string, visible: boolean) => pages.shown.push({path, visible}));
+    await page.addInitScript(() => addEventListener('pageshow', (event) => {
+      if (event.persisted) {
+        const visible = Array.from(document.body.querySelectorAll('*'))
+          .some((element) => element.checkVisibility({visibilityProperty: true, opacityProperty: true}));
+        (window as unknown as {tellTheTest: (path: string, visible: boolean) => void}).tellTheTest(location.pathname, visible);
+      }
+    }));
+    return pages;
+  }
+
+  /** As the buttons of the browser: `page.goBack()` waits for a load, which does not come for such a page. */
+  static async go(page: Page, steps: number): Promise<void> {
+    await page.evaluate((count) => history.go(count), steps);
+  }
+}
+
 /** The API of the application, except the health check, which nobody needs a login for. */
 export function isApi(request: Request): boolean {
   const {pathname} = new URL(request.url());
