@@ -45,13 +45,13 @@ There is a local copy for the developer, a development and a production-like env
 ## Consequences
 
 - Git shows what was approved, by whom and when (`release`), and what runs and since when (`deployed/prod`)
-- **The image of production never ran in development.** The code did, and E23 checks that. The files of the build are fixed by lock files and digests, but two builds are not guaranteed to be equal, so the proof for production is its own complete run
+- **The image of production never ran in development.** The code did, and E23 checks that development has that commit when it is released. The files of the build are fixed by lock files and digests, but two builds are not guaranteed to be equal, so the proof for production is its own complete run
 - A release takes about 45 to 60 minutes after the merge, estimated, and one that fails there changes nothing. A rollback takes minutes
 - The same code is verified three times: in `main`, in the pull request and in `release`
 - Whoever may write in the repository can also write in `deployed/prod`. Today that is one person
 - One more system to run and explain
 - A rollback does not undo a migration, so each migration must work with the previous version, and the migrations of the previous version must accept a database that has more of them (E09)
-- Two clusters need more memory. E22 measures it, and either one can be stopped
+- Two clusters need more memory. About 5.8 GiB together, estimated (E22). A person measures it, and either one can be stopped
 - It shows the release process, not high availability: everything is on one machine
 
 **A rule that needs a person.** Rule 7 of `.claude/rules/containers.md` says "One image runs in every environment", and no story changes that file. Proposal: "The same Dockerfile gives the images of every environment, and the configuration comes from outside. Production runs the images that CI published from `release` (ADR-007)." Until then this decision goes first, because it is of the person and later.
