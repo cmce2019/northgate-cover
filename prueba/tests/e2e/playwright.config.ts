@@ -1,3 +1,4 @@
+import {join} from 'node:path';
 import {defineConfig, devices} from '@playwright/test';
 
 /*
@@ -5,6 +6,11 @@ import {defineConfig, devices} from '@playwright/test';
  * once, so they never run at the same time. They are not a `dependencies` of another project, where a failure of one would skip the other.
  */
 const ONE_FILE_AT_A_TIME = ['run.spec.ts', 'errors/own-copy.spec.ts', 'readme/commands.spec.ts'].map((file) => `**/${file}`);
+
+// The browser gets this variable from here. On a Mac nothing reads it. `ci/font.spec.ts` says when the font is missing.
+if (process.platform === 'linux') {
+  process.env.FONTCONFIG_FILE = join(__dirname, 'fonts.conf');
+}
 
 // BASE_URL is the copy of the application that verify.sh starts for these tests.
 export default defineConfig({
