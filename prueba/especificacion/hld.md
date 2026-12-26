@@ -308,6 +308,7 @@ use the `domain` of a module. `quoting` and `policy` each declare it with the sa
 - The issuer is the address of the browser, `http://localhost:<port>/auth/realms/northgate`. The API gets the public keys inside Docker, so it uses two addresses.
 - An agent is the `sub` of the token, a fixed UUID in the realm. Rows with an ID that is not a UUID are from before the login (A28).
 - Nginx lets through only the exact addresses of Keycloak that a login needs, and the clients that Keycloak adds itself are off (E18). The API checks the audience as a second line (E04).
+- The API reads the keys again only for a token that names an unknown one. If Keycloak does not answer then, it is `503` and not `401`: a `401` would end a session that may be good. Known tokens never wait for Keycloak (E04).
 - `Log out` is a request of the page, which reads the answer, so an agent knows when it did not work. Then the browser goes to the logout address of Keycloak without a token, and Keycloak gives the last answer: its login page, or its question if this browser has a session. The page never opens the application by itself after `Log out`, because only Keycloak knows if there is a session (E19). It needs the login server on our own address.
 - The passwords of the demo agents are random for each copy, in the same file as the ones of the database. `./run.sh agents` shows them.
 - Java tests sign their own tokens and start no Keycloak. Browser tests use the one of their copy.
@@ -347,7 +348,6 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `deploy/cluster.sh agents northgate`, `deploy/environment.sh agents prod`, from E21 | The passwords of the two demo agents of that cluster |
 | `NORTHGATE_IMAGES=<folder> ./verify.sh`, from E08 | Also leaves the three images that the browser tests used, if every check passed. For CI |
 | `infra/check.sh`, from E20 | Format, `validate` and tests of Terraform with simulated providers, in Docker |
-| `infra/aks.sh`, from E10 | `check`, `create`, `stop`, `start` and `delete` of the AKS cluster. Only a person uses it |
 
 The checks of the workflow (E05), the manifests (E06) and Terraform (E20) are Playwright files in `prueba/tests/e2e/tests/ci/`, `kubernetes/` and `terraform/`, so `./verify.sh` runs them without a change. Their tools run in containers with a fixed version: a reviewer needs only Docker, JDK 25 and Node 24.
 The tests with a cluster need up to 2.4 GiB more and 6 to 9 minutes, and with Argo CD about 3.1 GiB (E09), so they run only with `NORTHGATE_CLUSTER=1`. The harness sets it for the stories that change `deploy/` (`harness.json`). Without it each one is in the list of results as skipped, with the reason in its name.
@@ -581,8 +581,8 @@ flowchart LR
 
 The database user and the tables must exist before the backend starts, so a person creates it in three steps: what the migrations need, the migrations, the backend. The budget counts both resource groups, ours and the one where Azure puts the load balancer and its address (E20).
 
-AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/` creates the cluster, and Argo CD fills it from
-`deploy/overlays/aks`. They never manage the same thing.
+AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/aks/` creates the cluster, and Argo CD fills it from
+`deploy/overlays/aks`. They never manage the same thing. A person creates and deletes it with the commands of `infra/aks/README.md` (E10). Both Azure environments keep their state in the group `northgate-state`, so it is deleted only when both are gone.
 
 ## Accepted limits and risks
 
