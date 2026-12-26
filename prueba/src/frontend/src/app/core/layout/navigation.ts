@@ -27,12 +27,14 @@ import { Session } from '../login/session';
           </a>
         </nav>
         @if (session.name(); as name) {
-          <p class="agent">
-            <span class="working">Working as </span><strong>{{ name }}</strong>
-          </p>
-          <button matButton class="log-out" type="button" (click)="session.logOut()">
-            Log out
-          </button>
+          <div class="who">
+            <p class="agent">
+              <span class="working">Working as </span><strong>{{ name }}</strong>
+            </p>
+            <button matButton class="log-out" type="button" (click)="session.logOut()">
+              Log out
+            </button>
+          </div>
         }
       </div>
     </header>

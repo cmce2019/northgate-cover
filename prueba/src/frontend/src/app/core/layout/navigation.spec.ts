@@ -78,6 +78,15 @@ describe('Navigation', () => {
     TestBed.inject(HttpTestingController).expectNone(() => true);
   });
 
+  it('E19_AC4_keeps_the_name_and_log_out_together', () => {
+    const { header, text } = renderHeader('Alba Marsh');
+    text();
+
+    const inTheSameBox = Array.from(header.querySelectorAll('.who > *'), (child) => child.tagName);
+
+    expect(inTheSameBox).toEqual(['P', 'BUTTON']);
+  });
+
   it('E19_AC4_logs_out', () => {
     const { session, header, text } = renderHeader('Alba Marsh');
     text();

@@ -180,9 +180,22 @@ header .mat-mdc-button-base.mat-mdc-button-base.log-out:focus-visible {
   outline-color: var(--app-on-header);
 }
 
+/* One box, so that the name and the button stay together at the right end, also in a second row of the header. */
+.who {
+  display: flex;
+  align-items: center;
+  column-gap: 1.25rem;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.who .log-out {
+  flex: none;
+}
+
 .agent {
   min-width: 0;
-  margin: 0 0 0 auto;
+  margin: 0;
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
@@ -196,8 +209,14 @@ main {
  * next to the one of the application.
  */
 @media (max-width: 599px) {
+  /* Its two parts are in different rows here. */
+  .who {
+    display: contents;
+  }
+
   .agent {
     order: 1;
+    margin-left: auto;
   }
 
   /* Ends the first row. */
