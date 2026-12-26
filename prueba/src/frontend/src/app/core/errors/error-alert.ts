@@ -6,12 +6,17 @@ import { messageFor } from './error-messages';
 @Component({
   selector: 'app-error-alert',
   imports: [MatButton],
-  template: `<p role="alert">
-    {{ message() }}
+  // Nothing around a message: not every reader of a text takes the spaces away.
+  template: `
     @if (error().code === 'UNAUTHENTICATED') {
-      <button matButton="outlined" type="button" (click)="logInAgain()">Log in again</button>
+      <p role="alert">
+        {{ message() }}
+        <button matButton="outlined" type="button" (click)="logInAgain()">Log in again</button>
+      </p>
+    } @else {
+      <p role="alert">{{ message() }}</p>
     }
-  </p>`,
+  `,
 })
 export class ErrorAlert {
   readonly error = input.required<ApiError>();

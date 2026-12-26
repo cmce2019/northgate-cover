@@ -28,7 +28,7 @@ describe('App', () => {
   it('E19_AC6_shows_the_error_of_the_login_in_place_of_the_pages_with_a_link_to_try_again', () => {
     const page = open('/policies?status=ACTIVE', apiError(0, 'SERVICE_UNAVAILABLE'));
 
-    expect(page.querySelector('main [role="alert"]')?.textContent?.trim()).toBe(
+    expect(page.querySelector('main [role="alert"]')?.textContent).toBe(
       'The service is not available. Try again in a moment.',
     );
     const link = page.querySelector<HTMLAnchorElement>('main a');
