@@ -4,7 +4,8 @@ import {ISSUED_QUOTE} from '../policies/policies';
 import {json, loading, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA, titleStatus} from '../quotes/quotes';
 import {APPROVED, PENDING, REVIEW_API, ReviewForm} from '../quotes/review';
 import {
-  AT_THE_END, countAnnounced, hasFocus, IN_THE_MIDDLE, loseTheScrollOfFocus, NEAR_THE_LOWER_EDGE, outside, pressEnterAt, type TopIn, WHOLE,
+  AT_THE_END, countAnnounced, hasFocus, IN_THE_MIDDLE, loseTheScrollOfFocus, NEAR_THE_LOWER_EDGE, NEAR_THE_UPPER_EDGE, outside, pressEnterAt, type TopIn,
+  WHOLE,
 } from './in-sight';
 import {COMPUTER, doubleText, PHONE, SESSION_ENDED_TEXT, settled} from './pages';
 
@@ -206,11 +207,14 @@ for (const {start, wrong, text} of [
   });
 }
 
+/** The comment is whole in the window, but its label is not. */
+const labelAbove: Start = {action: 'Approve', text: 200, place: 'with the comment near the upper edge', topIn: NEAR_THE_UPPER_EDGE};
 for (const {start, lost} of [
   {start: middle('Approve', 200), lost: false},
   {start: lower('Reject', 200), lost: false},
   {start: end('Reject', 200), lost: false},
   {start: end('Approve', 200), lost: true},
+  {start: labelAbove, lost: false},
 ]) {
   test(`S29_AC3 a rejected comment has the focus and is whole in the window with its texts after ${nameOf(start)}${lost ? ', without the scroll of the focus' : ''}`, async ({page}) => {
     if (lost) {
@@ -221,7 +225,7 @@ for (const {start, lost} of [
     await comment.fill('');
     await fail(page, start.action, {answer: problem(400, 'VALIDATION_FAILED', {}, {comment: 'REQUIRED'})});
 
-    await pressEnterAt(buttonOf(page, start.action), start.topIn);
+    await pressEnterAt(buttonOf(page, start.action), start.topIn, start === labelAbove ? comment : undefined);
 
     await expect(comment).toHaveAttribute('aria-invalid', 'true');
     await expect(comment).toBeFocused();

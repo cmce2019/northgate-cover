@@ -52,10 +52,10 @@ export async function scrollTo(element: Locator, topIn: TopIn): Promise<number> 
   return now.scrollY;
 }
 
-/** Puts the focus on the sender without moving the page, scrolls it to its place and presses Enter. */
-export async function pressEnterAt(sender: Locator, topIn: TopIn): Promise<void> {
+/** Puts the focus on the sender without moving the page, scrolls it, or another element, to its place and presses Enter. */
+export async function pressEnterAt(sender: Locator, topIn: TopIn, placed = sender): Promise<void> {
   await sender.evaluate((element: HTMLElement) => element.focus({preventScroll: true}));
-  await scrollTo(sender, topIn);
+  await scrollTo(placed, topIn);
   await expect(sender).toBeFocused();
   await sender.page().keyboard.press('Enter');
 }
