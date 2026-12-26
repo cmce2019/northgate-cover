@@ -7,9 +7,9 @@ import type { ApiError } from '../../core/errors/api-error';
 import type { ReferenceData } from '../../core/reference-data/reference-data';
 import { groupThousands } from '../../shared/amount.pipe';
 import { DayPipe } from '../../shared/day.pipe';
+import { focusInPlace } from '../../shared/in-sight';
 import { formErrors } from './form-errors';
 import type { EndorsementInput, Policy } from './policies-api';
-import { focusInPlace } from './page-place';
 
 const text = () => new FormControl('', { nonNullable: true });
 
