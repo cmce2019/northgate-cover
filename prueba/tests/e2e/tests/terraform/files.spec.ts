@@ -166,7 +166,31 @@ test('E20 design: only bootstrap has prevent_destroy, and container-apps gets th
   expect(source(APPS)).toMatch(/^\s*backend "azurerm" \{\s*\}/m);
 });
 
-test('E20 design: Azure deletes the logs at once, so the environment can be created again in another region', () => {
+test('E20_AC6 the server, Key Vault and the logs have new names in every creation', () => {
+  const all = blocks(APPS);
+  for (const type of ['azurerm_postgresql_flexible_server', 'azurerm_key_vault', 'azurerm_log_analytics_workspace']) {
+    const names = all.filter(({kind, labels}) => kind === 'resource' && labels[0] === type).map(({body}) => body.match(/^ {2}name\s*=\s*(.+)$/m)?.[1]);
+    expect(names, type).toEqual([expect.stringMatching(/\blocal\.suffix\b/)]);
+  }
+  const suffix = source(APPS).match(/^ {2}suffix\s*=\s*([\s\S]*?)(?=^ {2}\w+\s*=|^\})/m)?.[1] ?? 'no local.suffix';
+  for (const part of ['sha256(', 'subscription', 'terraform_data.created.']) {
+    expect(suffix, 'local.suffix').toContain(part);
+  }
+});
+
+for (const name of ['passwords', 'created']) {
+  test(`E20_AC6 terraform_data.${name} has the time of its creation, and later plans keep it`, () => {
+    const {body} = find('resource', 'terraform_data', name);
+    expect(body).toMatch(/^ {2}input\s*=[\s\S]*\bplantimestamp\(\)/m);
+    expect(body).toMatch(/ignore_changes\s*=\s*\[\s*input,?\s*\]/);
+  });
+}
+
+test('E20_AC6 Terraform gives no role to the person who applies, who needs it before the first apply', () => {
+  expect(source(APPS)).not.toContain('Key Vault Secrets Officer');
+});
+
+test('E20 design: Azure deletes the logs at once, and does not keep them for 14 days', () => {
   const providers = blocks(APPS).filter(({kind, labels}) => kind === 'provider' && labels[0] === 'azurerm');
   expect(providers.length, 'provider "azurerm" in infra/container-apps').toBe(1);
   expect(providers[0].body).toMatch(/\blog_analytics_workspace\s*\{[^}]*\bpermanently_delete_on_destroy\s*=\s*true\b/);
@@ -197,11 +221,69 @@ test('E20 design: the README does not restart a revision, which a new password d
   expect(readFileSync(README, 'utf8')).not.toMatch(/(?<!\bno\s+`?(?:az\s+containerapp\s+)?)revision\s+restart/i);
 });
 
+test('E20_AC6 the README says what to do after an error, and raises no number for new passwords', () => {
+  const readme = readFileSync(README, 'utf8');
+  const words = ['already exists', 'cannot be destroyed', 'force-unlock', 'terraform destroy', 'az group delete --name northgate-state'];
+  expect(words.filter((word) => !readme.includes(word)), 'not in infra/README.md').toEqual([]);
+  expect(readme).not.toContain('password_version');
+  const logs = commandsAnywhere(readme).filter(({name}) => name === 'az containerapp job logs show').map(({options}) => options);
+  expect(logs, 'the logs of the migrations').toContainEqual({name: 'northgate-migrations', 'resource-group': 'northgate-container-apps', container: 'migrations'});
+});
+
+test('E20_AC6 the README prepares the state and the permissions, also for a second person or a second time', () => {
+  const readme = readFileSync(README, 'utf8');
+  const all = commands(readme);
+  const init = all.find(({text}) => terraform('init').test(text) && text.includes('-backend-config'));
+  expect(init?.text, 'the init of container-apps').toMatch(/ -reconfigure\b/);
+
+  // From Azure: only the first person has the local state of bootstrap.
+  const account = readme.replace(/\\\n/g, ' ').match(/\baccount=["']?\$\(([^\n)]*)\)/)?.[1] ?? 'no account=$(…)';
+  expect(option(account), 'the name of the storage').toEqual({
+    name: 'az storage account list', options: {'resource-group': 'northgate-state', query: '[0].name', output: 'tsv'},
+  });
+
+  const plan = all.findIndex(({text}) => terraform('plan').test(text));
+  const roles = all.slice(0, plan).map(({text}) => option(text)).filter(({name, options}) => name === 'az role assignment create' && options.role === 'Key Vault Secrets Officer');
+  expect(roles.length, 'commands before the first plan that give Key Vault Secrets Officer').toBeGreaterThan(0);
+  for (const {options} of roles) {
+    expect(options.scope, 'the whole subscription, because Key Vault does not exist yet').toMatch(/^\/subscriptions\/[^/]+$/);
+  }
+});
+
+test('E20_AC6 "Start from zero" of the README deletes the environment without Terraform', () => {
+  expect(wrongInStartFromZero(readFileSync(README, 'utf8'))).toEqual([]);
+});
+
+const ZERO = [
+  'az group delete --name northgate-container-apps',
+  'az consumption budget delete --budget-name northgate-container-apps',
+  'az storage blob delete --account-name "$account" --container-name tfstate --name container-apps.tfstate --auth-mode login',
+  'az group exists --name northgate-container-apps-platform',
+];
+const ZERO_CASES: [string, string[], boolean][] = [
+  ['the four commands', ZERO, true],
+  ['the four commands, written in another way', [`${ZERO[0].replace('--name', '-n')} --yes`, ZERO[1], ZERO[2].replace(' --container-name ', ' \\\n  -c '), ZERO[3].replace('--name ', '--name=')], true],
+  ['no budget', ZERO.filter((_, index) => index !== 1), false],
+  ['no state', ZERO.filter((_, index) => index !== 2), false],
+  ['the state before the environment', [ZERO[2], ZERO[0], ZERO[1], ZERO[3]], false],
+  ['nobody looks at the second group', ZERO.slice(0, 3), false],
+  ['the group of the state', [ZERO[0].replace('container-apps', 'state'), ...ZERO.slice(1)], false],
+  ['the state with a key', [ZERO[0], ZERO[1], ZERO[2].replace(' --auth-mode login', ''), ZERO[3]], false],
+  ['Terraform', ['terraform destroy', ...ZERO], false],
+];
+
+for (const [name, lines, good] of ZERO_CASES) {
+  test(`E20_AC6 the check of "Start from zero" ${good ? 'accepts' : 'refuses'} ${name}`, () => {
+    const wrong = wrongInStartFromZero(['## Start from zero', '', '```sh', ...lines, '```', '', 'The last one says `false`.', '', '## Cost', ''].join('\n'));
+    expect(wrong.length === 0, wrong.join('\n')).toBe(good);
+  });
+}
+
 test('E20_AC6 the commands of the README create the budget and the job, run the migrations, and only then create the backend', () => {
   expect(wrongInTheSteps(readFileSync(README, 'utf8'))).toEqual([]);
 });
 
-const FIRST = `terraform plan -target=azurerm_consumption_budget_subscription.monthly -target=azurerm_container_app_job.migrations -out a.tfplan
+const FIRST = `terraform plan -replace=terraform_data.passwords -target=azurerm_consumption_budget_subscription.monthly -target=azurerm_container_app_job.migrations -out a.tfplan
 terraform apply a.tfplan`;
 const JOB = `# Until it says Succeeded
 az containerapp job start --name northgate-migrations --resource-group northgate-container-apps
@@ -210,7 +292,7 @@ const LAST = 'terraform plan -out b.tfplan\nterraform apply b.tfplan';
 const STEPS: [string, string[], boolean][] = [
   ['the right order', [FIRST, JOB, LAST], true],
   ['the right order, written in another way', [
-    FIRST.replaceAll('-target=', '\\\n  -target ').replace('-out a', "-out='a").replace('.tfplan\n', ".tfplan'\n"), JOB.replace(' --resource-group', ' \\\n  -g').replace('--name', '-n'), LAST], true],
+    FIRST.replaceAll('-target=', '\\\n  -target ').replace('-replace=', '-replace ').replace('-out a', "-out='a").replace('.tfplan\n', ".tfplan'\n"), JOB.replace(' --resource-group', ' \\\n  -g').replace('--name', '-n'), LAST], true],
   ['the backend before the migrations', [FIRST, LAST, JOB], false],
   ['the migrations before the job exists', [JOB, FIRST, LAST], false],
   ['everything at once, then the migrations', [LAST, JOB], false],
@@ -221,6 +303,12 @@ const STEPS: [string, string[], boolean][] = [
   ['another plan is applied', [FIRST, JOB, LAST.replace('apply b', 'apply a')], false],
   ['an apply without a plan before the migrations', [FIRST, 'terraform apply', JOB, LAST], false],
   ['nobody waits for the migrations', [FIRST, JOB.split('\n')[1], LAST], false],
+  ['nobody looks at the executions', [FIRST, JOB.split('\n').slice(0, 2).join('\n'), LAST], false],
+  ['the first plan without -replace, so a password that was refused is not written again', [FIRST.replace(/ -replace=\S+/, ''), JOB, LAST], false],
+  ['the first plan replaces something else too', [FIRST.replace(' -out', ' -replace=azurerm_key_vault.main -out'), JOB, LAST], false],
+  ['the last plan with -replace, so the migrations have another password', [FIRST, JOB, LAST.replace(' -out', ' -replace=terraform_data.passwords -out')], false],
+  ['the last plan with another option', [FIRST, JOB, LAST.replace(' -out', ' -refresh=false -out')], false],
+  ['a shorter way for a new image', [FIRST, JOB, LAST, LAST], false],
   ['the last plan has a target', [FIRST, JOB, LAST.replace(' -out', ' -target=azurerm_container_app.api -out')], false],
 ];
 
@@ -236,7 +324,7 @@ type Command = {text: string; at: number};
 
 /**
  * What is wrong in the commands that create container-apps: the ones after its init, which gets the settings of the state.
- * Only the first time counts: the README can repeat the steps for a new image.
+ * They are the only way to create, to change and to go on after an error, so there is no other plan.
  */
 function wrongInTheSteps(readme: string): string[] {
   const all = commands(readme);
@@ -260,14 +348,22 @@ function wrongInTheSteps(readme: string): string[] {
     return ['No az containerapp job start after the first plan, or no terraform plan after it'];
   }
   const wrong: string[] = [];
-  if (targets(steps[first]).join(' ') !== 'azurerm_consumption_budget_subscription.monthly azurerm_container_app_job.migrations') {
-    wrong.push(`The first plan does not have exactly the budget and the job: ${targets(steps[first]).join(' ')}`);
+  const options = ['-replace=terraform_data.passwords', '-target=azurerm_consumption_budget_subscription.monthly', '-target=azurerm_container_app_job.migrations'];
+  if (planOptions(steps[first]).join(' ') !== options.join(' ')) {
+    wrong.push(`The first plan does not have exactly the new passwords, the budget and the job: ${planOptions(steps[first]).join(' ')}`);
   }
-  if (targets(steps[last]).length > 0) {
-    wrong.push('The last plan has a target, so it does not create everything');
+  if (planOptions(steps[last]).length > 0) {
+    wrong.push(`The last plan has more options than -out: ${planOptions(steps[last]).join(' ')}`);
+  }
+  if (steps.filter(isPlan).length !== 2) {
+    wrong.push(`${steps.filter(isPlan).length} plans, and not only the ones of step 1 and step 3`);
   }
   if (!/ (--name|-n)[ =]northgate-migrations\b/.test(steps[start].text) || !/ (--resource-group|-g)[ =]northgate-container-apps(?![\w-])/.test(steps[start].text)) {
     wrong.push(`Another job: ${steps[start].text}`);
+  }
+  const seen = steps.slice(start + 1, last).map(({text}) => option(text)).filter(({name}) => name === 'az containerapp job execution list');
+  if (!seen.some(({options: {name, 'resource-group': group}}) => name === 'northgate-migrations' && group === 'northgate-container-apps')) {
+    wrong.push('Nobody looks at the executions of the job before the last step');
   }
   // Between a plan and the next step there is one apply, of the file of this plan, and nothing else that changes Azure.
   const next = after(last, (command) => isPlan(command) || isStart(command));
@@ -288,8 +384,48 @@ function terraform(command: string): RegExp {
   return new RegExp(`^terraform (-chdir=\\S+ )?${command}\\b`);
 }
 
-function targets({text}: Command): string[] {
-  return [...text.matchAll(/ -target[ =](\S+)/g)].map(([, address]) => address).sort();
+/** The options of a plan without -out, sorted, each one as -name=value. */
+function planOptions({text}: Command): string[] {
+  const found = text.replace(/^terraform (-chdir=\S+ )?plan/, '').replace(/ (-\w[\w-]*) (?!-)/g, ' $1=');
+  return found.split(' ').filter((word) => word !== '' && !word.startsWith('-out=')).sort();
+}
+
+const SHORT: Record<string, string> = {n: 'name', g: 'resource-group', o: 'output', c: 'container-name', y: 'yes'};
+
+/** A command of az: its words, and its options with their long names. */
+function option(text: string): {name: string; options: Record<string, string>} {
+  const [name, ...rest] = text.replace(/["']/g, '').replace(/\s+/g, ' ').trim().split(/ --?(?=[a-z])/);
+  return {name, options: Object.fromEntries(rest.map((part) => {
+    const [, key, value] = part.match(/^([\w-]+)[ =]?(.*)$/)!;
+    return [SHORT[key] ?? key, value];
+  }))};
+}
+
+/** The commands of az in blocks of code and between ` in a sentence. */
+function commandsAnywhere(readme: string): ReturnType<typeof option>[] {
+  const inText = [...readme.replace(/^ *```[\s\S]*?^ *```/gm, '').matchAll(/`(az [^`]+)`/g)].map(([, text]) => text);
+  return [...commands(readme).map(({text}) => text), ...inText].filter((text) => text.startsWith('az ')).map(option);
+}
+
+/** What is wrong in the section "Start from zero", which must work without Terraform and without its state. */
+function wrongInStartFromZero(readme: string): string[] {
+  // A heading, and not a comment in a block of code.
+  const parts = readme.replace(/^ *```[\s\S]*?^ *```/gm, (block) => block.replace(/^#/gm, ' #')).split(/^(?=#{1,6} )/m);
+  const section = parts.filter((part) => /^#+ .*start from zero/i.test(part));
+  if (section.length !== 1) {
+    return [`${section.length} sections with the name "Start from zero", and not one`];
+  }
+  const found = commands(section[0]).map(({text}) => option(text)).map(({name, options}) => {
+    // It only leaves out the question.
+    const {yes, ...others} = options;
+    return JSON.stringify([name, Object.entries(others).sort()]);
+  });
+  const expected = ZERO.map(option).map(({name, options}) => JSON.stringify([name, Object.entries(options).sort()]));
+  const wrong = JSON.stringify(found) === JSON.stringify(expected) ? [] : [`Not the four commands in their order: ${found.join('\n')}`];
+  if (!/\bfalse\b/.test(section[0])) {
+    wrong.push('It does not say that the last command must answer false');
+  }
+  return wrong;
 }
 
 /** The commands of the blocks of code, each in one line and without quotes, and where each one is in the text. */
