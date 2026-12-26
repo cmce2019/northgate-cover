@@ -1,12 +1,12 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {expect, test, type Page} from '@playwright/test';
-import {json, problem} from '../quotes/quotes';
+import {expect, type Page} from '@playwright/test';
+import {test} from '../login/login';
+import {answerWithName} from '../login/tokens';
 import {drawnColours} from './pixels';
-import {COMPUTER, header, LIST_OF_QUOTES, openView, PHONE, QUOTE_READY, SEARCH, settled, UNKNOWN_ADDRESS, VIEWS} from './pages';
+import {COMPUTER, header, LIST_OF_QUOTES, openView, PHONE, QUOTE_READY, SEARCH, SESSION_ENDED, UNKNOWN_ADDRESS, VIEWS} from './pages';
 import {COLOUR, expectLook, look, seen} from './theme';
 
-const AGENT_API = '**/api/v1/agent';
 const SIZES = [COMPUTER, PHONE];
 
 test('S22_AC2 the contract has the agent, with the schema that exists', () => {
@@ -24,63 +24,49 @@ test('S22_AC2 the API says who is working, through Nginx, and the answer is neve
   expect(response.headers()['content-type']).toMatch(/^application\/json/);
 });
 
-for (const view of VIEWS.filter(({dialog}) => !dialog)) {
-  test(`S22_AC2 the ${view.name} says who is working`, async ({page}) => {
+for (const view of VIEWS.filter((one) => !one.dialog && one !== SESSION_ENDED)) {
+  test(`S22_AC2 E19_AC4 the ${view.name} says who is working`, async ({page}) => {
     await page.setViewportSize(COMPUTER);
     await openView(page, view);
-    await expect.poll(() => seen(header(page))).toBe('Northgate Cover Policies Quotes Working as Agent A');
+    await expect.poll(() => seen(header(page))).toBe('Northgate Cover Policies Quotes Working as Alba Marsh Log out');
     await page.setViewportSize(PHONE);
-    await expect.poll(async () => (await seen(header(page))).split(' ').sort().join(' ')).toBe('A Agent Cover Northgate Policies Quotes');
-  });
-}
-
-test('S22_AC2 the name is the one of the API, as text', async ({page}) => {
-  await page.route(AGENT_API, (route) => route.fulfill(json({id: 'agent-x', name: '<b>Zoë</b> Marsh'})));
-  await openView(page, SEARCH);
-  await expect.poll(() => seen(header(page))).toMatch(/ Working as <b>Zoë<\/b> Marsh$/);
-});
-
-const FAILURES: Record<string, (page: Page) => Promise<unknown>> = {
-  'an error': (page) => page.route(AGENT_API, (route) => route.fulfill(problem(503, 'SERVICE_UNAVAILABLE'))),
-  'no answer': (page) => page.route(AGENT_API, (route) => route.abort('connectionrefused')),
-  // Nobody waits for it: the page works before the answer comes, and also if it never does.
-  'an answer that does not come': (page) => page.route(AGENT_API, () => undefined),
-};
-for (const [name, fail] of Object.entries(FAILURES)) {
-  test(`S22_AC2 after ${name} about the agent the header shows no name, and the page works`, async ({page}) => {
-    // The browser itself writes that the request failed. Anything else is an error that the page did not expect.
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    page.on('console', (message) => message.type() === 'error' && !message.text().startsWith('Failed to load resource')
-      && errors.push(message.text()));
-    const asked = page.waitForRequest(AGENT_API);
-    await fail(page);
-    await openView(page, LIST_OF_QUOTES);
-    await asked;
-    await settled(page);
-    expect(await seen(header(page))).toBe('Northgate Cover Policies Quotes');
-    await expect(page.getByRole('alert')).toHaveCount(0);
-    await expect(page.getByText('Service: available')).toBeVisible();
-    await header(page).getByRole('link', {name: 'Policies', exact: true}).click();
-    await expect(page.getByRole('heading', {name: 'Policies', exact: true})).toBeVisible();
-    await expect(page.getByRole('alert')).toHaveCount(0);
-    expect(await seen(header(page))).toBe('Northgate Cover Policies Quotes');
-    expect(errors).toEqual([]);
+    await expect.poll(async () => (await seen(header(page))).split(' ').sort().join(' ')).toBe('Alba Cover Log Marsh Northgate Policies Quotes out');
   });
 }
 
 for (const size of SIZES) {
-  test(`S22_AC2 S22_AC9 colours, height and places of the header, ${size.width} px`, async ({page}) => {
+  test(`E19_AC4 after the end of the session the header has neither a name nor Log out, ${size.width} px`, async ({page}) => {
+    await page.setViewportSize(size);
+    await openView(page, SESSION_ENDED);
+    expect(await seen(header(page))).toBe('Northgate Cover Policies Quotes');
+  });
+}
+
+test('S22_AC2 E19_AC4 the name is the one of the login, as text, and no page asks the API for it', async ({page}) => {
+  const asked: string[] = [];
+  page.on('request', (request) => new URL(request.url()).pathname === '/api/v1/agent' && asked.push(request.url()));
+  await answerWithName(page, '<b>Zoë</b> Marsh');
+  await openView(page, SEARCH);
+  await expect.poll(() => seen(header(page))).toMatch(/ Working as <b>Zoë<\/b> Marsh Log out$/);
+  await header(page).getByRole('link', {name: 'Quotes', exact: true}).click();
+  await expect(page.getByRole('heading', {name: 'Quotes', exact: true})).toBeVisible();
+  await openView(page, LIST_OF_QUOTES);
+  await expect.poll(() => seen(header(page))).toMatch(/ Working as <b>Zoë<\/b> Marsh Log out$/);
+  expect(asked, 'requests for the agent of the API').toEqual([]);
+});
+
+for (const size of SIZES) {
+  test(`S22_AC2 S22_AC9 E19_AC4 colours, height and places of the header, ${size.width} px`, async ({page}) => {
     await page.setViewportSize(size);
     await openView(page, SEARCH);
-    const [banner, brand, policies, quotes, agent] = [header(page), header(page).getByText('Northgate Cover', {exact: true}),
+    const [banner, brand, policies, quotes, agent, logOut] = [header(page), header(page).getByText('Northgate Cover', {exact: true}),
       ...['Policies', 'Quotes'].map((name) => header(page).getByRole('link', {name, exact: true})),
-      header(page).getByText(/Agent A\s*$/).last()];
+      header(page).getByText(/Alba Marsh\s*$/).last(), header(page).getByRole('button', {name: 'Log out', exact: true})];
     await expect(agent).toBeVisible();
     const phone = size === PHONE;
     // Two rows of 56 px on a phone, as in the picture.
     await expectLook(banner, {background: COLOUR.header, height: phone ? 112 : 56, x: 0, y: 0, width: size.width}, 'header');
-    for (const [name, text] of Object.entries({brand, policies, quotes, agent})) {
+    for (const [name, text] of Object.entries({brand, policies, quotes, agent, logOut})) {
       await expectLook(text, {colour: COLOUR.white, background: COLOUR.header}, name);
     }
     const middle = async (element: typeof brand) => {
@@ -88,17 +74,26 @@ for (const size of SIZES) {
       return y + height / 2;
     };
     const [side, end] = phone ? [16, 344] : [64, 1216];
-    expect((await look(agent)).right, 'the name ends where the content ends').toBeCloseTo(end, 0);
+    expect((await look(logOut)).right, 'the button ends where the content ends').toBeCloseTo(end, 0);
+    expect((await look(logOut)).height, 'height of the button').toBeGreaterThanOrEqual(44);
     expect(Math.abs(await middle(agent) - await middle(brand)), 'name of the application and agent in one row').toBeLessThan(4);
     expect((await look(brand)).x).toBeGreaterThan(side + 26);
     expect((await look(quotes)).x).toBeGreaterThanOrEqual((await look(policies)).right);
     if (phone) {
       expect((await look(policies)).y, 'the links are in the second row').toBeGreaterThanOrEqual(55);
       expect(Math.abs(await middle(policies) - await middle(quotes))).toBeLessThan(1);
+      expect((await look(agent)).right, 'the name ends where the content ends').toBeCloseTo(end, 0);
+      expect((await look(logOut)).y, 'the button is in the second row').toBeGreaterThanOrEqual(55);
+      expect(Math.abs(await middle(logOut) - await middle(quotes)), 'button and links in one row').toBeLessThan(4);
+      expect((await look(logOut)).x).toBeGreaterThanOrEqual((await look(quotes)).right);
     } else {
       expect((await look(policies)).x, 'the links are next to the name').toBeGreaterThan((await look(brand)).right);
       expect((await look(policies)).x - (await look(brand)).right).toBeLessThan(60);
       expect(Math.abs(await middle(policies) - await middle(brand))).toBeLessThan(4);
+      expect(Math.abs(await middle(logOut) - await middle(brand)), 'button and name in one row').toBeLessThan(4);
+      expect((await look(agent)).x, 'the name is at the right').toBeGreaterThan((await look(quotes)).right);
+      expect((await look(logOut)).x, 'the button is to the right of the name').toBeGreaterThanOrEqual((await look(agent)).right);
+      expect((await look(logOut)).x - (await look(agent)).right).toBeLessThan(60);
     }
   });
 
@@ -153,6 +148,6 @@ for (const size of SIZES) {
       });
       expect(outline, stops.at(-1)).toEqual({drawn: true, outlineColor: 'rgb(255, 255, 255)'});
     }
-    expect(stops).toEqual(expect.arrayContaining(['Policies', 'Quotes']));
+    expect(stops).toEqual(expect.arrayContaining(['Policies', 'Quotes', 'Log out']));
   });
 }

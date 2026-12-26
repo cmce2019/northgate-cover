@@ -1,14 +1,14 @@
-import { HttpClient } from '@angular/common/http';
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { MatButton } from '@angular/material/button';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import { catchError, filter, map, of, startWith } from 'rxjs';
-import type { components } from '../../api/schema';
+import { filter, map, startWith } from 'rxjs';
+import { Session } from '../login/session';
 
 /** The header of every page. */
 @Component({
   selector: 'app-navigation',
-  imports: [RouterLink],
+  imports: [MatButton, RouterLink],
   template: `
     <header>
       <div class="bar">
@@ -26,10 +26,15 @@ import type { components } from '../../api/schema';
             Quotes
           </a>
         </nav>
-        @if (agent(); as name) {
-          <p class="agent">
-            <span class="working">Working as </span><strong>{{ name }}</strong>
-          </p>
+        @if (session.name(); as name) {
+          <div class="who">
+            <p class="agent">
+              <span class="working">Working as </span><strong>{{ name }}</strong>
+            </p>
+            <button matButton class="log-out" type="button" (click)="session.logOut()">
+              Log out
+            </button>
+          </div>
         }
       </div>
     </header>
@@ -38,15 +43,7 @@ import type { components } from '../../api/schema';
 export class Navigation {
   private readonly router = inject(Router);
 
-  /** Who is working. Without an answer the header shows no name, and nothing waits for it. */
-  protected readonly agent = toSignal(
-    inject(HttpClient)
-      .get<components['schemas']['Agent']>('/api/v1/agent')
-      .pipe(
-        map((agent) => agent.name),
-        catchError(() => of(undefined)),
-      ),
-  );
+  protected readonly session = inject(Session);
 
   /**
    * The path of the route that matched, not of the address: an address that no section knows, such as `/quotes/a/b`,

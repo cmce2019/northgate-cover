@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from '../login/login';
 import { UNAVAILABLE_MESSAGE } from './problem';
 
 // These tests answer the health themselves to reach every code. The page `/` also searches policies: an empty answer, so
@@ -49,7 +50,7 @@ async function answerHealthWith(page: Page, code: string, status = 422): Promise
 test('NFR2_AC7 every code of the contract has its own readable message without params', async ({ page }) => {
   test.slow();
   const codes = codesOfTheContract();
-  expect(codes).toHaveLength(30);
+  expect(codes).toHaveLength(32);
 
   const codeByMessage = new Map<string, string>();
   for (const code of codes) {

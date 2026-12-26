@@ -1,4 +1,5 @@
-import {expect, test, type Locator, type Page} from '@playwright/test';
+import {expect, type Locator, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {movementsTable, scrollBox, versionsTable} from '../policies/history';
 import {doubleText, openView, POLICY_WITH_HISTORY, SIZES} from './pages';
 import {different, pixels} from './pixels';

@@ -1,4 +1,4 @@
-import {expect} from '@playwright/test';
+import {expect, test as base, type BrowserContext, type Page} from '@playwright/test';
 import {createHash, createPublicKey, randomBytes, verify, type JsonWebKey} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -17,6 +17,7 @@ export const AGENTS = {
   'agent-a': {variable: 'AGENT_A_PASSWORD', sub: '5f0c6a52-0d1e-4c57-9a37-6d1c1b0a0001', name: 'Alba Marsh'},
   'agent-b': {variable: 'AGENT_B_PASSWORD', sub: '5f0c6a52-0d1e-4c57-9a37-6d1c1b0a0002', name: 'Bruno Field'},
 } as const;
+type Cookie = Awaited<ReturnType<BrowserContext['cookies']>>[number];
 export type Agent = keyof typeof AGENTS;
 export const AGENT_NAMES = Object.keys(AGENTS) as Agent[];
 export type Passwords = Record<Agent, string>;
@@ -25,6 +26,8 @@ export type Claims = Record<string, unknown> & {iat: number; exp: number};
 export type Tokens = {code: string; access: string; id: string; refresh: string};
 /** A value replaces the one of a correct request, and `undefined` leaves it out. */
 export type Changes = Record<string, string | undefined>;
+/** What a browser keeps after a login. */
+export type Session = {cookies: Cookie[]; origins: []};
 export type Refused = {status: number; hasToken: boolean};
 /** Without a token in it, so that a test can compare it. The seconds say how long each token is valid. */
 export type TokenAnswer = {status: number; error: unknown; expiresIn: unknown; refreshExpiresIn: unknown};
@@ -52,7 +55,9 @@ export async function passwordsOf(url: string): Promise<Passwords> {
 /** One visit to the login page, with its own cookies and its own secret of PKCE. */
 export class LoginPage {
   readonly verifier = randomBytes(48).toString('base64url');
-  private readonly cookies = new Map<string, string>();
+  /** The cookies that each answer set, as their name and what the browser must do with them, without their values. */
+  readonly cookiesSet: string[][] = [];
+  private readonly cookies = new Map<string, Cookie>();
   private action = '';
   private hidden: [string, string][] = [];
 
@@ -96,6 +101,11 @@ export class LoginPage {
     return code;
   }
 
+  /** The cookies as a browser would have them. */
+  session(): Session {
+    return {cookies: [...this.cookies.values()].filter(({value}) => value !== ''), origins: []};
+  }
+
   /** Opens the address that ends the session. Without `id_token_hint` it asks first, with a form. */
   async logout(sent: Changes = {}): Promise<{status: number; location: URL | undefined; hasForm: boolean}> {
     return this.send(`${this.url}${OIDC}/logout?${parameters({}, sent)}`);
@@ -109,11 +119,19 @@ export class LoginPage {
   private async send(address: string, form?: URLSearchParams) {
     const response = await fetch(address, {
       method: form === undefined ? 'GET' : 'POST', body: form, redirect: 'manual',
-      headers: {Cookie: [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ')},
+      headers: {Cookie: [...this.cookies.values()].map(({name, value}) => `${name}=${value}`).join('; ')},
     });
+    this.cookiesSet.push(response.headers.getSetCookie().map((cookie) => {
+      const marks = cookie.split(';').slice(1).map((mark) => mark.trim().toLowerCase()).filter((mark) => /^(secure|samesite)/.test(mark));
+      return [cookie.split('=')[0], ...marks.sort()].join('; ');
+    }));
     for (const cookie of response.headers.getSetCookie()) {
       const [, name, value] = /^([^=]+)=([^;]*)/.exec(cookie)!;
-      this.cookies.set(name, value);
+      this.cookies.set(name, {
+        name, value, domain: new URL(this.url).hostname, path: /;\s*Path=([^;]+)/i.exec(cookie)?.[1] ?? '/', expires: -1,
+        httpOnly: /;\s*HttpOnly/i.test(cookie), secure: /;\s*Secure/i.test(cookie),
+        sameSite: /;\s*SameSite=None/i.test(cookie) ? 'None' : 'Lax',
+      });
     }
     const html = await response.text();
     const action = /<form[^>]*\saction="([^"]+)"/.exec(html)?.[1].replaceAll('&amp;', '&');
@@ -213,3 +231,88 @@ function parameters(values: Changes, changes: Changes): URLSearchParams {
 function decoded(part: string): unknown {
   return JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
 }
+
+/** A new login for a browser, without typing: a page of this copy then opens without asking for anything. */
+export async function sessionOf(url: string, agent: Agent = 'agent-a'): Promise<Session> {
+  const page = new LoginPage(url);
+  await page.codeFor(agent, (await passwordsOf(url))[agent]);
+  return page.session();
+}
+
+/** For the copies that a test starts itself. A new Keycloak forgets the session. */
+export async function logIn(page: Page, url: string, agent: Agent = 'agent-a'): Promise<void> {
+  await page.context().addCookies((await sessionOf(url, agent)).cookies);
+}
+
+/** The login page of Keycloak, in a browser. */
+export const userName = (page: Page) => page.getByLabel('Username', {exact: true});
+
+/**
+ * Waits for the login page. Not with `toBeVisible`, whose failure lists the addresses that the page went to: no address may have a token,
+ * and a failure must not show the one that does.
+ */
+export async function expectLoginForm(page: Page): Promise<void> {
+  await expect.poll(() => userName(page).isVisible(), {message: 'the login page is there', timeout: 15_000}).toBe(true);
+}
+
+/** Types the login as a person does. The page shows the login page already, or will. */
+export async function typeLogin(page: Page, agent: Agent, password: string): Promise<void> {
+  await expect(page.getByRole('button', {name: 'Sign In'})).toBeEnabled({timeout: 15_000});
+  await userName(page).fill(agent);
+  // Not `fill`, whose failure shows the text, and both at once, so that no failure shows a page with the password in it.
+  await page.locator('input[type=password]').evaluate((field, value) => {
+    (field as HTMLInputElement).value = value;
+    (field as HTMLInputElement).form!.querySelector<HTMLElement>('[type=submit]')!.click();
+  }, password);
+}
+
+/*
+ * All tests share the limit of the login: 50 requests per second, with a burst of 100. Each address that a test opens loads the page twice,
+ * before and after the login, with 6 requests to the login in all. So together the tests open at most 4 addresses, which are 8 pages, per
+ * second. That leaves half of the limit to the tests of the login itself. Without it, some got the 429.
+ */
+const TURNS_PER_SECOND = 4;
+const TURNS_AT_ONCE = 2;
+let nextTurn = 0;
+
+/** For `goto` and `reload` the page of `test` calls it. A test calls it before a click that loads the page again. */
+export async function takeTurn(): Promise<void> {
+  const between = (1000 * test.info().config.workers) / TURNS_PER_SECOND;
+  const now = performance.now();
+  nextTurn = Math.max(nextTurn, now - between * (TURNS_AT_ONCE - 1));
+  const wait = nextTurn - now;
+  nextTurn += between;
+  if (wait > 0) {
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+}
+
+/**
+ * For every test that opens a page of the application: Alba Marsh is logged in, once for each process of Playwright. A test that
+ * renews, logs out or ends a session has its own with `testWithOwnSession`, or the ones after it would lose theirs.
+ * Without a trace, which would have the cookies and the tokens of each request.
+ */
+export const test = base.extend<object, {sharedSession: Session}>({
+  sharedSession: [async ({}, use) => use(await sessionOf(process.env['BASE_URL']!)), {scope: 'worker'}],
+  storageState: ({sharedSession}, use) => use(sharedSession),
+  page: async ({page}, use) => {
+    const [goto, reload] = [page.goto.bind(page), page.reload.bind(page)];
+    page.goto = async (...options) => takeTurn().then(() => goto(...options));
+    page.reload = async (...options) => takeTurn().then(() => reload(...options));
+    await use(page);
+  },
+  trace: ['off', {scope: 'worker'}],
+});
+
+export const testWithOwnSession = test.extend({storageState: async ({}, use) => use(await sessionOf(process.env['BASE_URL']!))});
+
+/**
+ * Chromium with its memory of the pages that were left, which Back shows again as they were. Playwright switches it off, and the small
+ * browser that it uses for the other tests does not have it. A test must prove with `KeptPages` that a page came from there.
+ */
+export const testWithKeptPages = testWithOwnSession.extend<object, object>({
+  channel: ['chromium', {scope: 'worker'}],
+  launchOptions: [{ignoreDefaultArgs: ['--disable-back-forward-cache']}, {scope: 'worker'}],
+});
+
+export const testWithoutSession = test.extend({storageState: async ({}, use) => use({cookies: [], origins: []})});

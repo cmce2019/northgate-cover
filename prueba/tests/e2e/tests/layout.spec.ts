@@ -1,4 +1,5 @@
-import {expect, test, type Page} from '@playwright/test';
+import {expect, type Page} from '@playwright/test';
+import {test} from './login/login';
 import {POLICY_ID} from './policies/policies';
 import {SearchPage} from './policies/search';
 import {QUOTE_ID} from './quotes/quotes';

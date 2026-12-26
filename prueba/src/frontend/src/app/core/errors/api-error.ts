@@ -43,7 +43,7 @@ function fromAnswer(answer: HttpErrorResponse): ApiError {
 export const apiErrorInterceptor: HttpInterceptorFn = (request, next) =>
   next(request).pipe(catchError((failure: unknown) => throwError(() => toApiError(failure))));
 
-function apiError(status: number, code: string | null): ApiError {
+export function apiError(status: number, code: string | null): ApiError {
   return { kind: 'api-error', status, code, correlationId: '', params: {}, errors: [] };
 }
 

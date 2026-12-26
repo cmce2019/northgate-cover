@@ -1,6 +1,7 @@
-import {expect, test, type Locator, type Page} from '@playwright/test';
+import {expect, type Locator, type Page} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {seen} from '../interface/theme';
+import {test} from '../login/login';
 import {day, json, problem, shown, titleStatus} from '../quotes/quotes';
 import {POLICY, POLICY_ID, termEnd, UUID} from './policies';
 import {

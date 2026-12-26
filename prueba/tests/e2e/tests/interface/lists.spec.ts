@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {expect, test, type Locator, type Page} from '@playwright/test';
+import {expect, type Locator, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {
   answerList, cellTexts, COMPUTER, dataRows, grid, LISTS, openList, PHONE, phoneColumns, settled, TABLET, type List,
 } from './pages';

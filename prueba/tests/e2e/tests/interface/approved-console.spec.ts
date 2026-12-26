@@ -1,4 +1,5 @@
-import {expect, test, type Page} from '@playwright/test';
+import {expect, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {movementsTable} from '../policies/history';
 import {APPROVED, dataRows, doubleText, grid, LISTS, openList, openView, POLICY_SCHEDULED, settled, SIZES, VIEWS} from './pages';
 import AxeBuilder from '@axe-core/playwright';

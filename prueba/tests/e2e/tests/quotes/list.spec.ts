@@ -1,4 +1,5 @@
-import {expect, test, type Locator, type Page} from '@playwright/test';
+import {expect, type Locator, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {expectDetails, json, loading, problem, QUOTE, QUOTE_ID} from './quotes';
 import {createWaiting} from './review';
 

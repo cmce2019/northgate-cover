@@ -166,6 +166,15 @@ test('S08_AC3 it says that endorsements above the thresholds are not reviewed', 
   expect(about(/endorse/i, /threshold/i, /review/i).length).toBeGreaterThan(0);
 });
 
+test('E19_AC1 the commands that start it also show the passwords of the two agents, in one block', () => {
+  const blocks = commandBlocks(readme()).map((block) => block.split('\n').map((line) => line.replace(/\s+#.*$/, '').trim()).filter(Boolean));
+  expect(blocks).toContainEqual(['./run.sh', './run.sh agents']);
+  // It needs a copy that runs, and a reader may run only one block (S08_AC2).
+  for (const block of blocks.filter((lines) => lines.includes('./run.sh agents'))) {
+    expect(block.slice(0, block.indexOf('./run.sh agents')), 'before ./run.sh agents in its block').toContain('./run.sh');
+  }
+});
+
 test('S08_AC3 it says that the author is not verified until E04', () => {
   expect(about(/\bE04\b/, /author/i).length).toBeGreaterThan(0);
 });

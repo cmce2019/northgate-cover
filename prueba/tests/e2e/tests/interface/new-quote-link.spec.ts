@@ -1,7 +1,8 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join, posix} from 'node:path';
-import {expect, test, type Page} from '@playwright/test';
+import {expect, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {ISSUED_QUOTE} from '../policies/policies';
 import {json, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA, titleStatus} from '../quotes/quotes';
 import {PENDING, REVIEW} from '../quotes/review';

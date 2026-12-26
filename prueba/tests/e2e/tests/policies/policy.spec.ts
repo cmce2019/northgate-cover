@@ -1,4 +1,5 @@
-import {expect, test} from '@playwright/test';
+import {expect} from '@playwright/test';
+import {test} from '../login/login';
 import {detail, json, loading, problem, QUOTE_ID} from '../quotes/quotes';
 import {expectPolicy, POLICY, POLICY_ID} from './policies';
 import {expectFigure, IN_FORCE, scheduledFrom} from './summary';

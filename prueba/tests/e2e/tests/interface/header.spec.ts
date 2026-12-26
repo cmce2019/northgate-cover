@@ -1,4 +1,5 @@
-import {expect, test, type Page} from '@playwright/test';
+import {expect, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {header, LISTS, openPolicyWith, openQuoteWith, openView, UNKNOWN_ADDRESS, VIEWS, type View} from './pages';
 
 /** The names of the links that are marked as the current section. */
@@ -27,12 +28,12 @@ for (const view of VIEWS.filter(({dialog}) => !dialog)) {
 
 test('S18_AC2 the header has the same place and texts on every page, and the section follows the agent', async ({page}) => {
   await openView(page, UNKNOWN_ADDRESS);
-  // The name of the agent comes from the API (S22_AC2).
-  await expect(header(page)).toContainText('Agent A');
+  // The name of the agent comes from the login (E19_AC4).
+  await expect(header(page)).toContainText('Alba Marsh');
   const texts = await header(page).innerText();
   const place = await header(page).boundingBox();
   const expectSame = async () => {
-    await expect(header(page)).toContainText('Agent A');
+    await expect(header(page)).toContainText('Alba Marsh');
     expect(await header(page).innerText()).toBe(texts);
     expect(await header(page).boundingBox()).toEqual(place);
   };

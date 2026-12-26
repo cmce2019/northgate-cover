@@ -1,4 +1,5 @@
-import {expect, test} from '@playwright/test';
+import {expect} from '@playwright/test';
+import {test} from '../login/login';
 import {day, detail, expectDetails, json, loading, problem, QUOTE, QUOTE_ID, shown} from './quotes';
 
 const QUOTE_API = `**/api/v1/quotes/${QUOTE_ID}`;

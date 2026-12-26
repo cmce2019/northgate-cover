@@ -93,6 +93,15 @@ test('E18_AC4 agents prints exactly the two agents with their passwords, only fr
   expect(copy.dockerCalls(), 'it does not use Docker').toBe(calls);
 });
 
+test('E19_AC1 a start says who can log in and how to see the passwords, before its last line with the address', async () => {
+  const copy = new Copy();
+  const {stdout} = await copy.start();
+  const lines = stdout.trimEnd().split('\n');
+  // Not the lines themselves: a failure could show a password.
+  expect(/^Northgate Cover: http:\/\/localhost:\d+$/.test(lines.at(-1) ?? ''), 'the last line is the address').toBe(true);
+  expect(lines.at(-2) === 'Log in as agent-a or agent-b. ./run.sh agents shows their passwords.', 'the line before it').toBe(true);
+});
+
 test('E18_AC4 the passwords are random and different in each copy, and after a reset', async () => {
   const [one, other] = [new Copy(), new Copy()];
   await one.start();

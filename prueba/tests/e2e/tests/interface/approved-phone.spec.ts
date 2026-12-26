@@ -1,4 +1,5 @@
-import {expect, test, type Locator, type Page} from '@playwright/test';
+import {expect, type Locator, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {CancelForm, openPage} from '../policies/cancellations';
 import {ENDORSED, withETag} from '../policies/endorsements';
 import {MOVEMENT_COLUMNS, movementsTable, scrollBox, versionsTable} from '../policies/history';

@@ -1,4 +1,5 @@
-import {expect, test} from '@playwright/test';
+import {expect} from '@playwright/test';
+import {test} from './login/login';
 
 const available = 'Service: available';
 const unavailable = 'Service: unavailable';

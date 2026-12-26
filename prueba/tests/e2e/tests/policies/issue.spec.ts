@@ -1,4 +1,5 @@
-import {expect, test, type APIRequestContext, type Page} from '@playwright/test';
+import {expect, type APIRequestContext, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {day, detail, expectDetails, json, problem, QUOTE, QUOTE_ID, shown} from '../quotes/quotes';
 import {expectPolicy, isIssue, issueButton, ISSUED_QUOTE, POLICY, POLICY_ID, termEnd, UUID} from './policies';
 import {expectFigure, IN_FORCE} from './summary';

@@ -1,12 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
+import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import { day } from '../quotes/quotes';
 import { answerOf, expectProblem, UNAVAILABLE_MESSAGE, type Answer } from './problem';
 import { logTests } from './own-copy-logs';
 import { answersOf } from './many-requests';
-import { CLIENT, DISCOVERY, expectDiscovery, login, OIDC, passwordsOf } from '../login/login';
+import { AGENTS, CLIENT, DISCOVERY, expectDiscovery, expectLoginForm, logIn, login, OIDC, passwordsOf, typeLogin, userName, type Agent } from '../login/login';
+import {
+  documentsOf, expectAfterLogOut, expectQuestion, LOG_OUT_FAILED, logOutAgain, logoutOfTheQuestion, place, visitsOf, type Visits,
+} from '../login/tokens';
 
 // These tests use up the request limit, and freeze and stop containers, so they start a copy that no other test uses.
 // Slot + 100 and + 200 belong to the tests of run.sh, and + 400 to the ones of the README. These files never run at the same time.
@@ -17,7 +20,8 @@ const LIMIT_PER_SECOND = 50;
 const BURST = 100;
 
 test.describe.configure({ mode: 'serial' });
-test.use({ baseURL: URL_OF_COPY });
+// Without a trace: the one of a failed test would have its tokens.
+test.use({ baseURL: URL_OF_COPY, trace: 'off' });
 
 function run(command: string, ...args: string[]): string {
   return execFileSync(command, args, {
@@ -314,6 +318,197 @@ test('E18_AC8 with Keycloak frozen the 503 has the standard format for addresses
   await expectHealthyAgain(keycloak);
 });
 
+/** The message with its link in 15 s, without anybody in the header, and the page stays where it is. */
+async function expectNoLogin(page: Page, visits: Visits, started: number): Promise<void> {
+  const main = page.getByRole('main');
+  await expect(main.getByRole('alert')).toHaveText(UNAVAILABLE_MESSAGE, { timeout: 20_000 });
+  await expect(main.getByRole('link', { name: 'Try again', exact: true })).toBeVisible();
+  expect((performance.now() - started) / 1000, 'seconds until the message').toBeLessThan(15);
+  await expect(page.getByRole('banner').getByText('Policies', { exact: true })).toBeVisible();
+  await expect(page.getByRole('banner')).not.toContainText(/Alba|Agent|Log out/);
+  await expect(page.getByText('Service: available')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(visits.asked, 'visits to the login server').toBe(0);
+}
+
+test('E19_AC6 with Keycloak frozen a page says it within 15 s, and Try again works after it', async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  await expectWorksAgain(30, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await logIn(page, URL_OF_COPY);
+  const keycloak = containersOf('keycloak');
+  await whileFrozen(keycloak, async () => {
+    const visits = visitsOf(page);
+    const started = performance.now();
+    await page.goto('/quotes?status=EXPIRED');
+    await expectNoLogin(page, visits, started);
+  });
+  await expectWorksAgain(30, async () => (await expectDiscovery(URL_OF_COPY), true));
+  // The session is still there: nothing is asked.
+  await page.getByRole('main').getByRole('link', { name: 'Try again', exact: true }).click();
+  await expect(page.getByRole('banner')).toContainText('Alba Marsh', { timeout: 15_000 });
+  await expect(page.getByText(UNAVAILABLE_MESSAGE)).toHaveCount(0);
+  await expectHealthyAgain(keycloak);
+});
+
+test('E19_AC6 with Keycloak stopped a page says it, and after a new start Try again asks for the login', async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  const keycloak = containersOf('keycloak');
+  run('docker', 'stop', ...keycloak);
+  try {
+    const visits = visitsOf(page);
+    const started = performance.now();
+    await page.goto('/policies?status=ACTIVE');
+    await expectNoLogin(page, visits, started);
+    expect(place(page).startsWith('/auth/'), 'the page is an address of the login server').toBe(false);
+  } finally {
+    run('docker', 'start', ...keycloak);
+  }
+  await expectWorksAgain(120, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await expectHealthyAgain(keycloak);
+  await page.getByRole('main').getByRole('link', { name: 'Try again', exact: true }).click();
+  await expect(userName(page)).toBeVisible({ timeout: 15_000 });
+  await typeLogin(page, 'agent-a', (await passwordsOf(URL_OF_COPY))['agent-a']);
+  await expect(page.getByRole('banner')).toContainText('Alba Marsh', { timeout: 15_000 });
+});
+
+const logOut = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Log out', exact: true });
+
+/** A page with an agent, `Log out` in it while Keycloak does not work, and the message in less than 15 s. */
+async function expectLogOutFails(page: Page): Promise<void> {
+  const started = performance.now();
+  await logOut(page).click();
+  await expectAfterLogOut(page, LOG_OUT_FAILED, 20_000);
+  expect((performance.now() - started) / 1000, 'seconds until the message').toBeLessThan(15);
+}
+
+async function expectNewTabAsks(page: Page): Promise<void> {
+  const tab = await page.context().newPage();
+  await tab.goto('/policies');
+  await expectLoginForm(tab);
+  await tab.close();
+}
+
+test('E19_AC4 with Keycloak frozen Log out says that it did not work, and Log out again ends the session after it', async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  await expectWorksAgain(30, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await logIn(page, URL_OF_COPY);
+  await page.goto('/quotes');
+  await expect(page.getByRole('banner')).toContainText('Alba Marsh', { timeout: 15_000 });
+  const keycloak = containersOf('keycloak');
+  await whileFrozen(keycloak, () => expectLogOutFails(page));
+  await expectWorksAgain(30, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await expectHealthyAgain(keycloak);
+
+  // Not whether the session still lives: Keycloak can read the logout of before when it goes on, and end the session late. That a session
+  // which lives is ended by Log out again is in login/session.spec.ts, where the login server never gets the first logout.
+  await logOutAgain(page).click();
+  await expectLoginForm(page);
+  await expectNewTabAsks(page);
+});
+
+test('E19_AC4 with Keycloak stopped Log out says that it did not work, and Log out again works after a new start', async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  await logIn(page, URL_OF_COPY);
+  await page.goto('/quotes');
+  await expect(page.getByRole('banner')).toContainText('Alba Marsh', { timeout: 15_000 });
+  const keycloak = containersOf('keycloak');
+  run('docker', 'stop', ...keycloak);
+  try {
+    await expectLogOutFails(page);
+  } finally {
+    run('docker', 'start', ...keycloak);
+  }
+  await expectWorksAgain(120, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await expectHealthyAgain(keycloak);
+
+  await logOutAgain(page).click();
+  await expectLoginForm(page);
+  await expectNewTabAsks(page);
+});
+
+// After the ones above: Keycloak starts again, which takes seconds. A new start has new keys and has forgotten every session.
+test('E19_AC4 after a new start of Keycloak Log out leads to the login page, and a login works', async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  await logIn(page, URL_OF_COPY);
+  await page.goto('/policies');
+  const banner = page.getByRole('banner');
+  await expect(banner).toContainText('Alba Marsh', { timeout: 15_000 });
+  const keycloak = containersOf('keycloak');
+  run('docker', 'restart', ...keycloak);
+  await expectWorksAgain(120, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await expectHealthyAgain(keycloak);
+
+  // The old page is still there, with its agent: only the button ends it.
+  await banner.getByRole('button', { name: 'Log out', exact: true }).click();
+  await expectLoginForm(page);
+  await typeLogin(page, 'agent-a', (await passwordsOf(URL_OF_COPY))['agent-a']);
+  await expect(banner).toContainText('Alba Marsh', { timeout: 15_000 });
+});
+
+async function expectWorkingAs(page: Page, agent: Agent): Promise<void> {
+  await expect(page.getByRole('banner').getByText(`Working as ${AGENTS[agent].name}`, { exact: true })).toBeVisible({ timeout: 15_000 });
+}
+
+/** The session of a login in another tab: the login server asks, the application never opens, and `Logout` ends that session. */
+async function expectQuestionThenLoginPage(page: Page, documents: string[]): Promise<void> {
+  await expectQuestion(page, documents);
+  await logoutOfTheQuestion(page).click();
+  await expectLoginForm(page);
+  await expectNewTabAsks(page);
+}
+
+for (const agent of ['agent-b', 'agent-a'] as const) {
+  test(`E19_AC4 after a new start of Keycloak and a login of ${agent} in another tab, Log out asks and does not open the application`, async ({ page }) => {
+    test.setTimeout(4 * 60_000);
+    await logIn(page, URL_OF_COPY);
+    await page.goto('/quotes');
+    await expectWorkingAs(page, 'agent-a');
+    const other = await page.context().newPage();
+    await other.goto('/policies');
+    await expectWorkingAs(other, 'agent-a');
+    const keycloak = containersOf('keycloak');
+    run('docker', 'restart', ...keycloak);
+    await expectWorksAgain(120, async () => (await expectDiscovery(URL_OF_COPY), true));
+    await expectHealthyAgain(keycloak);
+    await other.reload();
+    await expectLoginForm(other);
+    await typeLogin(other, agent, (await passwordsOf(URL_OF_COPY))[agent]);
+    await expectWorkingAs(other, agent);
+
+    // This tab still has the ID token of before, which the new Keycloak refuses.
+    await expectWorkingAs(page, 'agent-a');
+    const documents = documentsOf(page);
+    await logOut(page).click();
+    await expectQuestionThenLoginPage(page, documents);
+  });
+}
+
+test('E19_AC4 after a Log out with Keycloak stopped and a login of another agent, Log out again asks and does not open the application', async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  await logIn(page, URL_OF_COPY);
+  await page.goto('/quotes');
+  await expectWorkingAs(page, 'agent-a');
+  const keycloak = containersOf('keycloak');
+  run('docker', 'stop', ...keycloak);
+  try {
+    await expectLogOutFails(page);
+  } finally {
+    run('docker', 'start', ...keycloak);
+  }
+  await expectWorksAgain(120, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await expectHealthyAgain(keycloak);
+  const other = await page.context().newPage();
+  await other.goto('/policies');
+  await expectLoginForm(other);
+  await typeLogin(other, 'agent-b', (await passwordsOf(URL_OF_COPY))['agent-b']);
+  await expectWorkingAs(other, 'agent-b');
+
+  await expectAfterLogOut(page, LOG_OUT_FAILED);
+  const documents = documentsOf(page);
+  await logOutAgain(page).click();
+  await expectQuestionThenLoginPage(page, documents);
+});
+
 test('NFR2_AC6 with both API containers stopped the answer is a problem and the page says it', async ({
   page,
   request,
@@ -328,6 +523,7 @@ test('NFR2_AC6 with both API containers stopped the answer is a problem and the 
   expectProblem(answer, 503, 'SERVICE_UNAVAILABLE');
   expect(answer.headers['x-correlation-id']).not.toBe(sent);
 
+  await logIn(page, URL_OF_COPY);
   await page.goto('/');
   // The search and the state of the service at the bottom each say it.
   for (const part of ['main', 'contentinfo'] as const) {

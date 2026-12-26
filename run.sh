@@ -82,6 +82,7 @@ start() {
   fi
 
   compose up --detach --build --remove-orphans --wait --wait-timeout 300
+  echo "Log in as agent-a or agent-b. ./run.sh agents shows their passwords."
   echo "Northgate Cover: http://localhost:$WEB_PORT"
 }
 

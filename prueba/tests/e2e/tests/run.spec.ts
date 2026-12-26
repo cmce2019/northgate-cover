@@ -3,7 +3,7 @@ import {existsSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {backendUserTests} from './backend-user';
 import {Checkout, docker, dockerLines, execute, ownSlot, projectPrefix, type Result} from './checkout';
-import {expectDiscovery} from './login/login';
+import {expectDiscovery, logIn} from './login/login';
 import {HIDDEN, hideAgentPasswords, loginTestsAfterReset, loginTestsOfOneCopy, loginTestsOfTwoCopies, type Copy} from './login/own-copy-login';
 
 // Two copies started with run.sh from a clean checkout. Their slots are never the own one: a person may be using it.
@@ -20,6 +20,8 @@ type Container = {
 
 // The first start builds the images.
 test.describe.configure({mode: 'serial', timeout: 20 * 60_000});
+// The trace of a failed test would have its tokens.
+test.use({trace: 'off'});
 
 let checkout: Checkout;
 
@@ -102,6 +104,7 @@ loginTestsOfTwoCopies(copyOf(slotA), copyOf(slotB));
 test('E01_AC3 E16_AC1 the API and the page follow the database down and up', async ({page}) => {
   const all = await containers(await project(slotA));
   const [db] = service(all, 'db');
+  await logIn(page, url(slotA));
   await expectPage(page, slotA, 'Service: available');
 
   await docker('stop', db.Id);
