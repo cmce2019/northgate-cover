@@ -27,8 +27,15 @@ import tools.jackson.databind.json.JsonMapper;
 class NginxErrorsTest {
 
     private static final Path FRONTEND = Path.of("../frontend");
+    /** It is Keycloak too, and marks its cookie as Keycloak does. */
     private static final String FAKE_API = """
-            server { listen 8080; location / { return 200 "host=$http_host"; } }
+            server {
+                listen 8080;
+                location / {
+                    add_header Set-Cookie "session=1; Path=/; Secure; SameSite=None";
+                    return 200 "host=$http_host";
+                }
+            }
             """;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -43,7 +50,7 @@ class NginxErrorsTest {
         network = Network.newNetwork();
         api = new GenericContainer<>(image())
                 .withNetwork(network)
-                .withNetworkAliases("api")
+                .withNetworkAliases("api", "keycloak")
                 .withCopyToContainer(Transferable.of(FAKE_API), "/etc/nginx/conf.d/default.conf")
                 .withExposedPorts(8080);
         api.start();
@@ -117,6 +124,26 @@ class NginxErrorsTest {
         RawHttp.Answer answer = send(RawHttp.request("GET /api/v1/health HTTP/1.1", "Host: cover.test:1234"));
 
         assertThat(answer.body()).isEqualTo("host=cover.test:1234");
+    }
+
+    /**
+     * Safari keeps no cookie marked {@code Secure} at {@code http://localhost}, where nothing goes over a network.
+     * Keycloak itself cannot prove that the mark stays elsewhere: it marks none at another address without HTTPS.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            localhost                  | session=1; Path=/; SameSite=Lax
+            localhost:8080             | session=1; Path=/; SameSite=Lax
+            cover.example.com          | session=1; Path=/; Secure; SameSite=Lax
+            localhost.example.com      | session=1; Path=/; Secure; SameSite=Lax
+            """)
+    void E19_AC1_only_at_localhost_a_cookie_of_the_login_loses_its_secure_mark(String host, String cookie) {
+        String line = "GET /auth/realms/northgate/protocol/openid-connect/auth HTTP/1.1";
+
+        RawHttp.Answer answer = send(RawHttp.request(line, "Host: " + host));
+
+        assertThat(answer.status()).as(answer.body()).isEqualTo(200);
+        assertThat(answer.header("Set-Cookie")).isEqualTo(cookie);
     }
 
     /**
