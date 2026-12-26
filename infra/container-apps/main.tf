@@ -14,10 +14,19 @@ data "azurerm_client_config" "current" {}
 
 locals {
   tags = { project = "northgate" }
-  # The names of the server and of the Key Vault are unique in all of Azure.
-  suffix = substr(sha256(var.subscription_id), 0, 8)
+  # In the names of the server, Key Vault and the logs, which Azure keeps for a while after deleting them.
+  suffix = substr(sha256("${var.subscription_id} ${terraform_data.created.input}"), 0, 8)
   # Azure creates this second group for the environment, and bills in it the load balancer and an address.
   platform_group = "northgate-container-apps-platform"
+}
+
+# The time of the creation: a new one, without the old state, has new names.
+resource "terraform_data" "created" {
+  input = plantimestamp()
+
+  lifecycle {
+    ignore_changes = [input]
+  }
 }
 
 resource "azurerm_resource_group" "main" {

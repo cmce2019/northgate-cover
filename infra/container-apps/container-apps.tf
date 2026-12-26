@@ -40,7 +40,7 @@ resource "azurerm_role_assignment" "migrations_reads_app" {
 }
 
 resource "azurerm_log_analytics_workspace" "main" {
-  name                = "northgate"
+  name                = "northgate-${local.suffix}"
   resource_group_name = azurerm_resource_group.main.name
   location            = azurerm_resource_group.main.location
   sku                 = "PerGB2018"
@@ -142,26 +142,29 @@ resource "azurerm_container_app" "api" {
         value = "false"
       }
 
-      # Up to 4 minutes to start, then restart.
+      # Up to 4 minutes to start, then restart. Azure wants a delay of at least 1 second and at most 10 failures.
       startup_probe {
         transport               = "HTTP"
         port                    = 8080
         path                    = "/api/v1/health/liveness"
-        interval_seconds        = 5
+        initial_delay           = 1
+        interval_seconds        = 24
         timeout                 = 5
-        failure_count_threshold = 48
+        failure_count_threshold = 10
       }
       liveness_probe {
-        transport = "HTTP"
-        port      = 8080
-        path      = "/api/v1/health/liveness"
-        timeout   = 5
+        transport     = "HTTP"
+        port          = 8080
+        path          = "/api/v1/health/liveness"
+        initial_delay = 1
+        timeout       = 5
       }
       readiness_probe {
-        transport = "HTTP"
-        port      = 8080
-        path      = "/api/v1/health/readiness"
-        timeout   = 5
+        transport     = "HTTP"
+        port          = 8080
+        path          = "/api/v1/health/readiness"
+        initial_delay = 1
+        timeout       = 5
       }
     }
   }
@@ -237,8 +240,10 @@ resource "azurerm_container_app_job" "migrations" {
     }
   }
 
-  # The extension too: the first step of ../README.md targets this job, and the migrations create pg_trgm.
+  # The first step of ../README.md targets this job. The extension, because the migrations create pg_trgm, and the role of
+  # the backend, because it can take 10 minutes to work and the last step needs it.
   depends_on = [
+    azurerm_role_assignment.api_reads_app,
     azurerm_role_assignment.migrations_reads_owner,
     azurerm_role_assignment.migrations_reads_app,
     azurerm_postgresql_flexible_server_configuration.extensions,

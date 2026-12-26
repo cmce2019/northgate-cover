@@ -1,9 +1,18 @@
 # Two passwords, one for the owner of the tables and one for the backend. Both are only in Key Vault: ephemeral values
 # and write-only arguments stay out of the state and the plan.
 
+# A number that changes writes both passwords again. The first step of ../README.md replaces this resource, so the number
+# is new in each run, also after an update that failed: the provider keeps the failed number in the state.
+resource "terraform_data" "passwords" {
+  input = tonumber(formatdate("YYYYMMDDhhmmss", plantimestamp()))
+
+  lifecycle {
+    ignore_changes = [input]
+  }
+}
+
 locals {
-  # Raise it to change both passwords on purpose: see ../README.md.
-  password_version = 1
+  password_version = terraform_data.passwords.input
 }
 
 resource "azurerm_key_vault" "main" {
@@ -17,13 +26,6 @@ resource "azurerm_key_vault" "main" {
   soft_delete_retention_days = 7
   purge_protection_enabled   = false
   tags                       = local.tags
-}
-
-# Who applies writes the passwords, so that person can also read them.
-resource "azurerm_role_assignment" "applier" {
-  scope                = azurerm_key_vault.main.id
-  role_definition_name = "Key Vault Secrets Officer"
-  principal_id         = data.azurerm_client_config.current.object_id
 }
 
 # Azure wants three kinds of characters.
@@ -49,8 +51,6 @@ resource "azurerm_key_vault_secret" "db_owner" {
   value_wo         = ephemeral.random_password.db_owner.result
   value_wo_version = local.password_version
   tags             = local.tags
-
-  depends_on = [azurerm_role_assignment.applier]
 }
 
 resource "azurerm_key_vault_secret" "db_app" {
@@ -59,8 +59,6 @@ resource "azurerm_key_vault_secret" "db_app" {
   value_wo         = ephemeral.random_password.db_app.result
   value_wo_version = local.password_version
   tags             = local.tags
-
-  depends_on = [azurerm_role_assignment.applier]
 }
 
 # The password that PostgreSQL gets is the one that Key Vault has, not the random one, which is new in each run.
