@@ -253,17 +253,19 @@ export async function typeLogin(page: Page, agent: Agent, password: string): Pro
 }
 
 /*
- * Each page that is loaded sends 4 requests to the login, and all tests share its limit of 50 per second with a burst of 100. So together
- * they load at most 8 pages per second, which leaves the rest to the tests of the login itself. Without it, some got the 429.
+ * All tests share the limit of the login: 50 requests per second, with a burst of 100. Each address that a test opens loads the page twice,
+ * before and after the login, with 6 requests to the login in all. So together the tests open at most 4 addresses, which are 8 pages, per
+ * second. That leaves half of the limit to the tests of the login itself. Without it, some got the 429.
  */
-const LOADS_PER_SECOND = 8;
-const LOADS_AT_ONCE = 2;
+const TURNS_PER_SECOND = 4;
+const TURNS_AT_ONCE = 2;
 let nextTurn = 0;
 
-async function takeTurn(): Promise<void> {
-  const between = (1000 * test.info().config.workers) / LOADS_PER_SECOND;
+/** For `goto` and `reload` the page of `test` calls it. A test calls it before a click that loads the page again. */
+export async function takeTurn(): Promise<void> {
+  const between = (1000 * test.info().config.workers) / TURNS_PER_SECOND;
   const now = performance.now();
-  nextTurn = Math.max(nextTurn, now - between * (LOADS_AT_ONCE - 1));
+  nextTurn = Math.max(nextTurn, now - between * (TURNS_AT_ONCE - 1));
   const wait = nextTurn - now;
   nextTurn += between;
   if (wait > 0) {
