@@ -7,7 +7,7 @@ import { answerOf, expectProblem, UNAVAILABLE_MESSAGE, type Answer } from './pro
 import { logTests } from './own-copy-logs';
 import { answersOf } from './many-requests';
 import { CLIENT, DISCOVERY, expectDiscovery, expectLoginForm, logIn, login, OIDC, passwordsOf, typeLogin, userName } from '../login/login';
-import { place, visitsOf, type Visits } from '../login/tokens';
+import { expectAfterLogOut, LOG_OUT_FAILED, logOutAgain, place, visitsOf, type Visits } from '../login/tokens';
 
 // These tests use up the request limit, and freeze and stop containers, so they start a copy that no other test uses.
 // Slot + 100 and + 200 belong to the tests of run.sh, and + 400 to the ones of the README. These files never run at the same time.
@@ -369,7 +369,62 @@ test('E19_AC6 with Keycloak stopped a page says it, and after a new start Try ag
   await expect(page.getByRole('banner')).toContainText('Alba Marsh', { timeout: 15_000 });
 });
 
-// After the two above: Keycloak starts again, which takes seconds. A new start has new keys and has forgotten every session.
+const logOut = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Log out', exact: true });
+
+/** A page with an agent, `Log out` in it while Keycloak does not work, and the message in less than 15 s. */
+async function expectLogOutFails(page: Page): Promise<void> {
+  const started = performance.now();
+  await logOut(page).click();
+  await expectAfterLogOut(page, LOG_OUT_FAILED, 20_000);
+  expect((performance.now() - started) / 1000, 'seconds until the message').toBeLessThan(15);
+}
+
+async function expectNewTabAsks(page: Page): Promise<void> {
+  const tab = await page.context().newPage();
+  await tab.goto('/policies');
+  await expectLoginForm(tab);
+  await tab.close();
+}
+
+test('E19_AC4 with Keycloak frozen Log out says that it did not work, and Log out again ends the session after it', async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  await expectWorksAgain(30, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await logIn(page, URL_OF_COPY);
+  await page.goto('/quotes');
+  await expect(page.getByRole('banner')).toContainText('Alba Marsh', { timeout: 15_000 });
+  const keycloak = containersOf('keycloak');
+  await whileFrozen(keycloak, () => expectLogOutFails(page));
+  await expectWorksAgain(30, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await expectHealthyAgain(keycloak);
+
+  // Not whether the session still lives: Keycloak can read the logout of before when it goes on, and end the session late. That a session
+  // which lives is ended by Log out again is in login/session.spec.ts, where the login server never gets the first logout.
+  await logOutAgain(page).click();
+  await expectLoginForm(page);
+  await expectNewTabAsks(page);
+});
+
+test('E19_AC4 with Keycloak stopped Log out says that it did not work, and Log out again works after a new start', async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  await logIn(page, URL_OF_COPY);
+  await page.goto('/quotes');
+  await expect(page.getByRole('banner')).toContainText('Alba Marsh', { timeout: 15_000 });
+  const keycloak = containersOf('keycloak');
+  run('docker', 'stop', ...keycloak);
+  try {
+    await expectLogOutFails(page);
+  } finally {
+    run('docker', 'start', ...keycloak);
+  }
+  await expectWorksAgain(120, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await expectHealthyAgain(keycloak);
+
+  await logOutAgain(page).click();
+  await expectLoginForm(page);
+  await expectNewTabAsks(page);
+});
+
+// After the ones above: Keycloak starts again, which takes seconds. A new start has new keys and has forgotten every session.
 test('E19_AC4 after a new start of Keycloak Log out leads to the login page, and a login works', async ({ page }) => {
   test.setTimeout(4 * 60_000);
   await logIn(page, URL_OF_COPY);
