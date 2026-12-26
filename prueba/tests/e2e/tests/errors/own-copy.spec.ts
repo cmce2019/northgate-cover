@@ -6,9 +6,10 @@ import { day } from '../quotes/quotes';
 import { answerOf, expectProblem, UNAVAILABLE_MESSAGE, type Answer } from './problem';
 import { logTests } from './own-copy-logs';
 import { answersOf } from './many-requests';
+import { CLIENT, DISCOVERY, expectDiscovery, login, OIDC, passwordsOf } from '../login/login';
 
 // These tests use up the request limit, and freeze and stop containers, so they start a copy that no other test uses.
-// Slot + 100 and + 200 belong to the tests of run.sh, which can run at the same time.
+// Slot + 100 and + 200 belong to the tests of run.sh, and + 400 to the ones of the README. These files never run at the same time.
 const ROOT = join(__dirname, '../../../../..');
 const SLOT = Number(process.env['HARNESS_SLOT'] ?? '0') + 300;
 const URL_OF_COPY = `http://localhost:${8080 + SLOT}`;
@@ -55,8 +56,8 @@ async function whileFrozen(containers: string[], work: () => Promise<void>): Pro
 }
 
 function startsOfAllContainers(): string {
-  const all = ['db', 'api', 'web'].flatMap(containersOf);
-  expect(all).toHaveLength(4);
+  const all = ['db', 'api', 'web', 'keycloak'].flatMap(containersOf);
+  expect(all).toHaveLength(5);
   return run('docker', 'inspect', '--format', '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}', ...all);
 }
 
@@ -73,6 +74,17 @@ async function expectWorksAgain(seconds: number, works: (timeout: number) => Pro
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
   }
+}
+
+/**
+ * After a test that froze containers. Docker calls a frozen one unhealthy, and still does when it works again, until its next
+ * health check. run.sh does not accept an unhealthy container (E16, S14), and a later test needs run.sh.
+ * After `expectWorksAgain`, whose seconds count from the end of the freeze.
+ */
+async function expectHealthyAgain(containers: string[]): Promise<void> {
+  await expect.poll(() => run('docker', 'inspect', '--format', '{{.State.Health.Status}}', ...containers).split('\n'), {
+    message: 'health of the containers that were frozen', timeout: 60_000,
+  }).toEqual(containers.map(() => 'healthy'));
 }
 
 const createQuote = (request: APIRequestContext, timeout: number): Promise<APIResponse> =>
@@ -133,6 +145,26 @@ test('E02_AC1 S14_AC8 the limit is only for /api/', async () => {
   expect(statuses.filter((status) => status !== 200)).toEqual([]);
 });
 
+/** Uses up one limit, and at once sends requests that count for the other one. Both must be unused before. */
+async function expectOwnLimit(used: string, other: string): Promise<void> {
+  const started = performance.now();
+  const answers = await answersOf(URL_OF_COPY, Array.from({ length: 600 }, () => ({ method: 'GET', path: used })));
+  const seconds = (performance.now() - started) / 1000;
+  // They would need seconds to be accepted again if the ones before had counted.
+  const others = await answersOf(URL_OF_COPY, Array.from({ length: 50 }, () => ({ method: 'GET', path: other })));
+
+  const limited = answers.filter((answer) => answer.status === 429);
+  const accepted = answers.filter((answer) => answer.status === 200);
+  expect(limited.length).toBeGreaterThan(0);
+  for (const answer of limited) {
+    expectProblem(answer, 429, 'RATE_LIMITED');
+  }
+  expect(limited.length + accepted.length, 'answers with 200 or 429').toBe(answers.length);
+  expect(accepted.length).toBeGreaterThanOrEqual(BURST);
+  expect(accepted.length).toBeLessThanOrEqual(BURST + 1 + Math.ceil(LIMIT_PER_SECOND * seconds));
+  expect(others.map((answer) => answer.status).filter((status) => status !== 200), other).toEqual([]);
+}
+
 test('S13_AC6 with the database frozen every request gets 503 in less than 10 s and works again afterwards', async ({
   request,
 }) => {
@@ -142,8 +174,9 @@ test('S13_AC6 with the database frozen every request gets 503 in less than 10 s 
   const policy = `/api/v1/policies/${await issuedPolicy(request)}`;
   const starts = startsOfAllContainers();
   const timeout = 10_000;
+  const database = containersOf('db');
 
-  await whileFrozen(containersOf('db'), async () => {
+  await whileFrozen(database, async () => {
     for (const round of ['first', 'second']) {
       await test.step(`${round} requests`, async () => {
         // A slower answer is an error of the request.
@@ -168,7 +201,14 @@ test('S13_AC6 with the database frozen every request gets 503 in less than 10 s 
     ]);
     return answers.map((answer) => answer.status()).join() === '200,200,201';
   });
+  await expectHealthyAgain(database);
   expect(startsOfAllContainers()).toBe(starts);
+});
+
+// Between two tests that wait for seconds with something frozen. They leave both limits unused, before and after this one.
+test('E18_AC8 the login has the same limit of its own, and never uses up the one of the API', async () => {
+  await expectDiscovery(URL_OF_COPY);
+  await expectOwnLimit(DISCOVERY, '/api/v1/health');
 });
 
 test('S13_AC7 with both API instances frozen Nginx answers 503 and they work again afterwards', async ({ request }) => {
@@ -191,7 +231,87 @@ test('S13_AC7 with both API instances frozen Nginx answers 503 and they work aga
     const answers = await Promise.all([request.get('/api/v1/health', { timeout: left }), createQuote(request, left)]);
     return answers.map((answer) => answer.status()).join() === '200,201';
   });
+  await expectHealthyAgain(instances);
   expect(startsOfAllContainers()).toBe(starts);
+});
+
+test('E18_AC8 with Keycloak frozen only the login gives 503, and it works again without a restart', async ({ request }) => {
+  test.setTimeout(4 * 60_000);
+  const password = (await passwordsOf(URL_OF_COPY))['agent-a'];
+  await login(URL_OF_COPY, 'agent-a', password);
+  const starts = startsOfAllContainers();
+  const timeout = 15_000;
+  const keycloak = containersOf('keycloak');
+
+  await whileFrozen(keycloak, async () => {
+    // At the same time: after one of them, Nginx could know that Keycloak is frozen. A slower answer is an error of the request.
+    const ofTheLogin = Promise.all([
+      request.get(DISCOVERY, { timeout }),
+      request.post(`${OIDC}/token`, { timeout, form: { grant_type: 'refresh_token', client_id: CLIENT, refresh_token: 'none' } }),
+    ]);
+    // Meanwhile the API works as before.
+    const ofTheApi = (async () => {
+      for (let call = 1; call <= 20; call++) {
+        expect((await request.get('/api/v1/health', { timeout: 5_000 })).status(), `health check ${call} of 20`).toBe(200);
+      }
+      expect((await createQuote(request, 5_000)).status(), 'a new quote').toBe(201);
+    })();
+    const [[read, token]] = await Promise.all([ofTheLogin, ofTheApi]);
+    expectProblem(await answerOf(read), 503, 'SERVICE_UNAVAILABLE');
+    expectProblem(await answerOf(token), 503, 'SERVICE_UNAVAILABLE');
+  });
+
+  // A complete login, with the page, the password and the tokens.
+  await expectWorksAgain(30, async (left) => {
+    const works = (await request.get(DISCOVERY, { timeout: left })).ok();
+    return works && (await login(URL_OF_COPY, 'agent-a', password)).access !== '';
+  });
+  await expectHealthyAgain(keycloak);
+  expect(startsOfAllContainers()).toBe(starts);
+});
+
+// After the test above, for the same reason.
+test('E18_AC8 requests to the API never use up the limit of the login', async () => {
+  // Without a login server, the page would answer 200 at this address.
+  await expectDiscovery(URL_OF_COPY);
+  await expectOwnLimit('/api/v1/health', DISCOVERY);
+});
+
+// Nginx takes the type of an answer from the extension of the address, if nothing else says it.
+const WITH_AN_EXTENSION = ['x.css', 'x.js', 'x.png'];
+
+for (const folder of ['/auth/resources/x', '/api/v1']) {
+  test(`E18_AC8 the 429 has the standard format for ${folder}/x.css and other addresses with an extension`, async () => {
+    const answers = await answersOf(
+      URL_OF_COPY, Array.from({ length: 600 }, (_, i) => ({ method: 'GET', path: `${folder}/${WITH_AN_EXTENSION[i % 3]}` })),
+    );
+    // Nothing else is there. The type first: of all of them, so that a failure names each one that is wrong.
+    expect([...new Set(answers.map((answer) => answer.status))].sort()).toEqual([404, 429]);
+    const limited = answers.filter((answer) => answer.status === 429);
+    expect([...new Set(limited.map((answer) => answer.headers['content-type']))]).toEqual(['application/problem+json']);
+    for (const answer of limited) {
+      expectProblem(answer, 429, 'RATE_LIMITED');
+    }
+  });
+}
+
+// After the two above: while Keycloak is frozen for seconds, both limits recover for the next test.
+test('E18_AC8 with Keycloak frozen the 503 has the standard format for addresses with an extension', async ({ request }) => {
+  test.setTimeout(3 * 60_000);
+  await expectWorksAgain(30, async (timeout) => (await request.get(DISCOVERY, { timeout })).ok());
+  const keycloak = containersOf('keycloak');
+  await whileFrozen(keycloak, async () => {
+    const answers = await Promise.all(WITH_AN_EXTENSION.map(
+      async (name) => answerOf(await request.get(`/auth/resources/x/${name}`, { timeout: 15_000 })),
+    ));
+    expect(answers.map(({ status, headers }) => `${status} ${headers['content-type']}`))
+      .toEqual(WITH_AN_EXTENSION.map(() => '503 application/problem+json'));
+    for (const answer of answers) {
+      expectProblem(answer, 503, 'SERVICE_UNAVAILABLE');
+    }
+  });
+  await expectWorksAgain(30, async (timeout) => (await request.get(DISCOVERY, { timeout })).ok());
+  await expectHealthyAgain(keycloak);
 });
 
 test('NFR2_AC6 with both API containers stopped the answer is a problem and the page says it', async ({

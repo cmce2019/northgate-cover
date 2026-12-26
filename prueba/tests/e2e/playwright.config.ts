@@ -1,10 +1,10 @@
 import {defineConfig, devices} from '@playwright/test';
 
 /*
- * Each of these files starts a copy of the application of its own. A fifth copy at once would not fit in the memory of Docker,
- * so they never run at the same time. They are not a `dependencies` of another project, where a failure of one would skip the other.
+ * Each of these files starts copies of the application of its own, of about 1 GB each. Docker has no memory for all of them at
+ * once, so they never run at the same time. They are not a `dependencies` of another project, where a failure of one would skip the other.
  */
-const ONE_COPY_AT_A_TIME = ['errors/own-copy.spec.ts', 'readme/commands.spec.ts'].map((file) => `**/${file}`);
+const ONE_FILE_AT_A_TIME = ['run.spec.ts', 'errors/own-copy.spec.ts', 'readme/commands.spec.ts'].map((file) => `**/${file}`);
 
 // BASE_URL is the copy of the application that verify.sh starts for these tests.
 export default defineConfig({
@@ -19,8 +19,8 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    {name: 'one-copy-at-a-time', testMatch: ONE_COPY_AT_A_TIME, workers: 1},
+    {name: 'one-file-at-a-time', testMatch: ONE_FILE_AT_A_TIME, workers: 1},
     // Every other test. A new file is here without a change of this configuration.
-    {name: 'tests', testIgnore: ONE_COPY_AT_A_TIME},
+    {name: 'tests', testIgnore: ONE_FILE_AT_A_TIME},
   ],
 });
