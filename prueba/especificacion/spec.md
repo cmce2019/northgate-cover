@@ -279,7 +279,7 @@ false (`stories/S08.md`).
 | `v6.0` | The application runs on AKS | E11 |
 
 The login comes before the changes of the pages. Its tests are written or planned for the pages of today, and each later story is then built and tested once, with two real agents (S31_AC4). The price: S31 takes one screenshot again and changes the steps of the README that E04 writes.
-E05, E14, E08, E06 and E09 are of type `story` and not `enabler`: the harness builds no story of a level while one of its enablers is open, no story of the application needs them, and E05 and E14 need a person.
+E06 and E09 are of type `story` and not `enabler`: the harness builds no story of a level while one of its enablers is open, and no story of the application needs them. E05, E08 and E14 were too, until E19 failed three reviews on 2026-12-26: a `story` waits for the login, and these three do not need it. They are now `enabler`, so they are built beside it. The price: the stories of the application also wait for them. A person confirms the first run of E05 and E14 afterwards.
 
 S09, S11, S12, S17, S19, S30, S31 and S32 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
 
