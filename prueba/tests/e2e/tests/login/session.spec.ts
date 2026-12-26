@@ -38,6 +38,21 @@ testWithoutSession('E19_AC1 without a session a page leads to the login, then to
   expect(visits.loginPages, 'login pages').toBe(1);
 });
 
+testWithoutSession('E19_AC1 with two tabs at the login page each one goes to its own address after one login', async ({page, context}) => {
+  testWithoutSession.slow();
+  const other = await context.newPage();
+  await page.goto('/quotes?status=EXPIRED');
+  await expectLoginPage(page);
+  await other.goto('/policies?status=ACTIVE');
+  await expectLoginPage(other);
+  await typeLogin(page, 'agent-b', (await passwordsOf(url))['agent-b']);
+  await expect(heading(page, 'Quotes')).toBeVisible();
+  expect(place(page)).toBe('/quotes?status=EXPIRED');
+  // The login page of Keycloak notices it by itself.
+  await expect(heading(other, 'Policies')).toBeVisible({timeout: 20_000});
+  expect(place(other)).toBe('/policies?status=ACTIVE');
+});
+
 for (const [path, title] of [
   ['/policies?status=ACTIVE', 'Policies'], ['/quotes?status=EXPIRED&page=1', 'Quotes'], ['/quotes/new', 'New quote'], ['/any/page?x=1', 'Page not found'],
 ] as const) {
@@ -51,6 +66,7 @@ for (const [path, title] of [
     await page.reload();
     await expect(heading(page, title)).toBeVisible();
     expect(place(page)).toBe(path);
+    await expect(header(page), 'the agent is logged in').toContainText('Alba Marsh');
     expect(visits.loginPages, 'login pages').toBe(0);
 
     if (path !== '/quotes/new') {
@@ -68,6 +84,7 @@ test('E19_AC1 the first page is still the search, and an address with // stays i
   await page.goto('/');
   await expect(heading(page, 'Policies')).toBeVisible();
   expect(place(page)).toBe('/policies');
+  await expect(header(page), 'the agent is logged in').toContainText('Alba Marsh');
   // The address comes back from the login server, so it must not become one of another server.
   await page.goto(`${url}//other.example.com/x?y=1`);
   await expect(heading(page, 'Page not found')).toBeVisible();
