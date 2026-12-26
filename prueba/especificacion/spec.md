@@ -263,7 +263,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S20-S26, S28 |
-| 2 Should | OAuth 2.0 (E18, E19, E04), folders without the layer twice and one project for the Java tests, the version of the API in one place, errors and amounts that are easy to read, CI, published images, demo data, local development and production environments with Argo CD, Terraform code for Azure | In this order: E18, E19, E04, S37, S36, S29, S31, S39, S09. Beside them E25, E05, E08, E14, E06, E09, E20, E10, E22, E23. E21 after E04 and E09 |
+| 2 Should | OAuth 2.0 (E18, E19, E04), folders without the layer twice and one project for the Java tests, the version of the API in one place, errors and amounts that are easy to read, security headers, one pattern for the folders of the page, CI, published images, demo data, local development and production environments with Argo CD, Terraform code for Azure | In this order: E18, E19, E04, S37, S36, S40, S29, S31, S39, S41, S09. Beside them E25, E05, E08, E14, E06, E09, E20, E10, E22, E23. E21 after E04 and E09 |
 | 3 Could | First the backend on Azure (E13). Then clearer code, two agents on one policy, sorted lists, quote numbers and search, names that look empty, undoing a scheduled endorsement, repeated code, scanning and metrics, load test, approval of large changes | E13, S38, S11, S19, S32, S17, S12, S27, E07, S10, S30 |
 | 4 Last | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended` | E11, E24, S33, S34, S35. Only after everything else, and the first to leave out |
 
@@ -285,7 +285,7 @@ false (`stories/S08.md`).
 The login comes before the changes of the pages. Its tests are written or planned for the pages of today, and each later story is then built and tested once, with two real agents (S31_AC4). The price: S31 takes one screenshot again and changes the steps of the README that E04 writes.
 E05, E08, E14, E06 and E09 were of type `story`, and E10 of level 3, until E19 failed three reviews on 2026-12-26: the harness builds no story while an enabler of its level is open, so they waited for a login that they do not need. They are now enablers of level 2, with E20, the part of E13 that needs no login, and are built beside it. E21 then adds the login to the cluster. Since the same day a story waits only for what is in its `depends_on`, not for every enabler of its level: S29 for the login, and S31, S11 and S09 also for S36, so that the later pages start with the new folders and version. A person confirms the first run of E05 and E14, and everything in Azure, afterwards.
 
-S09, S11, S12, S17, S19, S30, S31, S32, S33, S34, S35, S36, S37, S38 and S39 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
+S09, S11, S12, S17, S19, S30, S31, S32, S33, S34, S35, S36, S37, S38, S39, S40 and S41 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
 
 Concurrency tests are part of S02, S03, S04 and S07. S13 adds ten agents at once and a save that gets stuck. S11 only helps the agent: the data is already safe without it. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
 in the README.
