@@ -32,7 +32,7 @@ run "text_that_is_no_address" {
   command         = plan
   expect_failures = [var.allowed_addresses]
   variables {
-    allowed_addresses = ["300.0.2.0/24"]
+    allowed_addresses = ["192.0.2.300/32"]
   }
 }
 
