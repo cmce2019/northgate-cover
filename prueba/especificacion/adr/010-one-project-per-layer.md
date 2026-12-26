@@ -21,6 +21,13 @@ maintain and explain this code.
 
 Inside each project the code is grouped by module, and inside each module by what a class is: `model`, `error`, `repository`, `service`, `controller` and a few more. The complete list is in S21, and a test checks it. There is no `helpers` or `utils`.
 
+## Changed on 2026-12-26, built in S37
+
+- **A folder does not repeat the layer of its project.** `domain/…/policy/model`, not `domain/…/policy/domain/model`. The public package of a module is `contract`: `api` was read as the REST API.
+- **All Java tests are one more project,** `prueba/tests/pom.xml`, with the folders `unit`, `integration` and `architecture`. No project of the application has tests or a library for them. It is built only when the folder exists, so the image needs only `prueba/src/backend`.
+- **Cost:** ArchUnit no longer sees the layer in one part of the package, but in a list of folder names. A test of the files keeps each name in its project.
+- **Rejected:** tests beside the code of each project, as Maven does by default. The person who delivers found six places with tests too many to explain.
+
 ## Rejected
 
 | Option | Why |
