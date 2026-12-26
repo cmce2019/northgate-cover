@@ -18,6 +18,30 @@
   },
   "clients": [
     {
+      "clientId": "account",
+      "enabled": false
+    },
+    {
+      "clientId": "account-console",
+      "enabled": false
+    },
+    {
+      "clientId": "admin-cli",
+      "enabled": false
+    },
+    {
+      "clientId": "broker",
+      "enabled": false
+    },
+    {
+      "clientId": "realm-management",
+      "enabled": false
+    },
+    {
+      "clientId": "security-admin-console",
+      "enabled": false
+    },
+    {
       "clientId": "northgate-web",
       "enabled": true,
       "protocol": "openid-connect",
