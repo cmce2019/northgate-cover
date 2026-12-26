@@ -28,4 +28,40 @@ describe('ReviewForm', () => {
     expect(describedBy()).toEqual(['comment-hint', 'comment-error']);
     expect(page.querySelector('#comment-hint')?.textContent?.trim()).toBe(HINT);
   });
+
+  it('S29_AC3_focuses_a_rejected_comment_and_scrolls_to_its_label_hint_and_error', async () => {
+    const fixture = TestBed.createComponent(ReviewForm);
+    const page = fixture.nativeElement as HTMLElement;
+    document.body.append(page);
+    fixture.detectChanges();
+    const scrolled: Element[] = [];
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: -100,
+      bottom: -60,
+      height: 40,
+    } as DOMRect);
+    // jsdom has no scrollIntoView.
+    HTMLElement.prototype.scrollIntoView = function () {
+      scrolled.push(this);
+    };
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+    fixture.componentRef.setInput('error', {
+      kind: 'api-error',
+      status: 400,
+      code: 'VALIDATION_FAILED',
+      correlationId: '',
+      params: {},
+      errors: [{ field: 'comment', code: 'REQUIRED', message: 'comment is required' }],
+    } satisfies ApiError);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    expect(document.activeElement).toBe(page.querySelector('textarea'));
+    expect(scrolled).toEqual([page.querySelector('.field')]);
+    vi.restoreAllMocks();
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    page.remove();
+  });
 });

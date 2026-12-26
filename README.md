@@ -262,7 +262,6 @@ Known limits of your solution, what you would do with more time, and anything el
 - All users behind one internet address share the limit of 50 requests per second, with short bursts allowed.
 - Search ignores case but not accents.
 - The backend connects to PostgreSQL as `northgate_app`. It owns no table, deletes nothing and cannot change a premium movement. The owner of the database still could.
-- On the pages of quotes, an error can be above the window on a phone, or with the text at 200%, in all three browsers. Story S29 corrects it.
 - There is no CI, so `./verify.sh` has run only on the development machine. Sonar analysed pull requests, such as the ones of S16 and S23. Its result there only informs.
 - [`hld.md`](prueba/especificacion/hld.md#accepted-limits-and-risks) lists the other accepted limits.
 

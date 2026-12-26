@@ -2,6 +2,8 @@ import {
   afterNextRender,
   Component,
   DestroyRef,
+  effect,
+  ElementRef,
   inject,
   Injector,
   signal,
@@ -28,6 +30,7 @@ import { toApiError, type ApiError } from '../../core/errors/api-error';
 import { ErrorAlert } from '../../core/errors/error-alert';
 import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
 import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
+import { bringIntoSight } from '../../shared/in-sight';
 import { StatusLabel } from '../../shared/status-label';
 import { IssuePanel } from './issue-panel';
 import { QuoteDetails } from './quote-details';
@@ -157,6 +160,7 @@ export class QuotePage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly section = viewChild(QuoteReview);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly statusTexts = STATUS_TEXTS;
   protected readonly statusTones = STATUS_TONES;
 
@@ -191,6 +195,18 @@ export class QuotePage {
     { initialValue: { state: 'loading' } as Loaded<Data> },
   );
 
+  constructor() {
+    // Not in `rejected()`: loading the quote again makes the page short and then tall, and the alert leaves the window.
+    effect(() => {
+      const error = this.actionError();
+      // A wrong comment gets the focus, and is what has to be in sight.
+      const inField = error?.errors.some(({ field }) => field === 'comment');
+      if (error && !inField && this.state().state !== 'loading') {
+        afterNextRender(() => this.showAlert(), { injector: this.injector });
+      }
+    });
+  }
+
   protected hasPanel(quote: Quote): boolean {
     return quote.status === 'READY' || quote.policy !== undefined;
   }
@@ -224,6 +240,14 @@ export class QuotePage {
         next: done,
         error: (failure: unknown) => this.rejected(toApiError(failure)),
       });
+  }
+
+  /** The alert of an action comes first on the page, before one of a quote that could not be loaded again. */
+  private showAlert(): void {
+    const alert = this.host.querySelector<HTMLElement>('[role="alert"]');
+    if (alert) {
+      bringIntoSight(alert);
+    }
   }
 
   private rejected(error: ApiError): void {

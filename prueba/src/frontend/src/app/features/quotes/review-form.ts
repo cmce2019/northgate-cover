@@ -15,6 +15,7 @@ import { MatFormField } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import type { ApiError } from '../../core/errors/api-error';
 import { applyFieldErrors } from '../../core/errors/field-errors';
+import { focusInPlace } from '../../shared/in-sight';
 import type { ReviewInput } from './quotes-api';
 
 /** Has no rules of its own: the API checks the comment. */
@@ -98,7 +99,13 @@ export class ReviewForm {
     applyFieldErrors(this.form, error);
     this.changes.markForCheck();
     afterNextRender(
-      () => this.host.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+      () => {
+        const field = this.host.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]');
+        if (field) {
+          // With its label, its hint and its error.
+          focusInPlace(field, field.closest<HTMLElement>('.field') ?? field);
+        }
+      },
       { injector: this.injector },
     );
   }
