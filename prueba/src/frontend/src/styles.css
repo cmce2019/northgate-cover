@@ -167,6 +167,19 @@ header a:focus-visible {
   outline-offset: -0.25rem;
 }
 
+/* The classes of Material twice, to win over its rules for a button and for its focus. */
+header .mat-mdc-button-base.mat-mdc-button-base.log-out {
+  --mat-button-text-label-text-color: var(--app-on-header);
+  --mat-button-text-state-layer-color: var(--app-on-header);
+  --mat-button-text-ripple-color: color-mix(in srgb, var(--app-on-header) 12%, transparent);
+  --mat-button-text-label-text-size: 0.875rem;
+  padding-inline: min(0.75rem, 3.5vw);
+}
+
+header .mat-mdc-button-base.mat-mdc-button-base.log-out:focus-visible {
+  outline-color: var(--app-on-header);
+}
+
 .agent {
   min-width: 0;
   margin: 0 0 0 auto;
@@ -178,16 +191,30 @@ main {
   padding-block: 1.25rem 1rem;
 }
 
-/* On a phone the links have a row of their own, and the name of the agent stays next to the one of the application. */
+/*
+ * On a phone the links have a second row, with the button to log out at its right end, and the name of the agent stays
+ * next to the one of the application.
+ */
 @media (max-width: 599px) {
   .agent {
     order: 1;
   }
 
+  /* Ends the first row. */
+  header .bar::after {
+    content: '';
+    order: 1;
+    width: 100%;
+  }
+
   nav {
     order: 2;
-    width: 100%;
-    margin-inline: calc(-1 * min(0.875rem, 4vw));
+    margin-left: calc(-1 * min(0.875rem, 4vw));
+  }
+
+  .log-out {
+    order: 3;
+    margin-left: auto;
   }
 
   .agent .working {
