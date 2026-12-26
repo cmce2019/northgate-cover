@@ -1,4 +1,13 @@
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { Router } from '@angular/router';
@@ -7,6 +16,7 @@ import { toApiError, type ApiError } from '../../core/errors/api-error';
 import { ErrorAlert } from '../../core/errors/error-alert';
 import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
 import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
+import { bringIntoSight } from '../../shared/in-sight';
 import { ErrorBox } from './error-box';
 import { FIELDS, QuoteForm } from './quote-form';
 import { QuotesApi, type QuoteInput } from './quotes-api';
@@ -51,6 +61,8 @@ export class NewQuotePage {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly references = inject(ReferenceDataService);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   protected readonly retry = new Subject<void>();
   protected readonly referenceData = toSignal(
@@ -83,7 +95,21 @@ export class NewQuotePage {
         error: (failure: unknown) => {
           this.error.set(toApiError(failure));
           this.saving.set(false);
+          this.showAlert();
         },
       });
+  }
+
+  /** Brings the alert into sight once it is drawn. The box with the wrong fields does it itself. */
+  private showAlert(): void {
+    afterNextRender(
+      () => {
+        const alert = this.host.querySelector<HTMLElement>('[role="alert"]');
+        if (alert && !this.wrongFields().length) {
+          bringIntoSight(alert);
+        }
+      },
+      { injector: this.injector },
+    );
   }
 }
