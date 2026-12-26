@@ -115,6 +115,7 @@ export class Session {
 
   private over = false;
   private left = false;
+  private leaving = false;
   private renewal: Promise<string> | null = null;
 
   /** Before the router, which would see the code in the address. It never ends when the browser leaves for the login. */
@@ -154,9 +155,7 @@ export class Session {
     if (token && expires - this.time.now() >= RENEW_BELOW_MS) {
       return Promise.resolve(token);
     }
-    // One renewal for all who wait: each renewal token works only once, and a used one ends the session.
-    this.renewal ??= this.renew().finally(() => (this.renewal = null));
-    return this.renewal;
+    return this.sharedRenewal();
   }
 
   /** The only place for the end of a session. */
@@ -167,8 +166,30 @@ export class Session {
   }
 
   /** Also ends the session in the login server, and leaves the page. */
-  logOut(): void {
-    this.library.logOut();
+  async logOut(): Promise<void> {
+    // The first one removes the ID token, without which the login server refuses a second one.
+    if (this.leaving) {
+      return;
+    }
+    this.leaving = true;
+    // A login server that started again refuses the ID token of before, so it first signs a new one.
+    try {
+      await this.sharedRenewal();
+    } catch {
+      // Refused: the session is already over there, and only the login is left to do.
+      if (this.over && !this.left) {
+        location.replace('/');
+      }
+    }
+    if (!this.over) {
+      this.library.logOut();
+    }
+  }
+
+  /** One renewal for all who wait: each renewal token works only once, and a used one ends the session. */
+  private sharedRenewal(): Promise<string> {
+    this.renewal ??= this.renew().finally(() => (this.renewal = null));
+    return this.renewal;
   }
 
   /**

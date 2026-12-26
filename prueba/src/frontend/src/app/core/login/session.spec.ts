@@ -300,10 +300,80 @@ describe('Session', () => {
       expect(reload).toHaveBeenCalledTimes(loads);
     });
 
-    it('E19_AC4_logs_out_with_the_library', () => {
-      session.logOut();
+    describe('logOut', () => {
+      let replace: ReturnType<typeof vi.fn>;
 
-      expect(library.logOut).toHaveBeenCalled();
+      beforeEach(() => {
+        // A token with plenty of time left: the logout renews it anyway, for the ID token.
+        library.expires = now() + 300_000;
+        replace = vi.fn();
+        vi.stubGlobal('location', { replace });
+      });
+
+      it('E19_AC4_renews_and_then_logs_out_with_the_library', async () => {
+        renewalGives('access-2');
+
+        await session.logOut();
+
+        expect(library.refreshToken).toHaveBeenCalledTimes(1);
+        expect(library.logOut).toHaveBeenCalledTimes(1);
+        expect(library.refreshToken.mock.invocationCallOrder[0]).toBeLessThan(
+          library.logOut.mock.invocationCallOrder[0],
+        );
+        expect(replace).not.toHaveBeenCalled();
+      });
+
+      it.each([400, 401])(
+        'E19_AC4_opens_the_application_again_when_the_renewal_gets_%i',
+        async (status) => {
+          library.refreshToken.mockRejectedValue(new HttpErrorResponse({ status }));
+
+          await session.logOut();
+
+          expect(replace).toHaveBeenCalledWith('/');
+          expect(library.logOut).not.toHaveBeenCalled();
+        },
+      );
+
+      it('E19_AC4_logs_out_with_the_library_after_another_failure_of_the_renewal', async () => {
+        library.refreshToken.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+
+        await session.logOut();
+
+        expect(library.logOut).toHaveBeenCalledTimes(1);
+        expect(replace).not.toHaveBeenCalled();
+      });
+
+      it('E19_AC4_does_it_once_for_two_clicks', async () => {
+        renewalGives('access-2');
+
+        await Promise.all([session.logOut(), session.logOut()]);
+        await session.logOut();
+
+        expect(library.refreshToken).toHaveBeenCalledTimes(1);
+        expect(library.logOut).toHaveBeenCalledTimes(1);
+      });
+
+      it('E19_AC4_shares_a_renewal_that_is_running', async () => {
+        library.expires = now();
+        renewalGives('access-2');
+
+        await Promise.all([session.token(), session.logOut()]);
+
+        expect(library.refreshToken).toHaveBeenCalledTimes(1);
+        expect(library.logOut).toHaveBeenCalledTimes(1);
+      });
+
+      it('E19_AC4_does_nothing_more_when_the_page_is_left_during_the_renewal', async () => {
+        renewalGives('access-2');
+        const leaving = session.logOut();
+
+        pageEvent('pagehide', false);
+        await leaving;
+
+        expect(library.logOut).not.toHaveBeenCalled();
+        expect(replace).not.toHaveBeenCalled();
+      });
     });
   });
 });
