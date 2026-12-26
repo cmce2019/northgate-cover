@@ -261,6 +261,41 @@ test('E18_AC8 requests to the API never use up the limit of the login', async ()
   await expectOwnLimit('/api/v1/health', DISCOVERY);
 });
 
+// Nginx takes the type of an answer from the extension of the address, if nothing else says it.
+const WITH_AN_EXTENSION = ['x.css', 'x.js', 'x.png'];
+
+for (const folder of ['/auth/resources/x', '/api/v1']) {
+  test(`E18_AC8 the 429 has the standard format for ${folder}/x.css and other addresses with an extension`, async () => {
+    const answers = await answersOf(
+      URL_OF_COPY, Array.from({ length: 600 }, (_, i) => ({ method: 'GET', path: `${folder}/${WITH_AN_EXTENSION[i % 3]}` })),
+    );
+    // Nothing else is there. The type first: of all of them, so that a failure names each one that is wrong.
+    expect([...new Set(answers.map((answer) => answer.status))].sort()).toEqual([404, 429]);
+    const limited = answers.filter((answer) => answer.status === 429);
+    expect([...new Set(limited.map((answer) => answer.headers['content-type']))]).toEqual(['application/problem+json']);
+    for (const answer of limited) {
+      expectProblem(answer, 429, 'RATE_LIMITED');
+    }
+  });
+}
+
+// After the two above: while Keycloak is frozen for seconds, both limits recover for the next test.
+test('E18_AC8 with Keycloak frozen the 503 has the standard format for addresses with an extension', async ({ request }) => {
+  test.setTimeout(3 * 60_000);
+  await expectWorksAgain(30, async (timeout) => (await request.get(DISCOVERY, { timeout })).ok());
+  await whileFrozen(containersOf('keycloak'), async () => {
+    const answers = await Promise.all(WITH_AN_EXTENSION.map(
+      async (name) => answerOf(await request.get(`/auth/resources/x/${name}`, { timeout: 15_000 })),
+    ));
+    expect(answers.map(({ status, headers }) => `${status} ${headers['content-type']}`))
+      .toEqual(WITH_AN_EXTENSION.map(() => '503 application/problem+json'));
+    for (const answer of answers) {
+      expectProblem(answer, 503, 'SERVICE_UNAVAILABLE');
+    }
+  });
+  await expectWorksAgain(30, async (timeout) => (await request.get(DISCOVERY, { timeout })).ok());
+});
+
 test('NFR2_AC6 with both API containers stopped the answer is a problem and the page says it', async ({
   page,
   request,
