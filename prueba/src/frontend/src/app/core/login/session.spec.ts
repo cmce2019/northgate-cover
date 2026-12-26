@@ -113,6 +113,20 @@ describe('Session', () => {
     },
   );
 
+  it.each([{}, { name: undefined }, { name: 7 }, { name: ' \t ' }, null])(
+    'E19_AC6_does_not_use_a_login_with_the_claims_%o',
+    async (claims) => {
+      loginWorks();
+      library.getIdentityClaims = () => claims as { name: string };
+
+      await begin('/?code=c&state=s');
+
+      expect(session.error()?.code).toBe('SERVICE_UNAVAILABLE');
+      expect(session.name()).toBeNull();
+      expect(library.initCodeFlow).not.toHaveBeenCalled();
+    },
+  );
+
   it('E19_AC6_needs_both_tokens', async () => {
     library.hasValidAccessToken.mockReturnValue(true);
 

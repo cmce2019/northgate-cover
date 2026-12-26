@@ -125,21 +125,22 @@ export class Session {
     const current = location.pathname + location.search;
     const query = new URLSearchParams(location.search);
     const answer = ['code', 'error', 'state'].some((name) => query.has(name));
-    let loggedIn: boolean | undefined;
+    // The name of the agent, null without a login that can be used, and undefined after an error.
+    let loggedIn: string | null | undefined;
     try {
       loggedIn = await firstValueFrom(from(this.logIn(answer)).pipe(timeout(LOGIN_LIMIT_MS)));
     } catch {
       // Every error of the login says the same to the agent.
       loggedIn = undefined;
     }
-    if (loggedIn === false && !answer) {
+    if (loggedIn === null && !answer) {
       this.library.initCodeFlow(current);
       return new Promise(() => undefined);
     }
     const wanted = answer ? wantedAddress(this.library.state ?? '') : current;
     history.replaceState(null, '', location.origin + wanted);
     if (loggedIn) {
-      this.agent.set(this.library.getIdentityClaims()['name'] as string);
+      this.agent.set(loggedIn);
     } else {
       this.failure.set(apiError(0, 'SERVICE_UNAVAILABLE'));
     }
@@ -222,7 +223,7 @@ export class Session {
     );
   }
 
-  private async logIn(answer: boolean): Promise<boolean> {
+  private async logIn(answer: boolean): Promise<string | null> {
     const settings = await firstValueFrom(
       this.http.get<LoginSettings>('/login.json', { observe: 'response' }),
     );
@@ -233,7 +234,12 @@ export class Session {
     if (answer) {
       await this.library.tryLoginCodeFlow();
     }
-    return this.library.hasValidAccessToken() && this.library.hasValidIdToken();
+    if (!this.library.hasValidAccessToken() || !this.library.hasValidIdToken()) {
+      return null;
+    }
+    // Without a name nobody would see who works, and there would be no Log out.
+    const name: unknown = this.library.getIdentityClaims()?.['name'];
+    return typeof name === 'string' && name.trim() ? name : null;
   }
 
   private async renew(): Promise<string> {
