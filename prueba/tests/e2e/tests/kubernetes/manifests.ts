@@ -6,6 +6,14 @@ import {Checkout, docker, execute} from '../checkout';
 export const ROOT = resolve(__dirname, '../../../../..');
 export const DEPLOY = join(ROOT, 'deploy');
 export const NAMESPACE = 'northgate';
+/** Where the API reads the keys of the tokens, without the gateway in between. */
+export const JWK_SET_URI = 'http://keycloak:8080/auth/realms/northgate/protocol/openid-connect/certs';
+/** The chart of the gateway names its two images only by tag, so the tag in the Helm values has the digest. */
+export const GATEWAY_TAGS = {
+  control: '2.9.2@sha256:f877c4b0d6316a001cf8e204300e56aa1d8b5ff718f118c589e0cd7a551cfd8d',
+  nginx: '2.9.2@sha256:e9b59a26f1aabc542ab363f4142911f0a631f20d53fbf385f78fcee636cdb389',
+};
+export const OWN_IMAGES = ['northgate-api', 'northgate-keycloak', 'northgate-web'];
 const KUBECTL = 'registry.k8s.io/kubectl:v1.37.0@sha256:5ed410ebac5dc976cc717098994dcdb29bbbd38f6bd65f582311f5be4ba719cf';
 
 /** A copy of the checkout with a commit, which `cluster.sh` needs for the tag of the images. Without it the script would stop there. */
@@ -28,7 +36,7 @@ export type KubeObject = {apiVersion: string; kind: string; metadata: Metadata; 
 export type EnvVar = {name: string; value?: string; valueFrom?: {secretKeyRef?: {name: string; key: string}; configMapKeyRef?: {name: string; key: string}}};
 export type Probe = {httpGet?: {path?: string}};
 export type Container = {
-  name: string; image: string; command?: string[]; args?: string[]; env?: EnvVar[]; envFrom?: {secretRef?: {name: string}}[];
+  name: string; image: string; command?: string[]; args?: string[]; env?: EnvVar[]; envFrom?: {secretRef?: {name: string}; configMapRef?: {name: string}}[];
   resources?: {requests?: Labels; limits?: Labels}; readinessProbe?: Probe; livenessProbe?: Probe; lifecycle?: {preStop?: unknown};
   restartPolicy?: string; volumeMounts?: {name: string; mountPath: string}[];
   securityContext?: {
@@ -37,7 +45,7 @@ export type Container = {
   };
 };
 export type PodSpec = {
-  containers: Container[]; initContainers?: Container[]; automountServiceAccountToken?: boolean; restartPolicy?: string;
+  containers: Container[]; initContainers?: Container[]; automountServiceAccountToken?: boolean; enableServiceLinks?: boolean; restartPolicy?: string;
   securityContext?: {runAsNonRoot?: boolean; runAsUser?: number; runAsGroup?: number; seccompProfile?: {type: string}};
   volumes?: {name: string; emptyDir?: object}[];
 };
@@ -135,6 +143,10 @@ export function filesOfDeploy(folder = DEPLOY): string[] {
   return readdirSync(folder, {withFileTypes: true, recursive: true})
     .filter((entry) => entry.isFile()).map((entry) => relative(ROOT, join(entry.parentPath, entry.name)));
 }
+
+/** The files that are used, without their comments: a version that is only in a text for people changes nothing. */
+export const code = (): string[] => filesOfDeploy().filter((file) => !file.endsWith('.md'))
+  .map((file) => read(file).split('\n').filter((line) => !/^\s*#/.test(line)).join('\n'));
 
 export const read = (file: string): string => readFileSync(join(ROOT, file), 'utf8');
 

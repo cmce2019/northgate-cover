@@ -1,14 +1,15 @@
 import {expect, test} from '@playwright/test';
 import {allows, namespaceLabels, pod, type Place} from './policies';
 import {
-  composeServices, containersOf, errorsIn, errorsOfCompose, expression, filesOfDeploy, loginAddresses, LOGIN_CLOSED, LOGIN_OPEN,
-  missingSettings, NAMESPACE, ofKind, read, render, workload, workloads, type Container, type KubeObject,
+  code, composeServices, containersOf, errorsIn, errorsOfCompose, expression, filesOfDeploy, GATEWAY_TAGS, JWK_SET_URI, loginAddresses,
+  LOGIN_CLOSED, LOGIN_OPEN, missingSettings, NAMESPACE, ofKind, OWN_IMAGES, read, render, workload, workloads, type Container, type KubeObject,
 } from './manifests';
 
 // deploy/ without a cluster. They need only Docker, so they run in every ./verify.sh.
 test.describe.configure({timeout: 3 * 60_000});
 
-const OWN_IMAGES = ['northgate-api', 'northgate-keycloak', 'northgate-web'];
+/** The port in them is only known when the cluster is created. */
+const ADDRESSES = ['KC_HOSTNAME', 'NORTHGATE_URL', 'OIDC_ISSUER_URI'];
 const COMPOSE_NAMES = {db: 'StatefulSet', migrations: 'Job', api: 'Deployment', keycloak: 'Deployment', web: 'Deployment'} as const;
 type Name = keyof typeof COMPOSE_NAMES;
 const NAMES = Object.keys(COMPOSE_NAMES) as Name[];
@@ -28,6 +29,14 @@ async function container(name: Name): Promise<Container> {
   const found = containers.length === 1 ? containers : containers.filter((one) => one.name === name);
   expect(found.length, `the container of ${name}`).toBe(1);
   return found[0];
+}
+
+/** The variable comes from the ConfigMap that `create` makes, and has no value here. */
+function expectFromConfigMap({env = [], envFrom = []}: Container, variable: string): void {
+  const set = env.find((entry) => entry.name === variable);
+  expect(set?.value, `${variable} in the manifests`).toBeUndefined();
+  const fromAll = set === undefined && envFrom.some(({configMapRef}) => configMapRef !== undefined);
+  expect(set?.valueFrom?.configMapKeyRef !== undefined || fromAll, `${variable} comes from a ConfigMap`).toBe(true);
 }
 
 test('E06_AC2 the namespace enforces the Pod Security Standard restricted, and every workload is in it', async () => {
@@ -107,15 +116,27 @@ test('E06_AC1 each workload has the program, the variables and the writable fold
       }
       if (value.startsWith('password:')) {
         expect(set?.valueFrom?.secretKeyRef?.key, `${name}: the Secret of ${variable}`).toMatch(/\w/);
-      } else if (['KC_HOSTNAME', 'NORTHGATE_URL'].includes(variable)) {
-        // The port is only known when the cluster is created.
-        expect(set?.value, `${name}: ${variable} in the manifests`).toBeUndefined();
-        expect(set?.valueFrom?.configMapKeyRef !== undefined || one.envFrom !== undefined, `${name}: ${variable}`).toBe(true);
+      } else if (ADDRESSES.includes(variable)) {
+        expectFromConfigMap(one, variable);
       } else {
         expect(set?.value, `${name}: ${variable}`).toBe(value);
       }
     }
   }
+});
+
+// compose.yaml has them only after E04, so the test above cannot ask for them.
+test('E06_AC1 the API has the two addresses with which it will check the tokens', async () => {
+  const api = await container('api');
+  expectFromConfigMap(api, 'OIDC_ISSUER_URI');
+  expect(api.env?.find(({name}) => name === 'OIDC_JWK_SET_URI')?.value).toBe(JWK_SET_URI);
+});
+
+// The Service called db would give the API DB_PORT=tcp://..., which it reads as the port of the database.
+test('E06_AC1 no workload gets the variables that Kubernetes makes for each service', async () => {
+  const all = workloads(await objects());
+  expect(all.length).toBeGreaterThan(0);
+  expect(all.filter(({pod: spec}) => spec.enableServiceLinks !== false).map(({name}) => name)).toEqual([]);
 });
 
 test('E06_AC6 the API has the password of its own user, and never the one of the owner of the tables', async () => {
@@ -157,16 +178,19 @@ test('E06_AC1 every image has a digest except our own three, and nothing is late
   expect(filesOfDeploy().filter((file) => /:latest\b/.test(read(file)))).toEqual([]);
 });
 
-test('E06_AC1 the versions are the ones that were tried', () => {
-  const texts = filesOfDeploy().map(read);
+test('E06_AC1 the versions are the ones that were tried, and the images of the gateway have their digest', () => {
+  const texts = code();
   for (const version of [
     'kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5',
     'oci://ghcr.io/nginx/charts/nginx-gateway-fabric',
     'sha256:d3d065faf571ca34f410de7857969ecbdfa0c129f0704dd99b2fd5b24747fcd3',
     'gateway.networking.k8s.io/bundle-version: v1.7.0',
+    ...Object.values(GATEWAY_TAGS),
   ]) {
     expect(texts.some((text) => text.includes(version)), version).toBe(true);
   }
+  // The version without its digest, in the values or in an option of Helm.
+  expect(texts.flatMap((text) => text.match(/\btag["']?[:=]\s*["']?2\.9\.2(?!@sha256:).*/g) ?? [])).toEqual([]);
 });
 
 test('E06_AC1 the script works with any Docker, and names no socket and no context', () => {
@@ -192,9 +216,9 @@ test('E06_AC3 the policies deny everything in and out except the allowed traffic
       }
     }
   }
-  expect(open.sort()).toEqual(['api to db', 'migrations to db']);
+  expect(open.sort()).toEqual(['api to db', 'api to keycloak', 'migrations to db']);
   // Only its port, and nothing between two pods of the same kind.
-  for (const [from, to, port] of [['api', 'db', 22], ['migrations', 'db', 8080], ['db', 'db', 5432], ['api', 'api', 8080]] as const) {
+  for (const [from, to, port] of [['api', 'db', 22], ['api', 'keycloak', 9000], ['migrations', 'db', 8080], ['db', 'db', 5432], ['api', 'api', 8080]] as const) {
     expect(allows(all, ours[NAMES.indexOf(from)], ours[NAMES.indexOf(to)], port), `${from} to ${to}, port ${port}`).toBe(false);
   }
 
@@ -223,6 +247,8 @@ test('E06_AC4 the route of the login has exactly the addresses of nginx/default.
   const matches = toKeycloak.flatMap((rule) => (rule.matches ?? []) as {path?: {type?: string; value: string}}[]);
   expect(matches.length, 'matches of the login').toBeGreaterThan(0);
   expect(matches.filter(({path}) => path?.type !== 'RegularExpression')).toEqual([]);
+  // The gateway adds the ^ itself, and refuses an expression that starts with it or has one of these characters.
+  expect(matches.map(({path}) => path!.value).filter((value) => !/^\/[^\s{};]*$/.test(value))).toEqual([]);
   const lists = matches.map(({path}) => expression(path!.value));
   const compose = loginAddresses();
   for (const address of [...LOGIN_OPEN, ...LOGIN_CLOSED, `${LOGIN_OPEN[0]}\n`]) {
