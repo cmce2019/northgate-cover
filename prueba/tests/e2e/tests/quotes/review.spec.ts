@@ -2,7 +2,7 @@ import {expect, type Locator, type Page} from '@playwright/test';
 import {test} from '../login/login';
 import {ISSUED_QUOTE, issueButton} from '../policies/policies';
 import {day, detail, expectDetails, json, problem, QUOTE, QUOTE_ID, QuoteForm} from './quotes';
-import {APPROVED, createWaiting, giveToAnotherAgent, PENDING, REVIEW, REVIEW_API, reviewHeading, ReviewForm, WAITING_SENTENCE} from './review';
+import {APPROVED, createWaiting, createWaitingOfAnotherAgent, PENDING, REVIEW, REVIEW_API, reviewHeading, ReviewForm, WAITING_SENTENCE} from './review';
 
 const QUOTE_API = `**/api/v1/quotes/${QUOTE_ID}`;
 
@@ -79,9 +79,8 @@ for (const {button, decision, status} of [
   {button: 'approve', decision: 'Approved', status: 'Ready'},
   {button: 'reject', decision: 'Rejected', status: 'Rejected'},
 ] as const) {
-  test(`R07_AC4 another agent can ${button} a quote with a comment`, async ({page, request, baseURL}) => {
-    const quoteId = await createWaiting(request, `Browser ${decision} Bar`);
-    giveToAnotherAgent(baseURL, quoteId);
+  test(`R07_AC4 another agent can ${button} a quote with a comment`, async ({page, request}) => {
+    const quoteId = await createWaitingOfAnotherAgent(request, `Browser ${decision} Bar`);
     await page.goto(`/quotes/${quoteId}`);
     const review = new ReviewForm(page);
     await review.comment.fill('Seen <b>on site</b>\nThe kitchen is new');

@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {expect, type Page} from '@playwright/test';
-import {test} from '../login/login';
+import {AGENTS, test} from '../login/login';
 import {answerWithName} from '../login/tokens';
 import {drawnColours} from './pixels';
 import {COMPUTER, header, LIST_OF_QUOTES, openView, PHONE, QUOTE_READY, SEARCH, SESSION_ENDED, UNKNOWN_ADDRESS, VIEWS} from './pages';
@@ -16,10 +16,10 @@ test('S22_AC2 the contract has the agent, with the schema that exists', () => {
   expect(path).toMatch(/#\/components\/schemas\/Agent['"}\s]/);
 });
 
-test('S22_AC2 the API says who is working, through Nginx, and the answer is never kept', async ({request}) => {
+test('S22_AC2 NFR1_AC3 the API says who is working, through Nginx, and the answer is never kept', async ({request}) => {
   const response = await request.get('/api/v1/agent');
   expect(response.status()).toBe(200);
-  expect(await response.json()).toEqual({id: 'agent-a', name: 'Agent A'});
+  expect(await response.json()).toEqual({id: AGENTS['agent-a'].sub, name: 'Alba Marsh'});
   expect(response.headers()['cache-control']).toBe('no-store');
   expect(response.headers()['content-type']).toMatch(/^application\/json/);
 });

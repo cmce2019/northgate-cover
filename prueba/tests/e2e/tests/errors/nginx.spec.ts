@@ -1,5 +1,6 @@
 import { request as httpRequest } from 'node:http';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from '../login/login';
 import { answerOf, expectProblem, type Answer } from './problem';
 
 test.use({ baseURL: process.env['BASE_URL'] });
