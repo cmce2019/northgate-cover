@@ -136,7 +136,7 @@ Always the same three steps, in `infra/container-apps`, from the first one. **Wi
    az containerapp job execution list --name northgate-migrations --resource-group northgate-container-apps --output table
    ```
 
-   `Failed`: do not go on. Correct the reason, which is in the logs, and start again from step 1:
+   `Failed`: do not go on. Correct the reason, which is in the logs, and start again from step 1. If `Failed` comes back, the reason is in the image or its migrations, and "Start from zero" does not help. With the migrations of today it always does: stop there until E13, and "Delete", because the environment costs money.
 
    ```sh
    az containerapp job logs show --name northgate-migrations --resource-group northgate-container-apps --container migrations
@@ -151,18 +151,19 @@ Always the same three steps, in `infra/container-apps`, from the first one. **Wi
    terraform apply northgate.tfplan
    ```
 
-One person at a time (if two did, one repeats the three steps), without a long pause: from step 2 the backend can fail until step 3 has worked, also for a new image or address.
+One person at a time (if two did, one repeats the three steps), without a long pause: from step 2 the backend can fail until step 3 has worked, also for a new image or address. If step 2 was started twice, the last execution counts. Step 3 also works days later.
 
 **The rule:**
 
-1. To create, to change a value or the image, for new passwords, and after anything here that ended with an error or that somebody stopped: **the three steps, from step 1.** If the error names something of yours (a value, the login, the region, a permission that needs 10 minutes), correct or wait first.
-2. If the error says `already exists`, or the same one comes back, or the state is lost: **"Start from zero".**
+1. To create, to change a value or the image, for new passwords, and after anything here that ended with an error or that somebody stopped, except "Delete": **the three steps, from step 1.** If the error names something of yours (a value, the login, the region, a permission that needs 10 minutes), correct or wait first.
+2. If Terraform says `already exists`, or its same error comes back, or the state is lost: **"Start from zero".** Not for a `Failed` of step 2.
 
-Three notes:
+Four notes:
 
-- `Error acquiring the state lock`: somebody is working, so wait. If nobody is, a run was cut off: `terraform force-unlock <ID>`, with the ID of the error, then the rule.
+- `Error acquiring the state lock`: somebody is working, so wait. If nobody is, a run was cut off: `terraform force-unlock <ID>`, with the ID of the error, then repeat what was cut off: the three steps, or `terraform destroy`. If you were deleting, do not create.
 - If the budget is the only error of step 1 or 3, go on: see "Cost".
-- `location` and `subscription_id`: first "Delete" with the old value, then change it, then create (another subscription: from "What a person needs").
+- `location`: first "Delete" with the old value, then change it, then create.
+- `subscription_id`: first "Delete" **with the state too**, still signed in to the old subscription. Then change it, and start from "What a person needs".
 
 ## See
 
@@ -177,11 +178,13 @@ az containerapp logs show --name northgate-api --resource-group northgate-contai
 
 `terraform destroy`, in `infra/container-apps`. After an error, repeat it. If the error comes back: "Start from zero".
 
-**What stays:** the group `northgate-state`, the registered providers, your two permissions, perhaps Azure's free group `NetworkWatcherRG`, and costs and emails up to two days later. To delete the state too, when nothing else exists: `az group delete --name northgate-state`.
+**What stays after `terraform destroy`:** the group `northgate-state` with the storage, the registered providers, your two permissions, perhaps Azure's free group `NetworkWatcherRG`, and costs and emails up to two days later.
+
+**The state too,** only when the environment is gone: `az group delete --name northgate-state`, and delete `infra/bootstrap/terraform.tfstate` if it is there. Creating again then starts with "Prepare".
 
 ## Start from zero
 
-Deletes the environment without Terraform, **and the policies with it**, from any folder, signed in as in "What a person needs". "Not found" is fine; after another error, run the same command again.
+Deletes the environment without Terraform, **and the policies with it**, from any folder, signed in as in "What a person needs". "Not found" is fine; after another error, run the same command again. Run one command at a time: `az group delete` asks a question, which can swallow the next pasted lines.
 
 ```sh
 account=$(az storage account list --resource-group northgate-state --query '[0].name' --output tsv)
