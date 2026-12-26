@@ -79,6 +79,7 @@ test('E20_AC2 without values the plan fails and names each variable that is miss
 const RUNS: [string, Folder, string][] = [
   ['E20_AC2 the budget, its warnings and the allowed addresses, and the values that are rejected', 'container-apps', 'limits'],
   ['E20_AC3 the database is private, and each identity reads only its passwords from Key Vault', 'container-apps', 'database'],
+  ['E20_AC6 design: the settings of container-apps, and only -replace writes new passwords', 'container-apps', 'design'],
   ['E20_AC5 every resource of container-apps that accepts tags has project=northgate', 'container-apps', 'tags'],
   ['E20_AC5 every resource of bootstrap that accepts tags has project=northgate', 'bootstrap', 'tags'],
   ['E20 design: only Entra ID reads the state, which keeps its versions', 'bootstrap', 'state'],
@@ -90,12 +91,6 @@ for (const [name, folder, runs] of RUNS) {
     await expectPassed();
   });
 }
-
-test('E20 design: the settings of the resources of container-apps', async () => {
-  infra.raisePasswordVersion();
-  infra.addRuns('container-apps', 'design');
-  await expectPassed();
-});
 
 test('E20_AC6 the first step creates the budget and all that the migrations need, and the last one the backend', async () => {
   infra.addRuns('container-apps', 'first-step');

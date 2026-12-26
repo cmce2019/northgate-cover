@@ -73,22 +73,13 @@ exec "${docker}" "$@"`);
     const parts = [name];
     if (folder === 'container-apps') {
       parts.unshift('mocks', ...(options.variables === false ? [] : ['variables']));
-      this.write(`${folder}/verifier.tf`, fixture('container-apps.tf'));
+      // The outputs of design.tf need terraform_data.passwords, which the other runs do not look at.
+      const outputs = name === 'design' ? `\n${this.withAddresses(folder, fixture('design.tf'))}` : '';
+      this.write(`${folder}/verifier.tf`, fixture('container-apps.tf') + outputs);
     }
     const head = folder === 'bootstrap' ? this.bootstrapHead() : this.subnets();
     this.write(`${folder}/verifier_resources.tf`, resourcesAsLocals(join(this.path, 'infra', folder)));
     this.write(`${folder}/verifier.tftest.hcl`, [head, ...parts.map((part) => this.withAddresses(folder, fixture(`${part}.tftest.hcl`)))].filter((part) => part !== '').join('\n'));
-  }
-
-  /** Another number in password_version, to see what follows it. */
-  raisePasswordVersion(): void {
-    const folder = join(this.path, 'infra/container-apps');
-    const line = /^(\s*password_version\s*=\s*)\d+\b/m;
-    const files = readdirSync(folder).filter((name) => name.endsWith('.tf') && line.test(readFileSync(join(folder, name), 'utf8')));
-    if (files.length !== 1) {
-      throw new Error(`password_version is a number in ${files.length} files of infra/container-apps, and not in 1`);
-    }
-    this.write(`container-apps/${files[0]}`, readFileSync(join(folder, files[0]), 'utf8').replace(line, (_, start) => `${start}7`));
   }
 
   removeRuns(): void {
@@ -101,7 +92,7 @@ exec "${docker}" "$@"`);
 
   /**
    * A run with a target reads the resources by their address: local.verifier would need all of them.
-   * The story does not fix these names. A role that is only for the backend is not a part of the first step.
+   * The story does not fix these names.
    */
   private withAddresses(folder: Folder, text: string): string {
     const list = (type: string, wanted: (block: Block) => boolean = () => true) =>
@@ -109,7 +100,8 @@ exec "${docker}" "$@"`);
     return text
       .replaceAll('VERIFIER_CONFIGURATIONS', () => list('azurerm_postgresql_flexible_server_configuration', ({body}) => body.includes('azure.extensions')))
       .replaceAll('VERIFIER_DATABASES', () => list('azurerm_postgresql_flexible_server_database'))
-      .replaceAll('VERIFIER_ROLES', () => list('azurerm_role_assignment', ({body}) => !/identity\.api\b/.test(body) || /identity\.migrations\b/.test(body)));
+      .replaceAll('VERIFIER_VAULTS', () => list('azurerm_key_vault'))
+      .replaceAll('VERIFIER_ROLES', () => list('azurerm_role_assignment'));
   }
 
   /** The story does not fix the variables of bootstrap: each one without a default gets a value that fits any name in Azure. */

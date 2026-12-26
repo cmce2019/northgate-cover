@@ -29,6 +29,11 @@ run "first_step_creates_all_that_the_migrations_need" {
     condition     = length([for r in concat(VERIFIER_ROLES) : r if r.principal_id == azurerm_user_assigned_identity.migrations.principal_id]) == 2
     error_message = "The first step does not let the migrations read their two passwords."
   }
+  assert {
+    # A permission can take 10 minutes, and the last step needs it.
+    condition     = length([for r in concat(VERIFIER_ROLES) : r if r.principal_id == azurerm_user_assigned_identity.api.principal_id]) == 1
+    error_message = "The first step does not let the backend read its password."
+  }
 }
 
 run "last_step_creates_the_backend" {

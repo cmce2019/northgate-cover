@@ -54,14 +54,30 @@ run "container_apps" {
     error_message = "Azure does not ask for the health of the backend, or not at /api/v1/health."
   }
   assert {
+    # Null is the value of the provider: 0 and 3. Azure accepts a delay of 1 to 60 and at most 10 failures.
+    condition = alltrue([for p in local.verifier_api_probes :
+      coalesce(p.initial_delay, 0) >= 1 && coalesce(p.initial_delay, 0) <= 60
+      && coalesce(p.failure_count_threshold, 3) >= 1 && coalesce(p.failure_count_threshold, 3) <= 10
+    ])
+    error_message = "A probe does not have initial_delay 1 to 60 and failure_count_threshold 1 to 10."
+  }
+  assert {
+    condition     = [for p in local.verifier_api.container[0].startup_probe : coalesce(p.interval_seconds, 10) * coalesce(p.failure_count_threshold, 3)] == [240]
+    error_message = "The startup probe does not wait 240 seconds in total."
+  }
+  assert {
     # The migrations are another step: the user of the backend cannot change a table.
     condition     = try(local.verifier_api_env.SPRING_FLYWAY_ENABLED.value, "") == "false"
     error_message = "The backend runs the migrations too."
   }
 }
 
-# check.spec.ts raises password_version before these runs, so a fixed number is not equal to it.
 run "new_passwords" {
+  assert {
+    # The date and time. A fixed number is never equal to it.
+    condition     = can(regex("^20[0-9]{12}$", tostring(local.password_version))) && tostring(local.password_version) == tostring(terraform_data.passwords.input)
+    error_message = "password_version is not the date and time of terraform_data.passwords: ${local.password_version}"
+  }
   assert {
     # A new secret alone does not start a new revision of the backend. A new variable does.
     condition     = try(local.verifier_api_env.SECRETS_VERSION.value, "none") == tostring(local.password_version)
@@ -74,6 +90,66 @@ run "new_passwords" {
       azurerm_postgresql_flexible_server.db.administrator_password_wo_version,
     ] : version == local.password_version])
     error_message = "A new password_version does not change the two passwords."
+  }
+}
+
+# As the last step, or a plan of a later day.
+run "without_replace_nothing_changes" {
+  assert {
+    condition     = terraform_data.passwords.id == run.new_passwords.verifier_passwords_id
+    error_message = "A plan without -replace makes new passwords."
+  }
+  assert {
+    # Compared with the first run, some seconds ago: a number that follows the clock has another value now.
+    condition = alltrue([for version in [
+      azurerm_key_vault_secret.db_owner.value_wo_version,
+      azurerm_key_vault_secret.db_app.value_wo_version,
+      azurerm_postgresql_flexible_server.db.administrator_password_wo_version,
+      local.verifier_api_env.SECRETS_VERSION.value,
+    ] : tostring(version) == run.database.verifier_password_version])
+    error_message = "A plan without -replace writes a password again, or starts a new revision."
+  }
+  assert {
+    condition     = concat(VERIFIER_VAULTS)[*].name == run.database.verifier_vaults
+    error_message = "A plan without -replace changes the name of Key Vault."
+  }
+}
+
+# The first step of infra/README.md, when the environment exists. The ID and not the number: two runs can be in the same second.
+run "with_replace_all_is_written_again" {
+  plan_options {
+    target = [
+      azurerm_consumption_budget_subscription.monthly,
+      azurerm_container_app_job.migrations,
+    ]
+    replace = [terraform_data.passwords]
+  }
+  assert {
+    condition     = terraform_data.passwords.id != run.without_replace_nothing_changes.verifier_passwords_id
+    error_message = "-replace does not make new passwords."
+  }
+  assert {
+    condition = alltrue([for version in [
+      azurerm_key_vault_secret.db_owner.value_wo_version,
+      azurerm_key_vault_secret.db_app.value_wo_version,
+      azurerm_postgresql_flexible_server.db.administrator_password_wo_version,
+    ] : tostring(version) == tostring(terraform_data.passwords.input)])
+    error_message = "The first step does not write the two passwords and the one of the database again."
+  }
+  assert {
+    condition     = concat(VERIFIER_VAULTS)[*].name == run.database.verifier_vaults
+    error_message = "New passwords change the name of Key Vault, so Terraform would create another one."
+  }
+}
+
+run "the_last_step_keeps_the_new_passwords" {
+  assert {
+    condition     = terraform_data.passwords.id == run.with_replace_all_is_written_again.verifier_passwords_id
+    error_message = "The last step makes new passwords, which the migrations do not have."
+  }
+  assert {
+    condition     = local.verifier_api_env.SECRETS_VERSION.value == run.with_replace_all_is_written_again.verifier_password_version
+    error_message = "The last step does not start a revision with the new passwords."
   }
 }
 
