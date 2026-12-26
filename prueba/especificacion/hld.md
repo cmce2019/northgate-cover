@@ -527,6 +527,9 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | From E18 a copy uses about 1 GB in place of 600 MB, and `./verify.sh` has up to 3 at once, 2,950 MiB. So with 8 GB for Docker only one story is verified at a time. When Keycloak restarts, everybody logs in again | It keeps no data and needs no other database (E18) |
 | From E18 only the address `http://localhost:<port>` works, not `127.0.0.1` | Tokens name their address. `./run.sh` prints the right one |
 | From E18 anybody who reaches the port can block the login of an agent with wrong passwords, for 1 minute and up to 15 if they go on | It is the price of the protection against guessed passwords. Open sessions go on, and it ends by itself (E18) |
+| From E19 the page does not check the signature of the ID token, whose name it shows | It comes from the token address of our own server in a direct request, as OpenID Connect allows. The API checks the access token (E04) |
+| From E19, after `Log out` another tab that was already open goes on until its next renewal, at most 5 minutes | Then it says that the session has ended. The access token is valid that long in any case (A29). A message between the tabs could end it at once |
+| From E19 `Log out` ends at an error 503 while Keycloak is stopped, and the session there goes on until its own end | Nobody can end a session in a server that does not answer. The page has forgotten its tokens |
 | When a change of a policy may not have been saved, the question opens again with the error. After it is closed, the same error on the page can be above the window (S28) | The agent has just read it in the question, and the page must stay at its place (S23) |
 | Endorsements above the review thresholds are not reviewed | R07 covers quotes. Declared in the README |
 | No verified author until E04 | Authentication is out of scope. Priority set in `decisions.md` |
