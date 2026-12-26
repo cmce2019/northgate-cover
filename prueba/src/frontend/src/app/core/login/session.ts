@@ -173,8 +173,11 @@ export class Session {
 
   /**
    * Ends the session in the page at once, then in the login server. The page sends the logout itself, so it knows whether
-   * it worked. It asks for no renewal: a refused one does not prove that the session is over, because the renewal token
-   * of one tab can be dead while the session lives.
+   * the login server works. It asks for no renewal: a refused one does not prove that the session is over, because the
+   * renewal token of one tab can be dead while the session lives.
+   *
+   * Only the login server knows whether this browser has a session, so it always gives the last answer: the page never
+   * opens the application by itself.
    */
   async logOut(): Promise<void> {
     if (this.logout() === 'running') {
@@ -182,27 +185,32 @@ export class Session {
     }
     this.ended();
     this.logout.set('running');
-    const next = await this.sendLogout();
+    const back = `${location.origin}/`;
+    const worked = await this.sendLogout(back);
     if (this.left) {
       return;
     }
-    if (next) {
-      location.replace(next);
-    } else {
+    if (!worked) {
       this.logout.set('failed');
+      return;
     }
+    // Without a token. With a session in this browser, of a later login, it asks first. Without one, it leads back at once.
+    const lastStep = new URL(this.library.logoutUrl as string);
+    lastStep.search = new URLSearchParams({
+      client_id: this.library.clientId as string,
+      post_logout_redirect_uri: back,
+    }).toString();
+    location.replace(lastStep.href);
   }
 
-  /** The address to go on to, or null when the logout did not work. */
-  private async sendLogout(): Promise<string | null> {
-    const logoutUrl = this.library.logoutUrl as string;
-    const back = `${location.origin}/`;
+  /** Whether the login server works: any of the answers that it gives to a logout. None of them proves more. */
+  private async sendLogout(back: string): Promise<boolean> {
     const limit = new AbortController();
     // Not `AbortSignal.timeout`, whose time a test cannot move.
     const timer = setTimeout(() => limit.abort(), LOGOUT_LIMIT_MS);
     try {
       // Not `HttpClient`, which would follow the redirect and hide it. The ID token is in the body, so in no address.
-      const answer = await fetch(logoutUrl, {
+      const answer = await fetch(this.library.logoutUrl as string, {
         method: 'POST',
         redirect: 'manual',
         signal: limit.signal,
@@ -211,22 +219,10 @@ export class Session {
           post_logout_redirect_uri: back,
         }),
       });
-      // A redirect: the session is over. A 400 refuses the ID token: the login server started again, and forgot it too.
-      if (answer.type === 'opaqueredirect' || answer.status === 400) {
-        return '/';
-      }
-      if (answer.status !== 200) {
-        return null;
-      }
-      // Its question, because this browser has another login since then. The agent answers it there.
-      const question = new URL(logoutUrl);
-      question.search = new URLSearchParams({
-        client_id: this.library.clientId as string,
-        post_logout_redirect_uri: back,
-      }).toString();
-      return question.href;
+      // A redirect after the end of the session, 200 with its question, or 400 after it started again.
+      return answer.type === 'opaqueredirect' || answer.status === 200 || answer.status === 400;
     } catch {
-      return null;
+      return false;
     } finally {
       clearTimeout(timer);
     }

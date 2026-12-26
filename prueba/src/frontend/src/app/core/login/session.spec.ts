@@ -372,29 +372,26 @@ describe('Session', () => {
         });
       });
 
+      /** The address of the login server without a token: it looks at the session of this browser at that moment. */
+      function lastStep(): string {
+        const query = new URLSearchParams({
+          client_id: 'northgate-web',
+          post_logout_redirect_uri: `${origin}/`,
+        });
+        return `${library.logoutUrl}?${query}`;
+      }
+
       it.each([
         ['a redirect', REDIRECT],
+        ['200', status(200)],
         ['400', status(400)],
-      ])('E19_AC4_opens_the_application_again_after_%s', async (_name, answer) => {
+      ])('E19_AC4_lets_the_login_server_give_the_last_answer_after_%s', async (_name, answer) => {
         send.mockResolvedValue(answer);
 
         await session.logOut();
 
-        expect(replace).toHaveBeenCalledExactlyOnceWith('/');
+        expect(replace).toHaveBeenCalledExactlyOnceWith(lastStep());
         expect(session.logoutState()).toBe('running');
-      });
-
-      it('E19_AC4_shows_the_question_of_the_login_server_after_200_without_a_token', async () => {
-        send.mockResolvedValue(status(200));
-
-        await session.logOut();
-
-        const address = new URL(replace.mock.calls[0][0] as string);
-        expect(address.origin + address.pathname).toBe(library.logoutUrl);
-        expect(Object.fromEntries(address.searchParams)).toEqual({
-          client_id: 'northgate-web',
-          post_logout_redirect_uri: `${origin}/`,
-        });
       });
 
       it.each([204, 401, 404, 429, 500, 503])(
@@ -458,7 +455,7 @@ describe('Session', () => {
 
         const body = send.mock.calls[1][1].body as URLSearchParams;
         expect(body.get('id_token_hint')).toBe('id-1');
-        expect(replace).toHaveBeenCalledExactlyOnceWith('/');
+        expect(replace).toHaveBeenCalledExactlyOnceWith(lastStep());
       });
 
       it.each([
