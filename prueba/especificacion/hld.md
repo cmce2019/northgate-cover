@@ -300,6 +300,7 @@ use the `domain` of a module. `quoting` and `policy` each declare it with the sa
 - The issuer is the address of the browser, `http://localhost:<port>/auth/realms/northgate`. The API gets the public keys inside Docker, so it uses two addresses.
 - An agent is the `sub` of the token, a fixed UUID in the realm. Rows with an ID that is not a UUID are from before the login (A28).
 - Nginx lets through only the exact addresses of Keycloak that a login needs, and the clients that Keycloak adds itself are off (E18). The API checks the audience as a second line (E04).
+- `Log out` is a request of the page, which reads the answer: a refused renewal does not prove that the session is over, and an agent must know when a logout did not work (E19). It needs the login server on our own address.
 - The passwords of the demo agents are random for each copy, in the same file as the ones of the database. `./run.sh agents` shows them.
 - Java tests sign their own tokens and start no Keycloak. Browser tests use the one of their copy.
 
@@ -529,7 +530,9 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | From E18 anybody who reaches the port can block the login of an agent with wrong passwords, for 1 minute and up to 15 if they go on | It is the price of the protection against guessed passwords. Open sessions go on, and it ends by itself (E18) |
 | From E19 the page does not check the signature of the ID token, whose name it shows | It comes from the token address of our own server in a direct request, as OpenID Connect allows. The API checks the access token (E04) |
 | From E19, after `Log out` another tab that was already open goes on until its next renewal, at most 5 minutes | Then it says that the session has ended. The access token is valid that long in any case (A29). A message between the tabs could end it at once |
-| From E19 `Log out` ends at an error 503 while Keycloak is stopped, and the session there goes on until its own end | Nobody can end a session in a server that does not answer. The page has forgotten its tokens |
+| From E19 `Log out` cannot end the session while Keycloak is stopped or frozen, or without a network. A frozen one still knows the session when it answers again, for up to 30 minutes without use, and a new visit then asks for no password | Nobody can end a session in a server that does not answer. The page shows no data any more, says that it did not work, and has `Log out again` |
+| From E19, when only one tab can no longer renew its token, it says that the session has ended, but `Log in again` there can open the page without a password | The session lives in Keycloak, and the page cannot know it. It ends after 30 minutes without use |
+| From E19 the cookies of Keycloak have no `Secure` at `http://localhost` | Safari does not keep them otherwise, and there is no network to protect. At any other address the mark stays |
 | When a change of a policy may not have been saved, the question opens again with the error. After it is closed, the same error on the page can be above the window (S28) | The agent has just read it in the question, and the page must stay at its place (S23) |
 | Endorsements above the review thresholds are not reviewed | R07 covers quotes. Declared in the README |
 | No verified author until E04 | Authentication is out of scope. Priority set in `decisions.md` |

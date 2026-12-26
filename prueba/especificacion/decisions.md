@@ -80,6 +80,7 @@ requirements only cover quotes.
 - Optimistic locking with `If-Match`. `Idempotency-Key` on issue, endorse and cancel.
 - HTTP caching only for reference data. Never cache premiums, status or search.
 - Health checks, structured logs, correlation ID in every response.
+- `Log out` ends the session in the login server or says that it did not. It never trusts a refused renewal as the end of a session (E19).
 - Composition over inheritance. Inheritance only for exceptions and framework types.
 
 ## Data
