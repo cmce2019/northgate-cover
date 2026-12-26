@@ -51,6 +51,7 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "fullScopeAllowed": false,
+      "baseUrl": "${NORTHGATE_URL}/",
       "redirectUris": [
         "${NORTHGATE_URL}/"
       ],
