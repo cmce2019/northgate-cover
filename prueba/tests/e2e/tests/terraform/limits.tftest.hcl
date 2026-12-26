@@ -1,30 +1,52 @@
 run "budget_warns_the_email" {
   assert {
-    condition     = azurerm_consumption_budget_resource_group.monthly.amount == 25
+    condition     = azurerm_consumption_budget_subscription.monthly.amount == 25
     error_message = "The amount is not monthly_budget."
   }
   assert {
-    condition     = azurerm_consumption_budget_resource_group.monthly.resource_group_id == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/verifier"
-    error_message = "The budget is not on the resource group."
+    condition     = azurerm_consumption_budget_subscription.monthly.subscription_id == "/subscriptions/00000000-0000-0000-0000-000000000000"
+    error_message = "The budget is not on the subscription."
+  }
+  assert {
+    # Names are unique in a subscription, and E10 has another budget there.
+    condition     = azurerm_consumption_budget_subscription.monthly.name == "northgate-container-apps"
+    error_message = "The budget is not northgate-container-apps."
+  }
+  assert {
+    # Null is the value of the provider, In.
+    condition = try(
+      length(azurerm_consumption_budget_subscription.monthly.filter[0].tag) == 0
+      && one(azurerm_consumption_budget_subscription.monthly.filter[0].dimension).name == "ResourceGroupName"
+      && coalesce(one(azurerm_consumption_budget_subscription.monthly.filter[0].dimension).operator, "In") == "In",
+    false)
+    error_message = "The budget does not have one filter, only by ResourceGroupName."
+  }
+  assert {
+    # Azure bills a load balancer and an address in the second group.
+    condition = try(
+      sort(one(azurerm_consumption_budget_subscription.monthly.filter[0].dimension).values)
+      == sort([azurerm_resource_group.main.name, local.verifier.azurerm_container_app_environment[0].infrastructure_resource_group_name]),
+    false)
+    error_message = "The budget does not count exactly the two resource groups of the environment."
   }
   assert {
     # Null is the value of the provider, Monthly.
-    condition     = coalesce(azurerm_consumption_budget_resource_group.monthly.time_grain, "Monthly") == "Monthly"
+    condition     = coalesce(azurerm_consumption_budget_subscription.monthly.time_grain, "Monthly") == "Monthly"
     error_message = "The budget is not monthly."
   }
   assert {
-    condition     = join(" ", sort([for n in azurerm_consumption_budget_resource_group.monthly.notification : format("%03d", n.threshold)])) == "050 080 100"
+    condition     = join(" ", sort([for n in azurerm_consumption_budget_subscription.monthly.notification : format("%03d", n.threshold)])) == "050 080 100"
     error_message = "The warnings are not at 50, 80 and 100%, once each."
   }
   assert {
     # Null is the value of the provider: Actual, and enabled.
-    condition = alltrue([for n in azurerm_consumption_budget_resource_group.monthly.notification :
+    condition = alltrue([for n in azurerm_consumption_budget_subscription.monthly.notification :
       coalesce(n.threshold_type, "Actual") == "Actual" && coalesce(n.enabled, true) && startswith(n.operator, "GreaterThan")
     ])
     error_message = "A warning is not active for what was really spent."
   }
   assert {
-    condition     = alltrue([for n in azurerm_consumption_budget_resource_group.monthly.notification : try(tolist(n.contact_emails), []) == tolist(["budget@example.com"])])
+    condition     = alltrue([for n in azurerm_consumption_budget_subscription.monthly.notification : try(tolist(n.contact_emails), []) == tolist(["budget@example.com"])])
     error_message = "A warning does not go to budget_email, or goes to another one too."
   }
   assert {
@@ -32,7 +54,7 @@ run "budget_warns_the_email" {
     condition = contains([
       formatdate("YYYY-MM-01'T'00:00:00Z", timestamp()),
       formatdate("YYYY-MM-01'T'00:00:00Z", timeadd(timestamp(), "-10m")),
-    ], azurerm_consumption_budget_resource_group.monthly.time_period[0].start_date)
+    ], azurerm_consumption_budget_subscription.monthly.time_period[0].start_date)
     error_message = "The budget does not start on the first day of this month."
   }
 }
@@ -66,6 +88,14 @@ run "smallest_budget" {
   variables {
     monthly_budget = 1
   }
+}
+
+run "budget_of_a_half" {
+  command = plan
+  variables {
+    monthly_budget = 0.5
+  }
+  expect_failures = [var.monthly_budget]
 }
 
 run "budget_of_zero" {

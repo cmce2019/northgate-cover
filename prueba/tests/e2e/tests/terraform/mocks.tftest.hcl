@@ -103,11 +103,13 @@ override_resource {
   }
 }
 
+# The version is not the one at the end of the ID, so that a test sees which one is used.
 override_resource {
   target = azurerm_key_vault_secret.db_owner
   values = {
     id                      = "https://verifier.vault.azure.net/secrets/verifier-owner/00000000000000000000000000000001"
     versionless_id          = "https://verifier.vault.azure.net/secrets/verifier-owner"
+    version                 = "00000000000000000000000000000002"
     resource_id             = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/verifier/providers/Microsoft.KeyVault/vaults/verifier/secrets/verifier-owner/versions/00000000000000000000000000000001"
     resource_versionless_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/verifier/providers/Microsoft.KeyVault/vaults/verifier/secrets/verifier-owner"
   }
@@ -118,6 +120,7 @@ override_resource {
   values = {
     id                      = "https://verifier.vault.azure.net/secrets/verifier-app/00000000000000000000000000000001"
     versionless_id          = "https://verifier.vault.azure.net/secrets/verifier-app"
+    version                 = "00000000000000000000000000000003"
     resource_id             = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/verifier/providers/Microsoft.KeyVault/vaults/verifier/secrets/verifier-app/versions/00000000000000000000000000000001"
     resource_versionless_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/verifier/providers/Microsoft.KeyVault/vaults/verifier/secrets/verifier-app"
   }

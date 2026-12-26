@@ -71,6 +71,21 @@ run "each_password_only_from_key_vault" {
   }
 }
 
+# Without a version, Azure reads a new password up to 30 minutes later. With .id, the plan does not show the new one.
+run "each_password_has_its_exact_version" {
+  assert {
+    condition     = join(" ", nonsensitive(azurerm_container_app.api.secret)[*].key_vault_secret_id) == "${azurerm_key_vault_secret.db_app.versionless_id}/${azurerm_key_vault_secret.db_app.version}"
+    error_message = "The backend does not name the version of its secret."
+  }
+  assert {
+    condition = sort(nonsensitive(azurerm_container_app_job.migrations.secret)[*].key_vault_secret_id) == sort([
+      "${azurerm_key_vault_secret.db_app.versionless_id}/${azurerm_key_vault_secret.db_app.version}",
+      "${azurerm_key_vault_secret.db_owner.versionless_id}/${azurerm_key_vault_secret.db_owner.version}",
+    ])
+    error_message = "The migrations do not name the version of each secret."
+  }
+}
+
 run "each_identity_reads_only_its_passwords" {
   assert {
     condition     = length(local.verifier.azurerm_key_vault) == 1 && alltrue([for v in local.verifier.azurerm_key_vault : v.rbac_authorization_enabled && try(length(v.access_policy), 0) == 0])
