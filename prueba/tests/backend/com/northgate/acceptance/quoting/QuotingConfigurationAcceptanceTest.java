@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.northgate.acceptance.Postgres;
+import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -51,13 +52,13 @@ class QuotingConfigurationAcceptanceTest {
         String longId = "a".repeat(255);
         String longName = "ñ".repeat(255);
         try (var running = start(application(),
-                "--NORTHGATE_TIME_ZONE=America/New_York", "--NORTHGATE_AGENT_ID=" + longId,
-                "--NORTHGATE_AGENT_NAME=" + longName, "--northgate.quoting.validity-days=1",
+                "--NORTHGATE_TIME_ZONE=America/New_York", "--northgate.quoting.validity-days=1",
                 "--northgate.quoting.max-start-days-ahead=0", "--northgate.rating.rates-per-thousand.office=2.505",
                 "--northgate.rating.min-insured-value=20000.00", "--northgate.rating.max-insured-value=900000.00")) {
             // Already 24 December in Madrid, still the 23rd in New York.
             running.getBean(TestClock.class).set("2026-12-24T03:00:00Z");
-            var api = new QuotingClient(running.getEnvironment().getProperty("local.server.port", Integer.class));
+            var api = new QuotingClient(
+                    running.getEnvironment().getProperty("local.server.port", Integer.class), Tokens.bearer(longId, longName));
 
             JsonNode reference = JSON.readTree(api.get("/api/v1/reference-data").body());
             assertThat(reference.path("businessTypes").path(0))
@@ -110,15 +111,6 @@ class QuotingConfigurationAcceptanceTest {
     void R01_AC7_does_not_start_with_an_unknown_time_zone() {
         assertThat(catchThrowable(() -> start(application(), "--NORTHGATE_TIME_ZONE=Europe/Atlantis").close()))
                 .isInstanceOf(Exception.class);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"NORTHGATE_AGENT_ID", "NORTHGATE_AGENT_NAME"})
-    void R01_AC1_does_not_start_with_a_blank_or_too_long_agent(String variable) {
-        for (String value : List.of("", "   ", "a".repeat(256))) {
-            assertThat(catchThrowable(() -> start(application(), "--" + variable + "=" + value).close()))
-                    .as("%s with %s characters", variable, value.length()).isInstanceOf(Exception.class);
-        }
     }
 
     private static SpringApplicationBuilder application() {

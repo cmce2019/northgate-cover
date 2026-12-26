@@ -15,6 +15,7 @@ import ch.qos.logback.core.Appender;
 import ch.qos.logback.core.filter.Filter;
 import ch.qos.logback.core.spi.ContextAwareBase;
 import ch.qos.logback.core.spi.FilterReply;
+import com.northgate.acceptance.Tokens;
 import com.northgate.acceptance.TransactionLines;
 import com.northgate.app.NorthgateApplication;
 import java.net.URI;
@@ -54,6 +55,7 @@ class TransactionLogAcceptanceTest {
     private static final String TODAY = "2026-12-23";
     private static final String AGENT_ID = "agent-of-transactions";
     private static final String AGENT_NAME = "marker-agent-name";
+    private static final String AGENT = Tokens.bearer(AGENT_ID, AGENT_NAME);
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final PolicyDatabase DATABASE = new PolicyDatabase();
     private static final CommitProxy PROXY = new CommitProxy(DATABASE.properties().get("spring.datasource.url"));
@@ -69,15 +71,13 @@ class TransactionLogAcceptanceTest {
     static void properties(DynamicPropertyRegistry registry) {
         DATABASE.properties().forEach((name, value) -> registry.add(name, () -> value));
         registry.add("spring.datasource.url", PROXY::jdbcUrl);
-        registry.add("northgate.agent.id", () -> AGENT_ID);
-        registry.add("northgate.agent.name", () -> AGENT_NAME);
     }
 
     @BeforeEach
     void start() {
-        policies = new PolicyClient(port);
-        endorsements = new EndorsementClient(port);
-        cancellations = new CancellationClient(port);
+        policies = new PolicyClient(port, AGENT);
+        endorsements = new EndorsementClient(port, AGENT);
+        cancellations = new CancellationClient(port, AGENT);
     }
 
     // S15_AC1
@@ -449,7 +449,7 @@ class TransactionLogAcceptanceTest {
         return post("/api/v1/quotes/" + quote + "/review", Map.of("decision", "APPROVED", "comment", comment));
     }
 
-    /** Nobody can review a quote of their own (R07_AC4), and this API has one agent. */
+    /** Nobody can review a quote of their own (R07_AC4), and these tests have one agent. */
     private static void giveToAnotherAgent(String quote) {
         try {
             DATABASE.execute("update quote set created_by_id = 'another-agent' where id = ?::uuid", quote);
@@ -461,6 +461,7 @@ class TransactionLogAcceptanceTest {
     private HttpResponse<String> post(String path, Map<String, String> body) {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .timeout(Duration.ofSeconds(20))
+                .header("Authorization", AGENT)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
                 .build();

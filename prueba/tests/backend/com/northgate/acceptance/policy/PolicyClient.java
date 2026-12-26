@@ -2,6 +2,7 @@ package com.northgate.acceptance.policy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.northgate.acceptance.Tokens;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -21,9 +22,17 @@ final class PolicyClient {
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
     private final int port;
+    private final String authorization;
 
+    /** As the agent of the tests that need only one. */
     PolicyClient(int port) {
+        this(port, Tokens.agentA());
+    }
+
+    /** @param authorization of {@link Tokens#bearer} */
+    PolicyClient(int port, String authorization) {
         this.port = port;
+        this.authorization = authorization;
     }
 
     /** Creates a quote and returns its ID. */
@@ -115,7 +124,8 @@ final class PolicyClient {
     }
 
     private HttpRequest.Builder to(String path) {
-        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(20));
+        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(20))
+                .header("Authorization", authorization);
     }
 
     private static CompletableFuture<HttpResponse<String>> send(HttpRequest.Builder request) {

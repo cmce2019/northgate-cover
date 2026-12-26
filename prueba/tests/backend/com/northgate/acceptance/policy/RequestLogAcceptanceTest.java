@@ -7,6 +7,7 @@ import static com.northgate.acceptance.policy.PolicyClient.problem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.northgate.acceptance.RequestLines;
+import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import java.net.http.HttpResponse;
 import java.sql.Connection;
@@ -39,6 +40,7 @@ class RequestLogAcceptanceTest {
 
     private static final String AGENT_ID = "agent-of-the-log";
     private static final String AGENT_NAME = "Name Of The Agent";
+    private static final String AGENT = Tokens.bearer(AGENT_ID, AGENT_NAME);
     private static final String ENDORSEMENTS = "/api/v1/policies/{policyId}/endorsements";
     private static final PolicyDatabase DATABASE = new PolicyDatabase();
 
@@ -51,14 +53,12 @@ class RequestLogAcceptanceTest {
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         DATABASE.properties().forEach((name, value) -> registry.add(name, () -> value));
-        registry.add("northgate.agent.id", () -> AGENT_ID);
-        registry.add("northgate.agent.name", () -> AGENT_NAME);
     }
 
     @BeforeEach
     void start() {
-        policies = new PolicyClient(port);
-        api = new EndorsementClient(port);
+        policies = new PolicyClient(port, AGENT);
+        api = new EndorsementClient(port, AGENT);
     }
 
     // S14_AC1

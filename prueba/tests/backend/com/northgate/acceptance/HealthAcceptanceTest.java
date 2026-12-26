@@ -57,7 +57,7 @@ class HealthAcceptanceTest {
     @ParameterizedTest
     @ValueSource(strings = {"/api/v1", "/api/v1/env", "/api/v1/beans", "/api/v1/info", "/actuator", "/actuator/health"})
     void E01_AC2_only_health_is_exposed(String path) throws Exception {
-        assertThat(get(path).statusCode()).isEqualTo(404);
+        assertThat(send(Tokens.asAgentA(request(path))).statusCode()).isEqualTo(404);
     }
 
     @Test
@@ -88,9 +88,15 @@ class HealthAcceptanceTest {
     }
 
     private HttpResponse<String> get(String path) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .timeout(Duration.ofSeconds(5)).build();
-        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+        return send(request(path));
+    }
+
+    private HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(5));
+    }
+
+    private static HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
+        return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private static String contentType(HttpResponse<String> response) {
