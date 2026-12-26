@@ -15,7 +15,7 @@
 
 - From [`../README.md`](../README.md), "What a person needs": the tools, the role on the subscription, and the login on your subscription. Not its list of providers.
 - The storage of the state, which `../container-apps` uses too. `az group exists --name northgate-state` says if it is there. If not: step 1 of "Prepare" in `../README.md`.
-- The permission `Storage Blob Data Contributor` on that storage: in step 2 of that "Prepare", the two lines that set `account` and `me`, and the first role command. It can take 10 minutes to work. "Already exists" is fine.
+- The permission `Storage Blob Data Contributor` on that storage: in step 2 of that "Prepare", only the lines `account=` and `me=` and the first `az role assignment create`, with its `--scope` line. It can take 10 minutes to work. "Already exists" is fine.
 - Nothing else from there: `container-apps` does not have to exist.
 - `kubectl` and `kubelogin`, only for "See": `az aks install-cli`.
 - The services, registered once:
@@ -78,28 +78,33 @@ A second person, or another computer, does "What a person needs" (without creati
 
 ## Create, change, go on after an error
 
-From any folder of the repository. Paste the whole block:
+Two steps, from any folder of the repository. First the plan. It removes the old plan file before, so the `apply` never runs a plan of earlier, also when this one fails:
 
 ```sh
 cd "$(git rev-parse --show-toplevel)/infra/aks"
 rm -f aks.tfplan
 terraform plan -out aks.tfplan
+```
+
+Read the plan, because the second step does not ask. Then, in the same terminal:
+
+```sh
 terraform apply aks.tfplan
 ```
 
-It removes the old plan first, so the `apply` never runs a plan of earlier. The `apply` does not ask. To read the plan before it, paste the first three lines, read, and then the last one. It takes some minutes. A second time, the plan says `No changes`.
+It takes some minutes. A second time, the plan says `No changes`. `Failed to load "aks.tfplan"` says that the first step made no plan: correct its error.
 
-One person at a time: if two work at once, one gets an error about the lock or `Saved plan is stale`, and runs the block again.
+One person at a time: if two work at once, one gets an error about the lock or `Saved plan is stale`, and does both steps again.
 
 **The rule:**
 
-1. To create, to change the budget, the email or the addresses, and after anything that ended with an error or that somebody stopped, except "Delete": **this block.** If the error names something of yours (a value, the login, a permission), correct it first. If Azure has a problem, or says that another operation is running, wait and repeat. To stop a run, press Ctrl+C once and wait.
+1. To create, to change the budget, the email or the addresses, and after anything that ended with an error or that somebody stopped, except "Delete": **both steps.** If the error names something of yours (a value, the login, a permission), correct it first. If Azure has a problem, or says that another operation is running, wait and repeat. To stop a run, press Ctrl+C once and wait. After a run that stopped or failed while the cluster was created, the next plan replaces the cluster: that is right.
 2. To change the region, the machine or the version, also because Azure refused it: first "Delete", then change it, then create.
-3. If Terraform says `already exists`, or the same error comes back after that, or the state is lost: **"Start from zero"**, then this block. Not for the budget.
+3. If Terraform says `already exists`, or the same error comes back after that, or the state is lost: **"Start from zero"**, then both steps. Not for the budget.
 
-**If the budget is the only error,** none of the three: the cluster is there and works, without that warning. Azure can refuse a budget in the first 48 hours of a subscription: run the block on a later day. If it says `already exists`, or it is refused again: `az consumption budget delete --budget-name northgate-aks`, then the block.
+**If the budget is the only error,** none of the three: the cluster is there and works, without that warning. Azure can refuse a budget in the first 48 hours of a subscription: do both steps on a later day. If it says `already exists`, or it is refused again: `az consumption budget delete --budget-name northgate-aks`, then both steps.
 
-**`Error acquiring the state lock`:** somebody else is working, so wait. If nobody is, a run was cut off, for example by closing the terminal: in `infra/aks`, `terraform force-unlock <ID>` with the ID of the error, then what was cut off again, this block or `terraform destroy`. If you were deleting, do not create.
+**`Error acquiring the state lock`:** somebody else is working, so wait. If nobody is, a run was cut off, for example by closing the terminal: run `terraform force-unlock <ID>` in `infra/aks`, with the ID of the error, then what was cut off again, both steps or `terraform destroy`. If you were deleting, do not create.
 
 **Stopped in the portal:** if somebody stopped the cluster there, start it there before you change anything. "Delete" works as it is.
 
@@ -119,7 +124,7 @@ kubelogin convert-kubeconfig --login azurecli --kubeconfig "$file"
 kubectl --kubeconfig "$file" get nodes
 ```
 
-The last one shows one machine that is `Ready`. The file `.local/aks.kubeconfig` is only for this cluster, and `~/.kube/config` does not change. If your address changed, `kubectl` does not answer: change `allowed_addresses` and run the block of "Create". Terraform works from every address.
+The last one shows one machine that is `Ready`. The file `.local/aks.kubeconfig` is only for this cluster, and `~/.kube/config` does not change. If your address changed, `kubectl` does not answer: change `allowed_addresses` and do the two steps of "Create". Terraform works from every address.
 
 The budget is in Cost Management, under Budgets.
 
@@ -152,7 +157,7 @@ Both must say `false`. If one says `true`, the environment is there and costs mo
 
 ## Start from zero
 
-Deletes this environment without Terraform, from any folder, signed in on the subscription of `subscription_id`. Nothing in it has to be kept. Run one command at a time: `az group delete` asks a question, which can swallow the next pasted lines. "Not found" is fine; after another error, run the same command again.
+Deletes this environment without Terraform, from any folder, signed in on the subscription of `subscription_id` (`az account show`): on another one, everything is "not found" and the cluster stays. Nothing in it has to be kept. Run one command at a time: `az group delete` asks a question, which can swallow the next pasted lines. "Not found" is fine; after another error, run the same command again.
 
 ```sh
 account=$(az storage account list --resource-group northgate-state --query '[0].name' --output tsv)
@@ -164,7 +169,7 @@ az group exists --name northgate-aks-nodes
 
 - The last command must say `false` before you create again. If it stays `true`, ask Azure.
 - Without the group `northgate-state` there is no state: skip the `blob delete`. Creating then starts with "What a person needs".
-- If the `blob delete` reports a lease, a run was cut off. If nobody is working: `az storage blob lease break --account-name "$account" --container-name tfstate --blob-name aks.tfstate --auth-mode login` in the same terminal, then delete again.
+- If the `blob delete` reports a lease, a run was cut off. If nobody is working: `az storage blob lease break --account-name "$account" --container-name tfstate --blob-name aks.tfstate --auth-mode login`, then delete again. In a new terminal, run the `account=` line first.
 
 ## Cost
 
