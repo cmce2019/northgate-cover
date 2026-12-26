@@ -1,4 +1,5 @@
-import {expect, test, type Locator, type Page} from '@playwright/test';
+import {expect, type Locator, type Page} from '@playwright/test';
+import {test} from './login/login';
 import {CancelForm} from './policies/cancellations';
 import {description, EndorseForm} from './policies/endorsements';
 import {json, problem, QUOTE_ID, QuoteForm} from './quotes/quotes';

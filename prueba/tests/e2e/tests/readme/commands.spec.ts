@@ -4,6 +4,7 @@ import {appendFileSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {Checkout, execute, ownSlot, type Result} from '../checkout';
 import {header} from '../interface/pages';
+import {passwordsOf, typeLogin} from '../login/login';
 import {hideAgentPasswords} from '../login/own-copy-login';
 import {expectRows, movementsTable} from '../policies/history';
 import {issueButton} from '../policies/policies';
@@ -23,7 +24,8 @@ const PORT = 8080 + SLOT;
 const NOTHING = 'NORTHGATE_README_NOTHING';
 
 test.describe.configure({mode: 'serial', timeout: 20 * 60_000});
-test.use({baseURL: `http://localhost:${PORT}`});
+// Without a trace: the one of a failed test would have its tokens.
+test.use({baseURL: `http://localhost:${PORT}`, trace: 'off'});
 
 let checkout: Checkout;
 let quotePath: string;
@@ -68,9 +70,10 @@ test('S08_AC2 the creator cannot review the quote of the README, which says so w
   const started = await terminal('./run.sh');
   expect(started.code, started.output).toBe(0);
 
+  await logInAsReader(page);
   const quote = new QuoteForm(page);
   await quote.open();
-  await expectWorkingAs(page, 'Agent A');
+  await expectWorkingAs(page, 'Alba Marsh');
   await quote.fill('Readme Restaurant', 'Restaurant', '600000', day(0));
   await quote.create.click();
   await expectDetails(page, {'Business name': 'Readme Restaurant', Status: 'Waiting for review'});
@@ -93,8 +96,9 @@ test('S08_AC2 the creator cannot review the quote of the README, which says so w
 test('S08_AC2 the command of the README starts it as another agent, who reviews and issues the quote', async ({page}) => {
   await startAsAnotherAgent();
 
+  await logInAsReader(page);
   await page.goto(quotePath);
-  await expectWorkingAs(page, 'Agent B');
+  await expectWorkingAs(page, 'Alba Marsh');
   await expectDetails(page, {'Business name': 'Readme Restaurant', Status: 'Waiting for review'});
   const review = new ReviewForm(page);
   await review.comment.fill('Seen on site');
@@ -128,8 +132,9 @@ test('S08_AC2 run.sh alone goes back to the first agent with the same data', asy
   const started = await terminal('./run.sh');
   expect(started.code, started.output).toBe(0);
 
+  await logInAsReader(page);
   await page.goto(quotePath);
-  await expectWorkingAs(page, 'Agent A');
+  await expectWorkingAs(page, 'Alba Marsh');
   await expectDetails(page, {'Business name': 'Readme Restaurant', Status: 'Issued', Decision: 'Approved'});
   await expect(detail(page, 'Reviewed by')).toContainText('Agent B');
   const quote = new QuoteForm(page);
@@ -140,7 +145,14 @@ test('S08_AC2 run.sh alone goes back to the first agent with the same data', asy
   await expect(detail(page, 'Created by')).toContainText('Agent A');
 });
 
-/** What tells a reader that the command worked (S22_AC2). */
+/** As the README says: the address that run.sh prints, and the password that `./run.sh agents` shows. */
+async function logInAsReader(page: Page): Promise<void> {
+  await page.goto('/');
+  await typeLogin(page, 'agent-a', (await passwordsOf(`http://localhost:${PORT}`))['agent-a']);
+  await expect(page.getByRole('heading', {name: 'Policies', exact: true})).toBeVisible();
+}
+
+/** Who the page says is working (S22_AC2): from E19 on the one who logged in, whatever agent the API is configured with. */
 async function expectWorkingAs(page: Page, name: string): Promise<void> {
   await expect(header(page).getByText(`Working as ${name}`, {exact: true})).toBeVisible();
 }

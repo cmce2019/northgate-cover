@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
+import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import { day } from '../quotes/quotes';
 import { answerOf, expectProblem, UNAVAILABLE_MESSAGE, type Answer } from './problem';
 import { logTests } from './own-copy-logs';
 import { answersOf } from './many-requests';
-import { CLIENT, DISCOVERY, expectDiscovery, login, OIDC, passwordsOf } from '../login/login';
+import { CLIENT, DISCOVERY, expectDiscovery, logIn, login, OIDC, passwordsOf, typeLogin, userName } from '../login/login';
+import { place, visitsOf, type Visits } from '../login/tokens';
 
 // These tests use up the request limit, and freeze and stop containers, so they start a copy that no other test uses.
 // Slot + 100 and + 200 belong to the tests of run.sh, and + 400 to the ones of the README. These files never run at the same time.
@@ -17,7 +18,8 @@ const LIMIT_PER_SECOND = 50;
 const BURST = 100;
 
 test.describe.configure({ mode: 'serial' });
-test.use({ baseURL: URL_OF_COPY });
+// Without a trace: the one of a failed test would have its tokens.
+test.use({ baseURL: URL_OF_COPY, trace: 'off' });
 
 function run(command: string, ...args: string[]): string {
   return execFileSync(command, args, {
@@ -314,6 +316,59 @@ test('E18_AC8 with Keycloak frozen the 503 has the standard format for addresses
   await expectHealthyAgain(keycloak);
 });
 
+/** The message with its link in 15 s, without anybody in the header, and the page stays where it is. */
+async function expectNoLogin(page: Page, visits: Visits, started: number): Promise<void> {
+  const main = page.getByRole('main');
+  await expect(main.getByRole('alert')).toHaveText(UNAVAILABLE_MESSAGE, { timeout: 20_000 });
+  await expect(main.getByRole('link', { name: 'Try again', exact: true })).toBeVisible();
+  expect((performance.now() - started) / 1000, 'seconds until the message').toBeLessThan(15);
+  await expect(page.getByRole('banner').getByText('Policies', { exact: true })).toBeVisible();
+  await expect(page.getByRole('banner')).not.toContainText(/Alba|Agent|Log out/);
+  await expect(page.getByText('Service: available')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(visits.asked, 'visits to the login server').toBe(0);
+}
+
+test('E19_AC6 with Keycloak frozen a page says it within 15 s, and Try again works after it', async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  await expectWorksAgain(30, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await logIn(page, URL_OF_COPY);
+  const keycloak = containersOf('keycloak');
+  await whileFrozen(keycloak, async () => {
+    const visits = visitsOf(page);
+    const started = performance.now();
+    await page.goto('/quotes?status=EXPIRED');
+    await expectNoLogin(page, visits, started);
+  });
+  await expectWorksAgain(30, async () => (await expectDiscovery(URL_OF_COPY), true));
+  // The session is still there: nothing is asked.
+  await page.getByRole('main').getByRole('link', { name: 'Try again', exact: true }).click();
+  await expect(page.getByRole('banner')).toContainText('Alba Marsh', { timeout: 15_000 });
+  await expect(page.getByText(UNAVAILABLE_MESSAGE)).toHaveCount(0);
+  await expectHealthyAgain(keycloak);
+});
+
+test('E19_AC6 with Keycloak stopped a page says it, and after a new start Try again asks for the login', async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  const keycloak = containersOf('keycloak');
+  run('docker', 'stop', ...keycloak);
+  try {
+    const visits = visitsOf(page);
+    const started = performance.now();
+    await page.goto('/policies?status=ACTIVE');
+    await expectNoLogin(page, visits, started);
+    expect(place(page).startsWith('/auth/'), 'the page is an address of the login server').toBe(false);
+  } finally {
+    run('docker', 'start', ...keycloak);
+  }
+  await expectWorksAgain(120, async () => (await expectDiscovery(URL_OF_COPY), true));
+  await expectHealthyAgain(keycloak);
+  await page.getByRole('main').getByRole('link', { name: 'Try again', exact: true }).click();
+  await expect(userName(page)).toBeVisible({ timeout: 15_000 });
+  await typeLogin(page, 'agent-a', (await passwordsOf(URL_OF_COPY))['agent-a']);
+  await expect(page.getByRole('banner')).toContainText('Alba Marsh', { timeout: 15_000 });
+});
+
 test('NFR2_AC6 with both API containers stopped the answer is a problem and the page says it', async ({
   page,
   request,
@@ -328,6 +383,7 @@ test('NFR2_AC6 with both API containers stopped the answer is a problem and the 
   expectProblem(answer, 503, 'SERVICE_UNAVAILABLE');
   expect(answer.headers['x-correlation-id']).not.toBe(sent);
 
+  await logIn(page, URL_OF_COPY);
   await page.goto('/');
   // The search and the state of the service at the bottom each say it.
   for (const part of ['main', 'contentinfo'] as const) {

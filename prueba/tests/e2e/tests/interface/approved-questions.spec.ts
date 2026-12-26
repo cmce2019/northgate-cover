@@ -1,4 +1,5 @@
-import {expect, test, type Locator, type Page} from '@playwright/test';
+import {expect, type Locator, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {CancelForm} from '../policies/cancellations';
 import {CHANGE_QUESTION, COMPUTER, doubleText, openView, TABLET} from './pages';
 import {openCancelPicture, openChangePicture, place, type Place} from './pictures';

@@ -1,4 +1,5 @@
-import {expect, test, type Locator, type Page} from '@playwright/test';
+import {expect, type Locator, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {day, expectDetails, json, loading, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA, shown} from './quotes';
 
 const QUOTE_URL = /\/quotes\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/;

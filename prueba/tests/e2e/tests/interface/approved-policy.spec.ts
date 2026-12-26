@@ -1,4 +1,5 @@
-import {expect, test} from '@playwright/test';
+import {expect} from '@playwright/test';
+import {test} from '../login/login';
 import {CANCELLED, CancelForm, openPage} from '../policies/cancellations';
 import {ENDORSED, issuePolicy} from '../policies/endorsements';
 import {MOVEMENT_COLUMNS, movementsTable, versionsTable} from '../policies/history';

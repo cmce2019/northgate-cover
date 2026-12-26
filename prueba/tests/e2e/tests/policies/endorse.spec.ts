@@ -1,5 +1,6 @@
-import {expect, test} from '@playwright/test';
+import {expect} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
+import {test} from '../login/login';
 import {day, problem, shown, titleStatus} from '../quotes/quotes';
 import {expectPolicy, POLICY, termEnd, UUID} from './policies';
 import {

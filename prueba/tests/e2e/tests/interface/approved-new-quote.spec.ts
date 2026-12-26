@@ -1,4 +1,5 @@
-import {expect, test, type Locator, type Page} from '@playwright/test';
+import {expect, type Locator, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {json, problem, QuoteForm, REFERENCE_DATA} from '../quotes/quotes';
 import {COMPUTER, NEW_QUOTE, openView, PHONE} from './pages';
 import {cardOf, look, markCards} from './theme';

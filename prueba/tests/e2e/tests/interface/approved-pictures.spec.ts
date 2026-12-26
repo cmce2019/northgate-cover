@@ -1,4 +1,5 @@
-import {expect, test, type Locator, type Page} from '@playwright/test';
+import {expect, type Locator, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {column, movementsTable, versionsTable} from '../policies/history';
 import {detail, titleName, titleStatus} from '../quotes/quotes';
 import {COMPUTER, dataRows, grid, PHONE, settled, type View} from './pages';

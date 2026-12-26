@@ -1,9 +1,10 @@
-import {expect, test, type Locator, type Page} from '@playwright/test';
+import {expect, type Locator, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {CANCEL_API, CANCEL_PREVIEW_API, CancelForm, CANCELLED} from '../policies/cancellations';
 import {ENDORSE_API, ENDORSE_PREVIEW_API, ENDORSED, POLICY_API, withETag} from '../policies/endorsements';
 import {POLICY} from '../policies/policies';
 import {problem} from '../quotes/quotes';
-import {doubleText, PHONE, settled} from './pages';
+import {doubleText, PHONE, SESSION_ENDED_TEXT, settled} from './pages';
 
 /*
  * What the agent sees after the answer to a change (S25): the element that gets the focus is whole in the window, wherever the page was
@@ -169,6 +170,11 @@ const OTHERS: Failure[] = [
   {name: '500', message: /^An unexpected error happened\. Reference: \w+$/, answer: problem(500, 'INTERNAL_ERROR')},
   {...UNAVAILABLE, name: 'no connection', answer: 'no connection'},
 ];
+/** The button can be part of the alert or next to it. */
+const SESSION_ENDED: Failure = {
+  name: 'UNAUTHENTICATED', message: new RegExp(`^\\s*${SESSION_ENDED_TEXT.replaceAll('.', '\\.')}\\s*(Log in again\\s*)?$`),
+  answer: problem(401, 'UNAUTHENTICATED'),
+};
 const KINDS: Kind[] = ['change', 'cancellation'];
 const other = (kind: Kind): Kind => (kind === 'change' ? 'cancellation' : 'change');
 
@@ -217,8 +223,10 @@ const REJECTIONS: {kind: Kind; text: 100 | 200; step: Step; failure: Failure}[] 
   }},
 ];
 
-for (const {kind, text, step, failure} of REJECTIONS) {
-  test(`S28_AC1 the alert is whole in the window after the ${step} of a ${kind} at ${text}% gets ${failure.name}`, async ({page}) => {
+const ENDED = KINDS.flatMap((kind) => (['preview', 'confirmation'] as const).map((step) => ({kind, text: 100 as const, step, failure: SESSION_ENDED})));
+
+for (const {kind, text, step, failure} of [...REJECTIONS, ...ENDED]) {
+  test(`${failure === SESSION_ENDED ? 'E19_AC5 ' : ''}S28_AC1 the alert is whole in the window after the ${step} of a ${kind} at ${text}% gets ${failure.name}`, async ({page}) => {
     const form = new CancelForm(page);
     const start = withTheButton(kind, text);
     await openFilled(form, start);

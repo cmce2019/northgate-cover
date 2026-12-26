@@ -1,4 +1,5 @@
-import {expect, test, type Page} from '@playwright/test';
+import {expect, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {MOVEMENT_COLUMNS, AUDIT_COLUMNS, movementsTable, VERSION_COLUMNS, versionsTable} from '../policies/history';
 import {COMPUTER, doubleText, openView, PHONE, POLICY_SCHEDULED, settled, TABLET} from './pages';
 

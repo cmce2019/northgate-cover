@@ -1,9 +1,10 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {expect, test, type Page} from '@playwright/test';
+import {expect, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {
   doubleText, grid, LIST_OF_QUOTES, LISTS, NEW_QUOTE_WITH_ERRORS, openList, openPolicyWith, openQuoteWith, openView,
-  phoneColumns, POLICY_WITH_HISTORY, SEARCH, settled, VIEWS,
+  phoneColumns, POLICY_WITH_HISTORY, SEARCH, SESSION_ENDED, settled, VIEWS,
 } from './pages';
 
 const FRONTEND = join(__dirname, '../../../../src/frontend');
@@ -29,8 +30,8 @@ test('S18_AC6 no page asks another address or writes in the console', async ({pa
     }
   });
 
-  // The browser itself writes about an answer 400, so the errors of a form cannot be here.
-  for (const view of VIEWS.filter((one) => one !== NEW_QUOTE_WITH_ERRORS)) {
+  // The browser itself writes about an answer 400 or 401, so the errors of a form and the end of a session cannot be here.
+  for (const view of VIEWS.filter((one) => ![NEW_QUOTE_WITH_ERRORS, SESSION_ENDED].includes(one))) {
     await test.step(view.name, async () => {
       await page.unrouteAll({behavior: 'wait'});
       await openView(page, view);
@@ -103,7 +104,8 @@ for (const list of LISTS) {
 test('S18_AC6 the pages and styles name no other address, also for a font that is not in use yet', async ({page}) => {
   const texts: Promise<{url: string; text: string}>[] = [];
   page.on('response', (response) => {
-    if (['document', 'stylesheet'].includes(response.request().resourceType())) {
+    // A redirect of the login has no body.
+    if (['document', 'stylesheet'].includes(response.request().resourceType()) && response.status() < 300) {
       texts.push(response.text().then((text) => ({url: response.url(), text})));
     }
   });
