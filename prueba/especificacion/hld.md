@@ -299,6 +299,7 @@ use the `domain` of a module. `quoting` and `policy` each declare it with the sa
 - **E18** adds Keycloak behind Nginx, with two demo agents. **E19** makes the page log in and send the token. **E04** makes the API verify it. Each one leaves `main` working.
 - The issuer is the address of the browser, `http://localhost:<port>/auth/realms/northgate`. The API gets the public keys inside Docker, so it uses two addresses.
 - An agent is the `sub` of the token, a fixed UUID in the realm. Rows with an ID that is not a UUID are from before the login (A28).
+- Nginx lets through only the exact addresses of Keycloak that a login needs, and the clients that Keycloak adds itself are off (E18). The API checks the audience as a second line (E04).
 - The passwords of the demo agents are random for each copy, in the same file as the ones of the database. `./run.sh agents` shows them.
 - Java tests sign their own tokens and start no Keycloak. Browser tests use the one of their copy.
 
@@ -525,6 +526,7 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 |---|---|
 | From E18 a copy uses about 1 GB in place of 600 MB, and `./verify.sh` has up to 3 at once, 2,950 MiB. So with 8 GB for Docker only one story is verified at a time. When Keycloak restarts, everybody logs in again | It keeps no data and needs no other database (E18) |
 | From E18 only the address `http://localhost:<port>` works, not `127.0.0.1` | Tokens name their address. `./run.sh` prints the right one |
+| From E18 anybody who reaches the port can block the login of an agent with wrong passwords, for 1 minute and up to 15 if they go on | It is the price of the protection against guessed passwords. Open sessions go on, and it ends by itself (E18) |
 | When a change of a policy may not have been saved, the question opens again with the error. After it is closed, the same error on the page can be above the window (S28) | The agent has just read it in the question, and the page must stay at its place (S23) |
 | Endorsements above the review thresholds are not reviewed | R07 covers quotes. Declared in the README |
 | No verified author until E04 | Authentication is out of scope. Priority set in `decisions.md` |
