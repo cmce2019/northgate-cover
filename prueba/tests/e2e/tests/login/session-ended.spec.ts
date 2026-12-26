@@ -184,7 +184,8 @@ const NOT_AN_END: Record<string, (route: Route) => Promise<void>> = {
   '503': (route) => route.fulfill(problem(503, 'SERVICE_UNAVAILABLE')), 'no answer': (route) => route.abort('connectionrefused'),
 };
 for (const [name, answer] of Object.entries(NOT_AN_END)) {
-  test(`E19_AC5 S23_AC8 a renewal with ${name} at the confirmation is not the end of the session: the question opens again`, async ({page}) => {
+  // Its last renewal is a real one.
+  testWithOwnSession(`E19_AC5 S23_AC8 a renewal with ${name} at the confirmation is not the end of the session: the question opens again`, async ({page}) => {
     const work = await Work.on(page);
     const form = new CancelForm(page);
     await form.openMocked(() => withETag(POLICY, '"0"'));
