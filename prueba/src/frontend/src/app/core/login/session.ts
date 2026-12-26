@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import {
+  DestroyRef,
   type EnvironmentProviders,
   inject,
   Injectable,
@@ -57,6 +58,11 @@ export class SessionStorageWithoutTokens extends OAuthStorage {
       this.memory.delete(key);
     }
   }
+
+  /** Empties the memory. What a login that is starting needs stays. */
+  forget(): void {
+    this.memory.clear();
+  }
 }
 
 /** The time of the server: the clock of the computer can be wrong by years, and the tokens have times. */
@@ -97,6 +103,8 @@ export class Session {
   private readonly http = inject(HttpClient);
   private readonly library = inject(OAuthService);
   private readonly time = inject(ServerTime);
+  private readonly storage = inject(OAuthStorage) as SessionStorageWithoutTokens;
+  private readonly destroyed = inject(DestroyRef);
 
   private readonly agent = signal<string | null>(null);
   private readonly failure = signal<ApiError | null>(null);
@@ -106,10 +114,12 @@ export class Session {
   readonly error = this.failure.asReadonly();
 
   private over = false;
+  private left = false;
   private renewal: Promise<string> | null = null;
 
   /** Before the router, which would see the code in the address. It never ends when the browser leaves for the login. */
   async start(): Promise<void> {
+    this.endWhenThePageIsLeft();
     // Before the library changes the address.
     const current = location.pathname + location.search;
     const query = new URLSearchParams(location.search);
@@ -161,6 +171,36 @@ export class Session {
     this.library.logOut();
   }
 
+  /**
+   * The browser can keep a page that was left, with its memory, and show it again with Back: after a logout too. Such a
+   * page shows and sends nothing, and starts again to ask who is logged in.
+   */
+  private endWhenThePageIsLeft(): void {
+    const listeners = new AbortController();
+    this.destroyed.onDestroy(() => listeners.abort());
+    const { signal: untilDestroyed } = listeners;
+    addEventListener(
+      'pagehide',
+      () => {
+        this.over = true;
+        this.left = true;
+        this.storage.forget();
+        // Also until the new start answers, which is long with a slow server.
+        document.documentElement.hidden = true;
+      },
+      { signal: untilDestroyed },
+    );
+    addEventListener(
+      'pageshow',
+      (event) => {
+        if (event.persisted) {
+          location.reload();
+        }
+      },
+      { signal: untilDestroyed },
+    );
+  }
+
   private async logIn(answer: boolean): Promise<boolean> {
     const settings = await firstValueFrom(
       this.http.get<LoginSettings>('/login.json', { observe: 'response' }),
@@ -183,6 +223,10 @@ export class Session {
       const error = toApiError(failure);
       // Refused. After any other failure the session may still exist.
       throw error.status === 400 || error.status === 401 ? this.ended() : error;
+    }
+    // The library has stored the new tokens, also for a page that was left in the meantime.
+    if (this.left) {
+      this.storage.forget();
     }
     if (this.over) {
       throw this.ended();

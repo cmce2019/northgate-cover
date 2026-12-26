@@ -1,7 +1,7 @@
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { OAuthService } from 'angular-oauth2-oidc';
+import { OAuthService, OAuthStorage } from 'angular-oauth2-oidc';
 import { ServerTime, Session, SessionStorageWithoutTokens, wantedAddress } from './session';
 
 const SETTINGS = { issuer: '/auth/realms/northgate', clientId: 'northgate-web', scope: 'openid' };
@@ -43,13 +43,18 @@ describe('Session', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         ServerTime,
+        { provide: OAuthStorage, useClass: SessionStorageWithoutTokens },
         { provide: OAuthService, useValue: library },
       ],
     });
     session = TestBed.inject(Session);
   });
 
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.documentElement.hidden = false;
+  });
 
   const address = () => location.pathname + location.search;
 
@@ -239,6 +244,60 @@ describe('Session', () => {
       session.ended();
 
       await expect(waiting).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    });
+
+    const pageEvent = (type: string, persisted: boolean) =>
+      dispatchEvent(new PageTransitionEvent(type, { persisted }));
+
+    it('E19_AC4_ends_the_session_of_a_page_that_is_left_and_hides_it', async () => {
+      const storage = TestBed.inject(OAuthStorage);
+      storage.setItem('access_token', 'access-1');
+      storage.setItem('nonce', 'kept');
+      storage.setItem('PKCE_verifier', 'kept');
+      library.expires = now() + 300_000;
+
+      pageEvent('pagehide', true);
+
+      expect(document.documentElement.hidden).toBe(true);
+      expect(storage.getItem('access_token')).toBeNull();
+      expect(sessionStorage.getItem('nonce')).toBe('kept');
+      expect(sessionStorage.getItem('PKCE_verifier')).toBe('kept');
+      await expect(session.token()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+      expect(library.refreshToken).not.toHaveBeenCalled();
+      sessionStorage.clear();
+    });
+
+    it('E19_AC4_gives_no_token_of_a_renewal_that_runs_while_the_page_is_left', async () => {
+      const storage = TestBed.inject(OAuthStorage);
+      let answer: () => void = () => undefined;
+      library.refreshToken.mockImplementation(
+        () =>
+          new Promise((done) => {
+            answer = () => {
+              storage.setItem('access_token', 'access-2');
+              done({ access_token: 'access-2' });
+            };
+          }),
+      );
+      const waiting = session.token();
+
+      pageEvent('pagehide', false);
+      answer();
+
+      await expect(waiting).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+      expect(storage.getItem('access_token')).toBeNull();
+    });
+
+    it.each([
+      [true, 1],
+      [false, 0],
+    ])('E19_AC4_with_persisted_%s_loads_the_page_%i_times', (persisted, loads) => {
+      const reload = vi.fn();
+      vi.stubGlobal('location', { reload });
+
+      pageEvent('pageshow', persisted);
+
+      expect(reload).toHaveBeenCalledTimes(loads);
     });
 
     it('E19_AC4_logs_out_with_the_library', () => {
