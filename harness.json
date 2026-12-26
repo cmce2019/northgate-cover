@@ -14,5 +14,5 @@
   },
   "copy": [],
   "prove_when_changed": ["verify.sh", "prueba/tests/evals/", "prueba/tests/backend/architecture/", "prueba/src/backend/pom.xml"],
-  "limits": {"developers": 2, "ahead": 12, "attempts": 3, "turns": 150, "command_minutes": 30}
+  "limits": {"developers": 4, "ahead": 12, "attempts": 3, "turns": 150, "command_minutes": 30}
 }
