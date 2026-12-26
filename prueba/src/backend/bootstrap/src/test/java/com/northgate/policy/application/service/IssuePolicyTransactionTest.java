@@ -10,12 +10,14 @@ import com.northgate.quoting.domain.model.QuoteRequest;
 import com.northgate.quoting.domain.model.QuoteStatus;
 import com.northgate.rating.api.BusinessType;
 import com.northgate.shared.Money;
+import com.northgate.support.LoggedInAgent;
 import com.northgate.support.PostgresContainers;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -25,6 +27,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(classes = NorthgateApplication.class, webEnvironment = WebEnvironment.MOCK)
+@ExtendWith(LoggedInAgent.class)
 class IssuePolicyTransactionTest {
 
     private static final PostgreSQLContainer DATABASE = PostgresContainers.create();

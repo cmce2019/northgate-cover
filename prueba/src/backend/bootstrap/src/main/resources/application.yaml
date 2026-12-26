@@ -69,10 +69,6 @@ northgate:
     # Saves at once. Fewer than the connections, so reads always have some.
     saves: 5
     save-seconds: 2
-  # The agent until there is a login.
-  agent:
-    id: ${NORTHGATE_AGENT_ID:agent-a}
-    name: ${NORTHGATE_AGENT_NAME:Agent A}
 
 logging:
   level:

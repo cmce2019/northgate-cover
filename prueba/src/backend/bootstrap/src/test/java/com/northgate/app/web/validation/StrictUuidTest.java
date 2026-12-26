@@ -11,6 +11,7 @@ import com.northgate.quoting.application.service.CreateQuote;
 import com.northgate.quoting.domain.model.QuoteRequest;
 import com.northgate.rating.api.BusinessType;
 import com.northgate.shared.Money;
+import com.northgate.support.LoggedInAgent;
 import com.northgate.support.PostgresContainers;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -19,6 +20,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +38,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** A UUID of a request has one form only: {@code UUID.fromString} and Jackson read many more. */
 @SpringBootTest(classes = NorthgateApplication.class, webEnvironment = WebEnvironment.MOCK)
+@ExtendWith(LoggedInAgent.class)
 class StrictUuidTest {
 
     private static final PostgreSQLContainer DATABASE = PostgresContainers.create();
