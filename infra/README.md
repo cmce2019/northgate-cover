@@ -1,34 +1,30 @@
 # Azure environment of the backend
 
 - Terraform for [ADR-009](../prueba/especificacion/adr/009-container-apps.md): `bootstrap/` keeps the state, `container-apps/` runs the backend. **Nothing here has been applied to Azure yet.**
-- `./infra/check.sh` checks both folders with only Docker (with buildx): no Terraform, no Azure account. `./verify.sh` runs it.
 - It costs money while it exists, and the migrations of today do not run there: see "Risks".
+- `./infra/check.sh` checks both folders with only Docker (with buildx), without an Azure account. `./verify.sh` runs it.
 
 ## Resources
 
-| `bootstrap/` | What it is |
+| Resource | What it is |
 |---|---|
-| Resource group `northgate-state` | Stays when the rest is deleted |
-| Storage account `stnorthgate<8 characters>` | No anonymous access, no shared key, only Entra ID, keeps the versions of each file |
+| `bootstrap/`: group `northgate-state` | Stays when the rest is deleted |
+| Storage account `stnorthgate<8>` | No anonymous access or shared key, only Entra ID, keeps file versions |
 | Container `tfstate` | The state of `container-apps/` |
-
-| `container-apps/` | What it is |
-|---|---|
-| Resource group `northgate-container-apps` | Holds everything below, except the budget |
-| Budget `northgate-container-apps` | On the subscription, for both resource groups of the environment. Warns at 50%, 80% and 100% of what was really spent in the month. It stops nothing |
-| Virtual network with two subnets | One for Container Apps (`/27`), one for the database (`/28`) |
-| Private DNS zone and its link | The name of the database inside the network |
-| PostgreSQL Flexible Server 18 | `B_Standard_B1ms`, 32 GB, no public access, `pg_trgm` allowed |
+| `container-apps/`: group `northgate-container-apps` | Holds all below, except the budget |
+| Budget `northgate-container-apps` | On the subscription. Warns at 50%, 80% and 100% of the month's real spend |
+| Virtual network, two subnets | Container Apps (`/27`) and database (`/28`) |
+| Private DNS zone and link | The database's name inside the network |
+| PostgreSQL Flexible Server 18 `psql-northgate-<8>` | `B_Standard_B1ms`, 32 GB, no public access, `pg_trgm` allowed |
 | Database `northgate` | The tables, which the migrations create |
-| Key Vault and two secrets | The passwords of the owner and of the backend |
-| Two managed identities | Backend and migrations, each reading only its secrets |
-| Role assignments | The secrets of each identity, and `Key Vault Secrets Officer` for who applies |
-| Log Analytics | Logs, 30 days, at most 0.5 GB per day |
+| Key Vault `kv-northgate-<8>`, two secrets | The passwords of the owner and of the backend |
+| Two managed identities and their roles | Backend and migrations, each reading only its secrets |
+| Log Analytics `northgate-<8>` | Logs, 30 days, at most 0.5 GB a day |
 | Container Apps environment | Profile `Consumption` |
 | Container app `northgate-api` | 1 to 2 instances, HTTPS only, only the allowed addresses |
 | Job `northgate-migrations` | A person starts it |
 
-Azure also creates the group `northgate-container-apps-platform` for the environment, with a load balancer and public addresses that it bills. Do not change it.
+In `container-apps/`, the `<8>` characters are new in every creation. Azure adds the group `northgate-container-apps-platform`, with a load balancer and public addresses that it bills. Do not change it.
 
 ## Variables of `container-apps/`
 
@@ -36,9 +32,8 @@ Azure also creates the group `northgate-container-apps-platform` for the environ
 |---|---|---|
 | `subscription_id` | none | Also the only variable of `bootstrap/` without a default |
 | `image` | none | Image of the backend with its digest, `<repository>@sha256:<digest>`. It must be `linux/amd64` and downloadable without a login |
-| `login_issuer` | none | Issuer of the login. The backend does not get it yet (E13) |
-| `login_audience` | none | Audience of the login. The backend does not get it yet (E13) |
-| `monthly_budget` | none | At least 1, the smallest budget that Azure accepts, in the currency of the subscription |
+| `login_issuer`, `login_audience` | none | Issuer and audience of the login. The backend does not get them yet (E13) |
+| `monthly_budget` | none | At least 1, in the currency of the subscription |
 | `budget_email` | none | Who the budget warns |
 | `allowed_addresses` | none | IPv4 ranges, at most `/24` each. One address is a `/32`, such as `192.0.2.7/32` |
 | `location` | `spaincentral` | Region, in both folders |
@@ -47,11 +42,11 @@ Azure also creates the group `northgate-container-apps-platform` for the environ
 
 - Terraform 1.17.3 and the Azure CLI.
 - The role `Owner` on the subscription, or `Contributor` with `User Access Administrator`: it creates role assignments.
-- The login, on the subscription that `subscription_id` names, because the `az` commands below use it:
+- A login on the subscription of `subscription_id`:
 
   ```sh
   az login
-  az account set --subscription '<your subscription>'
+  az account set --subscription '<subscription ID>'
   ```
 
 - The resource providers, registered once. If Azure asks for another one, register it too.
@@ -69,35 +64,39 @@ Azure also creates the group `northgate-container-apps-platform` for the environ
   az postgres flexible-server list-skus --location spaincentral --output json
   ```
 
-  The table of regions of Azure has no mark for Burstable in Spain Central, but it names only a newer series, so it does not decide. If `Standard_B1ms` is missing, find a region that has it with the same command (West Europe has the mark) and write `location = "<region>"` in the `terraform.tfvars` of step 3 of "Prepare". If it only fails while creating: `terraform destroy`, change `location`, start again. The state can stay in its region.
+  Azure's table of regions, which names only a newer series, does not decide. If it is missing, find a region with it (West Europe has the mark) and set `location` in `terraform.tfvars`. If only creating fails: `terraform destroy`, change `location`, create again. The state stays where it is.
 
 Git ignores `*.tfvars`, plans, states and `.terraform/`. Keep your values only there.
 
 ## Prepare
 
-The commands start at the root of the repository. Keep the same terminal.
+The commands start at the root of the repository. A second person does all of this except step 1, with the `terraform.tfvars` values of the first one.
 
-1. The storage of the state, once. Its own state is the file `bootstrap/terraform.tfstate`: keep it.
+1. The storage of the state, once. Its local state is not needed again: the storage's name comes from Azure.
 
    ```sh
    cd infra/bootstrap
    terraform init
-   terraform apply -var 'subscription_id=<your subscription>'
+   terraform apply -var 'subscription_id=<subscription ID>'
    ```
 
-2. Permission to read and write the state. It takes some minutes to work.
+   After an error or a stop, apply again. If it says `already exists` or `cannot be destroyed` and the group `northgate-container-apps` exists, the storage is there: go on. Without that group: `az group delete --name northgate-state`, delete `terraform.tfstate` here, start again.
+
+2. Two permissions for you, which can take 10 minutes to work. "Already exists" is fine here.
 
    ```sh
-   account=$(terraform output -raw storage_account_name)
-   az role assignment create --role 'Storage Blob Data Contributor' \
-     --assignee "$(az ad signed-in-user show --query id --output tsv)" \
+   account=$(az storage account list --resource-group northgate-state --query '[0].name' --output tsv)
+   me=$(az ad signed-in-user show --query id --output tsv)
+   az role assignment create --role 'Storage Blob Data Contributor' --assignee "$me" \
      --scope "$(az storage account show --resource-group northgate-state --name "$account" --query id --output tsv)"
+   az role assignment create --role 'Key Vault Secrets Officer' --assignee "$me" \
+     --scope '/subscriptions/<subscription ID>'
    ```
 
-3. Write the variables without a default in the new file `infra/container-apps/terraform.tfvars`, with your values:
+3. Write your values in the new file `infra/container-apps/terraform.tfvars`:
 
    ```hcl
-   subscription_id   = "<your subscription>"
+   subscription_id   = "<subscription ID>"
    image             = "<repository>@sha256:<digest>"
    login_issuer      = "https://login.example.com/issuer"
    login_audience    = "northgate-api"
@@ -106,11 +105,12 @@ The commands start at the root of the repository. Keep the same terminal.
    allowed_addresses = ["192.0.2.7/32"] # your public address, followed by /32
    ```
 
-4. Connect `container-apps/` to the state. If you opened another terminal, set `account` again first, in `infra/bootstrap`, with the first command of step 2. A `403` here means that the permission does not work yet: wait and run `init` again.
+4. Connect `container-apps/` to the state. On a `403`, the permission does not work yet: wait and repeat.
 
    ```sh
-   cd ../container-apps
-   terraform init \
+   cd "$(git rev-parse --show-toplevel)/infra/container-apps"
+   account=$(az storage account list --resource-group northgate-state --query '[0].name' --output tsv)
+   terraform init -reconfigure \
      -backend-config=resource_group_name=northgate-state \
      -backend-config="storage_account_name=$account" \
      -backend-config=container_name=tfstate \
@@ -118,18 +118,16 @@ The commands start at the root of the repository. Keep the same terminal.
      -backend-config=use_azuread_auth=true
    ```
 
-## Create
+## Create, change, go on after an error
 
-Three steps, in `infra/container-apps`. The backend needs the tables, so it comes after the migrations. **With the migrations of today, step 2 ends in `Failed`:** see "Risks".
+Always the same three steps, in `infra/container-apps`, from the first one. **With the migrations of today, step 2 ends in `Failed`:** see "Risks".
 
-1. The budget and all that the migrations need.
+1. The budget, all that the migrations need, and new passwords. The warnings about `-target` are expected. Read each plan before its apply.
 
    ```sh
-   terraform plan -target=azurerm_consumption_budget_subscription.monthly -target=azurerm_container_app_job.migrations -out migrations.tfplan
+   terraform plan -replace=terraform_data.passwords -target=azurerm_consumption_budget_subscription.monthly -target=azurerm_container_app_job.migrations -out migrations.tfplan
    terraform apply migrations.tfplan
    ```
-
-   Terraform warns that `-target` is not for routine use. Here it is expected, and step 3 has no target.
 
 2. The migrations. The first command prints the name of the execution that it starts. Repeat the second one until that execution says `Succeeded`.
 
@@ -138,13 +136,13 @@ Three steps, in `infra/container-apps`. The backend needs the tables, so it come
    az containerapp job execution list --name northgate-migrations --resource-group northgate-container-apps --output table
    ```
 
-   `Failed`: do not go on. The reason is in the logs:
+   `Failed`: do not go on. Correct the reason, which is in the logs, and start again from step 1:
 
    ```sh
    az containerapp job logs show --name northgate-migrations --resource-group northgate-container-apps --container migrations
    ```
 
-   This command is in preview and installs the extension `containerapp`. If it finds no replica any more, look in the Log Analytics workspace `northgate`, table `ContainerAppConsoleLogs_CL`. Correct the reason and start the job again. Just after step 1 the permissions on the secrets may not work yet: wait some minutes.
+   It is in preview and installs the extension `containerapp`. If it finds no replica any more, look in Log Analytics, table `ContainerAppConsoleLogs_CL`.
 
 3. The backend.
 
@@ -153,30 +151,51 @@ Three steps, in `infra/container-apps`. The backend needs the tables, so it come
    terraform apply northgate.tfplan
    ```
 
-**After any error, plan again and apply the new plan,** in step 1 with its two `-target`. A saved plan works once: `Saved plan is stale`. This is also so for the `403` of Key Vault. If the backend failed, the next plan replaces it, and it has no data. If only the budget fails, go on: see "Cost".
+One person at a time (if two did, one repeats the three steps), without a long pause: from step 2 the backend can fail until step 3 has worked, also for a new image or address.
 
-## Change the image or the passwords
+**The rule:**
 
-| Change | What to do |
-|---|---|
-| A new image with a migration | Put it in `image` in `terraform.tfvars`, then steps 1 to 3 of "Create" |
-| A new image without a migration | Put it in `image`, then only step 3 |
-| New passwords | Raise `password_version` in `container-apps/secrets.tf`, then steps 1 to 3 |
+1. To create, to change a value or the image, for new passwords, and after anything here that ended with an error or that somebody stopped: **the three steps, from step 1.** If the error names something of yours (a value, the login, the region, a permission that needs 10 minutes), correct or wait first.
+2. If the error says `already exists`, or the same one comes back, or the state is lost: **"Start from zero".**
 
-Between steps 1 and 3 of new passwords the backend can fail for some minutes. Step 3 starts it with the new ones: nothing to restart.
+Three notes:
+
+- `Error acquiring the state lock`: somebody is working, so wait. If nobody is, a run was cut off: `terraform force-unlock <ID>`, with the ID of the error, then the rule.
+- If the budget is the only error of step 1 or 3, go on: see "Cost".
+- `location` and `subscription_id`: first "Delete" with the old value, then change it, then create (another subscription: from "What a person needs").
 
 ## See
 
-In `infra/container-apps`:
+In `infra/container-apps`. `curl` works only from an allowed address, and the budget is in Cost Management, under Budgets.
 
 ```sh
-terraform output api_url
 curl "$(terraform output -raw api_url)/api/v1/health"
-az containerapp job execution list --name northgate-migrations --resource-group northgate-container-apps --output table
 az containerapp logs show --name northgate-api --resource-group northgate-container-apps
 ```
 
-`curl` works only from an allowed address. The logs stay in the Log Analytics workspace `northgate`. The budget is in Cost Management of the subscription, under Budgets.
+## Delete
+
+`terraform destroy`, in `infra/container-apps`. After an error, repeat it. If the error comes back: "Start from zero".
+
+**What stays:** the group `northgate-state`, the registered providers, your two permissions, perhaps Azure's free group `NetworkWatcherRG`, and costs and emails up to two days later. To delete the state too, when nothing else exists: `az group delete --name northgate-state`.
+
+## Start from zero
+
+Deletes the environment without Terraform, **and the policies with it**, from any folder, signed in as in "What a person needs". "Not found" is fine; after another error, run the same command again.
+
+```sh
+account=$(az storage account list --resource-group northgate-state --query '[0].name' --output tsv)
+az group delete --name northgate-container-apps
+az consumption budget delete --budget-name northgate-container-apps
+az storage blob delete --account-name "$account" --container-name tfstate --name container-apps.tfstate --auth-mode login
+az group exists --name northgate-container-apps-platform
+```
+
+- Without the group `northgate-state` there is no state: skip the `blob delete`.
+- If the `blob delete` reports a lease, a run was cut off. If nobody is working: `az storage blob lease break --account-name "$account" --container-name tfstate --blob-name container-apps.tfstate --auth-mode login`, then delete again.
+- The last command must say `false` before you create again. If it stays `true`, ask Azure.
+
+Azure keeps the old Key Vault (with the old passwords) for 7 days and the logs for 14. New names avoid them.
 
 ## Cost
 
@@ -192,36 +211,16 @@ Public prices of Spain Central in USD on 2026-12-26 (`prices.azure.com`), 730 ho
 
 A second instance that works all month adds up to 55, and logs at their daily limit up to 30. Key Vault, the state and the jobs cost cents.
 
-**The budget** is at least 1, in the currency of the subscription. It works with a free trial. It counts what was used also while the credit pays for it, but not free quantities, so it can warn although nobody pays. Azure may refuse it in the first 48 hours of a subscription: two of its pages say different things. The rest is created anyway: plan again later, and until then there is no warning. An egress address that Azure would bill without a resource group is not counted: compare the budget with the cost of the subscription after a day.
-
-## Delete
-
-```sh
-cd infra/container-apps
-terraform destroy
-```
-
-**What stays:** the group `northgate-state` with the storage, the registered providers, perhaps the group `NetworkWatcherRG`, which Azure creates by itself with a network and which costs nothing, and costs and emails that arrive up to two days later.
-
-**If the state was lost,** delete the group and the budget by hand, and check that `northgate-container-apps-platform` is gone too:
-
-```sh
-az group delete --name northgate-container-apps
-az consumption budget delete --budget-name northgate-container-apps
-```
-
-To delete the state too, when nothing else exists: `az group delete --name northgate-state`. `terraform destroy` in `bootstrap/` refuses it (`prevent_destroy`).
+**The budget** is at least 1, in the subscription's currency. It works with a free trial and counts what the credit pays, not free quantities, so it can warn although nobody pays. Azure may refuse it in a subscription's first 48 hours: go on, and repeat the three steps later. Step 3 ends with that error too, after creating the backend. An egress address billed without a resource group is not counted: compare with the subscription's cost after a day.
 
 ## Risks
 
-Only a person can see them, in Azure.
+Only Azure can show these. Errors were tried without Azure or read in the provider's source. Container Apps, Log Analytics and `bootstrap/` only ran with simulated providers.
 
-- **The migrations of today do not run there.** `beforeMigrate.sql` changes `SUPERUSER`, `REPLICATION` and `BYPASSRLS` of `northgate_app`, which only a superuser may do, and the administrator of Azure is none (`permission denied to alter role`). E13 corrects it.
-- Permissions in Key Vault take some minutes. An `apply` can end with a `403`: plan again and apply, which is safe.
-- Who applies has `Key Vault Secrets Officer`, so that person can read both passwords.
-- The state has the key of Log Analytics, which the provider exports. It is no password of the database, and the state is private.
-- `sslmode=verify-full` may not work with a private network, depending on the DNS. If the name does not match, the backend does not start. Do not lower it to `require`: decide again.
-- Key Vault can be reached from the internet, but only with an identity that has the role. It is not confirmed that Container Apps can pass its firewall, so it has none.
-- The budget only warns, up to two days late. It is not confirmed that Azure accepts a filter with a group that does not exist yet: if it refuses, a second plan creates it.
-- `Standard_B1ms` in the region, and the real cost of the first day in both groups.
-- The resources of Container Apps, Log Analytics and `bootstrap/` were only tried with simulated providers: their arguments come from the documentation of the provider.
+- **The migrations of today fail there.** `beforeMigrate.sql` changes `SUPERUSER`, `REPLICATION` and `BYPASSRLS` of `northgate_app`, which Azure's administrator may not (`permission denied to alter role`). E13 corrects it.
+- With `Key Vault Secrets Officer` on the subscription, a person can read the secrets of every Key Vault there that uses roles.
+- The private state has the key of Log Analytics, which the provider exports. It has no password of the database.
+- `sslmode=verify-full` may fail with a private network, depending on the DNS, and then the backend does not start. Do not lower it to `require`: decide again.
+- Key Vault has no firewall, because Container Apps may not pass it. Only an identity with a role reads it.
+- Azure may refuse a budget filter with a group that does not exist yet.
+- `Standard_B1ms` in the region, and the first day's real cost in both groups.
