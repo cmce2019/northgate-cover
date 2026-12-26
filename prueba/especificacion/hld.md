@@ -333,7 +333,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `./verify.sh frontend` | Generated types are current, format (E12), lint, production build, unit tests |
 | `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application |
 | `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
-| `deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. Only a person uses it. The tests use the same command with the cluster `northgate` |
+| `deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. It runs what the branch `deployed/prod` says. Only a person uses it. The tests use the same command with the cluster `northgate` |
 | `NORTHGATE_IMAGES=<folder> ./verify.sh`, from E08 | Also leaves the three images that the browser tests used, if every check passed. For CI |
 | `infra/check.sh`, from E20 | Format, `validate` and tests of Terraform with simulated providers, in Docker |
 | `infra/aks.sh`, from E10 | `check`, `create`, `stop`, `start` and `delete` of the AKS cluster. Only a person uses it |
@@ -512,15 +512,17 @@ start page, layout and routes, and some files of S05 and S07, so it waits for bo
 
 ## Environments and releases
 
-A developer works with Compose. Development and production are two local `kind` clusters that only Argo CD changes: development follows `main`, production follows the branch `release` ([ADR-007](adr/007-gitops.md), E09, E22, E23).
+A developer works with Compose. Development and production are two local `kind` clusters that only Argo CD changes: development runs what CI published from `main`, production what CI published from the branch `release` ([ADR-007](adr/007-gitops.md), E08, E09, E22, E23).
 
 ```mermaid
 flowchart LR
-  PR[Merge to main] --> CI[GitHub Actions<br/>verify.sh]
-  CI -->|the tested images| REG[(Registry ghcr.io)]
-  CI -->|the new digests| DEVGIT[deploy/overlays/dev<br/>for main]
-  CI --> REL[Pull request<br/>files of main and digests]
-  REL -->|a person merges it| GIT[deploy/overlays/prod<br/>in release]
+  PR[Push to main] --> CI[GitHub Actions<br/>verify.sh]
+  CI -->|images main-sha| REG[(Registry ghcr.io)]
+  CI -->|digests| DEVGIT[Branch deployed/dev]
+  PR -->|a person merges<br/>main into release| REL[Push to release]
+  REL --> CIR[GitHub Actions<br/>verify.sh]
+  CIR -->|images release-sha| REG
+  CIR -->|digests| GIT[Branch deployed/prod]
   subgraph dev [Mac: cluster northgate-dev]
     ARGOD[Argo CD] --> APPD[Nginx, backend, PostgreSQL, Keycloak]
   end
@@ -533,7 +535,13 @@ flowchart LR
   APP -.->|pulls| REG
 ```
 
-How a release and a rollback work, and every case that was thought of, is in E09. Nothing is built from `release`: the workflow of E05 leaves it out, and only the job `publish` of a push to `main` can write images (E08).
+| Branch | Who writes | What it says |
+|---|---|---|
+| `main` | Pull requests | What is finished |
+| `release` | Only merges of `main`, approved by a person | What may run in production |
+| `deployed/dev`, `deployed/prod` | CI, and a person for a rollback | What runs: the folder `deploy/` of one commit, with the digests of its images |
+
+CI runs all checks for `main` and for `release` (E05), and publishes from each one the images that it tested there (E08). Nothing is built from `deployed/*`. How a release and a rollback work, and every case that was thought of, is in E09.
 
 Agents work only in the cluster `northgate`, never in `northgate-dev` or `northgate-prod`, and never push. A person creates the repository and confirms the first run.
 
@@ -578,8 +586,9 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
 | Two Docker machines on one Mac use the same range of random ports, 32768 to 60999. If both give the same port, a Java test can reach the container of another story | Not seen yet. The slot keeps the fixed ports apart. It ends if one machine gets another range (`net.ipv4.ip_local_port_range`), which a person decides |
 | In a cluster, a request whose first line or `Host` Nginx cannot read, or with a header that is too long before `Host`, gets HTML and not the error format | No browser sends one (E06) |
-| If a rollback happens while a release is proposed, merging that proposal mixes both | The first step of a rollback closes it, and `release` asks for branches that are up to date (E09) |
-| A commit whose run in CI failed is not published by the next one if that changes no code | Its run can be repeated for 30 days (E08) |
+| If a rollback happens while a run of `release` is not finished, that run puts its version in production when it ends | The first step of a rollback is to cancel it. `deployed/prod` shows it (E09) |
+| The images of production are built again from `release`, so those same ones never ran in development | They pass all checks in `release`, and their code ran in development. Decided by the person who delivers (ADR-007) |
+| Whoever may write in the repository can write in `deployed/prod` | One person can. The history shows it (ADR-007) |
 | Nobody runs the tests with a cluster in CI until E09 | `./verify.sh` shows them as skipped. The harness runs them for each story that changes `deploy/` |
 | With a wide font of the system, such as DejaVu Sans on Linux, a premium such as €2,000,000.00 breaks into two lines on a phone, and part of the state of a version is outside the table until it is scrolled | Nothing is lost. Phones have narrower fonts: Roboto and San Francisco are fine. An own font would end it, for about 100 kB more (E05) |
 | Nginx holds about 4,000 connections at once. With 4,000 new ones it drops about 1 in 10, without an answer. 2,000 were all answered (S14) | A browser opens about 6. The limit of requests does not count connections. A limit per address would also affect an office behind one address |
