@@ -76,6 +76,17 @@ async function expectWorksAgain(seconds: number, works: (timeout: number) => Pro
   }
 }
 
+/**
+ * After a test that froze containers. Docker calls a frozen one unhealthy, and still does when it works again, until its next
+ * health check. run.sh does not accept an unhealthy container (E16, S14), and a later test needs run.sh.
+ * After `expectWorksAgain`, whose seconds count from the end of the freeze.
+ */
+async function expectHealthyAgain(containers: string[]): Promise<void> {
+  await expect.poll(() => run('docker', 'inspect', '--format', '{{.State.Health.Status}}', ...containers).split('\n'), {
+    message: 'health of the containers that were frozen', timeout: 60_000,
+  }).toEqual(containers.map(() => 'healthy'));
+}
+
 const createQuote = (request: APIRequestContext, timeout: number): Promise<APIResponse> =>
   request.post('/api/v1/quotes', {
     timeout,
@@ -163,8 +174,9 @@ test('S13_AC6 with the database frozen every request gets 503 in less than 10 s 
   const policy = `/api/v1/policies/${await issuedPolicy(request)}`;
   const starts = startsOfAllContainers();
   const timeout = 10_000;
+  const database = containersOf('db');
 
-  await whileFrozen(containersOf('db'), async () => {
+  await whileFrozen(database, async () => {
     for (const round of ['first', 'second']) {
       await test.step(`${round} requests`, async () => {
         // A slower answer is an error of the request.
@@ -189,6 +201,7 @@ test('S13_AC6 with the database frozen every request gets 503 in less than 10 s 
     ]);
     return answers.map((answer) => answer.status()).join() === '200,200,201';
   });
+  await expectHealthyAgain(database);
   expect(startsOfAllContainers()).toBe(starts);
 });
 
@@ -218,6 +231,7 @@ test('S13_AC7 with both API instances frozen Nginx answers 503 and they work aga
     const answers = await Promise.all([request.get('/api/v1/health', { timeout: left }), createQuote(request, left)]);
     return answers.map((answer) => answer.status()).join() === '200,201';
   });
+  await expectHealthyAgain(instances);
   expect(startsOfAllContainers()).toBe(starts);
 });
 
@@ -227,8 +241,9 @@ test('E18_AC8 with Keycloak frozen only the login gives 503, and it works again 
   await login(URL_OF_COPY, 'agent-a', password);
   const starts = startsOfAllContainers();
   const timeout = 15_000;
+  const keycloak = containersOf('keycloak');
 
-  await whileFrozen(containersOf('keycloak'), async () => {
+  await whileFrozen(keycloak, async () => {
     // At the same time: after one of them, Nginx could know that Keycloak is frozen. A slower answer is an error of the request.
     const ofTheLogin = Promise.all([
       request.get(DISCOVERY, { timeout }),
@@ -251,6 +266,7 @@ test('E18_AC8 with Keycloak frozen only the login gives 503, and it works again 
     const works = (await request.get(DISCOVERY, { timeout: left })).ok();
     return works && (await login(URL_OF_COPY, 'agent-a', password)).access !== '';
   });
+  await expectHealthyAgain(keycloak);
   expect(startsOfAllContainers()).toBe(starts);
 });
 
@@ -283,7 +299,8 @@ for (const folder of ['/auth/resources/x', '/api/v1']) {
 test('E18_AC8 with Keycloak frozen the 503 has the standard format for addresses with an extension', async ({ request }) => {
   test.setTimeout(3 * 60_000);
   await expectWorksAgain(30, async (timeout) => (await request.get(DISCOVERY, { timeout })).ok());
-  await whileFrozen(containersOf('keycloak'), async () => {
+  const keycloak = containersOf('keycloak');
+  await whileFrozen(keycloak, async () => {
     const answers = await Promise.all(WITH_AN_EXTENSION.map(
       async (name) => answerOf(await request.get(`/auth/resources/x/${name}`, { timeout: 15_000 })),
     ));
@@ -294,6 +311,7 @@ test('E18_AC8 with Keycloak frozen the 503 has the standard format for addresses
     }
   });
   await expectWorksAgain(30, async (timeout) => (await request.get(DISCOVERY, { timeout })).ok());
+  await expectHealthyAgain(keycloak);
 });
 
 test('NFR2_AC6 with both API containers stopped the answer is a problem and the page says it', async ({

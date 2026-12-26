@@ -66,14 +66,16 @@ test('E18_AC2 the login page works in a browser and leads back to the applicatio
   await page.goto(login.address());
   await page.getByLabel('Username').fill('agent-a');
   await expect(page.getByRole('button', {name: 'Sign In'})).toBeEnabled();
+  // The answer and not the address of the page: the application changes that one at once.
+  const back = page.waitForResponse((response) => response.request().isNavigationRequest() && new URL(response.url()).pathname === '/');
   // Not `fill`, whose failure shows the text, and both at once, so that no failure shows a page with the password in it.
   await page.locator('input[type=password]').evaluate((field, value) => {
     (field as HTMLInputElement).value = value;
     (field as HTMLInputElement).form!.querySelector<HTMLElement>('[type=submit]')!.click();
   }, passwords['agent-a']);
-  await page.waitForURL((address) => address.pathname === '/');
 
-  const address = new URL(page.url());
+  const address = new URL((await back).url());
+  await expect(page.getByText('Service: available'), 'the application').toBeVisible({timeout: 10_000});
   expect(address.origin).toBe(url);
   expect(address.searchParams.has('code'), 'the address has a code').toBe(true);
   expect(ofTheLogin, 'styles and scripts of the login page').toBeGreaterThan(0);
