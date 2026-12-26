@@ -30,7 +30,11 @@ import {
 import { toApiError, type ApiError } from '../../../core/errors/api-error';
 import { ErrorAlert } from '../../../core/errors/error-alert';
 import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../../core/loading/loaded';
-import { ReferenceDataService, type ReferenceData } from '../../../core/reference-data/reference-data';
+import {
+  ReferenceDataService,
+  type ReferenceData,
+} from '../../../core/reference-data/reference-data';
+import { bringIntoSight, focusInPlace } from '../../../shared/in-sight';
 import { StatusLabel } from '../../../shared/status-label';
 import { CancelForm } from '../change/cancel-form';
 import { ChangeQuestion, UNSURE_TEXT } from '../change/change-question';
@@ -42,7 +46,6 @@ import {
   type QuestionContent,
 } from '../change/change-texts';
 import { EndorseForm } from '../change/endorse-form';
-import { bringIntoSight, focusInPlace } from '../change/page-place';
 import {
   PoliciesApi,
   type CancellationInput,

@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { apiErrorInterceptor } from '../../../../../src/frontend/src/app/core/errors/api-error';
 import { NewQuotePage } from '../../../../../src/frontend/src/app/features/quotes/new/new-quote-page';
+import { aboveTheWindow, restoreTheWindow } from '../../../../../src/frontend/src/app/shared/in-sight';
 
 const REFERENCE = {
   businessTypes: [{ code: 'RETAIL_SHOP', name: 'Retail shop' }],
@@ -12,6 +13,26 @@ const REFERENCE = {
   maxStartDaysAhead: 60,
   businessTimeZone: 'Europe/Madrid',
 };
+
+/** Everything is above the window, so whatever has to be in sight is scrolled to. Returns what was. */
+function aboveTheWindow(): Element[] {
+  const scrolled: Element[] = [];
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    top: -100,
+    bottom: -60,
+    height: 40,
+  } as DOMRect);
+  // jsdom has no scrollIntoView.
+  HTMLElement.prototype.scrollIntoView = function () {
+    scrolled.push(this);
+  };
+  return scrolled;
+}
+
+function restoreTheWindow(): void {
+  vi.restoreAllMocks();
+  delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+}
 
 describe('NewQuotePage', () => {
   async function rejected(status: number, code: string, fields: string[]) {
@@ -80,5 +101,28 @@ describe('NewQuotePage', () => {
     expect(alerts().map((alert) => alert.textContent?.trim())).toEqual([
       'The service is not available. Try again in a moment.',
     ]);
+  });
+
+  describe('in sight', () => {
+    let scrolled: Element[];
+    beforeEach(() => (scrolled = aboveTheWindow()));
+    afterEach(() => restoreTheWindow());
+
+    it('S29_AC1_brings_the_alert_of_an_error_without_a_field_into_sight', async () => {
+      const { alerts } = await rejected(503, 'SERVICE_UNAVAILABLE', []);
+
+      expect(scrolled).toEqual(alerts());
+      expect(document.activeElement).not.toBe(alerts()[0]);
+    });
+
+    it('S29_AC2_gives_the_box_the_focus_and_brings_it_into_sight', async () => {
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+      const { alerts } = await rejected(400, 'VALIDATION_FAILED', ['startDate']);
+
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+      expect(document.activeElement).toBe(alerts()[0]);
+      expect(scrolled).toEqual(alerts());
+    });
   });
 });
