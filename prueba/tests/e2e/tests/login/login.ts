@@ -55,6 +55,8 @@ export async function passwordsOf(url: string): Promise<Passwords> {
 /** One visit to the login page, with its own cookies and its own secret of PKCE. */
 export class LoginPage {
   readonly verifier = randomBytes(48).toString('base64url');
+  /** The cookies that each answer set, as their name and what the browser must do with them, without their values. */
+  readonly cookiesSet: string[][] = [];
   private readonly cookies = new Map<string, Cookie>();
   private action = '';
   private hidden: [string, string][] = [];
@@ -119,6 +121,10 @@ export class LoginPage {
       method: form === undefined ? 'GET' : 'POST', body: form, redirect: 'manual',
       headers: {Cookie: [...this.cookies.values()].map(({name, value}) => `${name}=${value}`).join('; ')},
     });
+    this.cookiesSet.push(response.headers.getSetCookie().map((cookie) => {
+      const marks = cookie.split(';').slice(1).map((mark) => mark.trim().toLowerCase()).filter((mark) => /^(secure|samesite)/.test(mark));
+      return [cookie.split('=')[0], ...marks.sort()].join('; ');
+    }));
     for (const cookie of response.headers.getSetCookie()) {
       const [, name, value] = /^([^=]+)=([^;]*)/.exec(cookie)!;
       this.cookies.set(name, {
@@ -242,8 +248,8 @@ export async function logIn(page: Page, url: string, agent: Agent = 'agent-a'): 
 export const userName = (page: Page) => page.getByLabel('Username', {exact: true});
 
 /**
- * Waits for the login page. Not with `toBeVisible`, whose failure lists the addresses that the page went to: the one of a logout has a
- * part of the ID token.
+ * Waits for the login page. Not with `toBeVisible`, whose failure lists the addresses that the page went to: no address may have a token,
+ * and a failure must not show the one that does.
  */
 export async function expectLoginForm(page: Page): Promise<void> {
   await expect.poll(() => userName(page).isVisible(), {message: 'the login page is there', timeout: 15_000}).toBe(true);
