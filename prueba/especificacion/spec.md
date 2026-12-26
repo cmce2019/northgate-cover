@@ -243,7 +243,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A13 | The premium in force is the annual premium of the version valid today | Medium | `Policy.versionInForceOn` |
 | A14 | "Today" is the date in `Europe/Madrid` | Medium: day limits | `northgate.time-zone` |
 | A15 | A reason is required to endorse and cancel, and a comment to approve or reject a quote, 1 to 500 characters after trimming. From S17 a text that nobody can see is blank, as in A21. Line breaks and tabs are allowed, other control characters are not: PostgreSQL cannot store `\u0000`. The reason of an issue is its quote | Low | Contract and domain |
-| A16 | Insured value accepts two decimals. It is typed with a point and without thousands separators, and anything else is rejected, never corrected. From S31, spaces before and after it do not count | Low | Contract |
+| A16 | Insured value accepts two decimals. It is typed with a point and without thousands separators, and anything else is rejected, never corrected. From S31, spaces before and after it do not count. From S39, the page also accepts `600,000.00` and shows it that way. The API does not | Low | Contract |
 | A17 | The review rule above, and a reviewer different from the creator | High: what needs a second person | `config/review.yaml` |
 | A18 | A movement is dated on its effective date. The recording time is separate. The issue is dated on the term start | Medium: reports | `Policy` |
 | A19 | Until OAuth is built (E04), the agent is one name configured in the API. To review as another agent, restart with another `NORTHGATE_AGENT_ID` | High: no real authorship at level 1 | Stories E18, E19 and E04 |
@@ -263,9 +263,11 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S22-S26, S28 |
-| 2 Should | Undoing a scheduled endorsement, two agents on one policy, sorted lists, OAuth 2.0 (E18, E19, E04), the version of the API in one place, CI, demo data, published images, local production-like environment with Argo CD, Terraform code for Azure | In this order: E18, E19, E04, S36, S29, S31, S11, S17, S19, S12, S32. Beside them E25, E05, E08, E14, E06, E09, E20, E10, E22, E23. Then E21, S09, S27 |
-| 3 Could | Backend on Azure, application on AKS, load test, metrics and scanning, approval of large changes | E13, E11, E24, E07, S10, S30 |
-| 4 Last | The three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended` | S33, S34, S35. Only after everything else, and the first to leave out |
+| 2 Should | OAuth 2.0 (E18, E19, E04), the version of the API in one place, errors and amounts that are easy to read, security headers, CI, published images, demo data, local development and production environments with Argo CD, Terraform code for Azure | In this order: E18, E19, E04, S36, S40, S29, S31, S39, S09, S42. Beside them E25, E05, E08, E14, E06, E09, E20, E10, E22, E23. E21 after E04 and E09 |
+| 3 Could | First the backend on Azure (E13). Then clearer code, two agents on one policy, sorted lists, quote numbers and search, names that look empty, undoing a scheduled endorsement, repeated code, scanning and metrics, load test, approval of large changes | E13, S38, S11, S19, S32, S17, S12, S27, E07, S10, S30 |
+| 4 Last | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended` | E11, E24, S33, S34, S35. Only after everything else, and the first to leave out |
+
+Decided by the person who delivers on 2026-12-26, four days before the delivery: level 2 is what is delivered. Level 3 is built only if there is time, and level 4 most likely not. The README names what is missing.
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. The README says what is not in `v1.0`. A later story changes it only if it makes one of its sentences
 false (`stories/S08.md`).
@@ -283,7 +285,7 @@ false (`stories/S08.md`).
 The login comes before the changes of the pages. Its tests are written or planned for the pages of today, and each later story is then built and tested once, with two real agents (S31_AC4). The price: S31 takes one screenshot again and changes the steps of the README that E04 writes.
 E05, E08, E14, E06 and E09 were of type `story`, and E10 of level 3, until E19 failed three reviews on 2026-12-26: the harness builds no story while an enabler of its level is open, so they waited for a login that they do not need. They are now enablers of level 2, with E20, the part of E13 that needs no login, and are built beside it. E21 then adds the login to the cluster. Since the same day a story waits only for what is in its `depends_on`, not for every enabler of its level: S29 for the login, and S31, S11 and S09 also for S36, so that the later pages start with the new folders and version. A person confirms the first run of E05 and E14, and everything in Azure, afterwards.
 
-S09, S11, S12, S17, S19, S30, S31, S32, S33, S34, S35, S36 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
+S09, S11, S12, S17, S19, S30, S31, S32, S33, S34, S35, S36, S38, S39, S40 and S42 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
 
 Concurrency tests are part of S02, S03, S04 and S07. S13 adds ten agents at once and a save that gets stuck. S11 only helps the agent: the data is already safe without it. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
 in the README.
