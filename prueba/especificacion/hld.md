@@ -60,7 +60,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12, S21, S27, S36, S37, S38 |
 | RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, S07, S14 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
-| RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18, S22, S23, S25, S26, S28, S29, S31, S32 |
+| RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18, S22, S23, S25, S26, S28, S29, S31, S32, S39 |
 
 ## Backend
 
@@ -334,6 +334,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 |---|---|
 | `./run.sh` | Builds and starts all, waits until healthy, prints the URL, exits 0. The first request then works. Runs again without losing data, and without changes it restarts nothing that works |
 | `./run.sh stop`, `./run.sh reset` | Stops, or stops and deletes the containers, network, data and images of this copy. Both exit 0 when there is nothing |
+| `./run.sh demo`, from S09 | As `./run.sh`, then adds the demo data, only to a copy without quotes. A second start of the API image for some seconds, with its own clock, sends the requests |
 | `./run.sh agents`, from E18 | Prints the two demo agents and their passwords in this copy |
 | `./verify.sh architecture` | Clean build, then tests tagged `architecture`. Prints the ARC ID of a broken rule. Needs Docker |
 | `./verify.sh backend` | Format, likely bugs, length and complexity (E12), then all Java tests, and PIT on the project `domain` with at least 85% |
@@ -505,6 +506,8 @@ flowchart LR
   S26 --> S29
   S26 --> S27
   S29 --> S31 --> S32
+  S31 --> S39
+  S31 --> S09
   E04 --> S31
   S19 --> S32
   E04 --> S30
