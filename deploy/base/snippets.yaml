@@ -1,0 +1,166 @@
+# What nginx/default.conf does with Compose, in the Nginx that the gateway writes. The tests compare the texts of the errors.
+apiVersion: gateway.nginx.org/v1alpha1
+kind: SnippetsPolicy
+metadata:
+  name: northgate
+  labels: {northgate.dev/step: application}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: Gateway, name: northgate}
+  snippets:
+    - context: http
+      value: |
+        # The ID of the answer: it is the one of Nginx, except when Tomcat rejects a request before reading the headers and
+        # creates another. Never a text of the client, whose header Nginx replaces.
+        map $sent_http_x_correlation_id $answer_id {
+            "" $request_id;
+            default $sent_http_x_correlation_id;
+        }
+        # The address as it was sent, up to the query. Only visible ASCII: other bytes could make the line invalid JSON.
+        map $request_uri $log_path {
+            default unreadable;
+            "~^(?<sent_path>[!->@-~]*)(\?|$)" $sent_path;
+        }
+        # JSON has no leading zeros, and Nginx writes 000 when there is no answer.
+        map $status $log_status {
+            default $status;
+            "~^0" 0;
+        }
+        # Docker asks for the health every few seconds: only a failure is worth a line.
+        map "$status $log_path" $is_logged {
+            default 1;
+            "~^200 /api/v1/health(/|$)" 0;
+        }
+        log_format request escape=json
+            '{"@timestamp":"$time_iso8601","service.name":"nginx","event":"request","correlationId":"$answer_id",'
+            '"method":"$request_method","path":"$log_path","status":$log_status,"durationSeconds":$request_time,'
+            '"upstream":"$upstream_addr","upstreamStatus":"$upstream_status"}';
+
+        # Per client address, one for /api/ and one for the login: requests to one never use up the other.
+        limit_req_zone $binary_remote_addr zone=per_client:10m rate=50r/s;
+        limit_req_zone $binary_remote_addr zone=login:10m rate=50r/s;
+        access_log /var/log/nginx/access.log request if=$is_logged;
+    - context: http.server
+      value: |
+        client_max_body_size 64k;
+        # Errors that Nginx creates, in the format of the API. 494 is a request header that is too large.
+        error_page 400 413 414 494 501 505 =400 /_error/malformed;
+        error_page 405 =405 /_error/method-not-allowed;
+        location = /_error/malformed {
+            internal;
+            default_type application/problem+json;
+            add_header X-Correlation-Id $request_id always;
+            add_header Cache-Control no-store always;
+            return 400 '{"type":"urn:northgate:error:MALFORMED_REQUEST","title":"Bad Request","status":400,"detail":"The request cannot be read.","code":"MALFORMED_REQUEST","correlationId":"$request_id","params":{}}';
+        }
+        location = /_error/method-not-allowed {
+            internal;
+            default_type application/problem+json;
+            add_header X-Correlation-Id $request_id always;
+            add_header Cache-Control no-store always;
+            return 405 '{"type":"urn:northgate:error:METHOD_NOT_ALLOWED","title":"Method Not Allowed","status":405,"detail":"This address does not accept this method.","code":"METHOD_NOT_ALLOWED","correlationId":"$request_id","params":{}}';
+        }
+        # /api alone, and the rest of Keycloak. The list of the login is a route, and its expression wins over /auth/.
+        location = /api {
+            default_type application/problem+json;
+            add_header X-Correlation-Id $request_id always;
+            add_header Cache-Control no-store always;
+            return 404 '{"type":"urn:northgate:error:NOT_FOUND","title":"Not Found","status":404,"detail":"There is nothing at this address.","code":"NOT_FOUND","correlationId":"$request_id","params":{}}';
+        }
+        location = /auth {
+            default_type application/problem+json;
+            add_header X-Correlation-Id $request_id always;
+            add_header Cache-Control no-store always;
+            return 404 '{"type":"urn:northgate:error:NOT_FOUND","title":"Not Found","status":404,"detail":"There is nothing at this address.","code":"NOT_FOUND","correlationId":"$request_id","params":{}}';
+        }
+        location /auth/ {
+            default_type application/problem+json;
+            add_header X-Correlation-Id $request_id always;
+            add_header Cache-Control no-store always;
+            return 404 '{"type":"urn:northgate:error:NOT_FOUND","title":"Not Found","status":404,"detail":"There is nothing at this address.","code":"NOT_FOUND","correlationId":"$request_id","params":{}}';
+        }
+        # Without types, an address that ends in .css or .js would give its type to the answer.
+        location @rate_limited {
+            types { }
+            default_type application/problem+json;
+            add_header X-Correlation-Id $request_id always;
+            add_header Cache-Control no-store always;
+            return 429 '{"type":"urn:northgate:error:RATE_LIMITED","title":"Too Many Requests","status":429,"detail":"Too many requests. Try again in a moment.","code":"RATE_LIMITED","correlationId":"$request_id","params":{}}';
+        }
+        location @unavailable {
+            types { }
+            default_type application/problem+json;
+            add_header X-Correlation-Id $request_id always;
+            add_header Cache-Control no-store always;
+            return 503 '{"type":"urn:northgate:error:SERVICE_UNAVAILABLE","title":"Service Unavailable","status":503,"detail":"The service is not available. Try again in a moment.","code":"SERVICE_UNAVAILABLE","correlationId":"$request_id","params":{}}';
+        }
+---
+apiVersion: gateway.nginx.org/v1alpha1
+kind: SnippetsFilter
+metadata:
+  name: api
+  labels: {northgate.dev/step: application}
+spec:
+  snippets:
+    - context: http.server.location
+      value: |
+        limit_req zone=per_client burst=100 nodelay;
+        limit_req_status 429;
+        # A stopped or frozen pod must not block a request. The longest answer of the API takes 9 s.
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 10s;
+        # Replaces whatever the client sent.
+        proxy_set_header X-Correlation-Id $request_id;
+        # Without a pod this gateway answers 503 with a body of its own. These pages replace it.
+        proxy_intercept_errors on;
+        # An error_page here replaces the ones of the server, so all of them are here.
+        error_page 400 413 414 494 501 505 =400 /_error/malformed;
+        error_page 405 =405 /_error/method-not-allowed;
+        error_page 429 @rate_limited;
+        error_page 502 503 504 =503 @unavailable;
+---
+apiVersion: gateway.nginx.org/v1alpha1
+kind: SnippetsFilter
+metadata:
+  name: keycloak
+  labels: {northgate.dev/step: application}
+spec:
+  snippets:
+    - context: http.server.location
+      value: |
+        limit_req zone=login burst=100 nodelay;
+        limit_req_status 429;
+        # A stopped or frozen pod must not block a request. The longest answer of the API takes 9 s.
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 10s;
+        # Replaces whatever the client sent.
+        proxy_set_header X-Correlation-Id $request_id;
+        # Without a pod this gateway answers 503 with a body of its own. These pages replace it.
+        proxy_intercept_errors on;
+        # An error_page here replaces the ones of the server, so all of them are here.
+        error_page 400 413 414 494 501 505 =400 /_error/malformed;
+        error_page 405 =405 /_error/method-not-allowed;
+        error_page 429 @rate_limited;
+        error_page 502 503 504 =503 @unavailable;
+---
+apiVersion: gateway.nginx.org/v1alpha1
+kind: SnippetsFilter
+metadata:
+  name: web
+  labels: {northgate.dev/step: application}
+spec:
+  snippets:
+    - context: http.server.location
+      value: |
+        # A stopped or frozen pod must not block a request.
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 10s;
+        # Replaces whatever the client sent.
+        proxy_set_header X-Correlation-Id $request_id;
+        # Without a pod this gateway answers 503 with a body of its own. These pages replace it.
+        proxy_intercept_errors on;
+        # An error_page here replaces the ones of the server, so all of them are here.
+        error_page 400 413 414 494 501 505 =400 /_error/malformed;
+        error_page 405 =405 /_error/method-not-allowed;
+        error_page 429 @rate_limited;
+        error_page 502 503 504 =503 @unavailable;
