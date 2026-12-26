@@ -20,7 +20,7 @@ Commands run one thing, in `.claude/commands/<name>.md`. Use them instead of gue
 | Command | For |
 |---|---|
 | `/compile`, `/format` | Compile, or correct the format |
-| `/test` | One class, one browser test, one part or everything |
+| `/test` | The tests of one story, one class, one browser test, one part or everything |
 | `/start`, `/stop` | The local copy of the application |
 | `/migrate` | Apply the migrations and see which ones ran |
 | `/load-test` | Speed with many rows and users, in a temporary copy |

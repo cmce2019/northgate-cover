@@ -15,5 +15,12 @@
   "copy": [],
   "prove_when_changed": ["verify.sh", "prueba/tests/evals/", "prueba/tests/backend/architecture/", "prueba/src/backend/pom.xml"],
   "one_check_per_environment": true,
+  "complete_checks": {
+    "commands": [
+      {"run": "^\\S*verify\\.sh$"},
+      {"run": "^(npx (--\\S+ )*|\\S*/)?playwright test( (-j|--(workers|project|reporter|output|retries|timeout|max-failures))[= ]\\S+| -x)*$", "where": "prueba/tests/e2e"}
+    ],
+    "instead": "Run /test story <ID> for the tests of the story, './verify.sh architecture', 'backend' or 'frontend' for what you changed, and /test e2e <file> for a page that it can affect."
+  },
   "limits": {"developers": 6, "ahead": 12, "attempts": 3, "turns": 150, "command_minutes": 60, "enablers_block": "dependents"}
 }
