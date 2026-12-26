@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { docker } from '../checkout';
+import { authorization, forgetTokens } from '../login/login';
 import { day } from '../quotes/quotes';
 import { Containers, type LogLine, type Logs } from './container-logs';
 import { answersOf, type HttpRequest } from './many-requests';
@@ -38,7 +39,12 @@ export function logTests(port: number, startAgain: () => void): void {
     const url = `http://localhost:${port}`;
     let containers: Containers;
 
-    const sendRequest = async ({ path, ...options }: HttpRequest): Promise<Sent> => {
+    /** With the token of an agent. */
+    const signed = async (request: HttpRequest): Promise<HttpRequest> =>
+      ({ ...request, headers: { ...request.headers, ...(await authorization(url)) } });
+
+    const sendRequest = async (request: HttpRequest): Promise<Sent> => {
+      const { path, ...options } = await signed(request);
       const response = await fetch(url + path, options);
       return withId({
         status: response.status, headers: Object.fromEntries(response.headers), body: await response.text(),
@@ -55,6 +61,7 @@ export function logTests(port: number, startAgain: () => void): void {
       test.setTimeout(6 * 60_000);
       // Earlier tests stop containers.
       startAgain();
+      forgetTokens();
       containers = await Containers.of(port);
     });
 
@@ -152,7 +159,7 @@ export function logTests(port: number, startAgain: () => void): void {
       const waiting = idOf(await accepted(
         send('POST', QUOTES, quoteBody('Reviewed Shop', { businessType: 'WORKSHOP', insuredValue: '1500000.00' })), 201,
       ));
-      // Nobody can review a quote of their own (R07_AC4), and this copy has one agent.
+      // Nobody can review a quote of their own (R07_AC4), and these tests have one agent.
       expect(await sql(`update quote set created_by_id = 'agent-of-another-copy' where id = '${waiting}'`)).toBe('UPDATE 1');
       const review = (body: unknown) => send('POST', `${QUOTES}/${waiting}/review`, body);
       await wrong(review({ decision: 'NOTHING', comment: markers['comment of a wrong review'] }), 'decision');
@@ -256,7 +263,7 @@ export function logTests(port: number, startAgain: () => void): void {
           ? requestOf('POST', QUOTES, quoteBody(markers['name over the limit']))
           : searchFor(`q=${markers['search over the limit']}`),
       );
-      const answers = (await answersOf(url, requests)).map((answer, i) => ({
+      const answers = (await answersOf(url, await Promise.all(requests.map(signed)))).map((answer, i) => ({
         method: requests[i].method, path: requests[i].path.split('?')[0], answer: withId(answer),
       }));
       expect(answers).toHaveLength(600);
