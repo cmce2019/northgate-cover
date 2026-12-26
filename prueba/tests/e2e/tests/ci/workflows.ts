@@ -111,10 +111,10 @@ function push(branch: string, commit: number): Run {
 }
 
 /** Its commit is the one that GitHub makes to try the merge. */
-function pullRequest(number: number, commit: number): Run {
+function pullRequest(number: number, commit: number, from = 'feature', into = 'main'): Run {
   return {
     ...push('', commit), event_name: 'pull_request', ref: `refs/pull/${number}/merge`, ref_name: `${number}/merge`,
-    head_ref: 'feature', base_ref: 'main', event: {number, pull_request: {number}},
+    head_ref: from, base_ref: into, event: {number, pull_request: {number}},
   };
 }
 
@@ -125,20 +125,34 @@ function concurrencyProblems(concurrencies: Concurrency[]): string[] {
     together(group, before, now) && evaluate(String(cancel ?? false), now) === 'true');
   const problems: string[] = [];
   // GitHub keeps one waiting run for each group: a third commit cancels the second one, whatever `cancel-in-progress` says.
-  if (all.some(({group}) => together(group, push('main', 1), push('main', 2)))) {
-    problems.push('two commits of main are in the same concurrency group, so GitHub can cancel one of them');
+  for (const branch of ['main', 'release']) {
+    if (all.some(({group}) => together(group, push(branch, 1), push(branch, 2)))) {
+      problems.push(`two commits of ${branch} are in the same concurrency group, so GitHub can cancel one of them`);
+    }
   }
-  if (!cancelled(push('feature', 1), push('feature', 2))) {
-    problems.push('a new push to a branch does not cancel the run of the one before');
+  for (const branch of ['feature', 'release/1']) {
+    if (!cancelled(push(branch, 1), push(branch, 2))) {
+      problems.push(`a new push to a branch does not cancel the run of the one before: ${branch}`);
+    }
   }
-  if (!cancelled(pullRequest(1, 1), pullRequest(1, 2))) {
-    problems.push('a new push to a pull request does not cancel the run of the one before');
+  for (const [from, into] of [['feature', 'main'], ['main', 'release'], ['feature', 'other']]) {
+    if (!cancelled(pullRequest(1, 1, from, into), pullRequest(1, 2, from, into))) {
+      problems.push(`a new push to a pull request does not cancel the run of the one before: ${from} into ${into}`);
+    }
   }
-  // The same commit can be in two places, and each one has its own check.
-  const places = [push('main', 1), push('feature', 1), push('other', 1), pullRequest(1, 1), pullRequest(2, 1)];
-  if (all.some(({group}) => new Set(places.map((place) => evaluate(group, place))).size < places.length)) {
-    problems.push('two branches or pull requests are in the same concurrency group');
-  }
+  // The same commit can be in several places, for example when `release` is created from `main`, and each one has its own check.
+  const places: [name: string, run: Run][] = [
+    ...['main', 'release', 'feature', 'other'].map((branch): [string, Run] => [branch, push(branch, 1)]),
+    ['pull request 1', pullRequest(1, 1)], ['pull request 2', pullRequest(2, 1)],
+    ['pull request 3 from main into release', pullRequest(3, 1, 'main', 'release')],
+  ];
+  places.forEach(([name, run], index) => {
+    for (const [other, otherRun] of places.slice(index + 1)) {
+      if (all.some(({group}) => together(group, run, otherRun))) {
+        problems.push(`two branches or pull requests are in the same concurrency group: ${name} and ${other}`);
+      }
+    }
+  });
   return problems;
 }
 

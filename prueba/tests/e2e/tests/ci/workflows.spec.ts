@@ -12,7 +12,10 @@ import {
 /** The first use of `actionlint` downloads its image. */
 const DOWNLOAD = 3 * 60_000;
 
-const STORY_GROUP = "${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}";
+/** `main` and `release`, where the newest commit of each push keeps its own run. */
+const KEEPS_EACH = "(github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release')";
+const BRANCH_AND_COMMIT = "format('{0}-{1}', github.ref, github.sha)";
+const STORY_GROUP = `verify-\${{ ${KEEPS_EACH} && ${BRANCH_AND_COMMIT} || github.ref }}`;
 
 type Broken = [name: string, change: (document: Document) => void, problem: string];
 
@@ -75,17 +78,34 @@ test('E05_AC1 a workflow that leaves out a change is found', () => {
     ['one run at a time', setConcurrency({group: '${{ github.workflow }}-${{ github.ref }}', 'cancel-in-progress': false}),
       'two commits of main are in the same concurrency group'],
     ['one run at a time in the job', setInJob('concurrency', 'verify-${{ github.ref }}'), 'two commits of main are in the same concurrency group'],
-    ['a group for each commit', setConcurrency({group: '${{ github.sha }}', 'cancel-in-progress': true}),
+    ['the commit is only in the group of main',
+      setConcurrency({group: "${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}", 'cancel-in-progress': true}),
+      'two commits of release are in the same concurrency group'],
+    ['the commit without the branch', setConcurrency({group: `\${{ ${KEEPS_EACH} && github.sha || github.ref }}`, 'cancel-in-progress': true}),
+      'in the same concurrency group: main and release'],
+    ['the branch that a pull request comes from', setConcurrency({group: '${{ github.head_ref || github.ref_name }}', 'cancel-in-progress': true}),
+      'in the same concurrency group: main and pull request 3 from main into release'],
+    ['a group for each commit', setConcurrency({group: `\${{ ${BRANCH_AND_COMMIT} }}`, 'cancel-in-progress': true}),
       'a new push to a branch does not cancel the run of the one before'],
     ['a group for each commit of a pull request',
-      setConcurrency({group: "${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref || github.sha }}", 'cancel-in-progress': true}),
-      'a new push to a pull request does not cancel the run of the one before'],
+      setConcurrency({
+        group: `\${{ (github.event_name == 'pull_request' || ${KEEPS_EACH}) && ${BRANCH_AND_COMMIT} || github.ref }}`, 'cancel-in-progress': true,
+      }), 'a new push to a pull request does not cancel the run of the one before: feature into main'],
+    ['a group for each commit of a pull request into release',
+      setConcurrency({
+        group: `\${{ (github.base_ref == 'release' || ${KEEPS_EACH}) && ${BRANCH_AND_COMMIT} || github.ref }}`, 'cancel-in-progress': true,
+      }), 'a new push to a pull request does not cancel the run of the one before: main into release'],
+    ['a group for each commit of every branch that starts with release',
+      setConcurrency({
+        group: `\${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release')) && ${BRANCH_AND_COMMIT} || github.ref }}`,
+        'cancel-in-progress': true,
+      }), 'a new push to a branch does not cancel the run of the one before: release/1'],
     ['nothing is cancelled', setConcurrency({group: STORY_GROUP, 'cancel-in-progress': false}),
       'a new push to a branch does not cancel the run of the one before'],
     ['no groups', setConcurrency(undefined), 'a new push to a branch does not cancel the run of the one before'],
     ['one group for every branch',
-      setConcurrency({group: "${{ github.ref == 'refs/heads/main' && github.sha || 'branch' }}", 'cancel-in-progress': true}),
-      'two branches or pull requests are in the same concurrency group'],
+      setConcurrency({group: `\${{ ${KEEPS_EACH} && ${BRANCH_AND_COMMIT} || 'branch' }}`, 'cancel-in-progress': true}),
+      'in the same concurrency group: feature and other'],
   ], triggerProblems);
 });
 
