@@ -1,0 +1,215 @@
+import {expect} from '@playwright/test';
+import {createHash, createPublicKey, randomBytes, verify, type JsonWebKey} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {dockerLines} from '../checkout';
+
+/*
+ * The login of a test: the same requests as a browser, without a browser. `url` is always the address that run.sh prints.
+ * A failure never shows a password or a token: compare them as booleans, and give no body of an answer to `expect`.
+ */
+export const REALM = '/auth/realms/northgate';
+export const OIDC = `${REALM}/protocol/openid-connect`;
+export const DISCOVERY = `${REALM}/.well-known/openid-configuration`;
+export const CLIENT = 'northgate-web';
+
+export const AGENTS = {
+  'agent-a': {variable: 'AGENT_A_PASSWORD', sub: '5f0c6a52-0d1e-4c57-9a37-6d1c1b0a0001', name: 'Alba Marsh'},
+  'agent-b': {variable: 'AGENT_B_PASSWORD', sub: '5f0c6a52-0d1e-4c57-9a37-6d1c1b0a0002', name: 'Bruno Field'},
+} as const;
+export type Agent = keyof typeof AGENTS;
+export const AGENT_NAMES = Object.keys(AGENTS) as Agent[];
+export type Passwords = Record<Agent, string>;
+
+export type Claims = Record<string, unknown> & {iat: number; exp: number};
+export type Tokens = {code: string; access: string; id: string; refresh: string};
+/** A value replaces the one of a correct request, and `undefined` leaves it out. */
+export type Changes = Record<string, string | undefined>;
+export type Refused = {status: number; hasToken: boolean};
+/** Without a token in it, so that a test can compare it. The seconds say how long each token is valid. */
+export type TokenAnswer = {status: number; error: unknown; expiresIn: unknown; refreshExpiresIn: unknown};
+
+/** The passwords in a file of `.local`. Only the number of lines reaches the message of a failure. */
+export function passwordsIn(file: string): Passwords {
+  const text = readFileSync(file, 'utf8');
+  const valueOf = (agent: Agent): string => {
+    const lines = [...text.matchAll(new RegExp(`^${AGENTS[agent].variable}=(.*)$`, 'gm'))];
+    expect(lines.length, `lines ${AGENTS[agent].variable} of the password file`).toBe(1);
+    return lines[0][1];
+  };
+  return {'agent-a': valueOf('agent-a'), 'agent-b': valueOf('agent-b')};
+}
+
+/** The labels of the container that publishes the port say which copy it is and where its folder is. */
+export async function passwordsOf(url: string): Promise<Passwords> {
+  const found = await dockerLines('ps', '--filter', `publish=${new URL(url).port}`, '--format',
+    '{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}');
+  expect(found, `the container that publishes the port of ${url}`).toHaveLength(1);
+  const [project, folder] = found[0].split('\t');
+  return passwordsIn(join(folder, '.local', `${project}.env`));
+}
+
+/** One visit to the login page, with its own cookies and its own secret of PKCE. */
+export class LoginPage {
+  readonly verifier = randomBytes(48).toString('base64url');
+  private readonly cookies = new Map<string, string>();
+  private action = '';
+  private hidden: [string, string][] = [];
+
+  constructor(private readonly url: string) {}
+
+  /** The address of the login page, as the application opens it. */
+  address(changes: Changes = {}): string {
+    return `${this.url}${OIDC}/auth?${parameters({
+      client_id: CLIENT, response_type: 'code', scope: 'openid profile', state: 'state-of-the-test', redirect_uri: `${this.url}/`,
+      code_challenge: createHash('sha256').update(this.verifier).digest('base64url'), code_challenge_method: 'S256',
+    }, changes)}`;
+  }
+
+  async ask(changes: Changes = {}): Promise<{status: number; location: URL | undefined; hasForm: boolean}> {
+    return this.send(this.address(changes));
+  }
+
+  async open(): Promise<void> {
+    const {status, hasForm} = await this.ask();
+    expect({status, hasForm}, 'the login page').toEqual({status: 200, hasForm: true});
+  }
+
+  /** Sends the form of the page before. A login that is refused shows the form again. */
+  async submit(username: string, password: string): Promise<{status: number; location: URL | undefined; hasForm: boolean}> {
+    return this.send(this.action, new URLSearchParams({username, password}));
+  }
+
+  /** The code of a login that works. */
+  async codeFor(agent: Agent, password: string): Promise<string> {
+    await this.open();
+    return this.submitForCode(agent, password);
+  }
+
+  async submitForCode(agent: Agent, password: string): Promise<string> {
+    const {status, location} = await this.submit(agent, password);
+    expect(status, `status of the login of ${agent}`).toBe(302);
+    expect(`${location?.origin}${location?.pathname}`, 'where the login leads').toBe(`${this.url}/`);
+    expect(location?.searchParams.get('state')).toBe('state-of-the-test');
+    const code = location?.searchParams.get('code') ?? '';
+    expect(code !== '', 'the login gives a code').toBe(true);
+    return code;
+  }
+
+  /** Opens the address that ends the session. Without `id_token_hint` it asks first, with a form. */
+  async logout(sent: Changes = {}): Promise<{status: number; location: URL | undefined; hasForm: boolean}> {
+    return this.send(`${this.url}${OIDC}/logout?${parameters({}, sent)}`);
+  }
+
+  /** Answers yes to that question. */
+  async confirmLogout(): Promise<{status: number; location: URL | undefined; hasForm: boolean}> {
+    return this.send(this.action, new URLSearchParams([...this.hidden, ['confirmLogout', 'Logout']]));
+  }
+
+  private async send(address: string, form?: URLSearchParams) {
+    const response = await fetch(address, {
+      method: form === undefined ? 'GET' : 'POST', body: form, redirect: 'manual',
+      headers: {Cookie: [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ')},
+    });
+    for (const cookie of response.headers.getSetCookie()) {
+      const [, name, value] = /^([^=]+)=([^;]*)/.exec(cookie)!;
+      this.cookies.set(name, value);
+    }
+    const html = await response.text();
+    const action = /<form[^>]*\saction="([^"]+)"/.exec(html)?.[1].replaceAll('&amp;', '&');
+    if (action !== undefined) {
+      // The form of the logout has an address without its origin.
+      const target = new URL(action, address);
+      expect(target.origin, 'where the form sends the password').toBe(this.url);
+      this.action = target.href;
+      this.hidden = [...html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(([, name, value]) => [name, value]);
+    }
+    const location = response.headers.get('location');
+    return {
+      status: response.status, location: location === null ? undefined : new URL(location, address), hasForm: action !== undefined,
+    };
+  }
+}
+
+/** A complete login: page, form and tokens. */
+export async function login(url: string, agent: Agent, password: string, page = new LoginPage(url)): Promise<Tokens> {
+  return (await loginWithAnswer(url, agent, password, page)).tokens;
+}
+
+export async function loginWithAnswer(
+  url: string, agent: Agent, password: string, page = new LoginPage(url),
+): Promise<{answer: TokenAnswer; tokens: Tokens}> {
+  const code = await page.codeFor(agent, password);
+  const {status, body} = await askForToken(url, codeGrant(url, code, page.verifier));
+  expect(status, `status of the tokens of ${agent}`).toBe(200);
+  expect(body['token_type']).toBe('Bearer');
+  return {answer: answerOf(status, body), tokens: tokensOf(code, body)};
+}
+
+/** Sends a renewal token. `tokens` are the new ones, and without them the login server refused it. */
+export async function renew(url: string, {code, refresh}: Tokens): Promise<{answer: TokenAnswer; tokens: Tokens | undefined}> {
+  const {status, body} = await askForToken(url, {grant_type: 'refresh_token', client_id: CLIENT, refresh_token: refresh});
+  return {answer: answerOf(status, body), tokens: hasToken(body) ? tokensOf(code, body) : undefined};
+}
+
+/** For a request that must not give a token. */
+export async function refusal(url: string, form: Changes): Promise<Refused> {
+  const {status, body} = await askForToken(url, form);
+  return {status, hasToken: hasToken(body)};
+}
+
+export const codeGrant = (url: string, code: string, verifier: string): Changes =>
+  ({grant_type: 'authorization_code', client_id: CLIENT, code, redirect_uri: `${url}/`, code_verifier: verifier});
+
+/** What the token says, after its signature was checked with the public keys of the login server. */
+export async function verifiedClaims(url: string, token: string): Promise<Claims> {
+  const [header, payload, signature] = token.split('.');
+  const {alg, kid} = decoded(header) as {alg: string; kid: string};
+  expect(alg).toBe('RS256');
+  const response = await fetch(`${url}${OIDC}/certs`);
+  expect(response.status).toBe(200);
+  const {keys} = (await response.json()) as {keys: (JsonWebKey & {kid: string})[]};
+  const key = keys.find((one) => one.kid === kid);
+  expect(key, `the public key ${kid}`).toBeDefined();
+  expect(verify('RSA-SHA256', Buffer.from(`${header}.${payload}`), createPublicKey({key: key!, format: 'jwk'}),
+    Buffer.from(signature, 'base64url')), 'the signature is the one of this key').toBe(true);
+  return decoded(payload) as Claims;
+}
+
+/** E18_AC2 for one agent. */
+export async function expectAccessToken(url: string, agent: Agent, {access}: Tokens): Promise<void> {
+  const claims = await verifiedClaims(url, access);
+  const {sub, name} = AGENTS[agent];
+  expect({sub: claims['sub'], name: claims['name'], iss: claims['iss'], aud: claims['aud'], roles: claims['roles']})
+    .toEqual({sub, name, iss: `${url}${REALM}`, aud: 'northgate-api', roles: ['agent']});
+  expect(claims.exp - claims.iat, 'seconds that it is valid').toBe(300);
+}
+
+/** E18_AC1. One request, without a second try: it must work as soon as run.sh ends. */
+export async function expectDiscovery(url: string): Promise<void> {
+  const response = await fetch(url + DISCOVERY, {signal: AbortSignal.timeout(5000)});
+  expect(response.status, 'status of the login server').toBe(200);
+  expect(((await response.json()) as {issuer: string}).issuer).toBe(`${url}${REALM}`);
+}
+
+async function askForToken(url: string, form: Changes): Promise<{status: number; body: Record<string, unknown>}> {
+  const response = await fetch(`${url}${OIDC}/token`, {method: 'POST', body: parameters({}, form)});
+  return {status: response.status, body: (await response.json()) as Record<string, unknown>};
+}
+
+const hasToken = (body: Record<string, unknown>): boolean => ['access_token', 'id_token', 'refresh_token'].some((name) => name in body);
+
+const tokensOf = (code: string, body: Record<string, unknown>): Tokens =>
+  ({code, access: String(body['access_token']), id: String(body['id_token']), refresh: String(body['refresh_token'])});
+
+const answerOf = (status: number, body: Record<string, unknown>): TokenAnswer =>
+  ({status, error: body['error'], expiresIn: body['expires_in'], refreshExpiresIn: body['refresh_expires_in']});
+
+function parameters(values: Changes, changes: Changes): URLSearchParams {
+  const all = Object.entries({...values, ...changes}).filter((entry): entry is [string, string] => entry[1] !== undefined);
+  return new URLSearchParams(all);
+}
+
+function decoded(part: string): unknown {
+  return JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
+}
