@@ -189,3 +189,12 @@ export const LOGIN_CLOSED = [
   `${PREFIX}/protocol/openid-connect/userinfo`, `${PREFIX}/protocol/openid-connect/token/`, `${PREFIX}/protocol/openid-connect/token/introspect`,
   `${PREFIX}/login-actions/required-action`, `${PREFIX}/clients-registrations/default`, '/auth/resources', '/auth/resources/', '/auth/resources/a;b',
 ];
+
+/** Nginx takes the type of an answer from the end of the address, if nothing else says it. The empty one is an address without an extension. */
+export const EXTENSIONS = ['', '.html', '.css', '.js', '.json', '.png', '.svg', '.txt', '.xml'];
+/** Every kind of address below /auth/ that is closed, also the open ones with something behind them, and in other ways to write them. */
+export const LOGIN_CLOSED_WITH_EXTENSION = [
+  '/auth/x', '/auth/admin/x', '/auth/admin/master/console/x', '/auth/realms/master/x', PREFIX, `${PREFIX}/account/x`,
+  `${PREFIX}/.well-known/openid-configuration`, `${PREFIX}/protocol/openid-connect/token`, `${PREFIX}/login-actions/authenticate`,
+  '/auth/resources/a;b', '/auth/%61dmin/x', '//auth/admin/x', '/auth/resources/%2e%2e/admin/x',
+].flatMap((address) => EXTENSIONS.filter((extension) => extension !== '').map((extension) => `${address}${extension}`));

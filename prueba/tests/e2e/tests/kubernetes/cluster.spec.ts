@@ -13,8 +13,8 @@ import {
   URL_OF_CLUSTER,
 } from './cluster';
 import {
-  containersOf, errorsOfCompose, GATEWAY_TAGS, gitCheckout, JWK_SET_URI, LOGIN_CLOSED, LOGIN_OPEN, missingSettings, NAMESPACE, OWN_IMAGES, ROOT,
-  type KubeObject,
+  containersOf, errorsOfCompose, EXTENSIONS, GATEWAY_TAGS, gitCheckout, JWK_SET_URI, LOGIN_CLOSED, LOGIN_CLOSED_WITH_EXTENSION, LOGIN_OPEN,
+  missingSettings, NAMESPACE, OWN_IMAGES, ROOT, type KubeObject,
 } from './manifests';
 
 /*
@@ -359,6 +359,42 @@ clusterTest('E06_AC4 only the addresses of the login are open below /auth, and /
   expect((await answer(`/x${DISCOVERY}`)).body).toContain('<app-root');
 });
 
+clusterTest('E06_AC4 an error has the type of Compose, whatever the address ends with', async () => {
+  const headers = await asAgent();
+  const wrong: string[] = [];
+  const expectType = async (path: string, status: number, code: string, request: Partial<HttpRequest> = {}) => {
+    const found = await answer(path, 10, request);
+    // Every address that is wrong, not only the first one.
+    if (found.headers['content-type'] === 'application/problem+json') {
+      await test.step(path, () => expectErrorOfCompose(found, status, code));
+    } else {
+      wrong.push(`${request.method ?? 'GET'} ${path}: ${found.status} ${found.headers['content-type']}`);
+    }
+  };
+  for (const path of LOGIN_CLOSED_WITH_EXTENSION) {
+    await expectType(path, 404, 'NOT_FOUND');
+  }
+  const body = 'a'.repeat(64 * 1024 + 1);
+  const large = {method: 'POST', body, headers: {...headers, 'Content-Type': 'application/json', 'Content-Length': String(body.length)}};
+  for (const extension of EXTENSIONS) {
+    for (const folder of ['/api/v1', '/auth', '/auth/resources/x', '']) {
+      await expectType(`${folder}/x${extension}`, 405, 'METHOD_NOT_ALLOWED', {method: 'TRACE'});
+      await expectType(`${folder}/x${extension}`, 400, 'MALFORMED_REQUEST', large);
+    }
+  }
+  expect(wrong).toEqual([]);
+
+  // These have the answer of the API and of the page, as with Compose.
+  const page = await answer('/quotes/new');
+  for (const extension of EXTENSIONS) {
+    expectProblem(await send('GET', `/api/v1/x${extension}`, headers), 404, 'NOT_FOUND');
+    for (const name of ['/x', ...(extension === '' ? [] : ['/api', '/auth'])]) {
+      const {status, headers: {'content-type': type}, body: text} = await answer(`${name}${extension}`);
+      expect({status, type, isPage: text === page.body}, `${name}${extension}`).toEqual({status: 200, type: page.headers['content-type'], isPage: true});
+    }
+  }
+});
+
 clusterTest('E06_AC4 the errors of the API pass unchanged, and the gateway replaces the correlation ID of a client', async () => {
   const agent = await asAgent();
   expectProblem(await send('GET', '/api/v1/nothing', agent), 404, 'NOT_FOUND');
@@ -431,7 +467,7 @@ clusterTest('E06_AC4 with all API pods frozen the answer is 503 within 25 s, the
 
 clusterTest('E06_AC4 without an API pod the answer is 503 within 5 s, and the page and the login work', async () => {
   await withoutPods('api', '/api/v1/health', async () => {
-    for (const path of [`/api/v1/health?q=${MARKER}`, '/api/v1/quotes/x.css']) {
+    for (const path of [`/api/v1/health?q=${MARKER}`, ...EXTENSIONS.map((extension) => `/api/v1/quotes/x${extension}`)]) {
       expectErrorOfCompose(await answer(path, 5), 503, 'SERVICE_UNAVAILABLE');
     }
     const page = await answer('/');
@@ -443,7 +479,7 @@ clusterTest('E06_AC4 without an API pod the answer is 503 within 5 s, and the pa
 
 clusterTest('E06_AC4 without a Keycloak pod the login gives 503 and the API answers', async () => {
   await withoutPods('keycloak', DISCOVERY, async () => {
-    for (const path of [DISCOVERY, `${OIDC}/auth?q=${MARKER}`, '/auth/resources/x/x.css']) {
+    for (const path of [DISCOVERY, `${OIDC}/auth?q=${MARKER}`, ...EXTENSIONS.map((extension) => `/auth/resources/x/x${extension}`)]) {
       expectErrorOfCompose(await answer(path), 503, 'SERVICE_UNAVAILABLE');
     }
     expect((await answer('/api/v1/health')).status).toBe(200);

@@ -1,8 +1,10 @@
 import {expect, test} from '@playwright/test';
+import {expectProblem, type Answer} from '../errors/problem';
+import {configurationOfCompose, configurationOfGateway, withNginx} from './nginx';
 import {allows, namespaceLabels, pod, type Place} from './policies';
 import {
-  code, composeServices, containersOf, errorsIn, errorsOfCompose, expression, filesOfDeploy, GATEWAY_TAGS, JWK_SET_URI, loginAddresses,
-  LOGIN_CLOSED, LOGIN_OPEN, missingSettings, NAMESPACE, ofKind, OWN_IMAGES, read, render, workload, workloads, type Container, type KubeObject,
+  code, composeServices, containersOf, errorsIn, errorsOfCompose, expression, EXTENSIONS, filesOfDeploy, GATEWAY_TAGS, JWK_SET_URI, loginAddresses,
+  LOGIN_CLOSED, LOGIN_CLOSED_WITH_EXTENSION, LOGIN_OPEN, missingSettings, NAMESPACE, ofKind, OWN_IMAGES, read, render, workload, workloads, type Container, type KubeObject,
 } from './manifests';
 
 // deploy/ without a cluster. They need only Docker, so they run in every ./verify.sh.
@@ -269,3 +271,45 @@ test('E06_AC4 the errors of the gateway have the texts of nginx/default.conf', a
   expect(unique).toHaveLength(expected.length);
   expect(unique).toEqual(expect.arrayContaining(expected));
 });
+
+/** Everything of an answer except its ID, which is another one each time. */
+const withoutId = ({status, headers, body}: Answer) =>
+  ({status, type: headers['content-type'], body: body.replaceAll(headers['x-correlation-id'], 'the ID')});
+const LIMITED = 600;
+
+for (const {name, configuration} of [
+  // The first one proves that the test asks for what Compose really answers.
+  {name: 'Compose', configuration: async () => configurationOfCompose()},
+  {name: 'the gateway', configuration: async () => configurationOfGateway(await objects())},
+]) {
+  test(`E06_AC4 every error that Nginx writes itself has its type at ${name}, whatever the address ends with`, async () => {
+    await withNginx(await configuration(), async (ask) => {
+      const expectErrors = async (paths: string[], status: number, code: string) => {
+        const answers = await ask(...paths);
+        const expected = errorsOfCompose().find((error) => error.body['code'] === code)!;
+        // All at once, so that a failure names each address that is wrong.
+        const found = paths.map((path, index) => {
+          const answer = withoutId(answers[index]);
+          return {path, ...answer, body: answer.body.startsWith('{') ? JSON.parse(answer.body) as unknown : answer.body};
+        });
+        expect(found).toEqual(paths.map((path) =>
+          ({path, status, type: 'application/problem+json', body: {...expected.body, correlationId: 'the ID'}})));
+        answers.forEach((answer) => expectProblem(answer, status, code));
+      };
+      await expectErrors(['/api', ...LOGIN_CLOSED, ...LOGIN_CLOSED_WITH_EXTENSION], 404, 'NOT_FOUND');
+      // Nobody is behind this Nginx. Fewer than the 100 of the limit.
+      const open = EXTENSIONS.flatMap((extension) => [`/api/v1/x${extension}`, `/auth/resources/x/x${extension}`]);
+      await expectErrors(open, 503, 'SERVICE_UNAVAILABLE');
+
+      for (const folder of ['/api/v1', '/auth/resources/x']) {
+        const answers = await ask(...Array.from({length: LIMITED}, (_, index) => `${folder}/x${EXTENSIONS[index % EXTENSIONS.length]}`));
+        const limited = answers.map((answer, index) => ({answer, extension: EXTENSIONS[index % EXTENSIONS.length]})).filter(({answer}) => answer.status === 429);
+        expect(new Set(limited.map(({extension}) => extension)), `endings over the limit in ${folder}`).toEqual(new Set(EXTENSIONS));
+        limited.forEach(({answer, extension}) => {
+          expect(answer.headers['content-type'], `429 of ${folder}/x${extension}`).toBe('application/problem+json');
+          expectProblem(answer, 429, 'RATE_LIMITED');
+        });
+      }
+    });
+  });
+}
