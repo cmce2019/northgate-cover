@@ -339,7 +339,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `infra/aks.sh`, from E10 | `check`, `create`, `stop`, `start` and `delete` of the AKS cluster. Only a person uses it |
 
 The checks of the workflow (E05), the manifests (E06) and Terraform (E20) are Playwright files in `prueba/tests/e2e/tests/ci/`, `kubernetes/` and `terraform/`, so `./verify.sh` runs them without a change. Their tools run in containers with a fixed version: a reviewer needs only Docker, JDK 25 and Node 24.
-The tests with a cluster need about 2.3 GiB more, and with Argo CD about 2.9 (E09), so they run only with `NORTHGATE_CLUSTER=1`. The harness sets it for the stories that change `deploy/` (`harness.json`). Without it each one is in the list of results as skipped, with the reason in its name.
+The tests with a cluster need up to 2.4 GiB more and 6 to 9 minutes, and with Argo CD about 3.1 GiB (E09), so they run only with `NORTHGATE_CLUSTER=1`. The harness sets it for the stories that change `deploy/` (`harness.json`). Without it each one is in the list of results as skipped, with the reason in its name.
 
 Stories are built at the same time, each in its own worktree. The harness gives each one `HARNESS_SLOT` (1 to 90) and
 `COMPOSE_PROJECT_NAME`, which contains the story ID. Without them the slot is 0 and `<name>` is `northgate`; with them `<name>` is
@@ -413,6 +413,8 @@ Tested on the development machine on 2026-12-23, so that E01 does not have to fi
 | The PostgreSQL 18 image keeps its data under `/var/lib/postgresql`, not `/var/lib/postgresql/data` | The volume goes there. It runs with `user: postgres`, a read-only root and `tmpfs` in `/tmp` and `/var/run/postgresql` |
 | Nginx 1.30 without root finds the API again after a stop and a start, and answers `503` in about 2 s meanwhile | `resolver 127.0.0.11 valid=5s`, `zone`, `resolve`, `proxy_connect_timeout 2s`, temporary paths in `/tmp` |
 | NGINX Gateway Fabric 2.9.2 gives the limits and errors of `nginx/default.conf` with its snippets. Without API pods it answers with its own body until its errors are intercepted | E06 uses it and intercepts `413`, `429`, `502`, `503` and `504` |
+| Kubernetes gives each pod variables for each `Service`. One called `db` sets `DB_PORT=tcp://…`, and the API does not start | `enableServiceLinks: false` in our workloads (E06) |
+| NGINX Gateway Fabric refuses a path expression that starts with `^`, and adds it itself. Its gateway pod has no liveness probe and an init container without resources | The expression without `^`, and `nginx.patches` of the chart (E06) |
 | `kind load` fails with an image that is pinned by digest | The node downloads PostgreSQL. Only our own images are loaded |
 | Flyway refuses a database that has a migration it does not know, if its number is earlier than its own last one. With a later number it passes | A rollback needs `ignoreMigrationPatterns` in the job of the cluster (E09) |
 | AKS does not support `Standard_B2s_v2` for the pool that every cluster needs | One `Standard_D4s_v5` (E10) |
@@ -575,7 +577,7 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | With Colima, Ryuk (the cleanup container of Testcontainers) or a container of `NginxErrorsTest` can get a port that a Mac program has, and the checks fail | Rare and loud, never a false pass. Testcontainers offers no retry for Ryuk (E17) |
 | Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
 | Two Docker machines on one Mac use the same range of random ports, 32768 to 60999. If both give the same port, a Java test can reach the container of another story | Not seen yet. The slot keeps the fixed ports apart. It ends if one machine gets another range (`net.ipv4.ip_local_port_range`), which a person decides |
-| In a cluster, a request whose first line or `Host` Nginx cannot read gets HTML and not the error format | No browser sends one (E06) |
+| In a cluster, a request whose first line or `Host` Nginx cannot read, or with a header that is too long before `Host`, gets HTML and not the error format | No browser sends one (E06) |
 | If a rollback happens while a release is proposed, merging that proposal mixes both | The first step of a rollback closes it, and `release` asks for branches that are up to date (E09) |
 | A commit whose run in CI failed is not published by the next one if that changes no code | Its run can be repeated for 30 days (E08) |
 | Nobody runs the tests with a cluster in CI until E09 | `./verify.sh` shows them as skipped. The harness runs them for each story that changes `deploy/` |
