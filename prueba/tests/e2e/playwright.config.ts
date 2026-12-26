@@ -7,8 +7,17 @@ import {defineConfig, devices} from '@playwright/test';
  */
 const ONE_FILE_AT_A_TIME = ['run.spec.ts', 'errors/own-copy.spec.ts', 'readme/commands.spec.ts'].map((file) => `**/${file}`);
 
+const LINUX = process.platform === 'linux';
+
+/*
+ * On Linux a container that starts adds a network interface to the machine of the browser, and Chromium then gives up the connections that
+ * it is opening. So there the tests that start copies wait until the ones of the pages have ended, also when one failed. A `teardown`
+ * always runs, and its failures count. On a Mac Docker has a machine of its own. For one file on Linux: `npx playwright test --no-deps <file>`.
+ */
+const COPIES_AFTER_THE_PAGES = LINUX ? {teardown: 'one-file-at-a-time'} : {};
+
 // The browser gets this variable from here. On a Mac nothing reads it. `ci/font.spec.ts` says when the font is missing.
-if (process.platform === 'linux') {
+if (LINUX) {
   process.env.FONTCONFIG_FILE = join(__dirname, 'fonts.conf');
 }
 
@@ -29,6 +38,6 @@ export default defineConfig({
   projects: [
     {name: 'one-file-at-a-time', testMatch: ONE_FILE_AT_A_TIME, workers: 1},
     // Every other test. A new file is here without a change of this configuration.
-    {name: 'tests', testIgnore: ONE_FILE_AT_A_TIME},
+    {name: 'tests', testIgnore: ONE_FILE_AT_A_TIME, ...COPIES_AFTER_THE_PAGES},
   ],
 });
