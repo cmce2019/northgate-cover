@@ -74,7 +74,7 @@ requirements only cover quotes.
 - Java 25, the current long-term support release, for compiling and running.
 - Modular monolith. Hexagonal modules with DDD: `quoting`, `policy`, `rating`.
 - Aggregates: `Quote`, and `Policy`, which owns its versions and premium movements.
-- Modules use each other only through their public `api` package and never read another module's tables.
+- Modules use each other only through their public package, `contract`, and never read another module's tables.
 - Each policy version stores the rate and rules used to price it.
 - API versioned as `/api/v1`, stateless, two instances behind Nginx.
 - A policy is read without a lock by one SQL statement, never by several (E25).

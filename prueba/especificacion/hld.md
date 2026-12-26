@@ -25,11 +25,11 @@ Each instance is the whole backend, and both are identical. Inside each one, onl
 
 ```mermaid
 flowchart LR
-  N[Nginx] -->|HTTP| C[Controllers<br/>infrastructure/web]
+  N[Nginx] -->|HTTP| C[Controllers<br/>presentation]
   subgraph backend [One backend instance]
     C --> U[Use cases<br/>application]
     U --> D[Business rules<br/>domain]
-    U -->|repository interface| R[Persistence<br/>infrastructure/persistence]
+    U -->|repository interface| R[Persistence<br/>persistence]
   end
   R -->|SQL| P[(PostgreSQL)]
 ```
@@ -60,7 +60,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12, S27, S36, S38 |
 | RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, S07, S14 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
-| RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18, S22, S23, S25, S26, S28, S29, S31, S32 |
+| RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18, S22, S23, S25, S26, S28, S29, S31, S32, S39 |
 
 ## Backend
 
@@ -68,17 +68,17 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 flowchart TD
   app[app: composition root] --> policy
   app --> quoting
-  policy -->|quoting.api| quoting
-  policy -->|rating.api| rating
-  quoting -->|rating.api| rating
+  policy -->|quoting.contract| quoting
+  policy -->|rating.contract| rating
+  quoting -->|rating.contract| rating
 ```
 
 `com.northgate.app` is the composition root, not a module. It holds what belongs to no module: main class, `Clock` bean, error
 advice, correlation filter, and the adapters of `CurrentAgent` and `IdGenerator`. It may implement ports of the modules. Nothing
-depends on it. ArchUnit allows exactly that: `app` may use `application` ports of a module, never its `domain` or `infrastructure`.
+depends on it. ArchUnit allows exactly that: `app` may use the `port` package of a module, never its domain or its database.
 `shared` stays limited to `Money` and error types, so `quoting` and `policy` each declare the small ports they need.
 
-| Module | Public `api` | Owns |
+| Module | Public `contract` | Owns |
 |---|---|---|
 | `rating` | `PremiumRating`, `RatedPremium`, `AppliedRating`, `RatingReference`, `BusinessType` | Rates, loading, minimum, insured value limits |
 | `quoting` | `QuoteConversion`, `ConvertedQuote` | `Quote`, review rule, `quote*` tables, reference data endpoint |
@@ -86,27 +86,27 @@ depends on it. ArchUnit allows exactly that: `app` may use `application` ports o
 
 ### Layers inside a module
 
-| Layer | Package | Example | Its only job |
+| Layer | Project | Example | Its only job |
 |---|---|---|---|
-| Controller | `infrastructure/web` | `PolicyController` | Receive HTTP, check the format, call one use case, turn the result into the response |
+| Controller | `presentation` | `PolicyController` | Receive HTTP, check the format, call one use case, turn the result into the response |
 | Use case (service) | `application` | `EndorsePolicy` | Open the transaction, load, call the domain, save |
 | Business rules | `domain` | `Policy`, `Term` | Decide what is allowed and calculate the amounts. No Spring, no JPA |
-| Database | `infrastructure/persistence` | `JpaPolicyRepository` | Implement the repository interface that `domain` owns |
+| Database | `persistence` | `JpaPolicyRepository` | Implement the repository interface that `domain` owns |
 
-The package `api` of a module is **not** the REST API and not a service layer. It has the few interfaces and records that other modules may use.
-`rating` has no controller and no database, and `policy` has no `api`. The names are examples: a story may choose a better one.
+The package `contract` of a module is not a service layer and has nothing of the REST API. It has the few interfaces and records that other modules may use.
+`rating` has no controller and no database, and `policy` has no `contract`. The names are examples: a story may choose a better one.
 
-Each layer is a Maven project ([ADR-010](adr/010-one-project-per-layer.md)), so the compiler checks its direction. Inside a layer, the classes are in folders by what they are, such as `model`, `error` and `repository`:
+Each layer is a Maven project ([ADR-010](adr/010-one-project-per-layer.md)), so the compiler checks its direction. Inside a project, a class is in `com.northgate.<module>.<what it is>`.
 
-| Project | Packages |
+| Project | Folders of a module |
 |---|---|
-| `domain` | `shared`, and `domain` and `api` of each module |
-| `application` | `application`: the services, one class for each action |
+| `domain` | `model`, `error`, `repository`, `contract`, `review` and `service` of `rating`. Also `shared` |
+| `application` | `service`, one class for each action, `command`, `result`, `port` |
 | `infrastructure` | Settings, clock, ids and current agent, from `app` |
-| `persistence` | `infrastructure/persistence` |
+| `persistence` | `entity`, `jpa` |
 | `migrations` | The migrations |
-| `presentation` | `infrastructure/web`, and `app/web` |
-| `bootstrap` | The rest of `app`, and `infrastructure/configuration` |
+| `presentation` | `controller`, `request`, `response`, `validation`. Also `app`: errors, filters and the version of the API |
+| `bootstrap` | `configuration`, and the start in `app` |
 
 An endorsement goes through every layer:
 
@@ -116,7 +116,7 @@ sequenceDiagram
   participant U as EndorsePolicy
   participant R as PolicyRepository
   participant P as Policy
-  participant T as PremiumRating (rating.api)
+  participant T as PremiumRating (rating.contract)
   C->>U: command
   U->>R: load and lock the policy
   U->>P: endorse(insuredValue, date, reason, author, today, rating)
@@ -133,14 +133,14 @@ a framework (ARC-2), a transaction is opened outside `application` (ARC-5), or a
 Interfaces between modules, fixed so that stories can be built separately:
 
 ```java
-// rating.api
+// rating.contract
 interface PremiumRating { RatedPremium rate(BusinessType type, Money insuredValue); }  // INSURED_VALUE_OUT_OF_RANGE
 record RatedPremium(Money annualPremium, AppliedRating applied) {}
 record AppliedRating(BigDecimal ratePerThousand, Money loadingThreshold, BigDecimal loadingFactor, Money minimumPremium,
                      boolean loadingApplied, boolean minimumApplied) {}
 interface RatingReference { Map<BusinessType, BigDecimal> ratesPerThousand(); Money minInsuredValue(); Money maxInsuredValue(); }
 
-// quoting.api: joins the caller's transaction, locks the quote, checks it, marks it as issued
+// quoting.contract: joins the caller's transaction, locks the quote, checks it, marks it as issued
 interface QuoteConversion { ConvertedQuote convert(UUID quoteId, UUID policyId, String policyNumber); }
 record ConvertedQuote(UUID quoteId, String businessName, BusinessType businessType, Money insuredValue, LocalDate startDate,
                       RatedPremium premium) {}
@@ -152,6 +152,13 @@ abstract class BusinessRuleViolation extends RuntimeException {
 }
 enum ViolationKind { RULE, NOT_FOUND, CONFLICT, STALE }   // 422, 404, 409, 412. Only the web layer knows the status
 ```
+
+### Version of the API
+
+From S36. Spring chooses the method by the version in the address, `/api/v1/…`. `ApiVersions` in `presentation` has the prefix and the supported versions, today only 1. A controller says its own path and its version. The page has the prefix once, in `core/api-address.ts`.
+
+A version 2 of one endpoint is one more method, with `version = "2"`, and `"2"` in `ApiVersions`. The other endpoints stay in version 1 and give `404` in version 2. In `openapi.yaml` the new path has its own `servers`, and the old one is `deprecated`.
+`StandardApiVersionDeprecationHandler` of Spring can tell callers when the old one ends.
 
 ### Domain
 
@@ -327,9 +334,10 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 |---|---|
 | `./run.sh` | Builds and starts all, waits until healthy, prints the URL, exits 0. The first request then works. Runs again without losing data, and without changes it restarts nothing that works |
 | `./run.sh stop`, `./run.sh reset` | Stops, or stops and deletes the containers, network, data and images of this copy. Both exit 0 when there is nothing |
+| `./run.sh demo`, from S09 | As `./run.sh`, then adds the demo data, only to a copy without quotes. A second start of the API image for some seconds, with its own clock, sends the requests |
 | `./run.sh agents`, from E18 | Prints the two demo agents and their passwords in this copy |
 | `./verify.sh architecture` | Clean build, then tests tagged `architecture`. Prints the ARC ID of a broken rule. Needs Docker |
-| `./verify.sh backend` | Format, likely bugs, length and complexity (E12), then all Java tests, and PIT on `*.domain.*` with at least 85% |
+| `./verify.sh backend` | Format, likely bugs, length and complexity (E12), then all Java tests, and PIT on the project `domain` with at least 85% |
 | `./verify.sh frontend` | Generated types are current, format (E12), lint, production build, unit tests |
 | `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application |
 | `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
@@ -373,13 +381,15 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 
 | Path | Owner | Content |
 |---|---|---|
-| `src/test/java/` of the backend | Developer | Domain, application, integration |
+| `prueba/tests/unit/` | Developer | Java tests without database and without Spring context |
+| `prueba/tests/integration/` | Developer | Java tests with a container or a Spring context |
 | `prueba/src/frontend/src/**/*.spec.ts` | Developer | Components and services |
-| `prueba/tests/backend/` | Verifier | Java package `com.northgate.acceptance`, HTTP tests of the API. `architecture/` has the ARC tests |
+| `prueba/tests/integration/com/northgate/acceptance/` | Verifier | HTTP tests of the API |
+| `prueba/tests/architecture/` | Verifier | The ARC tests, and the checks of the files |
 | `prueba/tests/e2e/` | Verifier | Own `package.json`. Run with `npm ci`, `npx playwright install chromium`, `BASE_URL=... npx playwright test` |
 | `prueba/tests/evals/` | Verifier | `evals.json` and violation patches |
 
-- The `pom.xml` of the backend of `bootstrap` adds `prueba/tests/backend` as a second test source folder (`build-helper-maven-plugin`).
+- `prueba/tests/pom.xml` is the only project with Java tests.
 - Java acceptance tests start the application with Testcontainers on a random port and use only HTTP and SQL. They replace two beans:
   `java.time.Clock` and the `CurrentAgent` adapter.
 - Browser tests cannot change the date. They reach "182 days left" by choosing a future effective date.
@@ -491,6 +501,8 @@ flowchart LR
   S26 --> S29
   S26 --> S27
   S29 --> S31 --> S32
+  S31 --> S39
+  S31 --> S09
   E04 --> S31
   S19 --> S32
   E04 --> S30
