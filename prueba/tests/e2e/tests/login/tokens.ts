@@ -76,6 +76,17 @@ export function placeOf(address: string): string {
 
 export const place = (page: Page): string => placeOf(page.url());
 
+/** The paths of the documents that the page asks for from now on, in their order. */
+export function documentsOf(page: Page): string[] {
+  const paths: string[] = [];
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      paths.push(new URL(request.url()).pathname);
+    }
+  });
+  return paths;
+}
+
 /** How often a page went to the login server, and how often this one asked for a password. */
 export type Visits = {asked: number; loginPages: number; documents: number};
 
@@ -214,7 +225,7 @@ export async function setClock(page: Page, start: Date, seconds = 0): Promise<vo
   await page.clock.setFixedTime(new Date(start.getTime() + seconds * 1000));
 }
 
-const LOGOUT_PATH = `${OIDC}/logout`;
+export const LOGOUT_PATH = `${OIDC}/logout`;
 export const isLogout = (address: URL): boolean => address.pathname === LOGOUT_PATH;
 export const LOGOUT_FAILED = 'Log out did not work, and you may still be logged in. Try again in a moment.';
 
@@ -248,5 +259,26 @@ async function afterLogOut(page: Page): Promise<AfterLogOut | undefined> {
 export async function expectAfterLogOut(page: Page, expected: AfterLogOut, timeout = 15_000): Promise<void> {
   await expect.poll(() => afterLogOut(page), {message: 'the page after Log out', timeout}).toEqual(expected);
 }
+
+const QUESTION = 'Do you want to log out?';
+
+/**
+ * Waits for the question of the login server after `Log out`. The failure says who the application works as, if it was opened. `documents`
+ * are the ones since the click: only the question, so the application was never there, not even for a moment.
+ */
+export async function expectQuestion(page: Page, documents: string[]): Promise<void> {
+  const shown = async (): Promise<string> => {
+    if (await page.getByText(QUESTION).isVisible()) {
+      return QUESTION;
+    }
+    const header = (await page.getByRole('banner').allInnerTexts()).join(' ').replace(/\s+/g, ' ');
+    return /Working as .+(?= Log out)/.exec(header)?.[0] ?? 'neither the question nor an agent';
+  };
+  await expect.poll(() => shown().catch(() => 'another document is coming'), {message: 'the page after Log out', timeout: 15_000}).toBe(QUESTION);
+  expect(documents, 'documents since Log out').toEqual([LOGOUT_PATH]);
+}
+
+/** The answer yes to that question. */
+export const logoutOfTheQuestion = (page: Page) => page.getByRole('button', {name: 'Logout', exact: true});
 
 export const logOutAgain = (page: Page) => page.getByRole('main').getByRole('button', {name: 'Log out again', exact: true});

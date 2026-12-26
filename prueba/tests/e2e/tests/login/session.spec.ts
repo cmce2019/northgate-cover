@@ -5,8 +5,8 @@ import {look, seen} from '../interface/theme';
 import {problem, QuoteForm} from '../quotes/quotes';
 import {AGENTS, expectLoginForm, passwordsOf, renew, takeTurn, test, testWithKeptPages, testWithOwnSession, testWithoutSession, typeLogin, userName} from './login';
 import {
-  expectAfterLogOut, hasToken, isApi, isLogout, KeptPages, LOG_OUT_FAILED, LOGGING_OUT, logOutAgain, LOGOUT_FAILED, place, placesWithTokens, setClock,
-  TokenAnswers, visitsOf,
+  documentsOf, expectAfterLogOut, expectQuestion, hasToken, isApi, isLogout, KeptPages, LOG_OUT_FAILED, LOGGING_OUT, logOutAgain, LOGOUT_FAILED,
+  logoutOfTheQuestion, place, placesWithTokens, setClock, TokenAnswers, visitsOf,
 } from './tokens';
 
 const url = process.env['BASE_URL']!;
@@ -403,7 +403,8 @@ testWithOwnSession('E19_AC4 while Log out waits for its answer the page is gone,
   await page.waitForLoadState('networkidle');
   const [lists, logouts]: [Route[], Route[]] = [[], []];
   await page.route((address) => address.pathname === '/api/v1/quotes', (route) => void lists.push(route));
-  await page.route(isLogout, (route) => void logouts.push(route));
+  // Only the logout itself. The page then opens the same address, where the login server gives the last answer.
+  await page.route(isLogout, (route) => route.request().method() === 'POST' ? void logouts.push(route) : route.continue());
   await header(page).getByRole('link', {name: 'Quotes', exact: true}).click();
   await expect.poll(() => lists.length, 'requests for the list of quotes that wait').toBe(1);
   const sent: string[] = [];
@@ -519,6 +520,100 @@ testWithOwnSession('E19_AC4 after the login of another agent in this browser, Lo
   await expectNewTabAsks(context);
   expect(withToken.length, 'requests of the page').toBeGreaterThan(0);
   expect(withToken.includes(true), 'a request of the page has a token in its address').toBe(false);
+});
+
+/** Answers yes to the question of the login server, which ends the session of this browser. */
+async function expectLogoutEndsTheSession(page: Page, context: BrowserContext): Promise<void> {
+  await takeTurnForTheLoginPage();
+  await logoutOfTheQuestion(page).click();
+  await expectLoginPage(page);
+  await expectNewTabAsks(context);
+}
+
+async function logInAsBruno(tab: Page): Promise<void> {
+  await expectLoginPage(tab);
+  await typeLogin(tab, 'agent-b', (await passwordsOf(url))['agent-b']);
+  await expect(header(tab).getByText('Working as Bruno Field', {exact: true})).toBeVisible({timeout: 15_000});
+}
+
+/** Answers that look like the end of the session, from somebody who is not the login server: its session lives. */
+const FALSE_ENDS: Record<string, (route: Route) => Promise<void>> = {
+  // A small file of our own. The page does not follow the redirect.
+  'a redirect': (route) => route.fulfill({status: 302, headers: {Location: '/login.json'}}),
+  '400': (route) => route.fulfill({status: 400, contentType: 'text/html', body: '<!doctype html><h1>We are sorry</h1>'}),
+};
+for (const [name, answer] of Object.entries(FALSE_ENDS)) {
+  testWithOwnSession(`E19_AC4 when Log out gets ${name} and the session lives, the login server asks and the application does not open`, async ({page, context}) => {
+    testWithOwnSession.slow();
+    await openQuotes(page);
+    let answered = 0;
+    await page.route(isLogout, (route) => {
+      if (route.request().method() !== 'POST') {
+        return route.continue();
+      }
+      answered++;
+      return answer(route);
+    });
+    const documents = documentsOf(page);
+    await takeTurnForTheLoginPage();
+    await logOut(page).click();
+    await expectQuestion(page, documents);
+    expect(answered, 'logouts that the test answered').toBe(1);
+    await expectLogoutEndsTheSession(page, context);
+  });
+}
+
+testWithOwnSession('E19_AC4 when another agent logs in after the answer to Log out, the login server asks and the application does not open', async ({page, context}) => {
+  testWithOwnSession.slow();
+  await openQuotes(page);
+  const lastSteps: Route[] = [];
+  await page.route(isLogout, (route) => route.request().method() === 'GET' ? void lastSteps.push(route) : route.continue());
+  const documents = documentsOf(page);
+  await takeTurnForTheLoginPage();
+  await logOut(page).click();
+  await expect.poll(() => lastSteps.length, {message: 'visits to the logout address that wait', timeout: 15_000}).toBe(1);
+  // Until this request goes on, Playwright cannot look into the page. Its documents say below that nothing else was opened.
+  expect(place(page), 'the page that waits').toBe('/quotes');
+
+  const other = await context.newPage();
+  await takeTurnForTheLoginPage();
+  await other.goto('/policies');
+  await logInAsBruno(other);
+
+  await lastSteps[0].continue();
+  await expectQuestion(page, documents);
+  await expectLogoutEndsTheSession(page, context);
+});
+
+testWithOwnSession('E19_AC4 when the application is opened before the answer to the question, Logout failed has a link back to it, and Log out there works', async ({page, context}) => {
+  testWithOwnSession.slow();
+  const backToApplication = page.getByRole('link', {name: 'Back to Application'});
+  await openQuotes(page);
+  const other = await context.newPage();
+  await takeTurn();
+  await other.goto('/policies');
+  await takeTurnForTheLoginPage();
+  await logOut(other).click();
+  await logInAsBruno(other);
+
+  const documents = documentsOf(page);
+  await takeTurnForTheLoginPage();
+  await logOut(page).click();
+  await expectQuestion(page, documents);
+  await expect(backToApplication, 'the link next to the question').toBeVisible();
+
+  await expectNewTabWorksAs(context, 'Bruno Field');
+  await logoutOfTheQuestion(page).click();
+  await expect(page.getByText('Logout failed')).toBeVisible({timeout: 15_000});
+  await takeTurn();
+  await backToApplication.click();
+  await expect(header(page).getByText('Working as Bruno Field', {exact: true})).toBeVisible({timeout: 15_000});
+  await expect(heading(page, 'Policies')).toBeVisible();
+
+  await takeTurnForTheLoginPage();
+  await logOut(page).click();
+  await expectLoginPage(page);
+  await expectNewTabAsks(context);
 });
 
 for (const text of [100, 200]) {
