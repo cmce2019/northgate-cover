@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {expect, type Page} from '@playwright/test';
 import {test} from '../login/login';
 import {
-  doubleText, grid, LIST_OF_QUOTES, LISTS, NEW_QUOTE_WITH_ERRORS, openList, openPolicyWith, openQuoteWith, openView,
+  dataRows, doubleText, grid, LIST_OF_QUOTES, LISTS, NEW_QUOTE_WITH_ERRORS, openList, openPolicyWith, openQuoteWith, openView,
   phoneColumns, POLICY_WITH_HISTORY, SEARCH, SESSION_ENDED, settled, VIEWS,
 } from './pages';
 
@@ -96,6 +96,7 @@ for (const list of LISTS) {
     expect([list.columns.length, phoneColumns(list).length]).toContain(grown.length);
     await doubleText(page);
     await page.reload();
+    await expect(dataRows(page)).toHaveCount(20);
     await settled(page);
     expect(grown).toEqual(await columns());
   });

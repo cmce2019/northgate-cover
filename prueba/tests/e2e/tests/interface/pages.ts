@@ -1,4 +1,5 @@
 import {expect, type Locator, type Page} from '@playwright/test';
+import {loginEnded} from '../login/login';
 import {CancelForm} from '../policies/cancellations';
 import {ENDORSED, POLICY_API, withETag} from '../policies/endorsements';
 import {issueButton, POLICY, POLICY_ID} from '../policies/policies';
@@ -265,18 +266,27 @@ export async function openView(page: Page, view: View): Promise<void> {
   await settled(page);
 }
 
-/** Waits until nothing changes its place: the grid gives its rows their height after it has drawn them. */
+/**
+ * Waits until the login has ended and nothing changes its place: the grid gives its rows their height after it has drawn them.
+ * A page that is loaded again after its login did that by itself, which is a fault of the application.
+ */
 export async function settled(page: Page): Promise<void> {
-  const places = () => page.evaluate(() => Array.from(document.querySelectorAll('body *'), (element) => {
-    const {x, y, width, height} = element.getBoundingClientRect();
-    return [x, y, width, height].map(Math.round).join();
-  }).join(' '));
+  await loginEnded(page);
+  const look = () => page.evaluate(() => ({
+    loaded: performance.timeOrigin,
+    places: Array.from(document.querySelectorAll('body *'), (element) => {
+      const {x, y, width, height} = element.getBoundingClientRect();
+      return [x, y, width, height].map(Math.round).join();
+    }).join(' '),
+  }));
+  const {loaded} = await look();
   let before = '';
   let equal = 0;
   await expect.poll(async () => {
-    const now = await places();
-    equal = now === before ? equal + 1 : 0;
-    before = now;
+    const now = await look();
+    expect(now.loaded, 'the page was loaded again by itself').toBe(loaded);
+    equal = now.places === before ? equal + 1 : 0;
+    before = now.places;
     return equal;
   }, {message: 'the page stops moving', intervals: [100]}).toBeGreaterThanOrEqual(3);
 }
