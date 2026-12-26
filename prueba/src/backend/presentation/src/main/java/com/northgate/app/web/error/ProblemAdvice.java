@@ -30,6 +30,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -154,7 +155,7 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
     }
 
     /** Client errors that only show when something reads the request. Their messages repeat what was sent. */
-    @ExceptionHandler({InvalidParameterException.class, MultipartException.class})
+    @ExceptionHandler({InvalidParameterException.class, MultipartException.class, RequestRejectedException.class})
     ResponseEntity<Object> unreadable(WebRequest request) {
         return malformed(request);
     }

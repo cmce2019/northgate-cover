@@ -27,6 +27,7 @@ import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.firewall.RequestRejectedHandler;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
@@ -68,6 +69,16 @@ class SecurityConfiguration {
                 // CorrelationFilter sets it, and reference data has its own.
                 .headers(headers -> headers.cacheControl(HeadersConfigurer.CacheControlConfig::disable))
                 .build();
+    }
+
+    /**
+     * The firewall of Spring refuses some addresses and methods before it looks at the token. Without this bean the
+     * answer is a 401 also with a good token, which would end the session of the page.
+     */
+    @Bean
+    RequestRejectedHandler refusedByTheFirewall(
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptions) {
+        return (request, response, failure) -> exceptions.resolveException(request, response, null, failure);
     }
 
     /**
