@@ -1,12 +1,13 @@
 import {expect, type Page, type Request, type Route} from '@playwright/test';
 import {header, SESSION_ENDED_TEXT} from '../interface/pages';
+import {seen} from '../interface/theme';
 import {CANCEL_API, CANCEL_PREVIEW_API, CancelForm} from '../policies/cancellations';
 import {ENDORSE_API, ENDORSE_PREVIEW_API, ENDORSED, withETag} from '../policies/endorsements';
 import {POLICY, POLICY_ID} from '../policies/policies';
 import {day, json, problem, QuoteForm} from '../quotes/quotes';
 import {PENDING, ReviewForm} from '../quotes/review';
-import {passwordsOf, test, testWithOwnSession, typeLogin, userName} from './login';
-import {isApi, place, refusedRenewal, setClock, TokenAnswers, visitsOf, type Visits} from './tokens';
+import {passwordsOf, takeTurn, test, testWithOwnSession, typeLogin, userName} from './login';
+import {isApi, place, refusedRenewal, requestWith, setClock, TokenAnswers, visitsOf, type Visits} from './tokens';
 
 /*
  * The end of a session while an agent works (E19_AC5). Here the login server is only told to refuse, so the session of the other tests goes
@@ -15,6 +16,8 @@ import {isApi, place, refusedRenewal, setClock, TokenAnswers, visitsOf, type Vis
 const url = process.env['BASE_URL']!;
 const UNAVAILABLE = 'The service is not available. Try again in a moment.';
 const FORBIDDEN = 'Your account cannot use Northgate Cover. Ask for access or log in as another agent.';
+
+const HEADER_WITHOUT_AGENT = 'Northgate Cover Policies Quotes';
 
 const main = (page: Page) => page.getByRole('main');
 const logInAgain = (page: Page) => main(page).getByRole('button', {name: 'Log in again', exact: true});
@@ -38,11 +41,20 @@ const ENDS: End[] = [
 /** A page with a clock that stands still, and everything that it sends to the API from the moment when the test asks for it. */
 class Work {
   readonly sent: Request[] = [];
+  /** The paths of the requests to the login server. */
+  readonly toTheLogin: string[] = [];
   readonly visits: Visits;
 
   private constructor(readonly page: Page, readonly start: Date, readonly answers: TokenAnswers) {
     this.visits = visitsOf(page);
-    page.on('request', (request) => isApi(request) && this.sent.push(request));
+    page.on('request', (request) => {
+      const {pathname} = new URL(request.url());
+      if (isApi(request)) {
+        this.sent.push(request);
+      } else if (pathname.startsWith('/auth/')) {
+        this.toTheLogin.push(pathname);
+      }
+    });
   }
 
   static async on(page: Page): Promise<Work> {
@@ -54,14 +66,16 @@ class Work {
   /** Nothing counts from before. */
   startAgain(): void {
     this.sent.length = 0;
+    this.toTheLogin.length = 0;
     Object.assign(this.visits, {asked: 0, loginPages: 0, documents: 0});
   }
 
-  /** The message with its button, and the page stays: no other document, no visit to the login server and no other try. */
+  /** The message with its button, nobody in the header, and the page stays: no other document, no visit to the login server and no other try. */
   async expectEnded(reachesTheApi: number): Promise<void> {
     await expect(main(this.page).getByText(SESSION_ENDED_TEXT)).toHaveCount(1);
     await expect(main(this.page).getByText(SESSION_ENDED_TEXT)).toBeVisible();
     await expect(logInAgain(this.page)).toBeEnabled();
+    expect(await seen(header(this.page))).toBe(HEADER_WITHOUT_AGENT);
     expect({requests: this.sent.length, ...this.visits}).toEqual({requests: reachesTheApi, asked: 0, loginPages: 0, documents: 0});
   }
 }
@@ -84,6 +98,7 @@ for (const {name, end, reachesTheApi} of ENDS) {
 
     await page.unroute('**/api/v1/quotes');
     work.answers.answerRenewals(undefined);
+    await takeTurn();
     await logInAgain(page).click();
     // The page is loaded again, so the fields are empty (out of scope).
     await expect(form.name).toHaveValue('');
@@ -106,15 +121,34 @@ for (const {name, end, reachesTheApi} of ENDS) {
     await page.goBack();
 
     await expect(main(page).getByText(SESSION_ENDED_TEXT)).toBeVisible();
+    expect(await seen(header(page))).toBe(HEADER_WITHOUT_AGENT);
     expect(work.visits).toEqual({asked: 0, loginPages: 0, documents: 0});
     expect(work.sent.filter((request) => isList(new URL(request.url()))).length).toBeLessThanOrEqual(reachesTheApi);
     await page.unroute('**/api/v1/quotes?*');
     work.answers.answerRenewals(undefined);
+    await takeTurn();
     await logInAgain(page).click();
     await expect.poll(() => work.visits.asked).toBe(1);
     await expect(page.getByRole('heading', {name: 'Quotes', exact: true})).toBeVisible();
     await expect(page.getByText(SESSION_ENDED_TEXT)).toHaveCount(0);
     expect(place(page)).toBe('/quotes?status=EXPIRED');
+  });
+
+  test(`E19_AC5 after the end, because ${name}, another page says it again without a request`, async ({page}) => {
+    const work = await Work.on(page);
+    const form = new QuoteForm(page);
+    await form.open();
+    await end(work, '**/api/v1/quotes');
+    work.startAgain();
+    await form.create.click();
+    await work.expectEnded(reachesTheApi);
+
+    work.startAgain();
+    await header(page).getByRole('link', {name: 'Policies', exact: true}).click();
+    await expect(page.getByRole('heading', {name: 'Policies', exact: true})).toBeVisible();
+    // In the login server too, which would only refuse again.
+    await work.expectEnded(0);
+    expect(work.toTheLogin, 'requests to the login server').toEqual([]);
   });
 
   test(`E19_AC5 when ${name} the review of a quote keeps the comment`, async ({page}) => {
@@ -179,6 +213,46 @@ for (const {name, end, reachesTheApi} of ENDS) {
     });
   }
 }
+
+/** Of a proxy or a filter in front of the API, which do not know our format. */
+const WITHOUT_A_CODE: Record<string, {contentType?: string; body: string}> = {
+  'a problem without a code': {contentType: 'application/problem+json', body: '{"title":"Unauthorized","status":401}'},
+  'an empty body': {body: ''},
+  'a page of HTML': {contentType: 'text/html', body: '<!doctype html><h1>401 Authorization Required</h1>'},
+};
+for (const [name, answer] of Object.entries(WITHOUT_A_CODE)) {
+  test(`E19_AC5 a 401 with ${name} ends the session too`, async ({page}) => {
+    const work = await Work.on(page);
+    const form = new QuoteForm(page);
+    await form.open();
+    await form.name.fill('Kept Shop');
+    await page.route('**/api/v1/quotes', (route) => route.fulfill({status: 401, ...answer}));
+    work.startAgain();
+    await form.create.click();
+    await work.expectEnded(1);
+    await expect(form.name).toHaveValue('Kept Shop');
+  });
+}
+
+test('E19_AC5 a renewal that works but gives no token says that the service is not available, and nothing is sent without one', async ({page}) => {
+  const work = await Work.on(page);
+  const form = new QuoteForm(page);
+  await form.open();
+  await form.name.fill('Kept Shop');
+  work.answers.answerRenewals((route) => route.fulfill({contentType: 'application/json', body: '{}'}));
+  await setClock(page, work.start, 290);
+  work.startAgain();
+  // Twice: the answer without a token must not stay as the token of the next request.
+  for (const press of [1, 2]) {
+    await form.create.click();
+    await expect.poll(() => work.answers.renewals, 'renewals').toBe(press);
+    await expect(form.create).toBeEnabled();
+    await expect(main(page).getByRole('alert')).toHaveText(UNAVAILABLE);
+  }
+  await expect(page.getByText(SESSION_ENDED_TEXT)).toHaveCount(0);
+  await expect(form.name).toHaveValue('Kept Shop');
+  expect(work.sent.map((request) => requestWith(request, work.answers.given)), 'requests to the API').toEqual([]);
+});
 
 const NOT_AN_END: Record<string, (route: Route) => Promise<void>> = {
   '503': (route) => route.fulfill(problem(503, 'SERVICE_UNAVAILABLE')), 'no answer': (route) => route.abort('connectionrefused'),

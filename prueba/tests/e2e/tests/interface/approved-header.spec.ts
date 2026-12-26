@@ -24,7 +24,6 @@ test('S22_AC2 the API says who is working, through Nginx, and the answer is neve
   expect(response.headers()['content-type']).toMatch(/^application\/json/);
 });
 
-// E19 does not say whether the header keeps the name after the end of the session.
 for (const view of VIEWS.filter((one) => !one.dialog && one !== SESSION_ENDED)) {
   test(`S22_AC2 E19_AC4 the ${view.name} says who is working`, async ({page}) => {
     await page.setViewportSize(COMPUTER);
@@ -32,6 +31,14 @@ for (const view of VIEWS.filter((one) => !one.dialog && one !== SESSION_ENDED)) 
     await expect.poll(() => seen(header(page))).toBe('Northgate Cover Policies Quotes Working as Alba Marsh Log out');
     await page.setViewportSize(PHONE);
     await expect.poll(async () => (await seen(header(page))).split(' ').sort().join(' ')).toBe('Alba Cover Log Marsh Northgate Policies Quotes out');
+  });
+}
+
+for (const size of SIZES) {
+  test(`E19_AC4 after the end of the session the header has neither a name nor Log out, ${size.width} px`, async ({page}) => {
+    await page.setViewportSize(size);
+    await openView(page, SESSION_ENDED);
+    expect(await seen(header(page))).toBe('Northgate Cover Policies Quotes');
   });
 }
 
