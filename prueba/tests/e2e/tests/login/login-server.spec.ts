@@ -138,6 +138,99 @@ test('E18_AC3 the grant password gives no token with the correct password', asyn
   await new LoginPage(url).codeFor('agent-a', password);
 });
 
+// Keycloak adds the first six to every realm that does not name them, and _system when it needs one for its own pages.
+const NAMED_IN_THE_REALM = ['account', 'account-console', 'admin-cli', 'broker', 'realm-management', 'security-admin-console'];
+const CLIENTS_OF_KEYCLOAK = [...NAMED_IN_THE_REALM, '_system'];
+const WITHOUT_PKCE = {code_challenge: undefined, code_challenge_method: undefined};
+// Where these clients lead back to, when they are open, and our own address.
+const THEIR_ADDRESSES = [`${url}${REALM}/account/`, `${url}/auth/admin/northgate/console/`, `${url}/`];
+
+/** Keycloak makes the client _system when it needs one, for example for this page. */
+async function makeSystemClient(): Promise<void> {
+  expect((await new LoginPage(url).logout()).status, 'the page that asks before a logout').toBe(200);
+}
+
+/** Before each of many requests to the login: fewer than its 50 per second, so that they leave the limit to the other tests. */
+const slowly = () => new Promise((resolve) => setTimeout(resolve, 25));
+
+/** What a client of Keycloak gets for a login at each address. The page has a session or not. */
+async function loginsOf(client: string, pageOf: () => LoginPage, addresses = THEIR_ADDRESSES): Promise<Record<string, unknown>> {
+  const answers: Record<string, unknown> = {};
+  for (const address of addresses) {
+    for (const [name, changes] of Object.entries({'with PKCE': {}, 'without PKCE': WITHOUT_PKCE})) {
+      await slowly();
+      const {status, location, hasForm} = await pageOf().ask({client_id: client, redirect_uri: address, ...changes});
+      // Not the location itself: it can have a code.
+      answers[`${address.replace(url, '<url>')} ${name}`] = {status, redirects: location !== undefined, hasForm};
+    }
+  }
+  return answers;
+}
+
+const allRefused = (addresses = THEIR_ADDRESSES) => Object.fromEntries(addresses.flatMap((address) => ['with PKCE', 'without PKCE'].map(
+  (name) => [`${address.replace(url, '<url>')} ${name}`, {status: 400, redirects: false, hasForm: false}])));
+
+for (const client of CLIENTS_OF_KEYCLOAK) {
+  test(`E18_AC3 the grant password of the client ${client} gives no token with the correct password`, async () => {
+    const password = (await passwordsOf(url))['agent-a'];
+    if (client === '_system') {
+      await makeSystemClient();
+    }
+    expect(await refusal(url, {grant_type: 'password', client_id: client, username: 'agent-a', password, scope: 'openid'}))
+      .toEqual({status: 401, hasToken: false});
+  });
+
+  test(`E18_AC3 the client ${client} shows no login page and leads nowhere, with PKCE and without it`, async () => {
+    if (client === '_system') {
+      await makeSystemClient();
+    }
+    expect(await loginsOf(client, () => new LoginPage(url))).toEqual(allRefused());
+  });
+}
+
+test('E18_AC3 a session that is open gives no code to the clients of Keycloak', async () => {
+  const page = new LoginPage(url);
+  await page.codeFor('agent-a', (await passwordsOf(url))['agent-a']);
+  // The three that have a login page, each with its own address.
+  const [account, console] = THEIR_ADDRESSES;
+  for (const [client, address] of [['account', account], ['account-console', account], ['security-admin-console', console]]) {
+    expect(await loginsOf(client, () => page, [address]), client).toEqual(allRefused([address]));
+  }
+  // The session is still open: our client gets a code without a password.
+  expect((await page.ask()).location?.searchParams.has('code'), 'a code for the application').toBe(true);
+});
+
+test('E18_AC3 a session that is open gives no code without PKCE, and no token in the address', async () => {
+  const page = new LoginPage(url);
+  await page.codeFor('agent-b', (await passwordsOf(url))['agent-b']);
+  const plain = {code_challenge: 'a'.repeat(43), code_challenge_method: 'plain'};
+  const attempts: Record<string, Record<string, string | undefined>> = {
+    'without PKCE': WITHOUT_PKCE, 'method plain': plain, 'another redirect_uri': {redirect_uri: `${url}/other`},
+  };
+  for (const type of ['token', 'id_token token', 'code id_token token']) {
+    attempts[`response_type ${type}`] = {response_type: type, nonce: 'nonce-of-the-test', ...WITHOUT_PKCE};
+  }
+  const given: string[] = [];
+  for (const [name, changes] of Object.entries(attempts)) {
+    await slowly();
+    const {location, hasForm} = await page.ask(changes);
+    const names = [...(location?.searchParams.keys() ?? []), ...new URLSearchParams(location?.hash.slice(1)).keys()];
+    given.push(...names.filter((one) => ['code', 'access_token', 'id_token'].includes(one)).map((one) => `${name}: ${one}`));
+    expect(hasForm, `${name}: a form`).toBe(false);
+  }
+  expect(given).toEqual([]);
+  expect((await page.ask()).location?.searchParams.has('code'), 'the same request with PKCE gives a code').toBe(true);
+});
+
+test('E18_AC3 the realm names the six clients of Keycloak, and only the one of the application is on', async () => {
+  const {ids} = await Containers.of(Number(new URL(url).port));
+  const realm = JSON.parse(await docker('exec', ids.keycloak[0], 'cat', '/opt/keycloak/data/import/northgate-realm.json')) as {
+    clients: {clientId: string; enabled?: boolean}[];
+  };
+  expect(Object.fromEntries(realm.clients.map(({clientId, enabled}) => [clientId, enabled])))
+    .toEqual({[CLIENT]: true, ...Object.fromEntries(NAMED_IN_THE_REALM.map((client) => [client, false]))});
+});
+
 /** E18_AC7. Keycloak counts whole seconds, and one can end between the token and the answer. E18_AC2 checks the exact 300 in the token. */
 function expectTimes({status, expiresIn, refreshExpiresIn}: TokenAnswer): void {
   expect(status, 'status of the answer with the tokens').toBe(200);
@@ -184,10 +277,66 @@ test('E18_AC7 a session ends after at most 10 hours', async () => {
   expect(realm['ssoSessionMaxLifespan'], 'seconds').toBe(36_000);
 });
 
+/** What a renewal token of a session that ended gives. */
+async function expectEnded(tokens: Tokens): Promise<void> {
+  const {answer, tokens: next} = await renew(url, tokens);
+  expect({status: answer.status, error: answer.error, hasTokens: next !== undefined}, 'a renewal after the logout')
+    .toEqual({status: 400, error: 'invalid_grant', hasTokens: false});
+}
+
+test('E18_AC5 a logout with id_token_hint ends the session and leads back to the application', async () => {
+  const page = new LoginPage(url);
+  const tokens = await login(url, 'agent-a', (await passwordsOf(url))['agent-a'], page);
+  const {status, location} = await page.logout({id_token_hint: tokens.id, post_logout_redirect_uri: `${url}/`});
+  expect({status, address: `${location?.origin}${location?.pathname}`}).toEqual({status: 302, address: `${url}/`});
+  await expectEnded(tokens);
+});
+
+test('E18_AC5 a logout without id_token_hint asks first, and its form ends the session', async () => {
+  const page = new LoginPage(url);
+  const tokens = await login(url, 'agent-b', (await passwordsOf(url))['agent-b'], page);
+  expect(await page.logout()).toEqual({status: 200, location: undefined, hasForm: true});
+  // Only the question does not end it.
+  const newest = await renewed(tokens);
+  expect(await page.confirmLogout()).toEqual({status: 200, location: undefined, hasForm: false});
+  await expectEnded(newest);
+});
+
+test('E18_AC3 E18_AC5 after a login in one tab the login page of another tab goes to the application by itself', async ({page, context}) => {
+  const password = (await passwordsOf(url))['agent-a'];
+  const other = await context.newPage();
+  for (const tab of [page, other]) {
+    await tab.goto(new LoginPage(url).address());
+    await expect(tab.getByRole('button', {name: 'Sign In'})).toBeEnabled();
+  }
+  await page.getByLabel('Username').fill('agent-a');
+  // The request and not the address of the tab: the application changes that one at once.
+  const back = [page, other].map(async (tab) => {
+    const request = await tab.waitForRequest((one) => one.isNavigationRequest() && one.url().startsWith(`${url}/?`), {timeout: 20_000});
+    return new URL(request.url()).searchParams.has('code');
+  });
+  // Not `fill`, whose failure shows the text, and both at once, so that no failure shows a page with the password in it.
+  await page.locator('input[type=password]').evaluate((field, value) => {
+    (field as HTMLInputElement).value = value;
+    (field as HTMLInputElement).form!.querySelector<HTMLElement>('[type=submit]')!.click();
+  }, password);
+  expect(await Promise.all(back), 'both tabs come back with a code').toEqual([true, true]);
+});
+
 const CLOSED = [
   '/auth', '/auth/', '/auth/admin/', '/auth/admin/master/console/',
   '/auth/realms/master/.well-known/openid-configuration', '/auth/realms/master/protocol/openid-connect/token',
   REALM, `${REALM}/account`, `${REALM}/clients-registrations/openid-connect`, '/auth/metrics', '/auth/health',
+  // Keycloak could read `..;` as `..`.
+  '/auth/resources/..;/admin/', '/auth/resources/%2e%2e;/admin/', '/auth/resources/..%3b/admin/', `${REALM}/login-actions/..;/account`,
+  // Addresses of the realm that no login needs, also next to the ones that it needs.
+  ...['action-token', 'required-action', 'reset-credentials', 'registration', 'first-broker-login', 'authenticate/', 'authenticate/x', 'restart;x']
+    .map((name) => `${REALM}/login-actions/${name}`),
+  ...['uma2-configuration', 'oauth-authorization-server', 'openid-configuration/', 'openid-configuration%0a'].map((name) => `${REALM}/.well-known/${name}`),
+  ...[
+    'oauth/oob', 'userinfo', 'revoke', 'token/introspect', 'auth/device', 'login-status-iframe.html', 'token/', 'token;x', 'token%0a',
+    'registrations', 'forgot-credentials', 'ext/par/request', 'ext/ciba/auth', '3p-cookies/step1.html', 'certs/', 'logout/backchannel-logout',
+  ].map((name) => `${OIDC}/${name}`),
 ];
 // From an address that is open to one that is not.
 const UP = [
@@ -202,6 +351,32 @@ for (const path of [
   test(`E18_AC5 ${path} is not there`, async () => {
     for (const method of ['GET', 'POST']) {
       expectProblem(await send(path, {method}), 404, 'NOT_FOUND');
+    }
+  });
+}
+
+test('E18_AC5 of the addresses that the configuration names only the ones of a login are there', async () => {
+  const configuration = JSON.parse((await send(DISCOVERY)).body) as Record<string, unknown>;
+  const addresses = JSON.stringify(configuration).match(/https?:[^"]+/g)!.map((address) => new URL(address).pathname);
+  const open = ['auth', 'token', 'certs', 'logout'].map((name) => `${OIDC}/${name}`);
+  expect(addresses).toEqual(expect.arrayContaining(open));
+  const closed = [...new Set(addresses)].filter((path) => !open.includes(path));
+  expect(closed.length).toBeGreaterThan(0);
+  const answers = await Promise.all(closed.map(async (path) => [path, (await send(path)).headers['content-type']]));
+  expect(Object.fromEntries(answers)).toEqual(Object.fromEntries(closed.map((path) => [path, 'application/problem+json'])));
+  for (const path of closed) {
+    expectProblem(await send(path), 404, 'NOT_FOUND');
+  }
+});
+
+for (const path of [`/auth/realms/master/..%2fnorthgate/.well-known/openid-configuration`, `/auth/admin/..%2frealms/northgate/.well-known/openid-configuration`]) {
+  test(`E18_AC5 ${path} never arrives at Keycloak as it was sent`, async () => {
+    const answer = await send(path);
+    // Closed, or the address that Nginx checked.
+    if (answer.status === 200) {
+      expect((JSON.parse(answer.body) as {issuer: string}).issuer).toBe(`${url}${REALM}`);
+    } else {
+      expectProblem(answer, 404, 'NOT_FOUND');
     }
   });
 }

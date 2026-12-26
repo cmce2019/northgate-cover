@@ -54,6 +54,7 @@ export class LoginPage {
   readonly verifier = randomBytes(48).toString('base64url');
   private readonly cookies = new Map<string, string>();
   private action = '';
+  private hidden: [string, string][] = [];
 
   constructor(private readonly url: string) {}
 
@@ -95,6 +96,16 @@ export class LoginPage {
     return code;
   }
 
+  /** Opens the address that ends the session. Without `id_token_hint` it asks first, with a form. */
+  async logout(sent: Changes = {}): Promise<{status: number; location: URL | undefined; hasForm: boolean}> {
+    return this.send(`${this.url}${OIDC}/logout?${parameters({}, sent)}`);
+  }
+
+  /** Answers yes to that question. */
+  async confirmLogout(): Promise<{status: number; location: URL | undefined; hasForm: boolean}> {
+    return this.send(this.action, new URLSearchParams([...this.hidden, ['confirmLogout', 'Logout']]));
+  }
+
   private async send(address: string, form?: URLSearchParams) {
     const response = await fetch(address, {
       method: form === undefined ? 'GET' : 'POST', body: form, redirect: 'manual',
@@ -104,10 +115,14 @@ export class LoginPage {
       const [, name, value] = /^([^=]+)=([^;]*)/.exec(cookie)!;
       this.cookies.set(name, value);
     }
-    const action = /<form[^>]*\saction="([^"]+)"/.exec(await response.text())?.[1].replaceAll('&amp;', '&');
+    const html = await response.text();
+    const action = /<form[^>]*\saction="([^"]+)"/.exec(html)?.[1].replaceAll('&amp;', '&');
     if (action !== undefined) {
-      expect(new URL(action).origin, 'where the form sends the password').toBe(this.url);
-      this.action = action;
+      // The form of the logout has an address without its origin.
+      const target = new URL(action, address);
+      expect(target.origin, 'where the form sends the password').toBe(this.url);
+      this.action = target.href;
+      this.hidden = [...html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(([, name, value]) => [name, value]);
     }
     const location = response.headers.get('location');
     return {
@@ -117,12 +132,13 @@ export class LoginPage {
 }
 
 /** A complete login: page, form and tokens. */
-export async function login(url: string, agent: Agent, password: string): Promise<Tokens> {
-  return (await loginWithAnswer(url, agent, password)).tokens;
+export async function login(url: string, agent: Agent, password: string, page = new LoginPage(url)): Promise<Tokens> {
+  return (await loginWithAnswer(url, agent, password, page)).tokens;
 }
 
-export async function loginWithAnswer(url: string, agent: Agent, password: string): Promise<{answer: TokenAnswer; tokens: Tokens}> {
-  const page = new LoginPage(url);
+export async function loginWithAnswer(
+  url: string, agent: Agent, password: string, page = new LoginPage(url),
+): Promise<{answer: TokenAnswer; tokens: Tokens}> {
   const code = await page.codeFor(agent, password);
   const {status, body} = await askForToken(url, codeGrant(url, code, page.verifier));
   expect(status, `status of the tokens of ${agent}`).toBe(200);
