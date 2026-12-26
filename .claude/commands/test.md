@@ -1,10 +1,11 @@
 ---
-description: Run one Java test class, the tests of the page, or a part of the checks
-argument-hint: "<TestClass[#method]> | page | architecture | backend | frontend | all"
+description: Run one Java test class, one browser test, the tests of the page, or a part of the checks
+argument-hint: "<TestClass[#method]> | e2e <file> | page | architecture | backend | frontend | all"
 ---
 Run the tests `$ARGUMENTS`. Docker must run. From the root of your checkout or worktree:
 
 - a Java class: `(cd prueba/src/backend && find . -path '*/surefire-reports/*' -delete && ./mvnw -B -ntp test -Dtest='<TestClass>' -Dsurefire.failIfNoSpecifiedTests=false && ls */target/surefire-reports/TEST-*.xml)`. `ls` fails when no project has that class
+- `e2e` and a file or folder of `prueba/tests/e2e/tests/`: `bash .claude/skills/steady-browser-test/browser-test.sh tests/<file>`. It starts its own copy and deletes it. While you write a test, `--keep` before the file makes the next run start sooner. Not while `./verify.sh` runs
 - `page`: `(cd prueba/src/frontend && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci; } && npm test)`
 - `architecture`, `backend` or `frontend`: `./verify.sh <part>`
 - `all`: `./verify.sh`, with the longest timeout. If you were given an environment file, load it in the same command

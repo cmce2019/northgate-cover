@@ -77,9 +77,11 @@ requirements only cover quotes.
 - Modules use each other only through their public `api` package and never read another module's tables.
 - Each policy version stores the rate and rules used to price it.
 - API versioned as `/api/v1`, stateless, two instances behind Nginx.
+- A policy is read without a lock by one SQL statement, never by several (E25).
 - Optimistic locking with `If-Match`. `Idempotency-Key` on issue, endorse and cancel.
 - HTTP caching only for reference data. Never cache premiums, status or search.
 - Health checks, structured logs, correlation ID in every response.
+- `Log out` ends the session in the login server or says that it did not. After it the page never opens the application by itself: only the login server knows if this browser has a session, so it gives the last answer (E19).
 - Composition over inheritance. Inheritance only for exceptions and framework types.
 
 ## Data
@@ -100,7 +102,8 @@ requirements only cover quotes.
 | 003 | OAuth 2.0 and OpenID Connect, PKCE, Keycloak locally, single role `agent` | Own login, unverified header, Entra ID locally | Tokens must not reach the browser: backend-for-frontend |
 | 004 | Direct calls in one transaction | Event-driven: nothing consumes the events | Another system needs policy changes: transactional outbox |
 | 005 | Docker Compose as the main way to run, Kubernetes for the local production-like environment | Kubernetes only: a reviewer may not have a cluster | Production deployment |
-| 007 | GitHub Actions tests and publishes, Argo CD deploys from Git | A deploy command: nothing corrects a manual change. A GitHub runner on the Mac: a public repository could run foreign code on it | A cluster that GitHub can reach, or several environments |
+| 006 | Passwords are created at random inside each cluster, and never in Git | Sealed Secrets, SOPS: a key to keep for passwords that nobody needs to know. External Secrets: needs a store outside the cluster | Several people share a cluster, or it must be created again with its data |
+| 007 | GitHub Actions tests and publishes, Argo CD deploys from Git. All checks run in `main` and in `release`: development runs the images published from `main`, production the ones published from `release` | A deploy command: nothing corrects a manual change. A GitHub runner on the Mac: a public repository could run foreign code on it | A cluster that GitHub can reach, or several versions at once |
 | 009 | Backend on Azure Container Apps, with the page on the local machine | App Service: also valid, less close to Kubernetes. AKS first: a whole cluster for one container | The page must be public |
 | 008 | AKS created with Terraform, temporary and without public access | Bicep: only for Azure. Clicking in the portal: cannot be repeated or reviewed | It must stay on, or real users need it |
 
