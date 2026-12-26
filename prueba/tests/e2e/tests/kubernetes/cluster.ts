@@ -227,6 +227,15 @@ export async function gatewayPod(): Promise<KubeObject> {
   return real[0];
 }
 
+/** The pod that gives the gateway its configuration. */
+export async function controlPod(): Promise<KubeObject> {
+  const {code, stdout, output} = await kubectl('--namespace', 'nginx-gateway', 'get', 'pods', '--output', 'json');
+  expect(code, output).toBe(0);
+  const pods = (JSON.parse(stdout) as {items: KubeObject[]}).items.filter((pod) => pod.status.phase === 'Running' && isReady(pod));
+  expect(pods.length, 'pods that control the gateway').toBe(1);
+  return pods[0];
+}
+
 /** One of the passwords, read where the workload reads it. Never give the value to `expect`. */
 export async function passwordOf(kind: string, name: string, variable: string): Promise<string> {
   const {spec} = await get(kind, name);

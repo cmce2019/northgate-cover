@@ -9,9 +9,13 @@ import {expectProblem, type Answer} from '../errors/problem';
 import {DISCOVERY, login, OIDC} from '../login/login';
 import {day} from '../quotes/quotes';
 import {
-  ACCESS, apply, ClusterScript, gatewayPod, get, imagesOf, isReady, kube, kubectl, list, NAME, NODE, nodeId, passwords, podsOf, PORT, URL_OF_CLUSTER,
+  ACCESS, apply, ClusterScript, controlPod, gatewayPod, get, imagesOf, isReady, kube, kubectl, list, NAME, NODE, nodeId, passwords, podsOf, PORT, SCRIPT,
+  URL_OF_CLUSTER,
 } from './cluster';
-import {errorsOfCompose, gitCheckout, LOGIN_CLOSED, LOGIN_OPEN, missingSettings, NAMESPACE, ROOT, type KubeObject} from './manifests';
+import {
+  containersOf, errorsOfCompose, GATEWAY_TAGS, gitCheckout, JWK_SET_URI, LOGIN_CLOSED, LOGIN_OPEN, missingSettings, NAMESPACE, OWN_IMAGES, ROOT,
+  type KubeObject,
+} from './manifests';
 
 /*
  * The application in a real cluster, which this file creates and deletes. It needs about 2.3 GiB and some minutes, so it runs only
@@ -167,6 +171,24 @@ clusterTest('E06_AC1 all traffic comes in through Gateway API, at one port of th
     .map(({metadata: {name}}) => name), 'routes that are not accepted').toEqual([]);
 });
 
+clusterTest('E06_AC1 the API has the address of the tokens, and reads their keys from Keycloak', async () => {
+  const inApi = (...command: string[]) => kube('exec', 'deployment/api', '--', ...command);
+  expect((await inApi('printenv', 'OIDC_ISSUER_URI', 'OIDC_JWK_SET_URI')).split('\n'))
+    .toEqual([`${URL_OF_CLUSTER}/auth/realms/northgate`, JWK_SET_URI]);
+  const {keys} = JSON.parse(await inApi('wget', '-q', '-T', '5', '-O', '-', JWK_SET_URI)) as {keys: unknown[]};
+  expect(keys.length).toBeGreaterThan(0);
+  expect(JSON.parse((await answer(`${OIDC}/certs`)).body), 'the keys at the gateway').toEqual({keys});
+});
+
+clusterTest('E06_AC1 every image that runs has a digest except our own three', async () => {
+  const [gateway, control] = [await gatewayPod(), await controlPod()];
+  const images = [...await list('pods'), control].flatMap(({spec}) => containersOf(spec).map(({image}) => image));
+  expect(images.filter((image) => !/@sha256:[0-9a-f]{64}$/.test(image) && !OWN_IMAGES.includes(image.split(':')[0]))).toEqual([]);
+  const repository = 'ghcr.io/nginx/nginx-gateway-fabric';
+  expect(control.spec.containers.map(({image}: {image: string}) => image)).toEqual([`${repository}:${GATEWAY_TAGS.control}`]);
+  expect(gateway.spec.containers.map(({image}: {image: string}) => image)).toEqual([`${repository}/nginx:${GATEWAY_TAGS.nginx}`]);
+});
+
 clusterTest('E06_AC2 the cluster refuses a pod that is not restricted, and every running container has its settings', async () => {
   const refused = await kubectl('--namespace', NAMESPACE, 'run', 'not-restricted', '--image=northgate-web:none', '--dry-run=server');
   expect(refused.code, refused.output).not.toBe(0);
@@ -177,6 +199,30 @@ clusterTest('E06_AC2 the cluster refuses a pod that is not restricted, and every
   expect(pods.length).toBeGreaterThanOrEqual(7);
   const isJob = ({metadata}: KubeObject) => ((metadata as {ownerReferences?: {kind: string}[]}).ownerReferences ?? []).some(({kind}) => kind === 'Job');
   expect(pods.flatMap((pod) => missingSettings(pod.metadata.name, pod.spec, isJob(pod)))).toEqual([]);
+  // Rule 3 of kubernetes.md. The chart offers no liveness probe for the control, so only its resources.
+  const control = missingSettings('control', (await controlPod()).spec, false);
+  expect(control.filter((setting) => /request|limit/.test(setting))).toEqual([]);
+});
+
+clusterTest('E06_AC2 no pod has a token of Kubernetes, and the one of the gateway is only for its control', async () => {
+  const gateway = await gatewayPod();
+  const pods = await list('pods');
+  expect(pods.length).toBeGreaterThanOrEqual(7);
+  // Where every program looks for the token of Kubernetes, whoever put it there.
+  const mounted = pods.filter(({spec}) => containersOf(spec).some(({volumeMounts = []}) =>
+    volumeMounts.some(({mountPath}) => mountPath.startsWith('/var/run/secrets/kubernetes.io')))).map(({metadata}) => metadata.name);
+  expect(mounted, 'pods with the token of Kubernetes').toEqual([]);
+  type Volume = {projected?: {sources: {serviceAccountToken?: {audience?: string}}[]}};
+  const tokens = pods.flatMap(({metadata: {name}, spec}) => ((spec.volumes ?? []) as Volume[])
+    .flatMap(({projected}) => projected?.sources ?? []).filter(({serviceAccountToken}) => serviceAccountToken !== undefined)
+    .map(({serviceAccountToken}) => ({name, audience: serviceAccountToken!.audience ?? 'kubernetes'})));
+  expect(tokens.map(({name}) => name)).toEqual([gateway.metadata.name]);
+  expect(tokens[0].audience, 'who accepts the token').not.toMatch(/kubernetes/);
+});
+
+clusterTest('E06_AC2 the gateway pod starts again when Nginx never gets its configuration', async () => {
+  const nginx = (await gatewayPod()).spec.containers.find(({name}: {name: string}) => name === 'nginx');
+  expect(nginx?.livenessProbe).toMatchObject({httpGet: {path: '/readyz', port: 8081}, periodSeconds: 10, failureThreshold: 6});
 });
 
 clusterTest('E06_AC5 the migrations started after PostgreSQL and ended before the API', async () => {
@@ -194,7 +240,7 @@ clusterTest('E06_AC5 the migrations started after PostgreSQL and ended before th
 
 // The name of a source is the one of the workload whose labels its pod has.
 const CONNECTIONS: Record<string, string[]> = {
-  'without-labels': [], db: [], migrations: ['db'], api: ['db'], web: [], keycloak: [], gateway: ['api', 'keycloak', 'nginx-gateway', 'web'],
+  'without-labels': [], db: [], migrations: ['db'], api: ['db', 'keycloak'], web: [], keycloak: [], gateway: ['api', 'keycloak', 'nginx-gateway', 'web'],
 };
 
 clusterTest('E06_AC3 every connection is denied, in and out, except the allowed traffic', async () => {
@@ -203,15 +249,12 @@ clusterTest('E06_AC3 every connection is denied, in and out, except the allowed 
     keycloak: (await podsOf('deployment', 'keycloak'))[0], gateway: await gatewayPod(),
     migrations: (await list('pods', '--selector', 'batch.kubernetes.io/job-name=migrations'))[0],
   };
-  const controls = JSON.parse((await kubectl('--namespace', 'nginx-gateway', 'get', 'pods', '--output', 'json')).stdout) as {items: KubeObject[]};
-  const control = controls.items.filter((pod) => pod.status.phase === 'Running' && isReady(pod));
-  expect(control.length, 'pods that control the gateway').toBe(1);
   // One that `create` needs too. Only the connection is opened, nothing is sent.
   const {address: internet} = await lookup('ghcr.io', {family: 4});
   const targets: Record<string, string> = {
     ...Object.fromEntries(Object.entries({db: 5432, api: 8080, web: 8080, keycloak: 8080, gateway: 80})
       .map(([name, port]) => [name, `${workloadPods[name].status.podIP} ${port}`])),
-    'nginx-gateway': `${control[0].status.podIP} 8443`,
+    'nginx-gateway': `${(await controlPod()).status.podIP} 8443`,
     internet: `${internet} 443`,
   };
 
@@ -306,6 +349,11 @@ clusterTest('E06_AC4 only the addresses of the login are open below /auth, and /
     const {status, headers, body} = await answer(path);
     expect(`${status} ${headers['content-type']}`, path).not.toMatch(/application\/problem\+json|^5/);
     expect(body, path).not.toContain('urn:northgate:error');
+  }
+  // Keycloak gets the address that was matched, and not the one that was sent, which it could read in another way.
+  for (const path of ['/', '/auth/admin/../', '/auth/x/%2e%2e/'].map((start) => `${start}${DISCOVERY.slice(start === '/' ? 0 : 6)}`)) {
+    const {status, body} = await answer(path);
+    expect([status, body], path).toEqual([200, expect.stringContaining(`"issuer":"${URL_OF_CLUSTER}/auth/realms/northgate"`)]);
   }
   // The list starts at the beginning of the address: this one is of the page.
   expect((await answer(`/x${DISCOVERY}`)).body).toContain('<app-root');
@@ -473,13 +521,15 @@ clusterTest('E06_AC5 when the migrations fail, create names the job, and the sam
   expect(await instances()).toEqual(before);
 });
 
-clusterTest('E06_AC1 a second create keeps the data and the passwords', async () => {
+clusterTest('E06_AC1 a second create keeps the data, the passwords and the port', async () => {
   test.setTimeout((CREATE_MINUTES + 2) * 60_000);
   const [before, id] = [await passwords(), await nodeId()];
-  const second = await the().run('create', CREATE_MINUTES);
+  // A port of kind cannot change, so another slot changes nothing.
+  const second = await the().run('create', CREATE_MINUTES, SCRIPT, ownSlot + 1);
   expect(second.code, second.output).toBe(0);
   expect(second.stdout.trim().split('\n').at(-1)).toBe(LAST_LINE);
   expect(await nodeId(), 'the same cluster').toBe(id);
+  expect((JSON.parse((await answer(DISCOVERY)).body) as {issuer: string}).issuer).toBe(`${URL_OF_CLUSTER}/auth/realms/northgate`);
   const after = await passwords();
   expect(Object.keys(before).filter((name) => before[name] !== after[name]), 'passwords that changed').toEqual([]);
   const kept = await send('GET', `/api/v1/quotes/${quote.id}`, await asAgent());
@@ -542,11 +592,21 @@ clusterTest('E06_AC6 no password is in the output of create, in an argument or i
 
   const images = the().builtImages();
   expect(await imagesOf(images), 'the images before').not.toEqual([]);
-  for (const time of ['the cluster', 'nothing']) {
-    const deleted = await the().run('delete', DELETE_MINUTES);
-    expect(deleted.code, `delete with ${time}: ${deleted.output}`).toBe(0);
-    expect(await nodeId()).toBeUndefined();
-    expect(await imagesOf(images)).toEqual([]);
+  // As if another commit had built it: it has the label, and this script never named it.
+  const older = 'northgate-api:of-an-earlier-commit';
+  const container = await docker('create', images.find((image) => image.startsWith('northgate-api:'))!);
+  await docker('commit', container, older).finally(() => docker('rm', container));
+  try {
+    for (const time of ['the cluster', 'nothing']) {
+      const deleted = await the().run('delete', DELETE_MINUTES);
+      expect(deleted.code, `delete with ${time}: ${deleted.output}`).toBe(0);
+      expect(await nodeId()).toBeUndefined();
+      expect(await imagesOf([...images, older])).toEqual([]);
+    }
+  } finally {
+    if ((await imagesOf([older])).length > 0) {
+      await docker('image', 'rm', '--force', older);
+    }
   }
   const again = await the().run('create', CREATE_MINUTES);
   expect(again.code, again.output).toBe(0);
