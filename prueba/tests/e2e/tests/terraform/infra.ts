@@ -77,7 +77,18 @@ exec "${docker}" "$@"`);
     }
     const head = folder === 'bootstrap' ? this.bootstrapHead() : this.subnets();
     this.write(`${folder}/verifier_resources.tf`, resourcesAsLocals(join(this.path, 'infra', folder)));
-    this.write(`${folder}/verifier.tftest.hcl`, [head, ...parts.map((part) => fixture(`${part}.tftest.hcl`))].filter((part) => part !== '').join('\n'));
+    this.write(`${folder}/verifier.tftest.hcl`, [head, ...parts.map((part) => this.withAddresses(folder, fixture(`${part}.tftest.hcl`)))].filter((part) => part !== '').join('\n'));
+  }
+
+  /** Another number in password_version, to see what follows it. */
+  raisePasswordVersion(): void {
+    const folder = join(this.path, 'infra/container-apps');
+    const line = /^(\s*password_version\s*=\s*)\d+\b/m;
+    const files = readdirSync(folder).filter((name) => name.endsWith('.tf') && line.test(readFileSync(join(folder, name), 'utf8')));
+    if (files.length !== 1) {
+      throw new Error(`password_version is a number in ${files.length} files of infra/container-apps, and not in 1`);
+    }
+    this.write(`container-apps/${files[0]}`, readFileSync(join(folder, files[0]), 'utf8').replace(line, (_, start) => `${start}7`));
   }
 
   removeRuns(): void {
@@ -86,6 +97,19 @@ exec "${docker}" "$@"`);
         this.remove(`${folder}/${file}`);
       }
     }
+  }
+
+  /**
+   * A run with a target reads the resources by their address: local.verifier would need all of them.
+   * The story does not fix these names. A role that is only for the backend is not a part of the first step.
+   */
+  private withAddresses(folder: Folder, text: string): string {
+    const list = (type: string, wanted: (block: Block) => boolean = () => true) =>
+      resources(join(this.path, 'infra', folder)).filter((r) => r.type === type && wanted(r.block)).map((r) => r.list).join(', ') || '[]';
+    return text
+      .replaceAll('VERIFIER_CONFIGURATIONS', () => list('azurerm_postgresql_flexible_server_configuration', ({body}) => body.includes('azure.extensions')))
+      .replaceAll('VERIFIER_DATABASES', () => list('azurerm_postgresql_flexible_server_database'))
+      .replaceAll('VERIFIER_ROLES', () => list('azurerm_role_assignment', ({body}) => !/identity\.api\b/.test(body) || /identity\.migrations\b/.test(body)));
   }
 
   /** The story does not fix the variables of bootstrap: each one without a default gets a value that fits any name in Azure. */
@@ -135,20 +159,26 @@ function repeated(body: string): string | undefined {
   return body.match(/^ {2}(count|for_each)\s*=/m)?.[1];
 }
 
+/** The resources of a folder, each with the expression that gives the list of what it creates. */
+function resources(folder: string): {type: string; address: string; list: string; block: Block}[] {
+  return blocks(folder).filter(({kind}) => kind === 'resource').map((block) => {
+    const [type, name] = block.labels;
+    const address = `${type}.${name}`;
+    const each = repeated(block.body);
+    return {type, address, block, list: each === 'for_each' ? `values(${address})` : each === 'count' ? `${address}[*]` : `[${address}]`};
+  });
+}
+
 /**
  * local.verifier has the resources by type, and local.verifier_without_tag the ones that accept tags and do not have ours.
  * As JSON, because Terraform refuses to read an attribute that a type does not have.
  */
 function resourcesAsLocals(folder: string): string {
-  const resources = blocks(folder).filter(({kind}) => kind === 'resource').map(({labels: [type, name], body}) => {
-    const address = `${type}.${name}`;
-    const each = repeated(body);
-    return {type, address, list: each === 'for_each' ? `values(${address})` : each === 'count' ? `${address}[*]` : `[${address}]`};
-  });
-  const types = [...new Set([...EXPECTED, ...resources.map(({type}) => type)])].sort();
+  const all = resources(folder);
+  const types = [...new Set([...EXPECTED, ...all.map(({type}) => type)])].sort();
   // Blank lines between them: then terraform fmt does not want the signs in one column.
-  const byType = types.map((type) => `    ${type} = concat([], ${resources.filter((r) => r.type === type).map((r) => r.list).join(', ') || '[]'})\n`);
-  const byAddress = resources.map(({address, list}) => `    "${address}" = ${list}\n`);
+  const byType = types.map((type) => `    ${type} = concat([], ${all.filter((r) => r.type === type).map((r) => r.list).join(', ') || '[]'})\n`);
+  const byAddress = all.map(({address, list}) => `    "${address}" = ${list}\n`);
   return `locals {
   verifier = jsondecode(nonsensitive(jsonencode({
 ${byType.join('\n')}  })))

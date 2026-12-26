@@ -60,6 +60,23 @@ run "container_apps" {
   }
 }
 
+# check.spec.ts raises password_version before these runs, so a fixed number is not equal to it.
+run "new_passwords" {
+  assert {
+    # A new secret alone does not start a new revision of the backend. A new variable does.
+    condition     = try(local.verifier_api_env.SECRETS_VERSION.value, "none") == tostring(local.password_version)
+    error_message = "SECRETS_VERSION of the backend is not password_version: ${try(local.verifier_api_env.SECRETS_VERSION.value, "none")}"
+  }
+  assert {
+    condition = alltrue([for version in [
+      azurerm_key_vault_secret.db_owner.value_wo_version,
+      azurerm_key_vault_secret.db_app.value_wo_version,
+      azurerm_postgresql_flexible_server.db.administrator_password_wo_version,
+    ] : version == local.password_version])
+    error_message = "A new password_version does not change the two passwords."
+  }
+}
+
 run "migrations" {
   assert {
     condition     = length(azurerm_container_app_job.migrations.manual_trigger_config) == 1 && length(azurerm_container_app_job.migrations.schedule_trigger_config) == 0 && length(azurerm_container_app_job.migrations.event_trigger_config) == 0

@@ -81,7 +81,6 @@ const RUNS: [string, Folder, string][] = [
   ['E20_AC3 the database is private, and each identity reads only its passwords from Key Vault', 'container-apps', 'database'],
   ['E20_AC5 every resource of container-apps that accepts tags has project=northgate', 'container-apps', 'tags'],
   ['E20_AC5 every resource of bootstrap that accepts tags has project=northgate', 'bootstrap', 'tags'],
-  ['E20 design: the settings of the resources of container-apps', 'container-apps', 'design'],
   ['E20 design: only Entra ID reads the state, which keeps its versions', 'bootstrap', 'state'],
 ];
 
@@ -91,6 +90,29 @@ for (const [name, folder, runs] of RUNS) {
     await expectPassed();
   });
 }
+
+test('E20 design: the settings of the resources of container-apps', async () => {
+  infra.raisePasswordVersion();
+  infra.addRuns('container-apps', 'design');
+  await expectPassed();
+});
+
+test('E20_AC6 the first step creates the budget and all that the migrations need, and the last one the backend', async () => {
+  infra.addRuns('container-apps', 'first-step');
+  await expectPassed();
+});
+
+test('E20_AC6 the first step does not create the backend', async () => {
+  infra.addRuns('container-apps', 'first-step-backend');
+  const result = await infra.check();
+  expect(result.code, result.output).not.toBe(0);
+  // Docker writes "#12 3.4 " before each line and repeats the end after ------, and Terraform breaks the lines of an error.
+  const text = result.output.replace(/^#\d+ [\d.]+ ?/gm, '').replace(/[\s│]+/g, ' ');
+  const errors = text.split(/ -{6} /)[0].match(/ Error: /g) ?? [];
+  // One, so that no other error hides this one.
+  expect(errors.length, result.output).toBe(1);
+  expect(text).toMatch(/azurerm_container_app\.api\b.{0,200}was not processed by the most recent operation/);
+});
 
 async function expectPassed(env: NodeJS.ProcessEnv = {}): Promise<void> {
   const result = await infra.check(env);
