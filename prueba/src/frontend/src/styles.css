@@ -256,6 +256,14 @@ main {
   }
 }
 
+/*
+ * No "Try again" after the end of a session: it could only repeat the message, which has a button of its own. Here and
+ * not in each page, and the classes of Material twice, to win over its rules.
+ */
+app-error-alert:has(button) + .mat-mdc-button-base.mat-mdc-button-base {
+  display: none;
+}
+
 footer {
   color: var(--mat-sys-on-surface-variant);
   font-size: 0.875rem;
