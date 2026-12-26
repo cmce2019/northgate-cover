@@ -1,0 +1,168 @@
+import {expect, test} from '@playwright/test';
+import type {Document} from 'yaml';
+import {
+  actionlint, changed, EXCEPTIONS, OTHER_JOBS, parsed, readWorkflow, rightsProblems, stepProblems, triggerProblems, VERIFY, verifyStep, workflowFiles,
+} from './workflows';
+
+/*
+ * The workflows of GitHub, without GitHub. Each check is also proven here with the real `verify.yaml` and one thing broken in it:
+ * a check that finds nothing in a broken file would prove nothing about the right one.
+ */
+
+/** The first use of `actionlint` downloads its image. */
+const DOWNLOAD = 3 * 60_000;
+
+type Broken = [name: string, change: (document: Document) => void, problem: string];
+
+/** Puts a step before the one that runs `./verify.sh`. */
+function before(document: Document, step: object): void {
+  const [jobs, job, steps, index] = verifyStep(document);
+  const all = document.getIn([jobs, job, steps]) as {items: unknown[]};
+  all.items.splice(index, 0, document.createNode(step));
+}
+
+const jobOf = (document: Document) => verifyStep(document).slice(0, 2);
+const set = (path: string[], value: unknown) => (document: Document) => document.setIn(path, document.createNode(value));
+const setInJob = (key: string, value: unknown) => (document: Document) => document.setIn([...jobOf(document), key], document.createNode(value));
+const setInStep = (key: string, value: unknown) => (document: Document) => document.setIn([...verifyStep(document), key], document.createNode(value));
+
+function expectFound(broken: Broken[], check: (text: string) => string[]): void {
+  const right = readWorkflow(VERIFY);
+  expect(check(right)).toEqual([]);
+  for (const [name, change, problem] of broken) {
+    expect.soft(check(changed(right, change)), name).toEqual(expect.arrayContaining([expect.stringContaining(problem)]));
+  }
+}
+
+test('E05_AC1 verify.yaml runs ./verify.sh on ubuntu-24.04 for every push and every pull request, except those of release', () => {
+  expect(triggerProblems(readWorkflow(VERIFY))).toEqual([]);
+});
+
+test('E05_AC1 a workflow that leaves out a change is found', () => {
+  expectFound([
+    ['only main', set(['on', 'push'], {branches: ['main']}), 'push of the branch feature does not start it'],
+    ['only branches without a slash', set(['on', 'push'], {branches: ['*', '!release']}), 'push of the branch feature/with/slash does not start it'],
+    ['also release', set(['on', 'push'], null), 'push of the branch release starts it'],
+    ['only tags', set(['on', 'push'], {tags: ['v*']}), 'push of the branch main does not start it'],
+    ['without documents', set(['on', 'push'], {'branches-ignore': ['release'], 'paths-ignore': ['**.md']}), 'push has paths-ignore'],
+    ['no pull requests', (document) => document.deleteIn(['on', 'pull_request']), 'pull_request does not start it'],
+    ['only new pull requests', set(['on', 'pull_request'], {'branches-ignore': ['release'], types: ['opened']}), 'when it is synchronize'],
+    ['another system', setInJob('runs-on', 'ubuntu-latest'), 'does not run on ubuntu-24.04'],
+    ['a container', setInJob('container', 'ubuntu:26.04'), 'does not run on ubuntu-24.04'],
+    ['another name', setInJob('name', 'Everything'), 'the check is called Everything'],
+    ['one run at a time', set(['concurrency'], {group: '${{ github.workflow }}-${{ github.ref }}', 'cancel-in-progress': false}),
+      'two commits of main are in the same concurrency group'],
+  ], triggerProblems);
+  const oneCommit = '${{ github.ref == \'refs/heads/main\' && github.sha || github.ref }}';
+  expect(triggerProblems(changed(readWorkflow(VERIFY), set(['concurrency'], {group: oneCommit, 'cancel-in-progress': true})))).toEqual([]);
+});
+
+test('E05_AC2 verify.yaml only gets the code, installs, and runs ./verify.sh once, and nothing hides its failure', () => {
+  expect(stepProblems(readWorkflow(VERIFY))).toEqual([]);
+});
+
+test('E05_AC2 a check that is only in the workflow, or a failure that is hidden, is found', () => {
+  expectFound([
+    ['a check of its own', (document) => before(document, {run: 'npm test'}), 'runs "npm test"'],
+    ['a check after an installation', (document) => before(document, {run: 'npm ci && npm run lint'}), 'runs "npm run lint"'],
+    ['an installation that may fail', (document) => before(document, {run: 'sudo apt-get install -y fonts-roboto || true'}), '|| true'],
+    ['a script', (document) => before(document, {run: './run.sh'}), 'runs "./run.sh"'],
+    ['twice', (document) => before(document, {run: './verify.sh'}), 'runs 2 times'],
+    ['one part', setInStep('run', './verify.sh backend'), 'runs 0 times'],
+    ['a hidden result', setInStep('run', './verify.sh || true'), 'runs 0 times'],
+    ['something after it', setInStep('run', './verify.sh\necho done\n'), 'runs 0 times'],
+    ['another action', (document) => before(document, {uses: `actions/upload-artifact@${'0'.repeat(40)}`}), 'uses actions/upload-artifact'],
+    ['a step that goes on', setInStep('continue-on-error', true), 'has continue-on-error'],
+    ['a job that goes on', setInJob('continue-on-error', '${{ true }}'), 'has continue-on-error'],
+    ['a step with a condition', setInStep('if', "github.event_name == 'push'"), 'has an if'],
+    ['a job with a condition', setInJob('if', false), 'has an if'],
+    ['a shell that goes on', setInStep('shell', 'bash {0} || true'), 'has the shell'],
+    ['another job', (document) => document.setIn(['jobs', 'lint'], document.createNode({steps: [{run: 'npm run lint'}]})), 'step 1 of lint runs'],
+  ], stepProblems);
+});
+
+test('E05_AC3 every workflow can only read the code, uses no secret and has actions with a full commit SHA', () => {
+  expect(workflowFiles()).toContain(VERIFY);
+  for (const file of workflowFiles()) {
+    expect.soft(rightsProblems(readWorkflow(file), file), file).toEqual([]);
+  }
+});
+
+test('E05_AC3 a workflow with more rights, a secret, a tag or a text from outside is found', () => {
+  const SHA = '0'.repeat(40);
+  const job = (value: object) => (document: Document) => document.setIn(['jobs', 'other'], document.createNode(value));
+  const checkout = (document: Document) => {
+    const steps = [...jobOf(document), 'steps'];
+    const index = (parsed(document.toString()).getIn(steps) as {toJSON(): {uses?: string}[]}).toJSON()
+      .findIndex(({uses}) => uses?.startsWith('actions/checkout@'));
+    return [...steps, index];
+  };
+  expectFound([
+    ['write-all', set(['permissions'], 'write-all'), 'the permissions of the workflow are "write-all"'],
+    ['read-all', set(['permissions'], 'read-all'), 'the permissions of the workflow are "read-all"'],
+    ['one more', set(['permissions'], {contents: 'read', packages: 'write'}), 'the permissions of the workflow are'],
+    ['no permissions, which are the ones of the repository', (document) => document.delete('permissions'), 'the permissions of the workflow are undefined'],
+    ['a job with write-all', setInJob('permissions', 'write-all'), 'asks for write-all'],
+    ['a job that writes', setInJob('permissions', {contents: 'write'}), 'asks for contents: write'],
+    ['pull_request_target', set(['on', 'pull_request_target'], null), 'pull_request_target starts it'],
+    ['a secret', setInStep('env', {TOKEN: '${{ secrets.SONAR_TOKEN }}'}), 'uses a secret: secrets.SONAR_TOKEN'],
+    ['a secret for every job', set(['env'], {TOKEN: '${{ secrets.SONAR_TOKEN }}'}), 'the workflow uses a secret'],
+    ['every secret', setInStep('env', {ALL: '${{ toJSON(secrets) }}'}), 'uses a secret'],
+    ['a secret by its name', setInStep('env', {TOKEN: "${{ secrets['SONAR_TOKEN'] }}"}), 'uses a secret'],
+    ['the token of the workflow', setInStep('env', {TOKEN: '${{ github.token }}'}), 'uses a secret: github.token'],
+    ['the secrets for another workflow', job({uses: `a/b/.github/workflows/c.yaml@${SHA}`, secrets: 'inherit'}), 'gives its secrets'],
+    ['the token stays', (document) => document.deleteIn([...checkout(document), 'with', 'persist-credentials']), 'leaves the token'],
+    ['the token stays, written', (document) => document.setIn([...checkout(document), 'with', 'persist-credentials'], true), 'leaves the token'],
+    ['a tag', (document) => before(document, {uses: 'actions/setup-node@v7.2.0'}), 'actions/setup-node@v7.2.0 does not have a full commit SHA'],
+    ['a short SHA', (document) => before(document, {uses: 'actions/setup-node@8fccf15'}), 'does not have a full commit SHA'],
+    ['an action without its version', (document) => before(document, {uses: `actions/setup-node@${SHA}`}), 'does not have its version in a comment'],
+    ['a workflow with a tag', job({uses: 'a/b/.github/workflows/c.yaml@main'}), 'does not have a full commit SHA'],
+    ['the name of a branch', (document) => before(document, {run: 'echo "${{ github.ref_name }}"'}), 'has a text from outside in its run: github.ref_name'],
+    ['the title of a pull request', (document) => before(document, {run: 'echo "${{ github.event.pull_request.title }}"'}), 'has a text from outside'],
+    ['a text from outside through env', (document) => before(document, {run: 'echo "${{ env.TITLE }}"'}), 'has a text from outside'],
+  ], (text) => rightsProblems(text, VERIFY));
+});
+
+test('E05_AC3 an exception is only for its file, its job and its right', () => {
+  const [, id] = verifyStep(parsed(readWorkflow(VERIFY)));
+  const asks = changed(readWorkflow(VERIFY), (document) => {
+    setInJob('permissions', {contents: 'read', packages: 'write'})(document);
+    setInStep('env', {TOKEN: '${{ secrets.SONAR_TOKEN }}'})(document);
+  });
+  const more = {permissions: {packages: 'write'}, secrets: ['SONAR_TOKEN']};
+  expect(rightsProblems(asks, VERIFY, {[VERIFY]: {[id]: more}})).toEqual([]);
+  expect(rightsProblems(asks, VERIFY, {'other.yaml': {[id]: more}})).toHaveLength(2);
+  expect(rightsProblems(asks, VERIFY, {[VERIFY]: {other: more}})).toHaveLength(2);
+  expect(rightsProblems(asks, VERIFY, {[VERIFY]: {[id]: {permissions: {packages: 'read'}, secrets: ['OTHER']}}})).toHaveLength(2);
+});
+
+test('E05_AC2 E05_AC3 every exception is for a job that exists', () => {
+  const jobsOf = (file: string) => Object.keys(parsed(readWorkflow(file)).toJS().jobs);
+  expect(jobsOf(VERIFY)).toEqual(expect.arrayContaining(OTHER_JOBS));
+  for (const [file, jobs] of Object.entries(EXCEPTIONS)) {
+    expect(jobsOf(file), file).toEqual(expect.arrayContaining(Object.keys(jobs)));
+  }
+});
+
+test('E05_AC4 actionlint finds nothing in any workflow', async () => {
+  test.setTimeout(DOWNLOAD);
+  expect(workflowFiles()).toContain(VERIFY);
+  for (const file of workflowFiles()) {
+    const result = await actionlint(readWorkflow(file));
+    expect.soft(result.code, `${file}\n${result.output}`).toBe(0);
+  }
+});
+
+test('E05_AC4 actionlint finds a wrong key, the name of a branch in a run, and a mistake in a script', async () => {
+  test.setTimeout(DOWNLOAD);
+  const broken: Broken[] = [
+    ['a wrong key', setInJob('runs_on', 'ubuntu-24.04'), 'runs_on'],
+    ['the name of a branch', (document) => before(document, {run: 'echo "${{ github.head_ref }}"'}), 'github.head_ref'],
+    ['a mistake in a script', (document) => before(document, {run: 'cd $HOME'}), 'SC2086'],
+  ];
+  for (const [name, change, problem] of broken) {
+    const result = await actionlint(changed(readWorkflow(VERIFY), change));
+    expect.soft(result.code, `${name}\n${result.output}`).toBe(1);
+    expect.soft(result.output, name).toContain(problem);
+  }
+});
