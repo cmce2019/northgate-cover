@@ -1,12 +1,14 @@
 package com.northgate.app.web.filter;
 
-import com.northgate.quoting.application.port.CurrentAgent;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerMapping;
 
@@ -24,11 +26,8 @@ public class RequestLog {
     private static final Logger LOG = LoggerFactory.getLogger(RequestLog.class);
     private static final String HEALTH = "/api/v1/health";
 
-    private final CurrentAgent agent;
-
-    RequestLog(CurrentAgent agent) {
-        this.agent = agent;
-    }
+    /** The line is written outside the security filter, which has cleared its holder by then. */
+    private final SecurityContextRepository verified = new RequestAttributeSecurityContextRepository();
 
     /** @param startNanos of {@link System#nanoTime()}, not of the clock, which tests stop */
     void write(HttpServletRequest request, int status, long startNanos) {
@@ -49,8 +48,12 @@ public class RequestLog {
                 .addKeyValue("status", status)
                 .addKeyValue(
                         "durationMs",
-                        Duration.ofNanos(System.nanoTime() - startNanos).toMillis())
-                .addKeyValue("agentId", agent.id());
+                        Duration.ofNanos(System.nanoTime() - startNanos).toMillis());
+        Authentication agent = verified.loadDeferredContext(request).get().getAuthentication();
+        // Without an accepted token there is nobody to name. Only the sub: a name is personal data.
+        if (agent != null) {
+            line = line.addKeyValue("agentId", agent.getName());
+        }
         Object errorCode = request.getAttribute(ERROR_CODE);
         if (errorCode != null) {
             line = line.addKeyValue("errorCode", errorCode);
