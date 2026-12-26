@@ -9,10 +9,10 @@
   "protected": ["prueba/tests/", "prueba/ENUNCIADO.md", ".claude/"],
   "commands": {
     "setup": "for d in prueba/src/frontend prueba/tests/e2e; do if [ -f $d/package-lock.json ] && [ ! $d/node_modules/.package-lock.json -nt $d/package-lock.json ]; then (cd $d && npm ci) || exit 1; fi; done",
-    "verify": "./verify.sh",
-    "stop": "if [ -x run.sh ]; then ./run.sh reset; fi"
+    "verify": "case ${HARNESS_STORY:-} in E06|E09|E21|E22|E23) export NORTHGATE_CLUSTER=1 ;; esac; ./verify.sh",
+    "stop": "if [ -x deploy/cluster.sh ]; then deploy/cluster.sh delete northgate || exit 1; fi; if [ -x run.sh ]; then ./run.sh reset; fi"
   },
   "copy": [],
   "prove_when_changed": ["verify.sh", "prueba/tests/evals/", "prueba/tests/backend/architecture/", "prueba/src/backend/pom.xml"],
-  "limits": {"developers": 2, "ahead": 3, "attempts": 3, "turns": 150, "command_minutes": 30}
+  "limits": {"developers": 6, "ahead": 12, "attempts": 3, "turns": 150, "command_minutes": 60}
 }

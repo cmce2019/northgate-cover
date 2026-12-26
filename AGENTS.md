@@ -20,7 +20,7 @@ Commands run one thing, in `.claude/commands/<name>.md`. Use them instead of gue
 | Command | For |
 |---|---|
 | `/compile`, `/format` | Compile, or correct the format |
-| `/test` | One class, one part or everything |
+| `/test` | One class, one browser test, one part or everything |
 | `/start`, `/stop` | The local copy of the application |
 | `/migrate` | Apply the migrations and see which ones ran |
 | `/load-test` | Speed with many rows and users, in a temporary copy |
@@ -33,6 +33,8 @@ Skills explain work that repeats and is easy to get wrong, in `.claude/skills/<n
 | `fast-queries` | A list, search, filter or order changes, or an answer is slow |
 | `change-api` | An endpoint, a payload or an error code changes |
 | `troubleshoot-app` | The application does not start, or answers with an error |
+| `test-login` | A test or a trial needs an agent, a token, or a session that ends |
+| `steady-browser-test` | A browser test is new or changed, or fails only sometimes |
 
 The agent `ux-reviewer`, in `.claude/agents/`, judges how clear the running application is. Only a person asks for it. It reports and blocks nothing.
 
