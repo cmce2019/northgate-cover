@@ -29,6 +29,9 @@ const LOGIN_LIMIT_MS = 12_000;
 
 const RENEW_BELOW_MS = 30_000;
 
+/** The page says within 15 s whether the logout worked. */
+const LOGOUT_LIMIT_MS = 12_000;
+
 /** The browser leaves the page for the login, and needs these after it. */
 const KEPT_OVER_THE_LOGIN = ['nonce', 'PKCE_verifier'];
 
@@ -108,14 +111,16 @@ export class Session {
 
   private readonly agent = signal<string | null>(null);
   private readonly failure = signal<ApiError | null>(null);
+  private readonly logout = signal<'running' | 'failed' | null>(null);
   /** The name of the agent. Null without a session. */
   readonly name = this.agent.asReadonly();
   /** Why the login did not work. */
   readonly error = this.failure.asReadonly();
+  /** Where Log out is. Null before it. */
+  readonly logoutState = this.logout.asReadonly();
 
   private over = false;
   private left = false;
-  private leaving = false;
   private renewal: Promise<string> | null = null;
 
   /** Before the router, which would see the code in the address. It never ends when the browser leaves for the login. */
@@ -166,24 +171,64 @@ export class Session {
     return apiError(401, 'UNAUTHENTICATED');
   }
 
-  /** Also ends the session in the login server, and leaves the page. */
+  /**
+   * Ends the session in the page at once, then in the login server. The page sends the logout itself, so it knows whether
+   * it worked. It asks for no renewal: a refused one does not prove that the session is over, because the renewal token
+   * of one tab can be dead while the session lives.
+   */
   async logOut(): Promise<void> {
-    // The first one removes the ID token, without which the login server refuses a second one.
-    if (this.leaving) {
+    if (this.logout() === 'running') {
       return;
     }
-    this.leaving = true;
-    // A login server that started again refuses the ID token of before, so it first signs a new one.
-    try {
-      await this.sharedRenewal();
-    } catch {
-      // Refused: the session is already over there, and only the login is left to do.
-      if (this.over && !this.left) {
-        location.replace('/');
-      }
+    this.ended();
+    this.logout.set('running');
+    const next = await this.sendLogout();
+    if (this.left) {
+      return;
     }
-    if (!this.over) {
-      this.library.logOut();
+    if (next) {
+      location.replace(next);
+    } else {
+      this.logout.set('failed');
+    }
+  }
+
+  /** The address to go on to, or null when the logout did not work. */
+  private async sendLogout(): Promise<string | null> {
+    const logoutUrl = this.library.logoutUrl as string;
+    const back = `${location.origin}/`;
+    const limit = new AbortController();
+    // Not `AbortSignal.timeout`, whose time a test cannot move.
+    const timer = setTimeout(() => limit.abort(), LOGOUT_LIMIT_MS);
+    try {
+      // Not `HttpClient`, which would follow the redirect and hide it. The ID token is in the body, so in no address.
+      const answer = await fetch(logoutUrl, {
+        method: 'POST',
+        redirect: 'manual',
+        signal: limit.signal,
+        body: new URLSearchParams({
+          id_token_hint: this.library.getIdToken(),
+          post_logout_redirect_uri: back,
+        }),
+      });
+      // A redirect: the session is over. A 400 refuses the ID token: the login server started again, and forgot it too.
+      if (answer.type === 'opaqueredirect' || answer.status === 400) {
+        return '/';
+      }
+      if (answer.status !== 200) {
+        return null;
+      }
+      // Its question, because this browser has another login since then. The agent answers it there.
+      const question = new URL(logoutUrl);
+      question.search = new URLSearchParams({
+        client_id: this.library.clientId as string,
+        post_logout_redirect_uri: back,
+      }).toString();
+      return question.href;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -273,8 +318,7 @@ function configOf({ issuer, clientId, scope }: LoginSettings): AuthConfig {
     scope,
     responseType: 'code',
     redirectUri: `${location.origin}/`,
-    postLogoutRedirectUri: `${location.origin}/`,
-    // The login and the logout add nothing to the history.
+    // The login adds nothing to the history.
     openUri: (uri) => location.replace(uri),
   };
 }

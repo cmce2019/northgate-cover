@@ -8,14 +8,28 @@ import { apiError, type ApiError } from './core/errors/api-error';
 import { Session } from './core/login/session';
 
 describe('App', () => {
-  function open(at: string, error: ApiError | null): HTMLElement {
+  const logOut = vi.fn();
+
+  function open(
+    at: string,
+    error: ApiError | null,
+    logoutState: 'running' | 'failed' | null = null,
+  ): HTMLElement {
     history.replaceState(null, '', at);
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        { provide: Session, useValue: { name: signal(null), error: signal(error) } },
+        {
+          provide: Session,
+          useValue: {
+            name: signal(null),
+            error: signal(error),
+            logoutState: signal(logoutState),
+            logOut,
+          },
+        },
       ],
     });
     const fixture = TestBed.createComponent(App);
@@ -51,5 +65,28 @@ describe('App', () => {
 
     expect(page.querySelector('router-outlet')).not.toBeNull();
     expect(page.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('E19_AC4_says_Logging_out_in_place_of_the_pages', () => {
+    const page = open('/policies', null, 'running');
+
+    expect(page.querySelector('main p[role="status"]')?.textContent).toBe('Logging out…');
+    expect(page.querySelector('router-outlet')).toBeNull();
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+    expect(page.querySelector('main button')).toBeNull();
+  });
+
+  it('E19_AC4_says_that_Log_out_did_not_work_with_a_button_that_does_it_again', () => {
+    const page = open('/policies', null, 'failed');
+
+    const alert = page.querySelector('main [role="alert"]');
+    const button = alert?.querySelector('button');
+    expect(button?.textContent?.trim()).toBe('Log out again');
+    expect(alert?.textContent?.replace(button?.textContent ?? '', '').trim()).toBe(
+      'Log out did not work, and you may still be logged in. Try again in a moment.',
+    );
+    expect(page.querySelector('router-outlet')).toBeNull();
+    button?.click();
+    expect(logOut).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { MatButton } from '@angular/material/button';
 import { RouterOutlet } from '@angular/router';
 import { ErrorAlert } from './core/errors/error-alert';
 import { Navigation } from './core/layout/navigation';
@@ -7,10 +8,23 @@ import { Session } from './core/login/session';
 
 @Component({
   selector: 'app-root',
-  imports: [ErrorAlert, Navigation, RouterOutlet, ServiceStatus],
+  imports: [ErrorAlert, MatButton, Navigation, RouterOutlet, ServiceStatus],
   template: `
     <app-navigation />
-    @if (session.error(); as error) {
+    @if (session.logoutState(); as logout) {
+      <main>
+        @if (logout === 'running') {
+          <p role="status">Logging out…</p>
+        } @else {
+          <p class="alert" role="alert">
+            Log out did not work, and you may still be logged in. Try again in a moment.
+            <button matButton="outlined" type="button" (click)="session.logOut()">
+              Log out again
+            </button>
+          </p>
+        }
+      </main>
+    } @else if (session.error(); as error) {
       <main>
         <app-error-alert [error]="error" />
         <!-- A link of the browser, not of the router: the page is loaded again. -->

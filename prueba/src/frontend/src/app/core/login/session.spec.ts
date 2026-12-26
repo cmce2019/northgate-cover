@@ -27,7 +27,9 @@ function fakeLibrary() {
       return this.expires;
     },
     refreshToken: vi.fn(async (): Promise<object> => ({})),
-    logOut: vi.fn(),
+    logoutUrl: `${location.origin}/auth/realms/northgate/protocol/openid-connect/logout`,
+    clientId: 'northgate-web',
+    getIdToken: () => 'id-1',
   };
 }
 
@@ -315,79 +317,176 @@ describe('Session', () => {
     });
 
     describe('logOut', () => {
+      const REDIRECT = { type: 'opaqueredirect', status: 0 };
+      const status = (code: number) => ({ type: 'basic', status: code });
+
       let replace: ReturnType<typeof vi.fn>;
+      let send: ReturnType<typeof vi.fn<(url: string, init: RequestInit) => Promise<object>>>;
+      let origin: string;
 
       beforeEach(() => {
-        // A token with plenty of time left: the logout renews it anyway, for the ID token.
-        library.expires = now() + 300_000;
+        origin = location.origin;
         replace = vi.fn();
-        vi.stubGlobal('location', { replace });
+        send = vi.fn(async () => REDIRECT);
+        vi.stubGlobal('location', { origin, replace });
+        vi.stubGlobal('fetch', send);
       });
 
-      it('E19_AC4_renews_and_then_logs_out_with_the_library', async () => {
-        renewalGives('access-2');
+      /** A request that is answered when the test says it, and fails when it is aborted. */
+      function held(): (answer: object) => void {
+        let answer: (value: object) => void = () => undefined;
+        send.mockImplementation(
+          (_url, init) =>
+            new Promise((done, fail) => {
+              answer = done;
+              init.signal?.addEventListener('abort', () =>
+                fail(new DOMException('', 'AbortError')),
+              );
+            }),
+        );
+        return (value) => answer(value);
+      }
+
+      it('E19_AC4_ends_the_session_of_the_page_at_once', async () => {
+        const answer = held();
+
+        const leaving = session.logOut();
+
+        expect(session.logoutState()).toBe('running');
+        expect(session.name()).toBeNull();
+        await expect(session.token()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+        answer(REDIRECT);
+        await leaving;
+      });
+
+      it('E19_AC4_sends_the_id_token_in_the_body_and_reads_the_answer', async () => {
+        await session.logOut();
+
+        expect(send).toHaveBeenCalledTimes(1);
+        const [url, init] = send.mock.calls[0];
+        expect(url).toBe(library.logoutUrl);
+        expect(init).toMatchObject({ method: 'POST', redirect: 'manual' });
+        expect(Object.fromEntries(init.body as URLSearchParams)).toEqual({
+          id_token_hint: 'id-1',
+          post_logout_redirect_uri: `${origin}/`,
+        });
+      });
+
+      it.each([
+        ['a redirect', REDIRECT],
+        ['400', status(400)],
+      ])('E19_AC4_opens_the_application_again_after_%s', async (_name, answer) => {
+        send.mockResolvedValue(answer);
 
         await session.logOut();
 
-        expect(library.refreshToken).toHaveBeenCalledTimes(1);
-        expect(library.logOut).toHaveBeenCalledTimes(1);
-        expect(library.refreshToken.mock.invocationCallOrder[0]).toBeLessThan(
-          library.logOut.mock.invocationCallOrder[0],
-        );
-        expect(replace).not.toHaveBeenCalled();
+        expect(replace).toHaveBeenCalledExactlyOnceWith('/');
+        expect(session.logoutState()).toBe('running');
       });
 
-      it.each([400, 401])(
-        'E19_AC4_opens_the_application_again_when_the_renewal_gets_%i',
-        async (status) => {
-          library.refreshToken.mockRejectedValue(new HttpErrorResponse({ status }));
+      it('E19_AC4_shows_the_question_of_the_login_server_after_200_without_a_token', async () => {
+        send.mockResolvedValue(status(200));
+
+        await session.logOut();
+
+        const address = new URL(replace.mock.calls[0][0] as string);
+        expect(address.origin + address.pathname).toBe(library.logoutUrl);
+        expect(Object.fromEntries(address.searchParams)).toEqual({
+          client_id: 'northgate-web',
+          post_logout_redirect_uri: `${origin}/`,
+        });
+      });
+
+      it.each([204, 401, 404, 429, 500, 503])(
+        'E19_AC4_says_that_it_did_not_work_after_%i',
+        async (code) => {
+          send.mockResolvedValue(status(code));
 
           await session.logOut();
 
-          expect(replace).toHaveBeenCalledWith('/');
-          expect(library.logOut).not.toHaveBeenCalled();
+          expect(session.logoutState()).toBe('failed');
+          expect(session.name()).toBeNull();
+          expect(replace).not.toHaveBeenCalled();
         },
       );
 
-      it('E19_AC4_logs_out_with_the_library_after_another_failure_of_the_renewal', async () => {
-        library.refreshToken.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+      it('E19_AC4_says_that_it_did_not_work_without_an_answer', async () => {
+        send.mockRejectedValue(new TypeError('Failed to fetch'));
 
         await session.logOut();
 
-        expect(library.logOut).toHaveBeenCalledTimes(1);
+        expect(session.logoutState()).toBe('failed');
+        expect(replace).not.toHaveBeenCalled();
+      });
+
+      it('E19_AC4_gives_up_after_12_seconds_and_aborts_the_request', async () => {
+        vi.useFakeTimers();
+        const answer = held();
+        const leaving = session.logOut();
+
+        await vi.advanceTimersByTimeAsync(11_999);
+        expect(session.logoutState()).toBe('running');
+        await vi.advanceTimersByTimeAsync(1);
+        await leaving;
+        answer(REDIRECT);
+
+        expect(send.mock.calls[0][1].signal?.aborted).toBe(true);
+        expect(session.logoutState()).toBe('failed');
         expect(replace).not.toHaveBeenCalled();
       });
 
       it('E19_AC4_does_it_once_for_two_clicks', async () => {
-        renewalGives('access-2');
+        const answer = held();
 
-        await Promise.all([session.logOut(), session.logOut()]);
+        const both = [session.logOut(), session.logOut()];
+        answer(REDIRECT);
+        await Promise.all(both);
+
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(replace).toHaveBeenCalledTimes(1);
+      });
+
+      it('E19_AC4_does_it_again_after_a_failure_with_the_same_id_token', async () => {
+        send.mockResolvedValueOnce(status(503));
         await session.logOut();
+        const answer = held();
 
-        expect(library.refreshToken).toHaveBeenCalledTimes(1);
-        expect(library.logOut).toHaveBeenCalledTimes(1);
+        const again = session.logOut();
+        expect(session.logoutState()).toBe('running');
+        answer(REDIRECT);
+        await again;
+
+        const body = send.mock.calls[1][1].body as URLSearchParams;
+        expect(body.get('id_token_hint')).toBe('id-1');
+        expect(replace).toHaveBeenCalledExactlyOnceWith('/');
       });
 
-      it('E19_AC4_shares_a_renewal_that_is_running', async () => {
-        library.expires = now();
-        renewalGives('access-2');
-
-        await Promise.all([session.token(), session.logOut()]);
-
-        expect(library.refreshToken).toHaveBeenCalledTimes(1);
-        expect(library.logOut).toHaveBeenCalledTimes(1);
-      });
-
-      it('E19_AC4_does_nothing_more_when_the_page_is_left_during_the_renewal', async () => {
-        renewalGives('access-2');
+      it.each([
+        ['a redirect', REDIRECT],
+        ['503', status(503)],
+      ])('E19_AC4_does_nothing_more_when_the_page_is_left_before_%s', async (_name, response) => {
+        const answer = held();
         const leaving = session.logOut();
 
         pageEvent('pagehide', false);
+        answer(response);
         await leaving;
 
-        expect(library.logOut).not.toHaveBeenCalled();
         expect(replace).not.toHaveBeenCalled();
+        expect(session.logoutState()).toBe('running');
       });
+
+      it.each([REDIRECT, status(200), status(400), status(503)])(
+        'E19_AC4_asks_for_no_renewal_also_with_an_old_token_and_the_answer_%o',
+        async (answer) => {
+          library.expires = now() - 1;
+          send.mockResolvedValue(answer);
+
+          await session.logOut();
+
+          expect(library.refreshToken).not.toHaveBeenCalled();
+        },
+      );
     });
   });
 });
