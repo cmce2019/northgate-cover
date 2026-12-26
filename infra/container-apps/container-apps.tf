@@ -79,10 +79,12 @@ resource "azurerm_container_app" "api" {
     identity_ids = [azurerm_user_assigned_identity.api.id]
   }
 
+  # The exact version: without one, Azure reads a new password up to 30 minutes later. Not .id, whose change the plan
+  # does not show.
   secret {
     name                = "db-password"
     identity            = azurerm_user_assigned_identity.api.id
-    key_vault_secret_id = azurerm_key_vault_secret.db_app.versionless_id
+    key_vault_secret_id = "${azurerm_key_vault_secret.db_app.versionless_id}/${azurerm_key_vault_secret.db_app.version}"
   }
 
   ingress {
@@ -128,6 +130,11 @@ resource "azurerm_container_app" "api" {
       env {
         name        = "DB_PASSWORD"
         secret_name = "db-password"
+      }
+      # A new password alone starts no new revision of the backend. A new variable does.
+      env {
+        name  = "SECRETS_VERSION"
+        value = tostring(local.password_version)
       }
       # The job of the migrations runs them: this user cannot change a table.
       env {
@@ -186,12 +193,12 @@ resource "azurerm_container_app_job" "migrations" {
   secret {
     name                = "db-owner-password"
     identity            = azurerm_user_assigned_identity.migrations.id
-    key_vault_secret_id = azurerm_key_vault_secret.db_owner.versionless_id
+    key_vault_secret_id = "${azurerm_key_vault_secret.db_owner.versionless_id}/${azurerm_key_vault_secret.db_owner.version}"
   }
   secret {
     name                = "db-app-password"
     identity            = azurerm_user_assigned_identity.migrations.id
-    key_vault_secret_id = azurerm_key_vault_secret.db_app.versionless_id
+    key_vault_secret_id = "${azurerm_key_vault_secret.db_app.versionless_id}/${azurerm_key_vault_secret.db_app.version}"
   }
 
   template {
@@ -230,5 +237,10 @@ resource "azurerm_container_app_job" "migrations" {
     }
   }
 
-  depends_on = [azurerm_role_assignment.migrations_reads_owner, azurerm_role_assignment.migrations_reads_app]
+  # The extension too: the first step of ../README.md targets this job, and the migrations create pg_trgm.
+  depends_on = [
+    azurerm_role_assignment.migrations_reads_owner,
+    azurerm_role_assignment.migrations_reads_app,
+    azurerm_postgresql_flexible_server_configuration.extensions,
+  ]
 }

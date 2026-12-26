@@ -1,7 +1,12 @@
 # The backend in Azure (ADR-009): everything except the storage of the state, which is in ../bootstrap.
 
 provider "azurerm" {
-  features {}
+  features {
+    # Without it Azure keeps the logs and the name for 14 days, and creating them again in another region can fail.
+    log_analytics_workspace {
+      permanently_delete_on_destroy = true
+    }
+  }
   subscription_id = var.subscription_id
 }
 
