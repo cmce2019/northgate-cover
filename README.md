@@ -4,7 +4,7 @@
 
 - Northgate Cover: agents quote, issue, endorse and cancel small business policies. Java and Spring Boot, Angular, PostgreSQL.
 - Start it with `./run.sh`, which needs only Docker. Check it with `./verify.sh`. See [How to run the tests](#how-to-run-the-tests).
-- Not finished: there is no login yet, so nobody proves the author of a change. See [Observations](#observations).
+- Not finished: agents log in, but the API does not check the login yet, so nobody proves the author of a change. See [Observations](#observations).
 
 This repository is your submission. Fill in this README, the questionnaire answers, and the technical exercise, then send us the repository URL.
 
@@ -66,7 +66,7 @@ The full text is [`spec.md`](prueba/especificacion/spec.md). The design is [`hld
 - A quote whose start date passed cannot be issued (A7). A review is final and does not extend the quote (A24, A25).
 - A cancellation before a scheduled endorsement first reverses it (A9). A cancellation is final (A10).
 - A changed rate applies to new quotes and to later endorsements (A22).
-- Until the login is built, the agent is a name configured in the API (A19).
+- Until E04 the API does not use the login: the author of a change is a name configured in the API (A19).
 
 ### The pages
 
@@ -91,7 +91,7 @@ These are the decisions that the repository records. Each [ADR](prueba/especific
 | `If-Match` to endorse and cancel, `Idempotency-Key` to issue, endorse and cancel | Two agents cannot overwrite each other's change of a policy, and a retry of one of these three adds nothing. Creating a quote has no such key |
 | Every business rule and amount in the Java domain | The page only shows what the API decides. The search by status repeats the rule of the status in its query, and a test checks that both agree |
 | The backend uses a database user with few permissions | It cannot change a premium movement, or delete anything. See [Observations](#observations) |
-| OAuth 2.0 with Keycloak (ADR-003), after R01 to R07. The login server runs, but the page and the API do not use it yet | The history needs a reliable author, and the client put login out of scope |
+| OAuth 2.0 with Keycloak (ADR-003), after R01 to R07. Agents log in, but the API does not check it until E04 | The history needs a reliable author, and the client put login out of scope |
 
 *To complete by the person who delivers:* which of these decisions you took yourself. The history does not say it for each one.
 
@@ -155,25 +155,26 @@ Run every command from the root folder of the repository. The commands were trie
 
    ```sh
    ./run.sh
+   ./run.sh agents
    ```
 
-3. Open the address that it prints, `http://localhost:8080`. The header says `Working as Agent A`.
+3. Open `http://localhost:8080` and log in as `agent-a`, with the password that `./run.sh agents` printed. The header says `Working as Alba Marsh`.
 
-No password or configuration is needed. `run.sh` creates the passwords of the database and of two demo agents in `.local/`, which Git ignores. Nothing uses the two agents yet.
+No configuration is needed. `run.sh` creates the passwords of the database and of the two demo agents in `.local/`, which Git ignores.
 
 ### Review a quote as another agent
 
-An agent cannot review a quote that they created. Until the login is built, you change the agent with a restart. The data is kept.
+An agent cannot review a quote that they created. Until E04 the API does not use the login but a configured agent, so you change that agent with a restart. The data and your login are kept.
 
 1. Start with `./run.sh`. Create a quote for a Restaurant with an insured value of `600000.00`. It waits for review.
 2. Write a comment and select `Approve`. The page says `Another agent must review a quote that you created.`
-3. Start again as another agent. The header then says `Working as Agent B`.
+3. Start again as another agent. The header still has the name of your login.
 
    ```sh
    NORTHGATE_AGENT_ID=agent-b NORTHGATE_AGENT_NAME="Agent B" ./run.sh
    ```
 
-4. Open the quote again (menu `Quotes`), write a comment and select `Approve`. The quote is `Ready`, and you can issue the policy.
+4. Open the quote again (menu `Quotes`), write a comment and select `Approve`. The quote is `Ready`, reviewed by `Agent B`, and you can issue the policy.
 5. Go back to the first agent, with the same data:
 
    ```sh

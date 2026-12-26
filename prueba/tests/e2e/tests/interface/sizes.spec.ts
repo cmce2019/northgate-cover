@@ -1,4 +1,5 @@
-import {expect, test, type Page} from '@playwright/test';
+import {expect, type Page} from '@playwright/test';
+import {test} from '../login/login';
 import {CancelForm} from '../policies/cancellations';
 import {issueButton} from '../policies/policies';
 import {expectFigure, IN_FORCE} from '../policies/summary';

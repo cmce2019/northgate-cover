@@ -56,6 +56,9 @@ const messages: Record<ErrorCode, (problem: ApiError) => string> = {
   INSURED_VALUE_UNCHANGED: () => 'The new insured value is the same as the current one.',
   IDEMPOTENCY_KEY_REUSED: () =>
     'This request was already used for another change. Reload the page and try again.',
+  UNAUTHENTICATED: () => 'Your session has ended. Log in again to continue.',
+  FORBIDDEN: () =>
+    'Your account cannot use Northgate Cover. Ask for access or log in as another agent.',
   RATE_LIMITED: () => 'Too many requests. Wait a moment and try again.',
   INTERNAL_ERROR: ({ correlationId }) =>
     `An unexpected error happened. Reference: ${correlationId}`,

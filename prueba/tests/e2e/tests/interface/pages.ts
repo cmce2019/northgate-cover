@@ -226,6 +226,17 @@ export const CHANGE_QUESTION: View = {
     await expect(endorsement.question).toBeVisible();
   },
 };
+export const SESSION_ENDED_TEXT = 'Your session has ended. Log in again to continue.';
+export const SESSION_ENDED: View = {
+  name: 'list of quotes after the session ended',
+  section: 'Quotes',
+  open: async (page) => {
+    await page.route((url) => url.pathname === '/api/v1/quotes', (route) => route.fulfill(problem(401, 'UNAUTHENTICATED')));
+    await page.goto('/quotes');
+    await expect(page.getByRole('main').getByText(SESSION_ENDED_TEXT)).toBeVisible();
+    await expect(page.getByRole('main').getByRole('button', {name: 'Log in again', exact: true})).toBeVisible();
+  },
+};
 export const SEARCH: View = {name: 'search of policies', section: 'Policies', open: (page) => openList(page, POLICIES, 6)};
 export const UNKNOWN_ADDRESS: View = {
   name: 'address that does not exist',
@@ -235,9 +246,10 @@ export const UNKNOWN_ADDRESS: View = {
   },
 };
 
-/** The six that S18_AC5 names, and the question of S23_AC6. */
+/** The six that S18_AC5 names, the question of S23_AC6 and the message of E19_AC5. */
 export const CHECKED_BY_AXE = [
   LIST_OF_QUOTES, NEW_QUOTE_WITH_ERRORS, QUOTE_WAITING, POLICY_WITH_HISTORY, CANCELLATION_QUESTION, CHANGE_QUESTION, SEARCH,
+  SESSION_ENDED,
 ];
 /** The pages that S22 made, with everyday data. */
 export const APPROVED = [QUOTE_READY, QUOTE_ISSUED, POLICY_SCHEDULED];

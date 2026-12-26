@@ -63,6 +63,15 @@ describe('messageFor', () => {
     );
   });
 
+  it('E19_AC5_says_what_to_do_when_the_session_ended_or_the_account_cannot_be_used', () => {
+    expect(messageFor(error('UNAUTHENTICATED'))).toBe(
+      'Your session has ended. Log in again to continue.',
+    );
+    expect(messageFor(error('FORBIDDEN'))).toBe(
+      'Your account cannot use Northgate Cover. Ask for access or log in as another agent.',
+    );
+  });
+
   it.each(['CODE_FROM_THE_FUTURE', 'constructor', null])(
     'NFR2_AC7_shows_the_reference_for_%s',
     (code) => {
