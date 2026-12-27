@@ -85,6 +85,20 @@ module.exports = tseslint.config(
     rules: { 'northgate/api-address': 'error' },
   },
   {
+    // The pages and parts of a feature are in the folder of their task. A second block with this rule for the same
+    // files would replace this one in silence: add another entry here.
+    files: ['src/app/features/*/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Decorator[expression.callee.name="Component"]',
+          message: 'Put the component in a folder of the feature, such as list/ or details/.',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.html'],
     extends: [...angular.configs.templateRecommended, ...angular.configs.templateAccessibility],
   },
