@@ -15,6 +15,7 @@ import static com.northgate.acceptance.policy.PreviewClient.Kind.ENDORSEMENT;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.northgate.acceptance.RequestLines;
+import com.northgate.acceptance.Tokens;
 import com.northgate.acceptance.TransactionLines;
 import com.northgate.acceptance.policy.CancellationClient.Cancellation;
 import com.northgate.acceptance.policy.EndorsementClient.Change;
@@ -535,8 +536,8 @@ class PreviewChangeAcceptanceTest {
     void S23_AC4_a_preview_is_only_a_post(String method) throws Exception {
         String id = policyP("Method Shop");
         for (Kind kind : Kind.values()) {
-            var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(
-                            "http://localhost:" + port + "/api/v1/policies/" + id + kind.path + "/preview"))
+            var request = Tokens.asAgentA(java.net.http.HttpRequest.newBuilder(java.net.URI.create(
+                            "http://localhost:" + port + "/api/v1/policies/" + id + kind.path + "/preview")))
                     .method(method, java.net.http.HttpRequest.BodyPublishers.noBody()).build();
             try (var http = java.net.http.HttpClient.newHttpClient()) {
                 problem(http.send(request, HttpResponse.BodyHandlers.ofString()), 405, "METHOD_NOT_ALLOWED");

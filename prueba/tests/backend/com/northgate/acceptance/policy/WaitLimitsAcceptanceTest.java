@@ -8,6 +8,7 @@ import static com.northgate.acceptance.policy.PolicyClient.problem;
 import static java.time.Duration.ofSeconds;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import com.zaxxer.hikari.HikariDataSource;
 import java.net.URI;
@@ -353,7 +354,7 @@ class WaitLimitsAcceptanceTest {
     }
 
     private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(ofSeconds(20));
+        return Tokens.asAgentA(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))).timeout(ofSeconds(20));
     }
 
     private static CompletableFuture<HttpResponse<String>> send(HttpRequest.Builder request) {

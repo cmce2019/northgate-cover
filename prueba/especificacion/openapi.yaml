@@ -7,9 +7,8 @@ info:
     - Dates are calendar dates in the business time zone. Instants are UTC.
     - Every error is `application/problem+json` with a stable `code`.
     - Every response has `X-Correlation-Id`. Every response except reference data sends `Cache-Control: no-store`.
-    - Story E04 adds the bearer token security scheme and the 401 and 403 responses before its code.
-# No authentication until story E04.
-security: []
+    - Every operation except `getHealth` needs an access token with the role `agent`: without a valid one `401` `UNAUTHENTICATED`, without the role `403` `FORBIDDEN`.
+security: [{accessToken: []}]
 servers:
   - url: /api/v1
 tags:
@@ -23,6 +22,7 @@ paths:
       tags: [system]
       operationId: getHealth
       summary: Tell whether the API and its database are available
+      security: []
       responses:
         '200':
           description: Available
@@ -46,9 +46,10 @@ paths:
       tags: [system]
       operationId: getCurrentAgent
       summary: Tell who is working, for the header of the page (S22)
+      description: The agent of the access token, never the configured one.
       responses:
         '200':
-          description: The configured agent
+          description: The agent of the token
           headers:
             X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}
             Cache-Control:
@@ -56,7 +57,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Agent'}
-              example: {id: agent-a, name: Agent A}
+              example: {id: 5f0c6a52-0d1e-4c57-9a37-6d1c1b0a0001, name: Alba Marsh}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         default: {$ref: '#/components/responses/Problem'}
 
   /reference-data:
@@ -74,6 +77,8 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ReferenceData'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         default: {$ref: '#/components/responses/Problem'}
 
   /quotes:
@@ -97,6 +102,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Quote'}
         '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '422': {$ref: '#/components/responses/Problem'}
         default: {$ref: '#/components/responses/Problem'}
     get:
@@ -118,6 +125,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/QuotePage'}
         '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         default: {$ref: '#/components/responses/Problem'}
 
   /quotes/{quoteId}:
@@ -134,6 +143,8 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Quote'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/Problem'}
         default: {$ref: '#/components/responses/Problem'}
 
@@ -157,6 +168,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Quote'}
         '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
         '422': {$ref: '#/components/responses/Problem'}
@@ -186,6 +199,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Policy'}
         '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
         '422': {$ref: '#/components/responses/Problem'}
@@ -213,6 +228,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/PolicyPage'}
         '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         default: {$ref: '#/components/responses/Problem'}
 
   /policies/{policyId}:
@@ -231,6 +248,8 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Policy'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/Problem'}
         default: {$ref: '#/components/responses/Problem'}
 
@@ -252,6 +271,8 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/ChangedPolicy'}
         '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
         '412': {$ref: '#/components/responses/Problem'}
@@ -284,6 +305,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/EndorsementPreview'}
         '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
         '412': {$ref: '#/components/responses/Problem'}
@@ -312,6 +335,8 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/ChangedPolicy'}
         '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
         '412': {$ref: '#/components/responses/Problem'}
@@ -344,6 +369,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/CancellationPreview'}
         '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
         '412': {$ref: '#/components/responses/Problem'}
@@ -352,6 +379,12 @@ paths:
         default: {$ref: '#/components/responses/Problem'}
 
 components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   headers:
     CorrelationId:
       description: Identifies the request in the logs
@@ -400,6 +433,21 @@ components:
       schema: {type: string, examples: ['"1"']}
 
   responses:
+    Unauthenticated:
+      description: 'No valid access token: `UNAUTHENTICATED`. It does not say why'
+      headers:
+        X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}
+        WWW-Authenticate:
+          schema: {type: string, const: Bearer}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Forbidden:
+      description: 'The token is valid and lacks the role `agent`: `FORBIDDEN`'
+      headers: {X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
     Problem:
       description: Error. See `code`
       headers: {X-Correlation-Id: {$ref: '#/components/headers/CorrelationId'}}

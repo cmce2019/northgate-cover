@@ -5,6 +5,7 @@ import static com.northgate.acceptance.policy.PolicyClient.issued;
 import static com.northgate.acceptance.policy.PolicyClient.newKey;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import java.net.http.HttpResponse;
 import java.util.List;
@@ -68,8 +69,8 @@ class IssueAfterRestartAcceptanceTest {
             first = issued(api.issue(api.retailQuote("Shop of A", "2026-12-23"), key));
         }
 
-        try (var agentB = start("--NORTHGATE_AGENT_ID=agent-b", "--NORTHGATE_AGENT_NAME=Agent B")) {
-            PolicyClient api = client(agentB);
+        try (var agentB = start()) {
+            PolicyClient api = new PolicyClient(port(agentB), Tokens.bearer("agent-b", "Agent B"));
             HttpResponse<String> response = api.issue(api.retailQuote("Shop of B", "2026-12-23"), key);
 
             JsonNode second = issued(response);
@@ -91,7 +92,11 @@ class IssueAfterRestartAcceptanceTest {
     }
 
     private static PolicyClient client(ConfigurableApplicationContext running) {
-        return new PolicyClient(running.getEnvironment().getProperty("local.server.port", Integer.class));
+        return new PolicyClient(port(running));
+    }
+
+    private static int port(ConfigurableApplicationContext running) {
+        return running.getEnvironment().getProperty("local.server.port", Integer.class);
     }
 
     private static ConfigurableApplicationContext start(String... extra) {

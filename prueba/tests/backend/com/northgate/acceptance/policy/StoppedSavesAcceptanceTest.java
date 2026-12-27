@@ -10,6 +10,7 @@ import static java.time.Duration.ofSeconds;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
+import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -429,7 +430,7 @@ class StoppedSavesAcceptanceTest {
                 "insuredValue", "600000.00", "startDate", "2027-02-01"));
     }
 
-    /** Nobody can review a quote of their own (R07_AC4), and this API has one agent. */
+    /** Nobody can review a quote of their own (R07_AC4), and these tests have one agent. */
     private String quoteToReview(String name) {
         HttpResponse<String> response = createToReview(name).join();
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
@@ -447,7 +448,7 @@ class StoppedSavesAcceptanceTest {
     }
 
     private CompletableFuture<HttpResponse<String>> post(String path, Map<String, String> body) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+        HttpRequest request = Tokens.asAgentA(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)))
                 .timeout(ofSeconds(20))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))

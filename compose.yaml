@@ -75,8 +75,10 @@ services:
       DB_PASSWORD: ${DB_APP_PASSWORD:-}
       SPRING_FLYWAY_ENABLED: "false"
       NORTHGATE_TIME_ZONE: ${NORTHGATE_TIME_ZONE:-Europe/Madrid}
-      NORTHGATE_AGENT_ID: ${NORTHGATE_AGENT_ID:-agent-a}
-      NORTHGATE_AGENT_NAME: ${NORTHGATE_AGENT_NAME:-Agent A}
+      # The tokens name the address of the browser. The API reads their keys inside the network, when it first needs
+      # them: it starts without Keycloak (E04_AC8).
+      OIDC_ISSUER_URI: http://localhost:${WEB_PORT:-8080}/auth/realms/northgate
+      OIDC_JWK_SET_URI: http://keycloak:8080/auth/realms/northgate/protocol/openid-connect/certs
       # Without a value: only the ones that are set reach the API, and the defaults stay in config/review.yaml.
       NORTHGATE_REVIEW_HIGHVALUETHRESHOLD:
       NORTHGATE_REVIEW_HIGHRISKTHRESHOLD:

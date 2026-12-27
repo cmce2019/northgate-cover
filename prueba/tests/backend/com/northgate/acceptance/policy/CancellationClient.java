@@ -4,6 +4,7 @@ import static com.northgate.acceptance.policy.EndorsementClient.etag;
 import static com.northgate.acceptance.policy.PolicyClient.JSON;
 import static com.northgate.acceptance.policy.PolicyClient.newKey;
 
+import com.northgate.acceptance.Tokens;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -18,9 +19,17 @@ final class CancellationClient {
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
     private final int port;
+    private final String authorization;
 
+    /** As the agent of the tests that need only one. */
     CancellationClient(int port) {
+        this(port, Tokens.agentA());
+    }
+
+    /** @param authorization of {@link Tokens#bearer} */
+    CancellationClient(int port, String authorization) {
         this.port = port;
+        this.authorization = authorization;
     }
 
     /** The two fields of the request. */
@@ -66,6 +75,7 @@ final class CancellationClient {
                         URI.create("http://localhost:" + port + "/api/v1/policies/" + policyId + "/cancellation"))
                 .timeout(Duration.ofSeconds(20))
                 .header("Content-Type", "application/json")
+                .header("Authorization", authorization)
                 .POST(HttpRequest.BodyPublishers.ofString(body));
         if (key != null) {
             request.header("Idempotency-Key", key);
