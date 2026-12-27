@@ -2,6 +2,7 @@
  * `gh api` for the steps of the job `deploy`, with a bare repository of the test in the place of GitHub. It knows only the calls that such a
  * job can need, and says so for any other one. Its answers and its errors have the form of GitHub: after an error the body is on the standard
  * output too, `null` in --jq is an empty line, and `matching-refs` also gives the branches that only start with the name.
+ * It promises no more than the documentation: what that leaves open, such as the files of a tree by the SHA of a commit, is an error here.
  *
  * node false-gh.cjs <folder of the test> <arguments of gh>. The folder has the settings, the plan of what goes wrong, and gets the calls.
  */
@@ -131,8 +132,12 @@ function entriesOf(tree, options = [], path = undefined) {
     return {path, mode, type, sha};
   });
 }
+/** "The SHA1 value or ref name of the tree". Nobody promises an answer for the SHA of a commit. */
 function treeOf(ref) {
-  if (SHA.test(ref) && attempt('cat-file', '-t', ref) === 'tree') return ref;
+  if (SHA.test(ref)) {
+    if (attempt('cat-file', '-t', ref) !== 'tree') throw missing();
+    return ref;
+  }
   return text('rev-parse', `${commitOf(ref)}^{tree}`);
 }
 const commitObject = (sha) => ({
@@ -170,10 +175,12 @@ function makeTree({tree, base_tree: base}) {
   const index = mkdtempSync(join(folder, 'index-'));
   // The folder has no other file, and Git asks for one before it puts a folder into the index.
   const env = {GIT_INDEX_FILE: join(index, 'index'), GIT_WORK_TREE: index};
+  const isInside = ({path}) => tree.some((folder) => (folder.mode === '040000' || folder.type === 'tree') && String(path).startsWith(`${folder.path}/`));
+  if (tree.some(isInside)) throw invalid('false gh: nobody promises what a folder and a path inside it give in the same call');
   try {
+    if (base !== undefined && !SHA.test(base)) throw invalid('base_tree is not the SHA of a tree');
     git(base === undefined ? ['read-tree', '--empty'] : ['read-tree', treeOf(base)], {env});
-    // A folder first, so that a file of the same call can replace one inside it.
-    for (const entry of [...tree].sort((one, other) => Number(other.type === 'tree') - Number(one.type === 'tree'))) {
+    for (const entry of tree) {
       const {path, mode, type, sha, content} = entry;
       if (typeof path !== 'string' || path === '' || path.startsWith('/')) throw invalid('tree.path contains a malformed path component');
       if (!['100644', '100755', '040000', '120000', '160000'].includes(mode)) throw invalid(`tree.mode ${JSON.stringify(mode)} is not a supported mode`);
@@ -248,7 +255,10 @@ const ROUTES = [
     const {sha, parents, ...commit} = commitObject(commitOf(ref));
     return {sha, commit, parents};
   }],
-  ['GET', /^git\/commits\/(\w+)$/, ([sha]) => commitObject(commitOf(sha))],
+  ['GET', /^git\/commits\/(\w+)$/, ([sha]) => {
+    if (!SHA.test(sha)) throw missing();
+    return commitObject(commitOf(sha));
+  }],
   ['GET', /^git\/trees\/(.+)$/, ([ref], {query}) => ({sha: treeOf(ref), tree: entriesOf(treeOf(ref), query.recursive === undefined ? [] : ['-r', '-t']), truncated: false})],
   ['GET', /^git\/blobs\/(\w+)$/, ([sha]) => {
     if (attempt('cat-file', '-t', sha) !== 'blob') throw missing();
