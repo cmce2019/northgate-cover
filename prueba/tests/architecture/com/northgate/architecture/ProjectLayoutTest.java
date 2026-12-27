@@ -31,6 +31,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 /** One Maven project for each layer and one for the tests (ADR-010), and their folders. It reads the files, not the build. */
@@ -250,7 +251,7 @@ class ProjectLayoutTest {
     @Test
     void S37_AC4_the_mutation_testing_sees_every_class_of_the_domain() throws Exception {
         assertThat(TESTS.resolve("pom.xml")).isRegularFile();
-        List<Pattern> filter = filter(read(TESTS.resolve("pom.xml")), "targetClasses");
+        List<Pattern> filter = filterOfTheDomain(read(TESTS.resolve("pom.xml")), "targetClasses");
 
         List<String> notMutated = types(BACKEND, "domain/src/main/java/").stream()
                 .filter(type -> !type.matches("com\\.northgate\\.(shared|\\w+\\.contract)\\.\\w+"))
@@ -263,7 +264,7 @@ class ProjectLayoutTest {
     @Test
     void S37_AC4_the_mutation_testing_runs_tests_of_unit_and_none_that_starts_a_container() throws Exception {
         assertThat(TESTS.resolve("pom.xml")).isRegularFile();
-        List<Pattern> filter = filter(read(TESTS.resolve("pom.xml")), "targetTests");
+        List<Pattern> filter = filterOfTheDomain(read(TESTS.resolve("pom.xml")), "targetTests");
 
         assertThat(types(TESTS, "unit/")).filteredOn(type -> matches(filter, type)).isNotEmpty();
         assertThat(types(TESTS, "integration/")).filteredOn(type -> matches(filter, type)).isEmpty();
@@ -275,13 +276,100 @@ class ProjectLayoutTest {
         assertThat(TESTS.resolve("pom.xml")).isRegularFile();
         Element pom = read(TESTS.resolve("pom.xml"));
 
-        assertThat(texts(pom.getElementsByTagName("mutationThreshold"))).containsExactly("85");
+        assertThat(outsideExecutions(pom, "mutationThreshold").stream().map(ProjectLayoutTest::textOf)).containsExactly("85");
+        assertThat(texts(pom.getElementsByTagName("mutationThreshold"))).as("every limit, also the ones of S43").containsOnly("85");
         assertThat(texts(pom.getElementsByTagName("failWhenNoMutations"))).containsExactly("true");
         assertThat(texts(pom.getElementsByTagName("server.address"))).containsExactly("127.0.0.1");
         assertThat(Stream.of("testFailureIgnore", "maven.test.failure.ignore", "skip", "skipPitest", "excludes", "groups",
                         "excludedGroups", "excludedClasses", "excludedMethods", "excludedTestClasses", "avoidCallsTo", "mutators",
                         "features"))
                 .filteredOn(setting -> pom.getElementsByTagName(setting).getLength() > 0).isEmpty();
+    }
+
+    /** {@code ./verify.sh backend} uses the profile. One limit for everything together would hide a weak part behind the domain. */
+    @Test
+    void S43_AC4_money_use_cases_and_errors_have_mutation_testing_with_a_limit_each() throws Exception {
+        assertThat(TESTS.resolve("pom.xml")).isRegularFile();
+        Set<String> product = productTypes();
+        // Without these, a filter that finds nothing would be right.
+        assertThat(product).contains("com.northgate.shared.Money", "com.northgate.app.error.ProblemAdvice",
+                "com.northgate.policy.service.ChangeTransactions", "com.northgate.quoting.service.ConvertQuote");
+        assertThat(types(TESTS, "integration/")).contains("com.northgate.policy.service.IssuePolicyTransactionTest",
+                "com.northgate.app.error.RejectedRequestsTest");
+
+        assertThat(problemsOfTheParts(read(TESTS.resolve("pom.xml")), product, types(TESTS, "unit/"), types(TESTS, "integration/")))
+                .isEmpty();
+    }
+
+    /** Each line changes one text of a correct example. An empty line is the correct example itself. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "-", value = {
+        "- | - | -",
+        "<id>money</id> | <id>amounts</id> | amounts is not a part",
+        "<id>money</id> | <id>amounts</id> | money is missing",
+        "<id>problem-advice</id> | <id>money</id> | money is there 2 times",
+        "<id>quality</id> | <id>slow</id> | money is not in the profile quality",
+        "<phase>test</phase> | <phase>verify</phase> | money runs in the phase [verify]",
+        "<goal>mutationCoverage</goal> | <goal>help</goal> | money runs the goals [help]",
+        "<mutationThreshold>85</mutationThreshold> | <mutationThreshold>84</mutationThreshold> | money has the limit [84]",
+        "<mutationThreshold>85</mutationThreshold> | <mutationThreshold>0</mutationThreshold> | money has the limit [0]",
+        "<mutationThreshold>85</mutationThreshold> | '' | money has the limit []",
+        "<targetClasses combine.self=\"override\"> | <targetClasses> | money adds its targetClasses to the ones of the domain",
+        "<targetTests combine.self=\"override\"> | <targetTests> | money adds its targetTests to the ones of the domain",
+        "<param>com.northgate.policy.service.*</param> | '' | use-cases leaves out com.northgate.policy.service.IssuePolicy",
+        "<param>com.northgate.quoting.service.*</param> | <param>com.northgate.quoting.service.C*</param> "
+                + "| use-cases leaves out com.northgate.quoting.service.ReviewQuote",
+        "<param>com.northgate.policy.service.*</param> | <param>com.northgate.policy.*</param> "
+                + "| use-cases also mutates com.northgate.policy.model.Policy",
+        "<param>com.northgate.app.error.ProblemAdvice</param> | <param>com.northgate.app.error.*</param> "
+                + "| problem-advice also mutates com.northgate.app.error.Problem",
+        "<param>com.northgate.app.error.ProblemAdviceTest</param> | <param>com.northgate.app.error.*</param> "
+                + "| problem-advice runs com.northgate.app.error.RejectedRequestsTest of integration",
+        "<param>com.northgate.policy.service.IssuePolicyTest</param> | <param>com.northgate.policy.service.*</param> "
+                + "| use-cases runs com.northgate.policy.service.IssuePolicyTransactionTest of integration",
+        "<param>com.northgate.shared.MoneyTest</param> | <param>com.northgate.shared.CashTest</param> | money runs no test of unit",
+    })
+    void S43_AC4_a_part_that_is_missing_or_weaker_is_named(String right, String wrong, String problem, @TempDir Path folder)
+            throws Exception {
+        String correct = """
+                <project>
+                  <profiles><profile><id>quality</id><build><plugins>
+                    <plugin><artifactId>other-plugin</artifactId>
+                      <executions><execution><id>something</id></execution></executions></plugin>
+                    <plugin><artifactId>pitest-maven</artifactId><executions>
+                """ + part("money", "com.northgate.shared.Money", "com.northgate.shared.MoneyTest")
+                + part("use-cases", "com.northgate.policy.service.*</param><param>com.northgate.quoting.service.*",
+                        "com.northgate.policy.service.IssuePolicyTest</param><param>com.northgate.quoting.service.QuoteUseCasesTest")
+                + part("problem-advice", "com.northgate.app.error.ProblemAdvice", "com.northgate.app.error.ProblemAdviceTest")
+                + "</executions></plugin></plugins></build></profile></profiles></project>";
+        if (right != null) {
+            assertThat(correct).contains(right);
+        }
+        Path pom = Files.writeString(folder.resolve("pom.xml"),
+                right == null ? correct : correct.replaceFirst(Pattern.quote(right), wrong));
+        Set<String> product = Set.of("com.northgate.shared.Money", "com.northgate.shared.Explanation",
+                "com.northgate.policy.service.IssuePolicy", "com.northgate.quoting.service.ConvertQuote",
+                "com.northgate.quoting.service.ReviewQuote", "com.northgate.policy.model.Policy",
+                "com.northgate.app.error.ProblemAdvice", "com.northgate.app.error.Problem");
+        List<String> unit = List.of("com.northgate.shared.MoneyTest", "com.northgate.policy.service.IssuePolicyTest",
+                "com.northgate.quoting.service.QuoteUseCasesTest", "com.northgate.app.error.ProblemAdviceTest");
+        List<String> integration =
+                List.of("com.northgate.policy.service.IssuePolicyTransactionTest", "com.northgate.app.error.RejectedRequestsTest");
+
+        List<String> found = problemsOfTheParts(read(pom), product, unit, integration);
+
+        if (problem == null) {
+            assertThat(found).isEmpty();
+        } else {
+            assertThat(found).contains(problem);
+        }
+    }
+
+    private static String part(String id, String classes, String tests) {
+        return "<execution><id>" + id + "</id><phase>test</phase><goals><goal>mutationCoverage</goal></goals><configuration>"
+                + "<targetClasses combine.self=\"override\"><param>" + classes + "</param></targetClasses>"
+                + "<targetTests combine.self=\"override\"><param>" + tests + "</param></targetTests>"
+                + "<mutationThreshold>85</mutationThreshold></configuration></execution>\n";
     }
 
     @Test
@@ -553,13 +641,101 @@ class ProjectLayoutTest {
                 .map(file -> file.substring(start.length(), file.length() - ".java".length()).replace('/', '.')).toList();
     }
 
+    /** The filter of PIT for the domain: the only one outside the executions, where S43 has its parts. */
+    private static List<Pattern> filterOfTheDomain(Element pom, String name) {
+        List<Element> filters = outsideExecutions(pom, name);
+        assertThat(filters).as(name + " in prueba/tests/pom.xml, outside the executions").hasSize(1);
+        List<Pattern> filter = filter(filters.getFirst());
+        assertThat(filter).as(name).isNotEmpty();
+        return filter;
+    }
+
     /** A filter of PIT, where * is any text. */
-    private static List<Pattern> filter(Element pom, String name) {
-        NodeList filters = pom.getElementsByTagName(name);
-        assertThat(filters.getLength()).as(name + " in prueba/tests/pom.xml").isEqualTo(1);
-        List<String> params = texts(((Element) filters.item(0)).getElementsByTagName("param"));
-        assertThat(params).as(name).isNotEmpty();
-        return params.stream().map(param -> Pattern.compile(("\\Q" + param + "\\E").replace("*", "\\E.*\\Q"))).toList();
+    private static List<Pattern> filter(Element filter) {
+        return texts(filter.getElementsByTagName("param")).stream()
+                .map(param -> Pattern.compile(("\\Q" + param + "\\E").replace("*", "\\E.*\\Q"))).toList();
+    }
+
+    private static List<Element> outsideExecutions(Element pom, String name) {
+        return elements(pom, name).stream().filter(element -> ancestor(element, "execution") == null).toList();
+    }
+
+    /** What each part of S43 mutates, and nothing else: another class could hide a weak one. */
+    private static final Map<String, Pattern> PARTS = new TreeMap<>(Map.of(
+            "money", Pattern.compile("com\\.northgate\\.shared\\.Money"),
+            "use-cases", Pattern.compile("com\\.northgate\\.(policy|quoting)\\.service\\.\\w+"),
+            "problem-advice", Pattern.compile("com\\.northgate\\.app\\.error\\.ProblemAdvice")));
+
+    private static List<String> problemsOfTheParts(Element pom, Set<String> product, List<String> unit, List<String> integration) {
+        List<String> problems = new ArrayList<>();
+        Map<String, Integer> times = new TreeMap<>();
+        PARTS.keySet().forEach(part -> times.put(part, 0));
+        for (Element execution : elements(pom, "execution")) {
+            if (!text(ancestor(execution, "plugin"), "artifactId").equals("pitest-maven")) {
+                continue;
+            }
+            String id = text(execution, "id");
+            if (!PARTS.containsKey(id)) {
+                problems.add(id + " is not a part");
+                continue;
+            }
+            times.merge(id, 1, Integer::sum);
+            Element profile = ancestor(execution, "profile");
+            if (profile == null || !text(profile, "id").equals("quality")) {
+                problems.add(id + " is not in the profile quality");
+            }
+            expect(problems, id + " runs in the phase ", texts(execution.getElementsByTagName("phase")), "test");
+            expect(problems, id + " runs the goals ", texts(execution.getElementsByTagName("goal")), "mutationCoverage");
+            expect(problems, id + " has the limit ", texts(execution.getElementsByTagName("mutationThreshold")), "85");
+
+            List<Pattern> classes = filterOfAPart(problems, execution, id, "targetClasses");
+            for (String type : new TreeSet<>(product)) {
+                boolean wanted = PARTS.get(id).matcher(type).matches();
+                if (wanted != matches(classes, type)) {
+                    problems.add(id + (wanted ? " leaves out " : " also mutates ") + type);
+                }
+            }
+            List<Pattern> tests = filterOfAPart(problems, execution, id, "targetTests");
+            if (unit.stream().noneMatch(type -> matches(tests, type))) {
+                problems.add(id + " runs no test of unit");
+            }
+            // PIT starts its tests again for each mutation, and these start a container.
+            integration.stream().filter(type -> matches(tests, type)).forEach(type -> problems.add(id + " runs " + type + " of integration"));
+        }
+        times.forEach((id, count) -> {
+            if (count != 1) {
+                problems.add(id + (count == 0 ? " is missing" : " is there " + count + " times"));
+            }
+        });
+        return problems;
+    }
+
+    private static void expect(List<String> problems, String what, List<String> found, String wanted) {
+        if (!found.equals(List.of(wanted))) {
+            problems.add(what + found);
+        }
+    }
+
+    /** Without "override" Maven joins the list with the one of the domain. */
+    private static List<Pattern> filterOfAPart(List<String> problems, Element execution, String id, String name) {
+        List<Element> filters = elements(execution, name);
+        if (filters.size() != 1) {
+            problems.add(id + " has " + filters.size() + " " + name);
+            return List.of();
+        }
+        if (!filters.getFirst().getAttribute("combine.self").equals("override")) {
+            problems.add(id + " adds its " + name + " to the ones of the domain");
+        }
+        return filter(filters.getFirst());
+    }
+
+    /** The full names of the classes of every project of the application. */
+    private static Set<String> productTypes() throws IOException {
+        Set<String> found = new TreeSet<>();
+        for (String project : MAY_USE.keySet()) {
+            found.addAll(types(BACKEND, project + "/src/main/java/"));
+        }
+        return found;
     }
 
     private static boolean matches(List<Pattern> filter, String type) {
@@ -611,6 +787,28 @@ class ProjectLayoutTest {
     private static String text(Element parent, String name) {
         List<String> found = texts(parent.getElementsByTagName(name));
         return found.isEmpty() ? "" : found.getFirst();
+    }
+
+    private static String textOf(Element element) {
+        return element.getTextContent().strip();
+    }
+
+    private static List<Element> elements(Element parent, String name) {
+        NodeList all = parent.getElementsByTagName(name);
+        List<Element> found = new ArrayList<>();
+        for (int i = 0; i < all.getLength(); i++) {
+            found.add((Element) all.item(i));
+        }
+        return found;
+    }
+
+    /** The nearest element around it with this name, or null. */
+    private static Element ancestor(Element element, String name) {
+        Node parent = element.getParentNode();
+        while (parent != null && !parent.getNodeName().equals(name)) {
+            parent = parent.getParentNode();
+        }
+        return (Element) parent;
     }
 
     private static List<String> texts(NodeList nodes) {
