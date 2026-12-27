@@ -69,8 +69,6 @@ lock() {
   perl -e 'use Fcntl ":flock"; open(my $f, "<&=", 9) or die;
     for (1..20) { exit 0 if flock($f, LOCK_EX | LOCK_NB); select(undef, undef, undef, 0.5) } exit 1' ||
     fail "Another create or delete of this checkout is still running. Nothing was changed. Try again when it has ended."
-  # A kind that was killed leaves this file, and then refuses to write the access file. Nobody else of this checkout runs now.
-  rm -f "$access.lock"
 }
 
 # Docker goes on removing a node when the command that asked for it is gone, after Ctrl-C or a kill. So the only look at the node
@@ -175,11 +173,18 @@ random_password() {
   od -An -N24 -tx1 /dev/urandom | tr -d ' \n'
 }
 
+# A kind that was killed leaves a lock file beside the access file, and the next one then fails. Our own lock proves that no other
+# kind of this checkout runs. Every kind of this script starts here, after the checks, so a refused command leaves the file.
+run_kind() {
+  rm -f "$access.lock"
+  kind "$@"
+}
+
 # The line makes the next command wait for Docker, if this one is stopped. It is added, so what the file said stays.
 delete_cluster() {
   mkdir -p "$root/.local"
   echo deleting >>"$id_file"
-  kind delete cluster --name "$name" --kubeconfig "$access"
+  run_kind delete cluster --name "$name" --kubeconfig "$access"
 }
 
 delete() {
@@ -197,7 +202,7 @@ delete() {
     # shellcheck disable=SC2086
     docker image rm --force $dangling >/dev/null
   fi
-  rm -f "$access" "$id_file" "$id_file.new"
+  rm -f "$access" "$access.lock" "$id_file" "$id_file.new"
 }
 
 # Whether the node is the one of a kind that never ended: the file and the node have the same try. Such a node has no data.
@@ -216,7 +221,7 @@ new_cluster() {
     try=$(random_password)
     printf 'unfinished %s\n' "$try" >"$id_file"
     if sed -e "s/HOST_PORT/$port/" -e "s/CHECKOUT/$owner/" -e "s/TRY/$try/" "$deploy/overlays/local/kind.yaml" |
-      kind create cluster --name "$name" --kubeconfig "$access" --config -; then
+      run_kind create cluster --name "$name" --kubeconfig "$access" --config -; then
       return
     fi
     # The file stays while a node is there, or while Docker cannot say.
@@ -253,7 +258,7 @@ create_cluster() {
     docker restart "$node" >/dev/null
   fi
   # Each time: the file can be lost.
-  kind export kubeconfig --quiet --name "$name" --kubeconfig "$access"
+  run_kind export kubeconfig --quiet --name "$name" --kubeconfig "$access"
   chmod 600 "$access"
   until=$((SECONDS + 120))
   until kube get --raw /readyz --request-timeout=5s >/dev/null 2>&1; do
@@ -290,7 +295,7 @@ build_images() {
     built="$built northgate-${image%%:*}:$tag"
   done
   # shellcheck disable=SC2086
-  kind load docker-image $built --name "$name"
+  run_kind load docker-image $built --name "$name"
   rendered=$(kube kustomize "$deploy/overlays/local" | sed -E "s#(image: northgate-(api|keycloak|web)):local\$#\\1:$tag#")
 }
 
