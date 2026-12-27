@@ -219,29 +219,46 @@ function download(step: Step, artifacts: Map<string, string>, folder: string, va
  * @param images the folder with the three files that each machine left
  * @param env    the settings of Docker of the test. Nothing else of this machine reaches a step
  */
-export async function runPublish(text: string, {run, images, registry, env, temp}: {
+export function runPublish(text: string, {run, images, registry, env, temp}: {
   run: Run; images: Record<Arch, string>; registry: string; env: Record<string, string>; temp: string;
 }): Promise<Published> {
-  const workflow = parsed(text).toJS() as Workflow;
-  const job = publishJob(text);
-  const home = mkdtempSync(join(temp, 'publish-'));
-  const [work, runnerTemp] = [join(home, 'work'), join(home, 'temp')];
-  mkdirSync(work);
-  mkdirSync(runnerTemp);
-
+  const {jobs} = parsed(text).toJS() as Workflow;
   const artifacts = new Map<string, string>();
   for (const id of Object.keys(MACHINES) as (keyof typeof MACHINES)[]) {
-    for (const upload of uploadsOf(workflow.jobs[id])) {
+    for (const upload of uploadsOf(jobs[id])) {
       artifacts.set(artifactOf(id, upload, run), images[MACHINES[id].arch]);
     }
   }
+  return runJob(text, 'publish', {run, artifacts, registry, env, temp});
+}
+
+/**
+ * The steps of a job, as GitHub executes them.
+ *
+ * @param artifacts the folder of each artifact of this run, by its name
+ * @param needs     the outputs of the jobs that ended before
+ * @param env       what a step gets of this machine, and nothing else
+ */
+export async function runJob(text: string, id: string, {run, artifacts = new Map(), needs = {}, registry = REGISTRY, env, temp}: {
+  run: Run; artifacts?: Map<string, string>; needs?: Record<string, {outputs: Record<string, string>}>; registry?: string;
+  env: Record<string, string>; temp: string;
+}): Promise<Published> {
+  const workflow = parsed(text).toJS() as Workflow;
+  const job = workflow.jobs[id];
+  if (job === undefined) {
+    throw new Error(`verify.yaml has no job ${id}`);
+  }
+  const home = mkdtempSync(join(temp, `${id}-`));
+  const [work, runnerTemp] = [join(home, 'work'), join(home, 'temp')];
+  mkdirSync(work);
+  mkdirSync(runnerTemp);
 
   const github = {
     ...run, repository: REPOSITORY, repository_owner: REPOSITORY.split('/')[0], actor: 'some-person', triggering_actor: 'some-person',
     token: TOKEN, workspace: work, server_url: 'https://github.example',
   };
   const steps: Record<string, {outputs: Record<string, string>}> = {};
-  const contexts: Record<string, unknown> = {runner: {temp: runnerTemp, arch: 'X64', os: 'Linux'}, steps, env: {}};
+  const contexts: Record<string, unknown> = {runner: {temp: runnerTemp, arch: 'X64', os: 'Linux'}, steps, needs, env: {}};
   const value = (one: unknown) => evaluate(String(one), github, contexts);
   // Only here the test changes something: the address.
   const settings = (all: unknown) => Object.fromEntries(Object.entries((all ?? {}) as object)
