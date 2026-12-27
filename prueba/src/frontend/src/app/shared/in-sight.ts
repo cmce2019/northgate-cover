@@ -25,5 +25,5 @@ export function bringIntoSight(element: HTMLElement): void {
 function scrollPadding(): number {
   const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
   // `auto` is no number, and keeps nothing free.
-  return (parseFloat(scrollPaddingTop) || 0) + (parseFloat(scrollPaddingBottom) || 0);
+  return (Number.parseFloat(scrollPaddingTop) || 0) + (Number.parseFloat(scrollPaddingBottom) || 0);
 }

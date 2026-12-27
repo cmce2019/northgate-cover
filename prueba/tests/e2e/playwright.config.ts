@@ -24,6 +24,7 @@ const COPIES_AFTER_THE_PAGES = LINUX ? {teardown: 'one-file-at-a-time'} : {};
 // containers in ONE_FILE_AT_A_TIME. The files of both lists run in the same project, never two at the same time.
 const CLUSTERS = [
   'kubernetes/cluster.spec.ts',
+  'kubernetes/argocd.spec.ts',
 ].map((file) => `**/${file}`);
 
 const COPIES_AND_CLUSTERS = [...ONE_FILE_AT_A_TIME, ...CLUSTERS];

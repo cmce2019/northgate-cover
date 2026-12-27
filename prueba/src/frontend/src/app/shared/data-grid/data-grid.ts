@@ -116,6 +116,20 @@ function minRem<Row>(column: GridColumn<Row>, narrow: boolean): number {
   return narrow ? own : Math.max(own, column.wideMinRem ?? 7.5);
 }
 
+/** Without one of these, the grid writes the text itself. */
+function rendererOf<Row>(column: GridColumn<Row>, below: GridColumn<Row> | undefined) {
+  if (column.link && below) {
+    return LinkBelowCell;
+  }
+  if (column.link) {
+    return LinkCell;
+  }
+  if (column.tone) {
+    return StatusCell;
+  }
+  return undefined;
+}
+
 /** The minimum width follows the font size, so that an amount does not break in the middle of a large text. */
 function definition<Row>(
   column: GridColumn<Row>,
@@ -126,13 +140,7 @@ function definition<Row>(
     colId: column.header,
     headerName: column.header,
     valueGetter: ({ data }) => (data ? column.text(data) : ''),
-    cellRenderer: column.link
-      ? below
-        ? LinkBelowCell
-        : LinkCell
-      : column.tone
-        ? StatusCell
-        : undefined,
+    cellRenderer: rendererOf(column, below),
     cellRendererParams: { column, below },
     minWidth: minRem(column, narrow) * fontSize,
     flex: column.grow ?? 1,
