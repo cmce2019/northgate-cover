@@ -2,7 +2,7 @@ import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {expect} from '@playwright/test';
-import {docker} from '../checkout';
+import {docker, execute} from '../checkout';
 import type {Answer} from '../errors/problem';
 import {ofKind, read, type KubeObject} from './manifests';
 
@@ -10,7 +10,10 @@ import {ofKind, read, type KubeObject} from './manifests';
  * The answers that Nginx writes itself, with Compose and at the gateway, without a cluster and without the application behind it.
  * The gateway puts the snippets in a normal configuration of Nginx, so the Nginx of the page can run them too.
  */
-const [, IMAGE] = /^FROM (\S*nginx\S*)$/m.exec(read('prueba/src/frontend/Dockerfile')) ?? [];
+const DOCKERFILE = read('prueba/src/frontend/Dockerfile');
+const [, IMAGE] = /^FROM (\S*nginx\S*)$/m.exec(DOCKERFILE) ?? [];
+/** The other files of the configuration, in the places that the Dockerfile gives them: `default.conf` can include them. */
+const OTHER_FILES = [...DOCKERFILE.matchAll(/^COPY (nginx\/\S+) (\S+)$/gm)].filter(([, file]) => file !== 'nginx/default.conf');
 /** Nothing listens there, so the requests that would leave Nginx get its 503. */
 const NOBODY = 'http://127.0.0.1:9';
 
@@ -45,11 +48,15 @@ export async function withNginx(configuration: string, body: (ask: (...paths: st
     writeFileSync(join(folder, 'default.conf'), configuration, {mode: 0o644});
     // A mount does not work where the evals run.
     await docker('cp', join(folder, 'default.conf'), `${id}:/etc/nginx/conf.d/default.conf`);
+    for (const [, file, place] of OTHER_FILES) {
+      writeFileSync(join(folder, 'other.conf'), read(`prueba/src/frontend/${file}`), {mode: 0o644});
+      await docker('cp', join(folder, 'other.conf'), `${id}:${place}`);
+    }
     await docker('start', id);
     // A wrong configuration ends the container, and then its log says why.
     await expect.poll(async () => (await docker('inspect', '--format', '{{.State.Running}}', id)) === 'true'
       ? docker('exec', id, 'curl', '-s', '-o', '/dev/null', 'http://127.0.0.1:8080/api').then(() => 'answers', () => 'starts')
-      : docker('logs', id).then((log) => `ended: ${log}`), {message: 'Nginx', timeout: 30_000}).toBe('answers');
+      : execute('docker', ['logs', id]).then(({output}) => `ended: ${output}`), {message: 'Nginx', timeout: 30_000}).toBe('answers');
     await body((...paths) => askInside(id, paths));
   } finally {
     await docker('rm', '--force', '--volumes', id);
