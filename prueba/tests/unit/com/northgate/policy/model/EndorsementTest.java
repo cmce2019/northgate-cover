@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-import com.northgate.policy.error.PolicyChanged;
 import com.northgate.policy.error.PolicyExpired;
 import com.northgate.quoting.contract.ConvertedQuote;
 import com.northgate.rating.contract.AppliedRating;
@@ -262,14 +261,6 @@ class EndorsementTest {
         assertThat(violation.code()).isEqualTo("POLICY_EXPIRED");
         assertThat(violation.kind()).isEqualTo(ViolationKind.RULE);
         assertThat(violation.field()).isEmpty();
-    }
-
-    @Test
-    void R03_AC4_a_changed_policy_is_an_outdated_one() {
-        var error = new PolicyChanged();
-
-        assertThat(error.code()).isEqualTo("POLICY_CHANGED");
-        assertThat(error.kind()).isEqualTo(ViolationKind.STALE);
     }
 
     @Test

@@ -259,5 +259,14 @@ class TransactionLogTest {
         });
 
         assertThat(lines.list).isEmpty();
+
+        // The same search, which now finds the policy.
+        issue(ids -> {
+            ids.quote(QUOTE);
+            ids.policy(POLICY);
+            return "found";
+        });
+
+        assertThat(onlyLine(Level.INFO)).containsEntry("policyId", POLICY);
     }
 }

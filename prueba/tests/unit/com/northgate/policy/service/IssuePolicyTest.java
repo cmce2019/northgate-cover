@@ -53,7 +53,7 @@ class IssuePolicyTest {
     private final PolicyRepository policies = new PolicyRepository() {
         @Override
         public Optional<Policy> findById(PolicyId id) {
-            return Optional.ofNullable(stored.get(id));
+            return Optional.ofNullable(stored.get(id)).map(IssuePolicyTest::copy);
         }
 
         @Override
@@ -64,7 +64,7 @@ class IssuePolicyTest {
         @Override
         public void save(Policy policy) {
             assertThat(log.working).as("saved in a transaction of the log").isTrue();
-            stored.put(policy.id(), policy);
+            stored.put(policy.id(), copy(policy));
         }
     };
     private final IdempotencyRepository keys = new IdempotencyRepository() {
@@ -118,6 +118,20 @@ class IssuePolicyTest {
                     MADRID),
             agent);
 
+    /** As the database: a policy that is not saved is not there, and nobody changes a stored one from outside. */
+    private static Policy copy(Policy policy) {
+        var header = new Policy.Header(
+                policy.id(),
+                policy.number(),
+                policy.quoteId(),
+                policy.businessName(),
+                policy.businessType(),
+                policy.term(),
+                policy.createdAt());
+        return Policy.restore(
+                header, policy.cancelledFrom().orElse(null), policy.versions(), policy.movements(), policy.revision());
+    }
+
     private static final class Conflict extends BusinessRuleViolation {
         private Conflict(ViolationKind kind) {
             super("SOMETHING", kind, "Something.", null, Map.of());
@@ -130,7 +144,7 @@ class IssuePolicyTest {
 
         Policy policy = issued.details().policy();
         assertThat(issued.replayed()).isFalse();
-        assertThat(stored.get(policy.id())).isSameAs(policy);
+        assertThat(stored.get(policy.id())).usingRecursiveComparison().isEqualTo(policy);
         assertThat(policy.number()).isEqualTo(new PolicyNumber("NC-000001"));
         assertThat(policy.createdAt()).isEqualTo(Instant.parse("2026-12-23T23:30:00.123456Z"));
         assertThat(policy.movements().getFirst().recordedBy().name()).isEqualTo("Agent A");
@@ -150,7 +164,7 @@ class IssuePolicyTest {
         Issued repeated = issuePolicy.issue(KEY, QUOTE);
 
         assertThat(repeated.replayed()).isTrue();
-        assertThat(repeated.details().policy()).isSameAs(first);
+        assertThat(repeated.details().policy()).usingRecursiveComparison().isEqualTo(first);
         assertThat(stored).hasSize(1);
         assertThat(sequence).isEqualTo(1);
     }

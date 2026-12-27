@@ -145,11 +145,15 @@ class RequestLogTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/api/v1/health", "/api/v1/health/**"})
-    void S14_AC5_a_health_check_with_200_writes_no_line(String route) throws Exception {
-        answer(route, 200);
+    @CsvSource({"/api/v1/health, 200, 0", "/api/v1/health/**, 200, 0", "/api/v1/health, 503, 1"})
+    void S14_AC5_logs_only_a_failed_health_check(String route, int status, int lines) throws Exception {
+        answer(route, status);
 
-        assertThat(appender.list).isEmpty();
+        assertThat(appender.list)
+                .hasSize(lines)
+                .allSatisfy(line -> assertThat(line.getKeyValuePairs())
+                        .anySatisfy(
+                                pair -> assertThat(pair.key + "=" + pair.value).isEqualTo("status=" + status)));
     }
 
     /** The pattern of the controller has the list of the versions. The line says which one somebody uses. */
@@ -161,13 +165,6 @@ class RequestLogTest {
         answer("/api/v{version:1|2}/quotes/{quoteId}", 200);
 
         assertThat(onlyLine()).containsEntry("route", "/api/v2/quotes/{quoteId}");
-    }
-
-    @Test
-    void S14_AC5_a_health_check_with_503_writes_a_line() throws Exception {
-        answer("/api/v1/health", 503);
-
-        assertThat(onlyLine()).containsEntry("status", 503);
     }
 
     @Test

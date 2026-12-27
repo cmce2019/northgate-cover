@@ -1,11 +1,11 @@
 package com.northgate.app;
 
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -40,11 +40,6 @@ class LimitsPropertiesTest {
         return limits(values);
     }
 
-    @Test
-    void S13_AC5_accepts_the_delivered_limits() {
-        assertThatCode(() -> limits(DELIVERED)).doesNotThrowAnyException();
-    }
-
     @ParameterizedTest(name = "{0}={1}")
     @CsvSource(
             nullValues = "missing",
@@ -61,11 +56,19 @@ class LimitsPropertiesTest {
         assertThatThrownBy(() -> with(name, value)).hasMessageContaining("northgate.limits." + name + " ");
     }
 
+    /** Of 10 connections. 5 is the delivered limit. */
     @ParameterizedTest
-    @CsvSource({"10", "11"})
-    void S13_AC5_saves_must_leave_a_connection(int saves) {
-        assertThatThrownBy(() -> with("saves", saves))
-                .hasMessageContaining("northgate.limits.saves ")
-                .hasMessageContaining("northgate.limits.connections");
+    @CsvSource(
+            nullValues = "accepted",
+            value = {
+                "5, accepted",
+                "9, accepted",
+                "10, 'northgate.limits.saves must be less than northgate.limits.connections, so that reads always have a connection'",
+                "11, 'northgate.limits.saves must be less than northgate.limits.connections, so that reads always have a connection'"
+            })
+    void S13_AC5_saves_must_leave_a_connection(int saves, String message) {
+        Throwable refusal = catchThrowable(() -> with("saves", saves));
+
+        assertThat(refusal == null ? null : refusal.getMessage()).isEqualTo(message);
     }
 }

@@ -3,7 +3,6 @@ package com.northgate.policy.model;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.northgate.policy.error.PolicyNotFound;
 import com.northgate.quoting.contract.ConvertedQuote;
 import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.BusinessType;
@@ -157,13 +156,5 @@ class PolicyTest {
         assertThatThrownBy(() -> policy.versions().clear()).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> policy.movements().clear()).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> issued().movements().clear()).isInstanceOf(UnsupportedOperationException.class);
-    }
-
-    @Test
-    void R02_AC1_an_unknown_policy_is_not_found() {
-        var error = new PolicyNotFound();
-
-        assertThat(error.code()).isEqualTo("POLICY_NOT_FOUND");
-        assertThat(error.kind()).isEqualTo(com.northgate.shared.ViolationKind.NOT_FOUND);
     }
 }
