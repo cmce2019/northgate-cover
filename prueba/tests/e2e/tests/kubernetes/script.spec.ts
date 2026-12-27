@@ -654,17 +654,20 @@ for (const [stopped, what, removal] of [
   }
 }
 
-test('E06_AC8 create tries kind again while Docker does not give the name of the removed node free', async () => {
-  machine.install(...PROGRAMS);
-  machine.publish();
-  await stopWhileDockerRemoves('delete', {running: 1, removing: 1, dead: 1, name: 7});
-  const result = await machine.run('create');
-  expectWorked(result);
-  const tries = machine.clusterChanges(result.id);
-  expect(tries.length, 'the first one failed').toBeGreaterThan(1);
-  expect(new Set(tries)).toEqual(new Set(['kind create']));
-  expect(machine.idFile).toBe(machine.node!.id);
-});
+for (const leavesLock of [false, true]) {
+  test(`E06_AC8 create tries kind again while Docker does not give the name of the removed node free${leavesLock ? ', also when that kind left its lock file' : ''}`, async () => {
+    machine.install(...PROGRAMS);
+    machine.publish();
+    await stopWhileDockerRemoves('delete', {running: 1, removing: 1, dead: 1, name: 7});
+    machine.modes = {leavesLock};
+    const result = await machine.run('create');
+    expectWorked(result);
+    const tries = machine.clusterChanges(result.id);
+    expect(tries.length, 'the first one failed').toBeGreaterThan(1);
+    expect(new Set(tries)).toEqual(new Set(['kind create']));
+    expect(machine.idFile).toBe(machine.node!.id);
+  });
+}
 
 test('E06_AC8 create ends after 30 s when the name of the removed node never gets free, and says what to do next', async () => {
   machine.install(...PROGRAMS);
@@ -865,6 +868,7 @@ test('E06_AC8 a refused command changes nothing, also not the lock file that a k
 
 for (const [name, command, isThere] of [
   ['a create without a cluster', 'create', false], ['a create with a cluster', 'create', true], ['a delete', 'delete', true],
+  ['a delete without a cluster', 'delete', false],
 ] as const) {
   test(`E06_AC8 ${name} works after a killed kind left its lock file, and removes that file`, async () => {
     machine.install(...PROGRAMS);

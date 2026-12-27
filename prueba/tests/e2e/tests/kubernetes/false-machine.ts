@@ -29,6 +29,8 @@ export type Modes = {
   removal?: Removal;
   /** `kind create cluster` fails and begins to remove its own node. */
   createRemovesItsNode?: boolean;
+  /** A `kind create cluster` that finds the name taken leaves its lock file, as one that is killed at its end. */
+  leavesLock?: boolean;
   /** `docker ps` shows the node, and it is gone before the next question. */
   isGoneAfterPs?: boolean;
   /** `docker ps` shows the node, and Docker never describes it. */

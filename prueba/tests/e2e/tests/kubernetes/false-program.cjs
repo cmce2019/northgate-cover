@@ -181,6 +181,7 @@ function kind() {
     save('cluster.json', EMPTY_CLUSTER);
   } else if (verb === 'create') {
     if (node) end(1, `ERROR: failed to create cluster: node(s) already exist for a cluster with the name "${NAME}"`);
+    if (!isNameFree && load('modes.json').leavesLock) writeFileSync(`${option('--kubeconfig')}.lock`, '');
     if (!isNameFree) end(1, `ERROR: failed to create cluster: command "docker run --name ${NODE}" failed with error: exit status 125\n\nCommand Output: docker: Error response from daemon: Conflict. The container name "/${NODE}" is already in use by container.`);
     const file = option('--config');
     const configuration = input || (file ? readFileSync(file, 'utf8') : '');
