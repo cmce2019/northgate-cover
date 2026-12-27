@@ -366,7 +366,7 @@ test('E10_AC5 the image of check.sh gets no state, plan, value of a person or .t
     }
     const image = readFileSync(join(ROOT, 'infra/Dockerfile'), 'utf8').match(/^FROM (\S+)/m)?.[1];
     // The time, so that Docker does not answer with a result that it kept, which has no text.
-    writeFileSync(join(own, 'Dockerfile'), `FROM ${image}\nWORKDIR /context\nCOPY . .\nRUN echo ${Date.now()} && find . -type f | sed 's/^/FOUND /'\n`);
+    writeFileSync(join(own, 'Dockerfile'), `FROM ${image}\nWORKDIR /context\nCOPY . .\nRUN --network=none echo ${Date.now()} && find . -type f | sed 's/^/FOUND /'\n`);
     const result = await execute('docker', ['build', '--progress=plain', '--output', 'type=cacheonly', '--file', join(own, 'Dockerfile'), join(infra.path, 'infra')]);
     expect(result.code, result.output).toBe(0);
     const found = [...result.output.matchAll(/ FOUND \.\/(\S+)/g)].map(([, file]) => file);
