@@ -23,6 +23,25 @@ paths:
 - Mock only external systems. Never mock domain classes.
 - Mutation testing with PIT on `domain`: at least 85%. Coverage alone proves nothing.
 
+## Before the code
+
+`work.py start` accepts a story only if EACH of its new tests fails. New is a test with the ID of the story in a name that `main` does not have. One that
+passes, is skipped or does not run is refused, unless the story declares it in `prueba/especificacion/stories/<ID>.md`:
+
+```
+## Tests that do not fail before the code
+
+| Tests | How many | Today | Why |
+|---|---|---|---|
+| `EntraIdTokenAcceptanceTest.` | 11 | passed | They protect what the backend already does with these tokens |
+| `kubernetes/cluster.spec.ts › E21_AC2` | 4 | skipped | They need a cluster. The review removes `proxy_cookie_flags` and sees them fail |
+```
+
+- The first cell is any part of the line that the check prints: a file, a class or a whole name. `Today` is `passed`, `skipped` or `did not run`.
+- A test that needs a cluster is always `skipped` here, so nobody saw it fail without the code. The reason says what shows that it can fail, or that nothing does.
+- The number is exact: one test more or less is refused. A row covers only tests with that result, never one that fails.
+- `HARNESS_STORY=<ID> .claude/scripts/first-failure.mjs` shows the result of every new test, and the rows that are missing. Not while `./verify.sh` runs.
+
 ## Unit tests
 
 A unit test exists to fail when the logic is wrong. On 2026-12-26 a review broke the code more than 250 times: 39 of 749 tests could pass

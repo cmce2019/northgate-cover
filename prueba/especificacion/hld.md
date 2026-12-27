@@ -57,8 +57,8 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-6 | Vulnerable dependencies or failures nobody sees | S09, S14, S15, E07 |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
 | RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27 |
-| RISK-9 | Several agents write the code, and its quality and style drift apart | E12, E14, S27, S36, S38, S40, S42, S43, S44, S45 |
-| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, E29, E30, E31, S07, S14 |
+| RISK-9 | Several agents write the code, and its quality and style drift apart | E12, E14, S27, S36, S38, S40, S42, S43, S44, S45, S46, S47 |
+| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, E29, E30, E31, E33, S07, S14 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
 | RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18, S22, S23, S25, S26, S28, S29, S31, S32, S39 |
 
@@ -308,7 +308,7 @@ To review as another agent, log in as the other demo agent. Before E04 the agent
 - The issuer is the address of the browser, `http://localhost:<port>/auth/realms/northgate`. The API gets the public keys inside Docker, so it uses two addresses.
 - An agent is the `sub` of the token, a fixed UUID in the realm. Rows with an ID that is not a UUID are from before the login (A28).
 - Nginx lets through only the exact addresses of Keycloak that a login needs, and the clients that Keycloak adds itself are off (E18). The API checks the audience as a second line (E04).
-- The API reads the keys again only for a token that names an unknown one. If Keycloak does not answer then, it is `503` and not `401`: a `401` would end a session that may be good. Known tokens never wait for Keycloak (E04). A reading of the keys ends after 3 s in total, also when nobody finds the address of Keycloak, so an API without keys answers `503` within 5 s (E29).
+- The API reads the keys again only for a token that names an unknown one. If Keycloak does not answer then, it is `503` and not `401`: a `401` would end a session that may be good. Known tokens never wait for Keycloak (E04). A reading of the keys ends after 3 s in total, also when nobody finds the address of Keycloak, so an API without keys answers `503` within 5 s (E29). From E33 requests that need the keys at the same moment share one reading and its result, good or bad. Until then only the first one waits for it, and the others get `503` after 1 s.
 - `Log out` is a request of the page, which reads the answer, so an agent knows when it did not work. Then the browser goes to the logout address of Keycloak without a token, and Keycloak gives the last answer: its login page, or its question if this browser has a session. The page never opens the application by itself after `Log out`, because only Keycloak knows if there is a session (E19). It needs the login server on our own address.
 - **Keycloak and Entra ID are two strategies in the page only** (`LoginProvider`, from E13), because two things differ there: whether the endpoints start with the issuer, and whether the page can read the answer to a logout. The API has none: it reads the same `sub`, `name` and `roles` from both, only the three `OIDC_*` settings differ, so two classes there would be equal.
 - The passwords of the demo agents are random for each copy, in the same file as the ones of the database. `./run.sh agents` shows them.
@@ -498,6 +498,7 @@ flowchart LR
   E18 --> E06 --> E09 --> E21 --> E11
   E04 --> E21
   E28 --> E22 --> E27
+  E21 --> E22
   E28 --> E23 --> E27
   E21 --> E27
   E22 --> E26
@@ -599,11 +600,13 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | From E19 the cookies of Keycloak have no `Secure` at `http://localhost` | Safari does not keep them otherwise, and there is no network to protect. At any other address the mark stays |
 | When a change of a policy may not have been saved, the question opens again with the error. After it is closed, the same error on the page can be above the window (S28) | The agent has just read it in the question, and the page must stay at its place (S23) |
 | With Entra ID, after `Log out` or without the role, a token that was copied works up to 91 minutes and not 6. A tab that was already open can renew its token for up to 24 hours | Only a policy of the tenant makes a token shorter. It is a demonstration with invented data, open to a few addresses. In production it is the first thing to decide (E13) |
-| Nothing can run in Azure until the image of CI is published and can be read without a login. The repository is public since 2026-12-27, the packages do not exist yet | Azure reads them without a password. A token of a person or a registry in Azure would avoid the wait, and neither is used (E13) |
+| With Entra ID, the address that somebody opens goes to Microsoft with the login, also the text of a search, which can be the name of a business | Only invented data is used, and the database is in Azure too. Before real data: keep the address in the browser and send a random value (E13) |
+| Nothing can run in Azure until CI has published an image that has E13. The images can be read without a login since 2026-12-27, but no published one has been started yet | Azure reads them without a password. A token of a person or a registry in Azure would avoid the wait, and neither is used (E13) |
 | Endorsements above the review thresholds are not reviewed | R07 covers quotes. Declared in the README |
 | Nobody proved the author of rows from before E04 | They keep the configured agent, and any agent who logs in can review such a quote (A28) |
 | Criteria that need another date, such as an expired quote, are tested through the API and in component tests, not in the browser | `testing.md` asks for the browser. A way to change the date of the running application would be a bigger risk |
 | After a database restart, for up to about 10 s one API instance can answer 503 while the other already works | Each one finds the database again by itself, and nothing is lost (E16) |
+| After a start, a release or a change of the keys of Keycloak, an API instance can answer 503 for up to about 3 s although Keycloak is healthy. Until E33 this needs a Keycloak that takes more than 1 s, and several requests at once. From E33, one that takes more than 2 s to begin its answer or 3 s to end it | Nothing is lost, and the next request reads the keys again. A longer limit would break the 5 s of E04_AC8 (E29, E33) |
 | `./run.sh` can fail once, or answer 503 for some seconds, when both API containers were stopped and a person started only one again by hand. With a paused API it exits 1 with the message of Docker | Rare, and nothing is lost. The next run works, for a paused API after `docker unpause` (S14) |
 | With Colima, Ryuk (the cleanup container of Testcontainers) or a container of `NginxErrorsTest` can get a port that a Mac program has, and the checks fail | Rare and loud, never a false pass. Testcontainers offers no retry for Ryuk (E17) |
 | Without an account Docker Hub gives 100 downloads in 6 hours to one internet address. Many people behind one address can use them up | `./run.sh` needs 5 the first time. GitHub says that its machines have no limit there. `docker login` with a free account gives 200 (E30) |
