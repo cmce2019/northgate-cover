@@ -17,7 +17,11 @@ RUN terraform -chdir=bootstrap init -backend=false -input=false -lockfile=readon
  && terraform -chdir=container-apps init -backend=false -input=false -lockfile=readonly \
  && terraform -chdir=aks init -backend=false -input=false -lockfile=readonly
 
-COPY . .
+# Each folder by its name, so that nothing else that lies here enters the image. A new folder with Terraform needs its
+# line here.
+COPY bootstrap bootstrap
+COPY container-apps container-apps
+COPY aks aks
 RUN --network=none terraform fmt -check -diff -recursive
 # Without credentials: validate asks nobody, and each test simulates its providers.
 RUN --network=none terraform -chdir=bootstrap validate && terraform -chdir=bootstrap test

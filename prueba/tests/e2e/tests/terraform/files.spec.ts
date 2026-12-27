@@ -535,6 +535,33 @@ test('E10_AC7 the README of infra/ names both environments before the storage or
   expect(between).toMatch(/\bfalse\b/);
 });
 
+test('S44_AC8 the READMEs of infra/ say what was seen in Azure, and nowhere that nothing was applied', async () => {
+  // Without the marks of code, which do not change what a person reads.
+  const readmes = Object.fromEntries((await filesInGit(ROOT, 'infra/*README.md'))
+    .map((file) => [file, readFileSync(join(ROOT, file), 'utf8').replaceAll('`', '').replace(/\s+/g, ' ')]));
+  expect(Object.keys(readmes)).toEqual(expect.arrayContaining(['infra/README.md', 'infra/aks/README.md']));
+  const nothing = /nothing here has been applied/i;
+  expect('**Nothing here has been applied to Azure yet.**').toMatch(nothing);
+  expect(Object.keys(readmes).filter((file) => nothing.test(readmes[file])), 'says that nothing was applied').toEqual([]);
+
+  const missing = (file: string, ...sentences: string[]) => sentences.filter((sentence) => !readmes[file].includes(sentence));
+  expect(missing('infra/README.md',
+    '**container-apps/ has not been applied to Azure yet.** aks/ was created and deleted once, on 2026-12-26.')).toEqual([]);
+  expect(missing('infra/aks/README.md',
+    '**Tried once in Azure, on 2026-12-26:** created in 5 min 23 s, a second plan without changes, deleted in 5 min 59 s.',
+    'It takes 5 to 10 minutes.',
+    'two groups, and both are expected: northgate-state, which container-apps uses too, and NetworkWatcherRG, which Azure creates by itself and which costs nothing.',
+    'Also the registered services,',
+    'On 2026-12-26 Azure accepted the budget and had the machine Standard_D4s_v5.',
+    'Another subscription or another day can answer differently: look first ("Before creating").',
+    'AKS turned on LocalDNS by itself, with Kubernetes 1.37.2.',
+    'pods then find no names until a rule opens port 53 of the machine: see "Names" in the story',
+    '](../../prueba/especificacion/stories/E11.md)')).toEqual([]);
+  // What these sentences replace.
+  const old = ['It takes some minutes.', 'perhaps the group NetworkWatcherRG', 'Only Azure can show if the budget accepts'];
+  expect(old.filter((sentence) => readmes['infra/aks/README.md'].includes(sentence)), 'is still there').toEqual([]);
+});
+
 test('E10_AC7 the README of aks never deletes the group of the state', () => {
   const readme = readFileSync(AKS_README, 'utf8');
   expect(readme).toContain('northgate-state');

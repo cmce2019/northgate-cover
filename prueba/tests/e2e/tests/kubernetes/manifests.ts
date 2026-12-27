@@ -3,6 +3,7 @@ import {tmpdir} from 'node:os';
 import {join, relative, resolve} from 'node:path';
 import {expect} from '@playwright/test';
 import {Checkout, docker, execute} from '../checkout';
+import {byName} from '../order';
 
 export const ROOT = resolve(__dirname, '../../../../..');
 export const DEPLOY = join(ROOT, 'deploy');
@@ -203,7 +204,7 @@ export function errorsIn(configuration: string): NginxError[] {
 
 export function errorsOfCompose(): NginxError[] {
   const errors = errorsIn(read(NGINX));
-  expect(errors.map(({body}) => body['code']).sort()).toEqual(
+  expect(errors.map(({body}) => body['code'] as string).sort(byName)).toEqual(
     ['MALFORMED_REQUEST', 'METHOD_NOT_ALLOWED', 'NOT_FOUND', 'RATE_LIMITED', 'SERVICE_UNAVAILABLE']);
   return errors;
 }

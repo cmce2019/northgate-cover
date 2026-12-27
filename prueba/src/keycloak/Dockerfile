@@ -17,4 +17,6 @@ ENV KC_CACHE=local \
     MALLOC_ARENA_MAX=2 \
     JAVA_OPTS_KC_HEAP="-Xms32m -Xmx128m" \
     JAVA_OPTS_APPEND="-XX:TieredStopAtLevel=1 -XX:-UseG1GC -XX:+UseSerialGC"
+# The user of the base image, named here so that nobody has to look it up there.
+USER 1000
 ENTRYPOINT ["/opt/keycloak/bin/kc.sh", "start", "--optimized", "--import-realm"]

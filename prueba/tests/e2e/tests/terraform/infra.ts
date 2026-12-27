@@ -1,6 +1,7 @@
 import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {Checkout, execute, type Result} from '../checkout';
+import {byName} from '../order';
 
 export const ROOT = resolve(__dirname, '../../../../..');
 export const FOLDERS = ['bootstrap', 'container-apps', 'aks'] as const;
@@ -159,7 +160,7 @@ export function source(folder: string): string {
   if (!existsSync(folder)) {
     return '';
   }
-  return readdirSync(folder).filter((name) => name.endsWith('.tf') && !name.startsWith('verifier')).sort()
+  return readdirSync(folder).filter((name) => name.endsWith('.tf') && !name.startsWith('verifier')).sort(byName)
     .map((name) => readFileSync(join(folder, name), 'utf8')).join('\n')
     .replace(/^\s*(#|\/\/).*$/gm, '');
 }
@@ -171,7 +172,7 @@ export function blocks(folder: string): Block[] {
 }
 
 function repeated(body: string): string | undefined {
-  return body.match(/^ {2}(count|for_each)\s*=/m)?.[1];
+  return /^ {2}(count|for_each)\s*=/m.exec(body)?.[1];
 }
 
 /** The resources of a folder, each with the expression that gives the list of what it creates. */
@@ -179,9 +180,15 @@ function resources(folder: string): {type: string; address: string; list: string
   return blocks(folder).filter(({kind}) => kind === 'resource').map((block) => {
     const [type, name] = block.labels;
     const address = `${type}.${name}`;
-    const each = repeated(block.body);
-    return {type, address, block, list: each === 'for_each' ? `values(${address})` : each === 'count' ? `${address}[*]` : `[${address}]`};
+    return {type, address, block, list: listOf(address, repeated(block.body))};
   });
+}
+
+function listOf(address: string, each: string | undefined): string {
+  if (each === 'for_each') {
+    return `values(${address})`;
+  }
+  return each === 'count' ? `${address}[*]` : `[${address}]`;
 }
 
 /**
@@ -190,7 +197,7 @@ function resources(folder: string): {type: string; address: string; list: string
  */
 function resourcesAsLocals(folder: string): string {
   const all = resources(folder);
-  const types = [...new Set([...EXPECTED, ...all.map(({type}) => type)])].sort();
+  const types = [...new Set([...EXPECTED, ...all.map(({type}) => type)])].sort(byName);
   // Blank lines between them: then terraform fmt does not want the signs in one column.
   const byType = types.map((type) => `    ${type} = concat([], ${all.filter((r) => r.type === type).map((r) => r.list).join(', ') || '[]'})\n`);
   const byAddress = all.map(({address, list}) => `    "${address}" = ${list}\n`);

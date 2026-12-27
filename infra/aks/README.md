@@ -1,6 +1,6 @@
 # A temporary AKS cluster
 
-- Terraform for [ADR-008](../../prueba/especificacion/adr/008-aks-terraform.md): one resource group, a cluster with one machine, and a budget. **Nothing here has been applied to Azure yet.**
+- Terraform for [ADR-008](../../prueba/especificacion/adr/008-aks-terraform.md): one resource group, a cluster with one machine, and a budget. **Tried once in Azure, on 2026-12-26:** created in 5 min 23 s, a second plan without changes, deleted in 5 min 59 s.
 - **A day costs 6 to 8 USD while it exists.** Delete it when you have seen it: see "Delete".
 - It has **no application**: only an empty Kubernetes cluster.
 
@@ -92,7 +92,7 @@ Read the plan, because the second step does not ask. Then, in the same terminal:
 terraform apply aks.tfplan
 ```
 
-It takes some minutes. A second time, the plan says `No changes`. `Failed to load "aks.tfplan"` says that the first step made no plan: correct its error.
+It takes 5 to 10 minutes. A second time, the plan says `No changes`. `Failed to load "aks.tfplan"` says that the first step made no plan: correct its error.
 
 One person at a time: if two work at once, one gets an error about the lock or `Saved plan is stale`, and does both steps again.
 
@@ -153,7 +153,7 @@ az group exists --name northgate-aks-nodes
 
 Both must say `false`. If one says `true`, the environment is there and costs money, although Terraform says `No objects need to be destroyed`: "Start from zero". Do not create again before both say `false`.
 
-**What stays:** the group `northgate-state`, which `container-apps` uses too, the registered services, perhaps the group `NetworkWatcherRG` of Azure, which costs nothing, perhaps your role on the cluster that is gone, which gives no access, and costs and emails that arrive up to two days later. To delete the state too: "Delete" of [`../README.md`](../README.md), only when both environments are gone.
+**What stays:** two groups, and both are expected: `northgate-state`, which `container-apps` uses too, and `NetworkWatcherRG`, which Azure creates by itself and which costs nothing. Also the registered services, perhaps your role on the cluster that is gone, which gives no access, and costs and emails that arrive up to two days later. To delete the state too: "Delete" of [`../README.md`](../README.md), only when both environments are gone.
 
 ## Start from zero
 
@@ -188,4 +188,5 @@ So a day costs 6 to 8 USD, and a month 190 to 225. A free trial has 200 USD for 
 ## Limits
 
 - One machine: nothing is highly available and nothing is updated. To update, delete and create.
-- Only Azure can show if the budget accepts a group that does not exist yet, if the subscription has the machine, and the real cost.
+- On 2026-12-26 Azure accepted the budget and had the machine `Standard_D4s_v5`. Another subscription or another day can answer differently: look first ("Before creating"). The real cost is not known yet.
+- AKS turned on LocalDNS by itself, with Kubernetes 1.37.2. With network policies that deny by default, pods then find no names until a rule opens port 53 of the machine: see "Names" in the story [E11](../../prueba/especificacion/stories/E11.md).

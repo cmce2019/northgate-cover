@@ -31,7 +31,7 @@ export function measure(page: Page, {inside = 'body', scrollBoxes = true} = {}):
     const unseen = (element: Element) => [element, ...ancestors(element)].some((one) => {
       const {width, height} = one.getBoundingClientRect();
       const {overflowX, clipPath, clip} = styleOf(one);
-      return (overflowX !== 'visible' && width <= 1 && height <= 1) || clipPath === 'inset(50%)' || /^rect\((0|1)px,? (0|1)px/.test(clip);
+      return (overflowX !== 'visible' && width <= 1 && height <= 1) || clipPath === 'inset(50%)' || /^rect\([01]px,? [01]px/.test(clip);
     });
     const shown = (element: Element) =>
       element.checkVisibility({opacityProperty: true, visibilityProperty: true}) && !unseen(element);
@@ -60,7 +60,6 @@ export function measure(page: Page, {inside = 'body', scrollBoxes = true} = {}):
 
     /** The part of each box that its content can use. The page is not one of them. */
     const clipsOf = new Map<Element, {box: Element; x: boolean; y: boolean}[]>();
-    const viewportClips = new Set<Element>();
     for (const {element} of items) {
       const clips = [];
       for (const box of [element, ...ancestors(element)]) {
@@ -73,7 +72,6 @@ export function measure(page: Page, {inside = 'body', scrollBoxes = true} = {}):
           clips.push({box, x: overflowX !== 'visible', y: overflowY !== 'visible'});
         }
         if (position === 'fixed') {
-          viewportClips.add(element);
           break;
         }
       }

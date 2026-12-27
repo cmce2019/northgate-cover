@@ -8,7 +8,7 @@ usage() {
   exit 2
 }
 
-[ $# -le 1 ] || usage
+[[ $# -le 1 ]] || usage
 command=${1:-start}
 case $command in start | demo | stop | reset | agents) ;; *) usage ;; esac
 
@@ -27,7 +27,7 @@ checkout=${hash:0:6}
 project=${COMPOSE_PROJECT_NAME:-northgate}$verify-$slot-$checkout
 commit=$(git -C "$root" rev-parse --short HEAD 2>/dev/null) || commit=local
 export IMAGE_TAG=$commit$verify-$slot-$checkout
-if [ -n "$verify" ]; then
+if [[ -n "$verify" ]]; then
   export WEB_PORT=$((18080 + slot))
 else
   export WEB_PORT=$((8080 + slot))
@@ -53,11 +53,12 @@ random_password() {
 
 # Empty without the file or without the line of this variable.
 password_of() {
-  if [ -f "$passwords" ]; then sed -n "s/^$1=//p" "$passwords"; fi
+  local variable=$1
+  if [[ -f "$passwords" ]]; then sed -n "s/^$variable=//p" "$passwords"; fi
 }
 
 start() {
-  if [ ! -f "$passwords" ]; then
+  if [[ ! -f "$passwords" ]]; then
     if docker volume inspect "${project}_db-data" >/dev/null 2>&1; then
       echo "The database of this copy exists, but its password file $passwords does not." >&2
       echo "Nothing was deleted. ./run.sh reset deletes the data, then ./run.sh starts again." >&2
@@ -87,7 +88,7 @@ start() {
 
   # Without a running API, web still remembers the instances it could not reach, and Compose restarts it only when it
   # replaces an API container. Stopped here, it starts again once both instances are healthy.
-  if [ -z "$(compose ps --quiet --status running api)" ]; then
+  if [[ -z "$(compose ps --quiet --status running api)" ]]; then
     compose stop web
   fi
 
@@ -112,7 +113,7 @@ reset() {
   # Every image built for this copy, also from earlier commits. The image of the database is shared and stays.
   images=$(docker image ls --filter "label=com.docker.compose.project=$project" \
     --format '{{if eq .Tag "<none>"}}{{.ID}}{{else}}{{.Repository}}:{{.Tag}}{{end}}')
-  if [ -n "$images" ]; then
+  if [[ -n "$images" ]]; then
     # shellcheck disable=SC2086 # one argument per image
     docker image rm $images >/dev/null
   fi
@@ -123,7 +124,7 @@ reset() {
 agents() {
   agent_a=$(password_of AGENT_A_PASSWORD)
   agent_b=$(password_of AGENT_B_PASSWORD)
-  if [ -z "$agent_a" ] || [ -z "$agent_b" ]; then
+  if [[ -z "$agent_a" || -z "$agent_b" ]]; then
     echo "This copy has no passwords for its two agents yet. ./run.sh creates them and starts the application." >&2
     exit 1
   fi
