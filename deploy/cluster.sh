@@ -65,12 +65,17 @@ node_id() {
 
 # lock, look_at_node, is_ours, ask, answers and check, and later forget_unfinished_releases, are the steps that the environments of E09 need too.
 
-# One command at a time in this checkout. Every program that the script starts inherits the lock, so it lasts until the last one
-# ends, and the system leaves none behind after a kill.
+# One command at a time in this checkout. The lock is on the folder of the checkout, which neither Git nor an editor replaces, as
+# they do with a file. Every program that the script starts inherits it, so it lasts until the last one ends, and the system leaves
+# none behind after a kill.
 lock() {
-  exec 9<"$deploy/overlays/local/kind.yaml"
-  perl -e 'use Fcntl ":flock"; open(my $f, "<&=", 9) or die;
-    for (1..20) { exit 0 if flock($f, LOCK_EX | LOCK_NB); select(undef, undef, undef, 0.5) } exit 1' ||
+  exec 9<"$root"
+  perl -e 'use Fcntl ":flock"; $| = 1; open(my $f, "<&=", 9) or die;
+    for my $try (0..60) {
+      exit 0 if flock($f, LOCK_EX | LOCK_NB);
+      print "Another create or delete of this checkout is still running. Waiting, at most 30 s.\n" if $try == 0;
+      select(undef, undef, undef, 0.5) if $try < 60;
+    } exit 1' ||
     fail "Another create or delete of this checkout is still running. Nothing was changed. Try again when it has ended."
 }
 
