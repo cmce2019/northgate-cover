@@ -133,7 +133,7 @@ class ListsWithManyRowsAcceptanceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"''", "READY", "PENDING_REVIEW", "REJECTED", "EXPIRED", "ISSUED"})
+    @CsvSource({"''", "READY", "PENDING_REVIEW", "REJECTED", "EXPIRED", "START_DATE_PASSED", "ISSUED"})
     void S24_AC2_the_pages_of_quotes_have_the_same_items_order_and_totals(String status) {
         List<Row> all = rows("""
                 select (extract(epoch from created_at) * 1000000)::bigint as created_at, id, jsonb_build_object(
@@ -143,6 +143,7 @@ class ListsWithManyRowsAcceptanceTest {
                     'createdBy', jsonb_build_object('id', created_by_id, 'name', created_by_name), 'status',
                     case when policy_id is not null then 'ISSUED' when review_status = 'REJECTED' then 'REJECTED'
                         when valid_until < date '2026-12-23' then 'EXPIRED'
+                        when start_date < date '2026-12-23' then 'START_DATE_PASSED'
                         when review_status = 'PENDING' then 'PENDING_REVIEW' else 'READY' end) as item
                 from quote
                 """);
@@ -158,7 +159,8 @@ class ListsWithManyRowsAcceptanceTest {
     /**
      * Thirty rows at each instant, so the ID decides much of the order. Neither the IDs nor the instants are in the
      * order in which the rows are stored. The policies are not from these quotes, so that the quotes can have every
-     * status: the lists do not read both tables.
+     * status: the lists do not read both tables. The start dates of the quotes go from three days before today to three
+     * days after it, with every last valid day.
      */
     private static void createRows() throws SQLException {
         String source = """
@@ -179,7 +181,7 @@ class ListsWithManyRowsAcceptanceTest {
                     minimum_premium, rate_per_thousand, loading_factor, loading_applied, minimum_applied, start_date,
                     valid_until, created_by_id, created_by_name, created_at, version, policy_id, policy_number,
                     review_status, review_comment, reviewed_by_id, reviewed_by_name, reviewed_at)
-                select id, name, 'RETAIL_SHOP', 300000, 630, 500000, 150, 2.10, 1.10, false, false, date '2027-02-01',
+                select id, name, 'RETAIL_SHOP', 300000, 630, 500000, 150, 2.10, 1.10, false, false, date '2026-12-23' + n % 7 - 3,
                     date '2026-12-23' + n % 61 - 30, 'agent-a', 'Agent A', at, 0,
                     case when n % 5 = 0 then md5('policy of ' || n)::uuid end,
                     case when n % 5 = 0 then 'NC-' || lpad(n::text, 6, '0') end,
