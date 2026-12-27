@@ -594,7 +594,7 @@ for (const [name, before] of [['its migrations fail again', FAILED], ['its API n
   });
 }
 
-test('E09_AC1 the first create ends with what Argo CD says when the version fails, and leaves the cluster', async () => {
+test('E09_AC1 the first create starts one new operation when the version fails, ends with what Argo CD says when that one fails too, and leaves the cluster', async () => {
   installAll();
   machine.publish();
   const failed: ArgoStatus = {...FAILED, health: 'Missing', condition: 'a condition of Argo CD', resources: [
@@ -617,6 +617,7 @@ test('E09_AC1 the first create ends with what Argo CD says when the version fail
   expect(lines).toContainEqual(expect.stringMatching(/\bJob\b.*\bsecond\b.*the hook could not start/));
   expect(lines).toContainEqual(expect.stringMatching(/\bService\b.*\bdb\b.*field is immutable/));
   expect(result.errors).not.toContain('web-configuration');
+  expect(machine.operations()).toHaveLength(1);
   expect(result.seconds, 'not the 10 minutes').toBeLessThan(40);
   expect(machine.node).not.toBeNull();
   expect(machine.idFile).toBeDefined();
