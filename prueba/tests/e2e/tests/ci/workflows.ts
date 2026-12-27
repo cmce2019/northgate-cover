@@ -31,7 +31,9 @@ type Job = {
   'continue-on-error'?: unknown; concurrency?: Concurrency; defaults?: Defaults; env?: unknown; needs?: unknown; 'timeout-minutes'?: unknown;
 };
 type Trigger = Record<string, string[] | string | undefined> | null;
-type Workflow = {name?: string; on: unknown; permissions?: unknown; jobs: Record<string, Job>; concurrency?: Concurrency; defaults?: Defaults; env?: unknown};
+type Workflow = {
+  name?: string; on: unknown; permissions?: unknown; jobs: Record<string, Job>; concurrency?: Concurrency; defaults?: Defaults; env?: unknown;
+};
 
 export function workflowFiles(): string[] {
   return existsSync(FOLDER) ? readdirSync(FOLDER) : [];
