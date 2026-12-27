@@ -248,7 +248,7 @@ Known limits of your solution, what you would do with more time, and anything el
 ### Known limits
 
 - An endorsement can raise a policy above the review thresholds without a review, because R07 covers only quotes.
-- After a logout, an access token that somebody copied works up to 5 minutes more.
+- After a logout, an access token that somebody copied works up to 6 minutes more: it lasts 5 minutes, and the API allows 1 minute because clocks can differ.
 - All users behind one internet address share the limit of 50 requests per second, with short bursts allowed.
 - Search ignores case but not accents.
 - The backend connects to PostgreSQL as `northgate_app`. It owns no table, deletes nothing and cannot change a premium movement. The owner of the database still could.
