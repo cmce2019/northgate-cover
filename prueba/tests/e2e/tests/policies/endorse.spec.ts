@@ -163,15 +163,15 @@ test('R03_AC7 the page sends what the agent typed, and every wrong field shows i
   await expect(form.value).toBeFocused();
 
   const reason = 'r'.repeat(501);
-  await form.fill('600,000', day(0), reason);
+  await form.fill('600.000,00', day(0), reason);
   const wrong = page.waitForResponse((response) => isEndorsePreview(response.request()));
   await form.endorse.click();
   expect((await wrong).status()).toBe(400);
-  expect((await wrong).request().postDataJSON()).toEqual({insuredValue: '600,000', effectiveDate: day(0), reason});
+  expect((await wrong).request().postDataJSON()).toEqual({insuredValue: '600.000,00', effectiveDate: day(0), reason});
   await expect(form.date).not.toHaveAttribute('aria-invalid', 'true');
   await expectWrong(form.value, before[0]);
   await expectWrong(form.reason, before[2]);
-  await form.expectValues('600,000', day(0), reason);
+  await form.expectValues('600.000,00', day(0), reason);
 });
 
 test('R03_AC8 after a lost answer, the same key gives the endorsement that was saved', async ({page, request}) => {

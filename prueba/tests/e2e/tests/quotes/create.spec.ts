@@ -183,7 +183,7 @@ test('R01_AC5 the page sends what the agent typed and the API checks it', async 
   const form = new QuoteForm(page);
   const longName = 'n'.repeat(201);
   await form.open();
-  await form.fill(longName, 'Workshop', '300,000', day(1));
+  await form.fill(longName, 'Workshop', '300.000,00', day(1));
   const before = [await description(form.name), await description(form.value)];
   const answer = page.waitForResponse((response) => isCreate(response.request()));
   await form.create.click();
@@ -191,12 +191,12 @@ test('R01_AC5 the page sends what the agent typed and the API checks it', async 
   const response = await answer;
   expect(response.status()).toBe(400);
   expect(response.request().postDataJSON()).toEqual(
-    {businessName: longName, businessType: 'WORKSHOP', insuredValue: '300,000', startDate: day(1)});
+    {businessName: longName, businessType: 'WORKSHOP', insuredValue: '300.000,00', startDate: day(1)});
   await expectWrong(form.name, before[0]);
   await expectWrong(form.value, before[1]);
   await expectBox(form, 2);
   await expect(form.name).toHaveValue(longName);
-  await expect(form.value).toHaveValue('300,000');
+  await expect(form.value).toHaveValue('300.000,00');
   await expect(form.type).not.toHaveAttribute('aria-invalid', 'true');
   await expect(form.startDate).not.toHaveAttribute('aria-invalid', 'true');
 });
