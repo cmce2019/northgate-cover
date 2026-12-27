@@ -53,15 +53,18 @@ export class Checkout {
   }
 }
 
-export function execute(file: string, args: string[], options: {cwd?: string; env?: NodeJS.ProcessEnv} = {}): Promise<Result> {
+export function execute(file: string, args: string[], {input, ...options}: {cwd?: string; env?: NodeJS.ProcessEnv; input?: string} = {}): Promise<Result> {
   return new Promise((done, fail) => {
-    execFile(file, args, {...options, maxBuffer: 256 * 1024 * 1024}, (error, stdout, stderr) => {
+    const program = execFile(file, args, {...options, maxBuffer: 256 * 1024 * 1024}, (error, stdout, stderr) => {
       if (error && typeof error.code !== 'number') {
         fail(error);
       } else {
         done({code: error ? Number(error.code) : 0, stdout, output: stdout + stderr});
       }
     });
+    if (input !== undefined) {
+      program.stdin!.end(input);
+    }
   });
 }
 
