@@ -263,7 +263,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S22-S26, S28 |
-| 2 Should | OAuth 2.0 (E18, E19, E04), the version of the API in one place, errors and amounts that are easy to read, security headers, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure | E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S36, S40, S29, S39, S31, S09, S42, S43. Beside them E25, E05, E08, E06, E09, E28, E20, E10, E22, E23, E14. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
+| 2 Should | OAuth 2.0 (E18, E19, E04), the version of the API in one place, errors and amounts that are easy to read, security headers, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure | E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S36, S40, S29, S39, S31, S09, S42, S43. Beside them E25, E05, E08, E06, E09, E28, E20, E10, E22, E23, E14. E30, the registry of the base images, as soon as possible, and E31 after E08. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
 | 3 Could | First the backend on Azure (E13). Then clearer code, two agents on one policy, sorted lists, quote numbers and search, names that look empty, undoing a scheduled endorsement, repeated code, scanning and metrics, load test, approval of large changes, the label of development | E13, S38, S11, S19, S32, S17, S12, S27, E07, S10, S30, E26 |
 | 4 Last | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended` | E11, E24, S33, S34, S35. Only after everything else, and the first to leave out |
 
@@ -277,7 +277,9 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 
 **Then E08, before E06 is published on GitHub:** it raises the limit of a run from 90 to 120 minutes, and with E06 a slow machine needs about 95. The run of E29 does not wait for it. The repository is public before E28 is published ([E08](stories/E08.md), "How long a run takes").
 
-**Order of the merges:** E04, E05, S39, S36, **E29**, E08, E06, E09, S40, S31, E21, E28, S09, E22, E23, S44, E27, E14, S42, S43. Who is ready goes first, if its `depends_on` are merged. E04 is always the first. The board would offer E14 earlier: write its tests only after E22, because it changes the same `verify.yaml` as E08, E28 and E22, and would hold them back.
+**E30 now, E31 after E08,** since 2026-12-27. A run on GitHub failed because `public.ecr.aws` refused an image. E30 changes the registry in two Dockerfiles. It shares no file with E08 or any other open story, so neither waits for the other. E31 makes a refusal end a run at once. It changes `verify.sh`, as E08 and E28 do.
+
+**Order of the merges:** E04, E05, S39, S36, **E29**, S40, **E30**, E08, E06, E31, E09, S31, E21, E28, S09, E22, E23, S44, E27, E14, S42, S43. Who is ready goes first, if its `depends_on` are merged. E04 is always the first. The board would offer E14 earlier: write its tests only after E22, because it changes the same `verify.yaml` as E08, E28 and E22, and would hold them back.
 
 - **One complete check at a time on the Mac and one on the second computer.** The Mac takes the ones with a cluster, one after another: E06, E09, E21, E28, E22. The second computer takes the others. It can do so only for a commit that has E05, so E05 comes right after E04.
 - A merge makes every other story that is being verified repeat its complete check. So merge what is approved before the next complete check starts.
@@ -301,7 +303,7 @@ false (`stories/S08.md`).
 | Version | Content | Stories |
 |---|---|---|
 | `v1.0` | The complete application with Compose | Level 1 |
-| `v2.0` | Login, CI, published images | E18, E19, E04, E29, E25, E05, E08, E14 |
+| `v2.0` | Login, CI, published images | E18, E19, E04, E29, E30, E31, E25, E05, E08, E14 |
 | `v3.0` | Local development and production environments with Argo CD, production only from the branch `release` | E06, E09, E28, E21, E22, E23, E27 |
 | `v4.0` | The backend runs on Azure Container Apps, created with Terraform | E20, E13 |
 | `v5.0` | Terraform creates AKS | E10 |

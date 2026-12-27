@@ -51,14 +51,14 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 |---|---|---|
 | RISK-1 | Stories cannot be built in parallel or checked without a running base | E01 |
 | RISK-2 | The author of a movement is not proven | E18, E19, E04, S33, S34, S35 |
-| RISK-3 | Checks pass only on one machine | E05, E29 |
+| RISK-3 | Checks pass only on one machine | E05, E29, E30 |
 | RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E20, E21, E22, E23, E24, E26, E27, E28 |
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured in S10 |
-| RISK-6 | Vulnerable dependencies or failures nobody sees | S14, S15, E07 |
+| RISK-6 | Vulnerable dependencies or failures nobody sees | S09, S14, S15, E07 |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
 | RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27 |
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12, E14, S27, S36, S38, S40, S42, S43, S44 |
-| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, E29, S07, S14 |
+| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, E29, E30, E31, S07, S14 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
 | RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18, S22, S23, S25, S26, S28, S29, S31, S32, S39 |
 
@@ -340,7 +340,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `./verify.sh architecture` | Clean build, then tests tagged `architecture`. Prints the ARC ID of a broken rule. Needs Docker |
 | `./verify.sh backend` | Format, likely bugs, length and complexity (E12), then all Java tests, and PIT on the project `domain` with at least 85% |
 | `./verify.sh frontend` | Generated types are current, format (E12), lint, production build, unit tests |
-| `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application |
+| `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application. From E31 it first downloads the base images that are missing, with three tries each |
 | `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. A second `create` finishes one that was stopped, and keeps the data. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
 | `deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. It runs what the branch `deployed/prod` says, which CI writes from E28 on. A second `create` finishes one that was stopped. Only a person uses it. The tests use the same command with the cluster `northgate` |
 | `deploy/environment.sh create dev`, `… delete dev`, from E22 | The same for `northgate-dev`, at port 28180 + slot, with the branch `deployed/dev` |
@@ -373,6 +373,7 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 - Each copy has its own PostgreSQL container and volume. Integration tests use Testcontainers with random ports. Only
   `PostgresContainers` creates their database (E15): it tries a start up to three times, each with another port. A start counts only when the
   database answers on its port (E17). A test is never retried.
+- Base images come from Docker Hub, and Keycloak from `quay.io`, always by digest (E30). A download may be tried again, because the digest decides what arrives (E31).
 - An API started by a Java test listens only on `127.0.0.1`, with a random port. Surefire sets `server.address` in `pom.xml` for all of them (S07), because
   on every address macOS can give a port that another program has on `127.0.0.1`. The product still listens on every address of its container.
 - The database passwords, one for the owner and one for the backend (S16), are random, created on the first run in `.local/<project>.env`, which Git ignores. From E18 the ones of the two demo agents too. If the volume exists and the file
@@ -600,6 +601,7 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | After a database restart, for up to about 10 s one API instance can answer 503 while the other already works | Each one finds the database again by itself, and nothing is lost (E16) |
 | `./run.sh` can fail once, or answer 503 for some seconds, when both API containers were stopped and a person started only one again by hand. With a paused API it exits 1 with the message of Docker | Rare, and nothing is lost. The next run works, for a paused API after `docker unpause` (S14) |
 | With Colima, Ryuk (the cleanup container of Testcontainers) or a container of `NginxErrorsTest` can get a port that a Mac program has, and the checks fail | Rare and loud, never a false pass. Testcontainers offers no retry for Ryuk (E17) |
+| Without an account Docker Hub gives 100 downloads in 6 hours to one internet address. Many people behind one address can use them up | `./run.sh` needs 5 the first time. GitHub says that its machines have no limit there. `docker login` with a free account gives 200 (E30) |
 | Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
 | Two Docker machines on one Mac use the same range of random ports, 32768 to 60999. If both give the same port, a Java test can reach the container of another story | Not seen yet. The slot keeps the fixed ports apart. It ends if one machine gets another range (`net.ipv4.ip_local_port_range`), which a person decides |
 | In a cluster, a request whose first line or `Host` Nginx cannot read, or with a header that is too long before `Host`, gets HTML and not the error format | No browser sends one (E06) |
