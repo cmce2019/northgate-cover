@@ -224,8 +224,13 @@ class ProblemAdviceTest {
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
 
-        assertThat(output.getAll().lines().filter(line -> line.contains("WARN")))
+        assertThat(logged.list.stream().filter(event -> event.getLevel() == Level.WARN))
                 .hasSize(1);
+        assertThat(logged.list)
+                .extracting(ILoggingEvent::getThrowableProxy)
+                .as("stack traces")
+                .containsOnlyNulls();
+        // A trace that is printed without the logger.
         assertThat(output.getAll()).doesNotContain("\tat ");
     }
 
