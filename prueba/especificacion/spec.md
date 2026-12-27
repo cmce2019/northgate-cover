@@ -246,7 +246,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A16 | Insured value accepts two decimals. It is typed with a point and without thousands separators, and anything else is rejected, never corrected. From S31, spaces before and after it do not count. From S39, the page also accepts `600,000.00` and shows it that way. The API does not | Low | Contract |
 | A17 | The review rule above, and a reviewer different from the creator | High: what needs a second person | `config/review.yaml` |
 | A18 | A movement is dated on its effective date. The recording time is separate. The issue is dated on the term start | Medium: reports | `Policy` |
-| A19 | Until OAuth is built (E04), the agent is one name configured in the API. To review as another agent, restart with another `NORTHGATE_AGENT_ID` | High: no real authorship at level 1 | Stories E18, E19 and E04 |
+| A19 | The agent is the one of the access token, which the API verifies (E04). Before E04 it was one name configured in the API, and those rows stay as they are (A28) | High: who made each change | Stories E18, E19 and E04 |
 | A20 | Search ignores case but not accents. Outer spaces of the text do not count, and a blank text finds all | Low | Search query |
 | A21 | Business name has 1 to 200 characters after trimming, without control characters, and is copied to the policy. Until S17, a name of only invisible characters is accepted, emoji count twice, and a broken character is stored as `?`. The three also apply to the texts of A15 | Low | Contract |
 | A22 | A changed rate applies to new quotes and to later endorsements of existing policies | High: amounts | Rate with the version stored in the policy |
@@ -256,7 +256,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A26 | New thresholds apply to new quotes only. Existing quotes keep their decision and thresholds | Medium: old quotes can be issued under the old rule | `Quote`, evaluate again in `convert` |
 | A27 | Policies, quotes and movements are kept, and nothing in the application deletes them. Removing the name of a customer is a documented manual process, not a feature | Medium: a legal retention period needs a decision of the client | HLD, Data protection |
 | A28 | Rows from before the login keep the ID and name of the configured agent, which nobody proved. Any agent who logs in counts as another person, so they can review a quote that `agent-a` created | Medium: for up to 30 days, somebody could approve a quote that they created before | `Quote.review`, or let those quotes expire |
-| A29 | An agent logs in again after 30 minutes without use, after 10 hours, and when Keycloak restarts. After a logout, an access token that somebody copied works up to 5 minutes more | Medium: daily use | `northgate-realm.json` |
+| A29 | An agent logs in again after 30 minutes without use, after 10 hours, and when Keycloak restarts. After a logout, an access token that somebody copied works up to 6 minutes more: its 5 minutes, and 1 because clocks can differ | Medium: daily use | `northgate-realm.json` |
 
 ## Priorities
 

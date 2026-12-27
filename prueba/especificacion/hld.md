@@ -292,15 +292,15 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
 | `review.yaml` | `northgate.review`: `high-value-threshold: 1000000`, `high-risk-threshold: 500000`, `high-risk-types: RESTAURANT, WORKSHOP` |
 
 `application.yaml` imports the three from E01 as optional files. Their properties are validated at startup, so a missing value stops
-the API. Environment: `DB_*`, `NORTHGATE_TIME_ZONE` (default `Europe/Madrid`), `NORTHGATE_AGENT_ID`, `NORTHGATE_AGENT_NAME`.
-`compose.yaml` passes them to the API. `app` offers the time zone as a `ZoneId` bean: use cases get "today" from it and `Clock`.
+the API. Environment: `DB_*`, `NORTHGATE_TIME_ZONE` (default `Europe/Madrid`), and from E04 `OIDC_ISSUER_URI`, `OIDC_JWK_SET_URI` and `OIDC_AUDIENCE` (default `northgate-api`).
+`compose.yaml` passes them to the API, except the audience. `app` offers the time zone as a `ZoneId` bean: use cases get "today" from it and `Clock`.
 
-### Agent before OAuth
+### The agent, from E04
 
-`ConfiguredAgent` in `app` implements `CurrentAgent` from the two agent variables (default `agent-a`, `Agent A`). It never reads the
-request, because an unverified header would look like proof. The port returns `id()` and `name()` as text, not a domain type, because `app` may not
-use the `domain` of a module. `quoting` and `policy` each declare it with the same two methods, so one class implements both. To try a review as another agent, run
-`NORTHGATE_AGENT_ID=agent-b NORTHGATE_AGENT_NAME="Agent B" ./run.sh`: data is kept. E04 replaces this class and deletes the variables. `GET /agent` (S22) shows this agent, and from E04 the one of the token. From E19 the header takes the name from the login.
+`TokenAgent` in `app` implements `CurrentAgent` from the access token that the API verified: `id()` is `sub` and `name()` is `name`. It reads nothing else of the
+request, because an unverified header would look like proof. The port returns both as text, not a domain type, because `app` may not
+use the `domain` of a module. `quoting` and `policy` each declare it with the same two methods, so one class implements both. `GET /agent` (S22) shows this agent, and the header of the page takes the name from the login (E19).
+To review as another agent, log in as the other demo agent. Before E04 the agent was a name in the configuration: older stories call this section "Agent before OAuth".
 
 ### Login, from E18
 
@@ -393,8 +393,8 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 | `prueba/tests/evals/` | Verifier | `evals.json` and violation patches |
 
 - `prueba/tests/pom.xml` is the only project with Java tests. The main `pom.xml` adds it when the folder exists (S37). Until S37 they are in `src/test` of each project and in `prueba/tests/backend`.
-- Java acceptance tests start the application with Testcontainers on a random port and use only HTTP and SQL. They replace two beans:
-  `java.time.Clock` and the `CurrentAgent` adapter.
+- Java acceptance tests start the application with Testcontainers on a random port and use only HTTP and SQL. They replace one bean,
+  `java.time.Clock`, and from E04 the agent comes from a token that they sign.
 - Browser tests cannot change the date. They reach "182 days left" by choosing a future effective date.
 
 ### When each ARC rule can be checked
@@ -593,15 +593,14 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | From E18 only the address `http://localhost:<port>` works, not `127.0.0.1` | Tokens name their address. `./run.sh` prints the right one |
 | From E18 anybody who reaches the port can block the login of an agent with wrong passwords, for 1 minute and up to 15 if they go on | It is the price of the protection against guessed passwords. Open sessions go on, and it ends by itself (E18) |
 | From E19 the page does not check the signature of the ID token, whose name it shows | It comes from the token address of our own server in a direct request, as OpenID Connect allows. The API checks the access token (E04) |
-| From E19, after `Log out` another tab that was already open goes on until its next renewal, at most 5 minutes | Then it says that the session has ended. The access token is valid that long in any case (A29). A message between the tabs could end it at once |
+| From E19, after `Log out` another tab that was already open goes on until its next renewal, at most 5 minutes | Then it says that the session has ended. The API accepts the access token that long in any case, and 1 minute more (A29). A message between the tabs could end it at once |
 | From E19 `Log out` cannot end the session while Keycloak is stopped or frozen, or without a network. A frozen one can still know the session when it answers again, for up to 30 minutes without use, and a new visit then asks for no password | Nobody can end a session in a server that does not answer. The page shows no data any more, says that it did not work, and has `Log out again` |
 | From E19, when only one tab can no longer renew its token, it says that the session has ended, but `Log in again` there can open the page without a password | The session lives in Keycloak, and the page cannot know it. It ends after 30 minutes without use |
 | From E19, if the application is opened in another tab while Keycloak asks `Do you want to log out?`, `Logout` there says `Logout failed` and the session goes on. A reload before the login page appears opens the application again while the session lives | Both can be seen: the first has a link back, the second the name and `Log out` in the header |
 | From E19 the cookies of Keycloak have no `Secure` at `http://localhost` | Safari does not keep them otherwise, and there is no network to protect. At any other address the mark stays |
 | When a change of a policy may not have been saved, the question opens again with the error. After it is closed, the same error on the page can be above the window (S28) | The agent has just read it in the question, and the page must stay at its place (S23) |
 | Endorsements above the review thresholds are not reviewed | R07 covers quotes. Declared in the README |
-| No verified author until E04 | Authentication is out of scope. Priority set in `decisions.md` |
-| In a default run nobody can approve a quote that needs review, until E04 | A restart with another agent does it (A19). The README says how |
+| Nobody proved the author of rows from before E04 | They keep the configured agent, and any agent who logs in can review such a quote (A28) |
 | Criteria that need another date, such as an expired quote, are tested through the API and in component tests, not in the browser | `testing.md` asks for the browser. A way to change the date of the running application would be a bigger risk |
 | After a database restart, for up to about 10 s one API instance can answer 503 while the other already works | Each one finds the database again by itself, and nothing is lost (E16) |
 | `./run.sh` can fail once, or answer 503 for some seconds, when both API containers were stopped and a person started only one again by hand. With a paused API it exits 1 with the message of Docker | Rare, and nothing is lost. The next run works, for a paused API after `docker unpause` (S14) |
