@@ -1,4 +1,4 @@
-package com.northgate.policy.domain.model;
+package com.northgate.policy.model;
 
 /** What a version of a policy is on a day. */
 public enum VersionState {

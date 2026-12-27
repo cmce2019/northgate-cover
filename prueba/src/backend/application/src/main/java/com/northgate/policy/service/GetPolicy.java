@@ -1,10 +1,10 @@
-package com.northgate.policy.application.service;
+package com.northgate.policy.service;
 
-import com.northgate.policy.application.result.PolicyDetails;
-import com.northgate.policy.domain.error.PolicyNotFound;
-import com.northgate.policy.domain.model.Policy;
-import com.northgate.policy.domain.model.PolicyId;
-import com.northgate.policy.domain.repository.PolicyRepository;
+import com.northgate.policy.error.PolicyNotFound;
+import com.northgate.policy.model.Policy;
+import com.northgate.policy.model.PolicyId;
+import com.northgate.policy.repository.PolicyRepository;
+import com.northgate.policy.result.PolicyDetails;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;

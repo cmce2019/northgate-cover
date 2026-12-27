@@ -1,6 +1,6 @@
-package com.northgate.quoting.infrastructure.web.validation;
+package com.northgate.quoting.validation;
 
-import com.northgate.quoting.domain.model.ReviewDecision;
+import com.northgate.quoting.model.ReviewDecision;
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;

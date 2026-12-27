@@ -1,7 +1,7 @@
-package com.northgate.rating.domain.model;
+package com.northgate.rating.model;
 
-import com.northgate.rating.api.BusinessType;
-import com.northgate.rating.api.RatingReference;
+import com.northgate.rating.contract.BusinessType;
+import com.northgate.rating.contract.RatingReference;
 import com.northgate.shared.Money;
 import java.math.BigDecimal;
 import java.util.Map;

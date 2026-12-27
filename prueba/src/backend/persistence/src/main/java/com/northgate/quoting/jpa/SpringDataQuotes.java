@@ -1,6 +1,6 @@
-package com.northgate.quoting.infrastructure.persistence.repository;
+package com.northgate.quoting.jpa;
 
-import com.northgate.quoting.infrastructure.persistence.entity.QuoteEntity;
+import com.northgate.quoting.entity.QuoteEntity;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.util.UUID;

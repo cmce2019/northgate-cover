@@ -1,4 +1,4 @@
-package com.northgate.policy.domain.model;
+package com.northgate.policy.model;
 
 import com.northgate.shared.Money;
 import java.math.BigDecimal;

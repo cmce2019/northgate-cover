@@ -1,4 +1,4 @@
-package com.northgate.policy.application.command;
+package com.northgate.policy.command;
 
 import com.northgate.shared.Money;
 import java.time.LocalDate;

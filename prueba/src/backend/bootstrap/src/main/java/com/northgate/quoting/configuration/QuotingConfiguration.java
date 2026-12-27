@@ -1,6 +1,6 @@
-package com.northgate.quoting.infrastructure.configuration;
+package com.northgate.quoting.configuration;
 
-import com.northgate.quoting.domain.model.QuotingRules;
+import com.northgate.quoting.model.QuotingRules;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

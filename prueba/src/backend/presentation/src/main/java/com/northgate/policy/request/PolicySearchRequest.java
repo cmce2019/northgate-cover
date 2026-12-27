@@ -1,6 +1,6 @@
-package com.northgate.policy.infrastructure.web.request;
+package com.northgate.policy.request;
 
-import com.northgate.policy.domain.model.PolicyStatus;
+import com.northgate.policy.model.PolicyStatus;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;

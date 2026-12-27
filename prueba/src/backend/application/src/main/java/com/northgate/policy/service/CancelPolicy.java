@@ -1,12 +1,12 @@
-package com.northgate.policy.application.service;
+package com.northgate.policy.service;
 
-import com.northgate.policy.application.command.CancelPolicyCommand;
-import com.northgate.policy.application.port.CurrentAgent;
-import com.northgate.policy.application.port.IdGenerator;
-import com.northgate.policy.application.port.OperationLog;
-import com.northgate.policy.application.result.Changed;
-import com.northgate.policy.domain.model.MovementId;
-import com.northgate.policy.domain.model.PolicyId;
+import com.northgate.policy.command.CancelPolicyCommand;
+import com.northgate.policy.model.MovementId;
+import com.northgate.policy.model.PolicyId;
+import com.northgate.policy.port.CurrentAgent;
+import com.northgate.policy.port.IdGenerator;
+import com.northgate.policy.port.OperationLog;
+import com.northgate.policy.result.Changed;
 import java.time.LocalDate;
 import org.springframework.stereotype.Service;
 

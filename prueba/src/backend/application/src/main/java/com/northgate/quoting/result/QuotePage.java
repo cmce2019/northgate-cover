@@ -1,4 +1,4 @@
-package com.northgate.quoting.application.result;
+package com.northgate.quoting.result;
 
 import java.util.List;
 

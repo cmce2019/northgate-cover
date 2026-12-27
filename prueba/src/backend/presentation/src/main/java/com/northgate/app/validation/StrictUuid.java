@@ -1,4 +1,4 @@
-package com.northgate.app.web.validation;
+package com.northgate.app.validation;
 
 import java.beans.PropertyEditor;
 import java.beans.PropertyEditorSupport;

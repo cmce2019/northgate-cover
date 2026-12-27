@@ -1,13 +1,13 @@
-package com.northgate.quoting.infrastructure.web.response;
+package com.northgate.quoting.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.northgate.quoting.application.result.QuoteDetails;
-import com.northgate.quoting.domain.model.Agent;
-import com.northgate.quoting.domain.model.Quote;
-import com.northgate.quoting.domain.model.QuoteRequest;
-import com.northgate.quoting.domain.model.QuoteStatus;
-import com.northgate.quoting.domain.model.ReviewDecision;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.quoting.model.Agent;
+import com.northgate.quoting.model.Quote;
+import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.quoting.model.ReviewDecision;
+import com.northgate.quoting.result.QuoteDetails;
+import com.northgate.rating.contract.BusinessType;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;

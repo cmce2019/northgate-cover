@@ -1,4 +1,4 @@
-package com.northgate.app.web.error;
+package com.northgate.app.error;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;

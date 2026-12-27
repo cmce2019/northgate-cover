@@ -1,9 +1,9 @@
-package com.northgate.policy.infrastructure.persistence.repository;
+package com.northgate.policy.jpa;
 
-import com.northgate.policy.application.port.IdGenerator;
-import com.northgate.policy.application.port.IdempotencyRecord;
-import com.northgate.policy.application.port.IdempotencyRepository;
-import com.northgate.policy.infrastructure.persistence.entity.IdempotencyEntityMapper;
+import com.northgate.policy.entity.IdempotencyEntityMapper;
+import com.northgate.policy.port.IdGenerator;
+import com.northgate.policy.port.IdempotencyRecord;
+import com.northgate.policy.port.IdempotencyRepository;
 import jakarta.persistence.EntityManager;
 import java.util.Optional;
 import java.util.UUID;

@@ -1,6 +1,6 @@
-package com.northgate.quoting.application.service;
+package com.northgate.quoting.service;
 
-import com.northgate.quoting.application.port.OperationLog;
+import com.northgate.quoting.port.OperationLog;
 import com.northgate.shared.BusinessRuleViolation;
 import java.util.ArrayList;
 import java.util.List;

@@ -1,4 +1,4 @@
-package com.northgate.policy.domain.model;
+package com.northgate.policy.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

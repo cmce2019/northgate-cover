@@ -1,4 +1,4 @@
-package com.northgate.policy.application.service;
+package com.northgate.policy.service;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

@@ -1,6 +1,6 @@
-package com.northgate.policy.infrastructure.web.request;
+package com.northgate.policy.request;
 
-import com.northgate.policy.infrastructure.web.validation.IsoDate;
+import com.northgate.policy.validation.IsoDate;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;

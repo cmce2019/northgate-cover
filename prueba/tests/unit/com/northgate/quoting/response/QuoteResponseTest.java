@@ -1,21 +1,21 @@
-package com.northgate.quoting.infrastructure.web.response;
+package com.northgate.quoting.response;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.northgate.quoting.application.result.QuoteDetails;
-import com.northgate.quoting.domain.model.Agent;
-import com.northgate.quoting.domain.model.Quote;
-import com.northgate.quoting.domain.model.QuoteId;
-import com.northgate.quoting.domain.model.QuoteRequest;
-import com.northgate.quoting.domain.model.QuoteStatus;
-import com.northgate.quoting.domain.model.Review;
-import com.northgate.quoting.domain.model.ReviewDecision;
-import com.northgate.quoting.domain.model.ReviewReason;
-import com.northgate.quoting.domain.model.ReviewReasonCode;
-import com.northgate.rating.api.AppliedRating;
-import com.northgate.rating.api.BusinessType;
-import com.northgate.rating.api.RatedPremium;
+import com.northgate.quoting.result.QuoteDetails;
+import com.northgate.quoting.model.Agent;
+import com.northgate.quoting.model.Quote;
+import com.northgate.quoting.model.QuoteId;
+import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.quoting.model.Review;
+import com.northgate.quoting.model.ReviewDecision;
+import com.northgate.quoting.model.ReviewReason;
+import com.northgate.quoting.model.ReviewReasonCode;
+import com.northgate.rating.contract.AppliedRating;
+import com.northgate.rating.contract.BusinessType;
+import com.northgate.rating.contract.RatedPremium;
 import com.northgate.shared.Money;
 import java.math.BigDecimal;
 import java.time.Instant;

@@ -1,14 +1,14 @@
-package com.northgate.quoting.infrastructure.web.controller;
+package com.northgate.quoting.controller;
 
-import com.northgate.quoting.application.service.CreateQuote;
-import com.northgate.quoting.application.service.GetQuote;
-import com.northgate.quoting.application.service.ListQuotes;
-import com.northgate.quoting.application.service.ReviewQuote;
-import com.northgate.quoting.infrastructure.web.request.CreateQuoteRequest;
-import com.northgate.quoting.infrastructure.web.request.QuoteListRequest;
-import com.northgate.quoting.infrastructure.web.request.ReviewQuoteRequest;
-import com.northgate.quoting.infrastructure.web.response.QuotePageResponse;
-import com.northgate.quoting.infrastructure.web.response.QuoteResponse;
+import com.northgate.quoting.request.CreateQuoteRequest;
+import com.northgate.quoting.request.QuoteListRequest;
+import com.northgate.quoting.request.ReviewQuoteRequest;
+import com.northgate.quoting.response.QuotePageResponse;
+import com.northgate.quoting.response.QuoteResponse;
+import com.northgate.quoting.service.CreateQuote;
+import com.northgate.quoting.service.GetQuote;
+import com.northgate.quoting.service.ListQuotes;
+import com.northgate.quoting.service.ReviewQuote;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;

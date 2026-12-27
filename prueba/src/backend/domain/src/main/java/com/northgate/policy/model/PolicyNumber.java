@@ -1,4 +1,4 @@
-package com.northgate.policy.domain.model;
+package com.northgate.policy.model;
 
 import java.util.Locale;
 import java.util.Objects;

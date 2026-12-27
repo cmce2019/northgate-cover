@@ -1,12 +1,12 @@
-package com.northgate.quoting.application.service;
+package com.northgate.quoting.service;
 
-import com.northgate.quoting.api.ConvertedQuote;
-import com.northgate.quoting.api.QuoteConversion;
-import com.northgate.quoting.domain.error.QuoteNotFound;
-import com.northgate.quoting.domain.model.Quote;
-import com.northgate.quoting.domain.model.QuoteId;
-import com.northgate.quoting.domain.model.QuoteRequest;
-import com.northgate.quoting.domain.repository.QuoteRepository;
+import com.northgate.quoting.contract.ConvertedQuote;
+import com.northgate.quoting.contract.QuoteConversion;
+import com.northgate.quoting.error.QuoteNotFound;
+import com.northgate.quoting.model.Quote;
+import com.northgate.quoting.model.QuoteId;
+import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.repository.QuoteRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;

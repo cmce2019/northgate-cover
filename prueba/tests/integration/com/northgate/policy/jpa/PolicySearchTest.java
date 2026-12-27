@@ -1,22 +1,22 @@
-package com.northgate.policy.infrastructure.persistence.repository;
+package com.northgate.policy.jpa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.northgate.app.NorthgateApplication;
-import com.northgate.policy.application.port.PolicyNumbers;
-import com.northgate.policy.application.port.PolicySearchQuery;
-import com.northgate.policy.application.result.PolicySummary;
-import com.northgate.policy.domain.model.Agent;
-import com.northgate.policy.domain.model.MovementId;
-import com.northgate.policy.domain.model.Policy;
-import com.northgate.policy.domain.model.PolicyId;
-import com.northgate.policy.domain.model.PolicyStatus;
-import com.northgate.policy.domain.repository.PolicyRepository;
-import com.northgate.quoting.api.ConvertedQuote;
-import com.northgate.rating.api.AppliedRating;
-import com.northgate.rating.api.BusinessType;
-import com.northgate.rating.api.RatedPremium;
+import com.northgate.policy.port.PolicyNumbers;
+import com.northgate.policy.port.PolicySearchQuery;
+import com.northgate.policy.result.PolicySummary;
+import com.northgate.policy.model.Agent;
+import com.northgate.policy.model.MovementId;
+import com.northgate.policy.model.Policy;
+import com.northgate.policy.model.PolicyId;
+import com.northgate.policy.model.PolicyStatus;
+import com.northgate.policy.repository.PolicyRepository;
+import com.northgate.quoting.contract.ConvertedQuote;
+import com.northgate.rating.contract.AppliedRating;
+import com.northgate.rating.contract.BusinessType;
+import com.northgate.rating.contract.RatedPremium;
 import com.northgate.shared.Money;
 import com.northgate.support.PostgresContainers;
 import java.math.BigDecimal;

@@ -1,9 +1,9 @@
-package com.northgate.policy.infrastructure.persistence.repository;
+package com.northgate.policy.jpa;
 
-import com.northgate.policy.application.port.PolicySearchQuery;
-import com.northgate.policy.application.result.PolicyPage;
-import com.northgate.policy.application.result.PolicySummary;
-import com.northgate.policy.domain.model.PolicyStatus;
+import com.northgate.policy.model.PolicyStatus;
+import com.northgate.policy.port.PolicySearchQuery;
+import com.northgate.policy.result.PolicyPage;
+import com.northgate.policy.result.PolicySummary;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import java.time.LocalDate;

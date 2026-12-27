@@ -1,12 +1,12 @@
-package com.northgate.rating.domain.model;
+package com.northgate.rating.model;
 
-import static com.northgate.rating.domain.model.Tables.RATES;
-import static com.northgate.rating.domain.model.Tables.table;
+import static com.northgate.rating.model.Tables.RATES;
+import static com.northgate.rating.model.Tables.table;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.northgate.rating.api.BusinessType;
+import com.northgate.rating.contract.BusinessType;
 import java.math.BigDecimal;
 import java.util.EnumMap;
 import java.util.Map;

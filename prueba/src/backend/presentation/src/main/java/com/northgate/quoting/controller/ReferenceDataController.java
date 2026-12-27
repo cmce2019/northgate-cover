@@ -1,7 +1,7 @@
-package com.northgate.quoting.infrastructure.web.controller;
+package com.northgate.quoting.controller;
 
-import com.northgate.quoting.application.service.GetReferenceData;
-import com.northgate.quoting.infrastructure.web.response.ReferenceDataResponse;
+import com.northgate.quoting.response.ReferenceDataResponse;
+import com.northgate.quoting.service.GetReferenceData;
 import java.time.Duration;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;

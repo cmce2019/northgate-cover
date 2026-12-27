@@ -1,4 +1,4 @@
-package com.northgate.policy.infrastructure.persistence.repository;
+package com.northgate.policy.jpa;
 
 import jakarta.persistence.EntityManager;
 import org.hibernate.exception.ConstraintViolationException;

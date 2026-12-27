@@ -1,4 +1,4 @@
-package com.northgate.quoting.domain.model;
+package com.northgate.quoting.model;
 
 /**
  * @param maxStartDaysAhead how many days after today a term may start

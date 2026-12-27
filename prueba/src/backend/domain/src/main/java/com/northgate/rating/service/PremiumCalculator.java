@@ -1,11 +1,11 @@
-package com.northgate.rating.domain.service;
+package com.northgate.rating.service;
 
-import com.northgate.rating.api.AppliedRating;
-import com.northgate.rating.api.BusinessType;
-import com.northgate.rating.api.PremiumRating;
-import com.northgate.rating.api.RatedPremium;
-import com.northgate.rating.domain.error.InsuredValueOutOfRange;
-import com.northgate.rating.domain.model.RatingTable;
+import com.northgate.rating.contract.AppliedRating;
+import com.northgate.rating.contract.BusinessType;
+import com.northgate.rating.contract.PremiumRating;
+import com.northgate.rating.contract.RatedPremium;
+import com.northgate.rating.error.InsuredValueOutOfRange;
+import com.northgate.rating.model.RatingTable;
 import com.northgate.shared.Money;
 import java.math.BigDecimal;
 

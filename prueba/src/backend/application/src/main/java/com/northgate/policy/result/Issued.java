@@ -1,4 +1,4 @@
-package com.northgate.policy.application.result;
+package com.northgate.policy.result;
 
 /**
  * The answer to a request to issue.

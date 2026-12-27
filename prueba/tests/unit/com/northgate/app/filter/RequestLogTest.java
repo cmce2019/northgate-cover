@@ -1,4 +1,4 @@
-package com.northgate.app.web.filter;
+package com.northgate.app.filter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

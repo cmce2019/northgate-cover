@@ -1,7 +1,7 @@
-package com.northgate.quoting.infrastructure.web.response;
+package com.northgate.quoting.response;
 
-import com.northgate.quoting.application.result.ReferenceData;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.quoting.result.ReferenceData;
+import com.northgate.rating.contract.BusinessType;
 import java.util.List;
 
 /** {@code ReferenceData} in the contract. */

@@ -1,15 +1,15 @@
-package com.northgate.policy.infrastructure.persistence.entity;
+package com.northgate.policy.entity;
 
-import com.northgate.policy.domain.model.Agent;
-import com.northgate.policy.domain.model.MovementId;
-import com.northgate.policy.domain.model.Policy;
-import com.northgate.policy.domain.model.PolicyId;
-import com.northgate.policy.domain.model.PolicyNumber;
-import com.northgate.policy.domain.model.PolicyVersion;
-import com.northgate.policy.domain.model.PremiumMovement;
-import com.northgate.policy.domain.model.Term;
-import com.northgate.rating.api.AppliedRating;
-import com.northgate.rating.api.RatedPremium;
+import com.northgate.policy.model.Agent;
+import com.northgate.policy.model.MovementId;
+import com.northgate.policy.model.Policy;
+import com.northgate.policy.model.PolicyId;
+import com.northgate.policy.model.PolicyNumber;
+import com.northgate.policy.model.PolicyVersion;
+import com.northgate.policy.model.PremiumMovement;
+import com.northgate.policy.model.Term;
+import com.northgate.rating.contract.AppliedRating;
+import com.northgate.rating.contract.RatedPremium;
 import com.northgate.shared.Money;
 import java.util.List;
 import java.util.UUID;

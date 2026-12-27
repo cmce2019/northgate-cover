@@ -1,11 +1,11 @@
-package com.northgate.quoting.infrastructure.persistence.repository;
+package com.northgate.quoting.jpa;
 
-import com.northgate.quoting.application.port.IdGenerator;
-import com.northgate.quoting.domain.model.Quote;
-import com.northgate.quoting.domain.model.QuoteId;
-import com.northgate.quoting.domain.repository.QuoteRepository;
-import com.northgate.quoting.infrastructure.persistence.entity.QuoteEntity;
-import com.northgate.quoting.infrastructure.persistence.entity.QuoteEntityMapper;
+import com.northgate.quoting.entity.QuoteEntity;
+import com.northgate.quoting.entity.QuoteEntityMapper;
+import com.northgate.quoting.model.Quote;
+import com.northgate.quoting.model.QuoteId;
+import com.northgate.quoting.port.IdGenerator;
+import com.northgate.quoting.repository.QuoteRepository;
 import jakarta.persistence.EntityManager;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;

@@ -1,4 +1,4 @@
-package com.northgate.app.web.filter;
+package com.northgate.app.filter;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;

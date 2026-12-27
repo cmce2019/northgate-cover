@@ -1,15 +1,15 @@
-package com.northgate.policy.application.service;
+package com.northgate.policy.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.northgate.policy.application.port.PolicySearchQuery;
-import com.northgate.policy.application.result.PolicyPage;
-import com.northgate.policy.application.result.PolicySummary;
-import com.northgate.policy.domain.model.PolicyId;
-import com.northgate.policy.domain.model.PolicyNumber;
-import com.northgate.policy.domain.model.PolicyStatus;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.policy.port.PolicySearchQuery;
+import com.northgate.policy.result.PolicyPage;
+import com.northgate.policy.result.PolicySummary;
+import com.northgate.policy.model.PolicyId;
+import com.northgate.policy.model.PolicyNumber;
+import com.northgate.policy.model.PolicyStatus;
+import com.northgate.rating.contract.BusinessType;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;

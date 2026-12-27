@@ -1,8 +1,8 @@
-package com.northgate.app.web.error;
+package com.northgate.app.error;
 
-import com.northgate.app.web.filter.CorrelationFilter;
-import com.northgate.app.web.filter.RequestLog;
-import com.northgate.app.web.validation.StrictUuid;
+import com.northgate.app.filter.CorrelationFilter;
+import com.northgate.app.filter.RequestLog;
+import com.northgate.app.validation.StrictUuid;
 import com.northgate.shared.BusinessRuleViolation;
 import java.util.List;
 import java.util.Map;

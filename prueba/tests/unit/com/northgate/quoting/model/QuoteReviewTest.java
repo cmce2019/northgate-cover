@@ -1,11 +1,11 @@
-package com.northgate.quoting.domain.model;
+package com.northgate.quoting.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-import com.northgate.rating.api.AppliedRating;
-import com.northgate.rating.api.BusinessType;
-import com.northgate.rating.api.RatedPremium;
+import com.northgate.rating.contract.AppliedRating;
+import com.northgate.rating.contract.BusinessType;
+import com.northgate.rating.contract.RatedPremium;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.Money;
 import com.northgate.shared.ViolationKind;

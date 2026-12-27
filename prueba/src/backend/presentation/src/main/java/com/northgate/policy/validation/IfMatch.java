@@ -1,4 +1,4 @@
-package com.northgate.policy.infrastructure.web.validation;
+package com.northgate.policy.validation;
 
 import java.util.regex.Pattern;
 

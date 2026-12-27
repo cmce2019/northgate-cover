@@ -1,7 +1,7 @@
-package com.northgate.policy.infrastructure.persistence.entity;
+package com.northgate.policy.entity;
 
-import com.northgate.policy.application.port.IdempotencyRecord;
-import com.northgate.policy.domain.model.PolicyId;
+import com.northgate.policy.model.PolicyId;
+import com.northgate.policy.port.IdempotencyRecord;
 import java.util.UUID;
 
 public final class IdempotencyEntityMapper {

@@ -1,6 +1,6 @@
-package com.northgate.policy.infrastructure.persistence.entity;
+package com.northgate.policy.entity;
 
-import com.northgate.rating.api.BusinessType;
+import com.northgate.rating.contract.BusinessType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

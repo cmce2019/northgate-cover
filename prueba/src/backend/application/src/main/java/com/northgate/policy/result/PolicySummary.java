@@ -1,9 +1,9 @@
-package com.northgate.policy.application.result;
+package com.northgate.policy.result;
 
-import com.northgate.policy.domain.model.PolicyId;
-import com.northgate.policy.domain.model.PolicyNumber;
-import com.northgate.policy.domain.model.PolicyStatus;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.policy.model.PolicyId;
+import com.northgate.policy.model.PolicyNumber;
+import com.northgate.policy.model.PolicyStatus;
+import com.northgate.rating.contract.BusinessType;
 import java.time.LocalDate;
 
 /** A policy as the search shows it, with its status today. */

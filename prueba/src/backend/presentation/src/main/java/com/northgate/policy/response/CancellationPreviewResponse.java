@@ -1,6 +1,6 @@
-package com.northgate.policy.infrastructure.web.response;
+package com.northgate.policy.response;
 
-import com.northgate.policy.application.result.CancellationPreview;
+import com.northgate.policy.result.CancellationPreview;
 import java.time.LocalDate;
 import java.util.List;
 

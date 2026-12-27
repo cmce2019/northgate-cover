@@ -1,9 +1,9 @@
-package com.northgate.quoting.infrastructure.persistence.repository;
+package com.northgate.quoting.jpa;
 
-import com.northgate.quoting.application.port.QuoteListQuery;
-import com.northgate.quoting.application.result.QuotePage;
-import com.northgate.quoting.application.result.QuoteSummary;
-import com.northgate.quoting.domain.model.QuoteStatus;
+import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.quoting.port.QuoteListQuery;
+import com.northgate.quoting.result.QuotePage;
+import com.northgate.quoting.result.QuoteSummary;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import java.time.LocalDate;
@@ -61,8 +61,8 @@ class JpaQuoteListQuery implements QuoteListQuery {
             return "";
         }
         String open = " where q.policyId is null and q.reviewStatus";
-        String rejected = " com.northgate.quoting.domain.model.ReviewStatus.REJECTED";
-        String pending = " com.northgate.quoting.domain.model.ReviewStatus.PENDING";
+        String rejected = " com.northgate.quoting.model.ReviewStatus.REJECTED";
+        String pending = " com.northgate.quoting.model.ReviewStatus.PENDING";
         return switch (status) {
             case ISSUED -> " where q.policyId is not null";
             case REJECTED -> open + " =" + rejected;

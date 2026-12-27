@@ -1,6 +1,6 @@
-package com.northgate.quoting.infrastructure.configuration;
+package com.northgate.quoting.configuration;
 
-import com.northgate.quoting.domain.model.QuotingRules;
+import com.northgate.quoting.model.QuotingRules;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** The values as text, so that a wrong one is reported with the name of its property. */

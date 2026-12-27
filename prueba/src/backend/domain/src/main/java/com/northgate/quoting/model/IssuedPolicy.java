@@ -1,4 +1,4 @@
-package com.northgate.quoting.domain.model;
+package com.northgate.quoting.model;
 
 import java.util.Objects;
 import java.util.UUID;

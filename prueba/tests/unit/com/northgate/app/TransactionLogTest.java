@@ -7,7 +7,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.northgate.policy.application.port.OperationLog;
+import com.northgate.policy.port.OperationLog;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.ViolationKind;
 import java.util.ArrayList;
@@ -67,7 +67,7 @@ class TransactionLogTest {
         }
     });
 
-    private final TransactionLog log = new TransactionLog(new com.northgate.quoting.application.port.CurrentAgent() {
+    private final TransactionLog log = new TransactionLog(new com.northgate.quoting.port.CurrentAgent() {
         @Override
         public String id() {
             return "agent-a";
@@ -158,7 +158,7 @@ class TransactionLogTest {
     @Test
     void S15_AC1_a_quote_has_its_id_and_no_key() {
         transaction.execute(_ -> log.inTransaction(
-                com.northgate.quoting.application.port.OperationLog.Operation.CREATE_QUOTE, QUOTE, () -> "answer"));
+                com.northgate.quoting.port.OperationLog.Operation.CREATE_QUOTE, QUOTE, () -> "answer"));
 
         assertThat(onlyLine(Level.INFO))
                 .containsEntry("operation", "CREATE_QUOTE")

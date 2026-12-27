@@ -1,8 +1,8 @@
-package com.northgate.policy.application.service;
+package com.northgate.policy.service;
 
-import com.northgate.policy.application.port.CurrentAgent;
-import com.northgate.policy.application.port.OperationLog;
-import com.northgate.policy.application.result.Issued;
+import com.northgate.policy.port.CurrentAgent;
+import com.northgate.policy.port.OperationLog;
+import com.northgate.policy.result.Issued;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.ViolationKind;
 import java.util.UUID;

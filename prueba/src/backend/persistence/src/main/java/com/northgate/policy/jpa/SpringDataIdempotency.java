@@ -1,6 +1,6 @@
-package com.northgate.policy.infrastructure.persistence.repository;
+package com.northgate.policy.jpa;
 
-import com.northgate.policy.infrastructure.persistence.entity.IdempotencyEntity;
+import com.northgate.policy.entity.IdempotencyEntity;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;

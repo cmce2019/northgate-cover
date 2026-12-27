@@ -1,16 +1,16 @@
-package com.northgate.policy.domain.model;
+package com.northgate.policy.model;
 
-import static com.northgate.policy.domain.model.VersionState.IN_FORCE;
-import static com.northgate.policy.domain.model.VersionState.NOT_IN_FORCE;
-import static com.northgate.policy.domain.model.VersionState.REVERSED;
-import static com.northgate.policy.domain.model.VersionState.SCHEDULED;
+import static com.northgate.policy.model.VersionState.IN_FORCE;
+import static com.northgate.policy.model.VersionState.NOT_IN_FORCE;
+import static com.northgate.policy.model.VersionState.REVERSED;
+import static com.northgate.policy.model.VersionState.SCHEDULED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.northgate.quoting.api.ConvertedQuote;
-import com.northgate.rating.api.AppliedRating;
-import com.northgate.rating.api.BusinessType;
-import com.northgate.rating.api.RatedPremium;
+import com.northgate.quoting.contract.ConvertedQuote;
+import com.northgate.rating.contract.AppliedRating;
+import com.northgate.rating.contract.BusinessType;
+import com.northgate.rating.contract.RatedPremium;
 import com.northgate.shared.Money;
 import java.math.BigDecimal;
 import java.time.Instant;

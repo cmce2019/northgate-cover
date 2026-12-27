@@ -1,6 +1,6 @@
-package com.northgate.policy.domain.model;
+package com.northgate.policy.model;
 
-import com.northgate.rating.api.RatedPremium;
+import com.northgate.rating.contract.RatedPremium;
 import com.northgate.shared.Money;
 import java.time.LocalDate;
 

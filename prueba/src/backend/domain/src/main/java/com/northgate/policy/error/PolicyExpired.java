@@ -1,4 +1,4 @@
-package com.northgate.policy.domain.error;
+package com.northgate.policy.error;
 
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.ViolationKind;

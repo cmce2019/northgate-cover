@@ -1,11 +1,11 @@
-package com.northgate.quoting.infrastructure.configuration;
+package com.northgate.quoting.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
-import com.northgate.quoting.domain.model.ReviewReason;
-import com.northgate.quoting.domain.model.ReviewReasonCode;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.quoting.model.ReviewReason;
+import com.northgate.quoting.model.ReviewReasonCode;
+import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;

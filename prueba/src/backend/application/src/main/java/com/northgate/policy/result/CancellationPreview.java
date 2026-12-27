@@ -1,6 +1,6 @@
-package com.northgate.policy.application.result;
+package com.northgate.policy.result;
 
-import com.northgate.policy.domain.model.PremiumMovement;
+import com.northgate.policy.model.PremiumMovement;
 import com.northgate.shared.Money;
 import java.time.LocalDate;
 import java.util.List;

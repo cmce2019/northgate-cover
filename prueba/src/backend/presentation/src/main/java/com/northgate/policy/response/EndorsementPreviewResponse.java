@@ -1,7 +1,7 @@
-package com.northgate.policy.infrastructure.web.response;
+package com.northgate.policy.response;
 
-import com.northgate.policy.application.result.EndorsementPreview;
-import com.northgate.policy.domain.model.PolicyVersion;
+import com.northgate.policy.model.PolicyVersion;
+import com.northgate.policy.result.EndorsementPreview;
 import java.time.LocalDate;
 
 /** {@code EndorsementPreview} in the contract. */

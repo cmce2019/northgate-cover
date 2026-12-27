@@ -1,4 +1,4 @@
-package com.northgate.quoting.domain.error;
+package com.northgate.quoting.error;
 
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.ViolationKind;

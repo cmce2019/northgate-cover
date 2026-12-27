@@ -1,7 +1,7 @@
-package com.northgate.quoting.api;
+package com.northgate.quoting.contract;
 
-import com.northgate.rating.api.BusinessType;
-import com.northgate.rating.api.RatedPremium;
+import com.northgate.rating.contract.BusinessType;
+import com.northgate.rating.contract.RatedPremium;
 import com.northgate.shared.Money;
 import java.time.LocalDate;
 import java.util.UUID;

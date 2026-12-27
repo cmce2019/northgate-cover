@@ -1,8 +1,8 @@
-package com.northgate.policy.infrastructure.web.controller;
+package com.northgate.policy.controller;
 
-import com.northgate.policy.application.service.SearchPolicies;
-import com.northgate.policy.infrastructure.web.request.PolicySearchRequest;
-import com.northgate.policy.infrastructure.web.response.PolicyPageResponse;
+import com.northgate.policy.request.PolicySearchRequest;
+import com.northgate.policy.response.PolicyPageResponse;
+import com.northgate.policy.service.SearchPolicies;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;

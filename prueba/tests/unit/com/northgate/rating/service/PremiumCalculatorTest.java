@@ -1,13 +1,13 @@
-package com.northgate.rating.domain.service;
+package com.northgate.rating.service;
 
-import static com.northgate.rating.domain.model.Tables.RATES;
+import static com.northgate.rating.model.Tables.RATES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-import com.northgate.rating.api.AppliedRating;
-import com.northgate.rating.api.BusinessType;
-import com.northgate.rating.api.RatedPremium;
-import com.northgate.rating.domain.model.Tables;
+import com.northgate.rating.contract.AppliedRating;
+import com.northgate.rating.contract.BusinessType;
+import com.northgate.rating.contract.RatedPremium;
+import com.northgate.rating.model.Tables;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.Money;
 import com.northgate.shared.ViolationKind;

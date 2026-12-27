@@ -1,4 +1,4 @@
-package com.northgate.rating.domain.error;
+package com.northgate.rating.error;
 
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.Money;

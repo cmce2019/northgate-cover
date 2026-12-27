@@ -1,7 +1,7 @@
-package com.northgate.policy.domain.repository;
+package com.northgate.policy.repository;
 
-import com.northgate.policy.domain.model.Policy;
-import com.northgate.policy.domain.model.PolicyId;
+import com.northgate.policy.model.Policy;
+import com.northgate.policy.model.PolicyId;
 import java.util.Optional;
 
 public interface PolicyRepository {

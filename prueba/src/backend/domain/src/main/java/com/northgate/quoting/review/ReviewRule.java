@@ -1,7 +1,7 @@
-package com.northgate.quoting.domain.review;
+package com.northgate.quoting.review;
 
-import com.northgate.quoting.domain.model.ReviewReason;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.quoting.model.ReviewReason;
+import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import java.util.List;
 import java.util.Optional;

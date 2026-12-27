@@ -1,4 +1,4 @@
-package com.northgate.policy.infrastructure.web.request;
+package com.northgate.policy.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

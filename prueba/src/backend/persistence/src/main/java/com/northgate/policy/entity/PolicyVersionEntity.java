@@ -1,4 +1,4 @@
-package com.northgate.policy.infrastructure.persistence.entity;
+package com.northgate.policy.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

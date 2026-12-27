@@ -1,7 +1,7 @@
-package com.northgate.app.web.filter;
+package com.northgate.app.filter;
 
 import com.northgate.app.LimitsProperties;
-import com.northgate.app.web.error.NoPlaceForSave;
+import com.northgate.app.error.NoPlaceForSave;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

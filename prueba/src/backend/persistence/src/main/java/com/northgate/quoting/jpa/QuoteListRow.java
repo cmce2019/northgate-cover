@@ -1,10 +1,10 @@
-package com.northgate.quoting.infrastructure.persistence.repository;
+package com.northgate.quoting.jpa;
 
-import com.northgate.quoting.application.result.QuoteSummary;
-import com.northgate.quoting.domain.model.Agent;
-import com.northgate.quoting.domain.model.QuoteStatus;
-import com.northgate.quoting.domain.model.ReviewStatus;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.quoting.model.Agent;
+import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.quoting.model.ReviewStatus;
+import com.northgate.quoting.result.QuoteSummary;
+import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import java.math.BigDecimal;
 import java.time.LocalDate;

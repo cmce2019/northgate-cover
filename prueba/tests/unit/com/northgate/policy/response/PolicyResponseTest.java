@@ -1,4 +1,4 @@
-package com.northgate.policy.infrastructure.web.response;
+package com.northgate.policy.response;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

@@ -1,4 +1,4 @@
-package com.northgate.app.web.validation;
+package com.northgate.app.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -7,9 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.northgate.app.NorthgateApplication;
-import com.northgate.quoting.application.service.CreateQuote;
-import com.northgate.quoting.domain.model.QuoteRequest;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.quoting.service.CreateQuote;
+import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import com.northgate.support.LoggedInAgent;
 import com.northgate.support.PostgresContainers;

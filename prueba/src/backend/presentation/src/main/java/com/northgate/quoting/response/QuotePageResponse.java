@@ -1,9 +1,9 @@
-package com.northgate.quoting.infrastructure.web.response;
+package com.northgate.quoting.response;
 
-import com.northgate.quoting.application.result.QuotePage;
-import com.northgate.quoting.application.result.QuoteSummary;
-import com.northgate.quoting.domain.model.QuoteStatus;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.quoting.result.QuotePage;
+import com.northgate.quoting.result.QuoteSummary;
+import com.northgate.rating.contract.BusinessType;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;

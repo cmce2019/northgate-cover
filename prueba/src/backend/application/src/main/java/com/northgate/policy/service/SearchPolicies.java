@@ -1,8 +1,8 @@
-package com.northgate.policy.application.service;
+package com.northgate.policy.service;
 
-import com.northgate.policy.application.port.PolicySearchQuery;
-import com.northgate.policy.application.result.PolicyPage;
-import com.northgate.policy.domain.model.PolicyStatus;
+import com.northgate.policy.model.PolicyStatus;
+import com.northgate.policy.port.PolicySearchQuery;
+import com.northgate.policy.result.PolicyPage;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;

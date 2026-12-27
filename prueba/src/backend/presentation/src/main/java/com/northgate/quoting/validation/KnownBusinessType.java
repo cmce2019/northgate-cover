@@ -1,6 +1,6 @@
-package com.northgate.quoting.infrastructure.web.validation;
+package com.northgate.quoting.validation;
 
-import com.northgate.rating.api.BusinessType;
+import com.northgate.rating.contract.BusinessType;
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;

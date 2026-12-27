@@ -1,9 +1,9 @@
-package com.northgate.quoting.application.service;
+package com.northgate.quoting.service;
 
-import com.northgate.quoting.application.result.ReferenceData;
-import com.northgate.quoting.domain.model.QuotingRules;
-import com.northgate.rating.api.BusinessType;
-import com.northgate.rating.api.RatingReference;
+import com.northgate.quoting.model.QuotingRules;
+import com.northgate.quoting.result.ReferenceData;
+import com.northgate.rating.contract.BusinessType;
+import com.northgate.rating.contract.RatingReference;
 import java.time.ZoneId;
 import java.util.Arrays;
 import org.springframework.stereotype.Service;

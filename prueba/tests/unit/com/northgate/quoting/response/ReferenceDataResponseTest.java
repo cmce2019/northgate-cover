@@ -1,9 +1,9 @@
-package com.northgate.quoting.infrastructure.web.response;
+package com.northgate.quoting.response;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.northgate.rating.api.BusinessType;
+import com.northgate.rating.contract.BusinessType;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;

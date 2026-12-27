@@ -1,4 +1,4 @@
-package com.northgate.quoting.infrastructure.web.request;
+package com.northgate.quoting.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -1,10 +1,10 @@
-package com.northgate.policy.infrastructure.persistence.repository;
+package com.northgate.policy.jpa;
 
-import com.northgate.policy.application.result.PolicySummary;
-import com.northgate.policy.domain.model.PolicyId;
-import com.northgate.policy.domain.model.PolicyNumber;
-import com.northgate.policy.domain.model.PolicyStatus;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.policy.model.PolicyId;
+import com.northgate.policy.model.PolicyNumber;
+import com.northgate.policy.model.PolicyStatus;
+import com.northgate.policy.result.PolicySummary;
+import com.northgate.rating.contract.BusinessType;
 import java.time.LocalDate;
 import java.util.UUID;
 

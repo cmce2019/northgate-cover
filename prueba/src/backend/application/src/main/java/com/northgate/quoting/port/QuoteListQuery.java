@@ -1,7 +1,7 @@
-package com.northgate.quoting.application.port;
+package com.northgate.quoting.port;
 
-import com.northgate.quoting.application.result.QuotePage;
-import com.northgate.quoting.domain.model.QuoteStatus;
+import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.quoting.result.QuotePage;
 import java.time.LocalDate;
 
 /** Reads quotes for lists, without loading them as aggregates. */

@@ -1,11 +1,11 @@
-package com.northgate.policy.application.service;
+package com.northgate.policy.service;
 
-import com.northgate.policy.application.command.PreviewCancellationCommand;
-import com.northgate.policy.application.port.IdGenerator;
-import com.northgate.policy.application.result.CancellationPreview;
-import com.northgate.policy.domain.model.PolicyId;
-import com.northgate.policy.domain.model.PremiumMovement;
-import com.northgate.policy.domain.model.Term;
+import com.northgate.policy.command.PreviewCancellationCommand;
+import com.northgate.policy.model.PolicyId;
+import com.northgate.policy.model.PremiumMovement;
+import com.northgate.policy.model.Term;
+import com.northgate.policy.port.IdGenerator;
+import com.northgate.policy.result.CancellationPreview;
 import com.northgate.shared.Money;
 import java.util.List;
 import org.springframework.stereotype.Service;

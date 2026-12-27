@@ -1,4 +1,4 @@
-package com.northgate.quoting.infrastructure.web.validation;
+package com.northgate.quoting.validation;
 
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;

@@ -1,6 +1,6 @@
-package com.northgate.policy.application.port;
+package com.northgate.policy.port;
 
-import com.northgate.policy.domain.model.PolicyId;
+import com.northgate.policy.model.PolicyId;
 import java.time.Instant;
 import java.util.UUID;
 

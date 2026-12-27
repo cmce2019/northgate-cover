@@ -1,7 +1,7 @@
-package com.northgate.policy.infrastructure.persistence.repository;
+package com.northgate.policy.jpa;
 
-import com.northgate.policy.application.port.PolicyNumbers;
-import com.northgate.policy.domain.model.PolicyNumber;
+import com.northgate.policy.model.PolicyNumber;
+import com.northgate.policy.port.PolicyNumbers;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Repository;
 

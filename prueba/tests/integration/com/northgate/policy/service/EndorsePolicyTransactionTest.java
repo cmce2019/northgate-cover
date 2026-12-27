@@ -1,13 +1,13 @@
-package com.northgate.policy.application.service;
+package com.northgate.policy.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.northgate.app.NorthgateApplication;
-import com.northgate.policy.application.command.EndorsePolicyCommand;
-import com.northgate.quoting.application.service.CreateQuote;
-import com.northgate.quoting.domain.model.QuoteRequest;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.policy.command.EndorsePolicyCommand;
+import com.northgate.quoting.service.CreateQuote;
+import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import com.northgate.support.LoggedInAgent;
 import com.northgate.support.PostgresContainers;

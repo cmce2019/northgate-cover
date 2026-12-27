@@ -1,9 +1,9 @@
-package com.northgate.quoting.infrastructure.configuration;
+package com.northgate.quoting.configuration;
 
-import com.northgate.quoting.domain.review.HighRiskBusinessCondition;
-import com.northgate.quoting.domain.review.HighValueCondition;
-import com.northgate.quoting.domain.review.ReviewRule;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.quoting.review.HighRiskBusinessCondition;
+import com.northgate.quoting.review.HighValueCondition;
+import com.northgate.quoting.review.ReviewRule;
+import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import java.math.BigDecimal;
 import java.util.EnumSet;

@@ -1,9 +1,9 @@
-package com.northgate.policy.infrastructure.web.response;
+package com.northgate.policy.response;
 
-import com.northgate.policy.application.result.PolicyPage;
-import com.northgate.policy.application.result.PolicySummary;
-import com.northgate.policy.domain.model.PolicyStatus;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.policy.model.PolicyStatus;
+import com.northgate.policy.result.PolicyPage;
+import com.northgate.policy.result.PolicySummary;
+import com.northgate.rating.contract.BusinessType;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;

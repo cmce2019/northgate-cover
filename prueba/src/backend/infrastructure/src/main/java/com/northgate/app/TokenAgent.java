@@ -1,6 +1,6 @@
 package com.northgate.app;
 
-import com.northgate.quoting.application.port.CurrentAgent;
+import com.northgate.quoting.port.CurrentAgent;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
  * The agent of the access token, which the security filter has verified. Nothing else that a request says is read.
  */
 @Component
-class TokenAgent implements CurrentAgent, com.northgate.policy.application.port.CurrentAgent {
+class TokenAgent implements CurrentAgent, com.northgate.policy.port.CurrentAgent {
 
     @Override
     public String id() {

@@ -1,9 +1,9 @@
-package com.northgate.rating.infrastructure;
+package com.northgate.rating.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.northgate.rating.api.BusinessType;
+import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;

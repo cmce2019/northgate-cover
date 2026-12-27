@@ -1,7 +1,7 @@
-package com.northgate.quoting.infrastructure.web.controller;
+package com.northgate.quoting.controller;
 
-import com.northgate.quoting.application.service.GetCurrentAgent;
-import com.northgate.quoting.infrastructure.web.response.QuoteResponse.AgentResponse;
+import com.northgate.quoting.response.QuoteResponse.AgentResponse;
+import com.northgate.quoting.service.GetCurrentAgent;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;

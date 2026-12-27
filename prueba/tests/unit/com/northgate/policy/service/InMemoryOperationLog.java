@@ -1,6 +1,6 @@
-package com.northgate.policy.application.service;
+package com.northgate.policy.service;
 
-import com.northgate.policy.application.port.OperationLog;
+import com.northgate.policy.port.OperationLog;
 import com.northgate.shared.BusinessRuleViolation;
 import java.util.ArrayList;
 import java.util.List;

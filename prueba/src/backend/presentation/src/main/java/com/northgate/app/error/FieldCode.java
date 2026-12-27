@@ -1,4 +1,4 @@
-package com.northgate.app.web.error;
+package com.northgate.app.error;
 
 /**
  * What is wrong with one field. The messages are fixed, so they are English whatever the client asks for, and never

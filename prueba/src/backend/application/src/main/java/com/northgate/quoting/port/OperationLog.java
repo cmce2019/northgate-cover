@@ -1,4 +1,4 @@
-package com.northgate.quoting.application.port;
+package com.northgate.quoting.port;
 
 import java.util.UUID;
 import java.util.function.Supplier;

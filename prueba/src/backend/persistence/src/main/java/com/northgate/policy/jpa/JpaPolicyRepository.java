@@ -1,13 +1,13 @@
-package com.northgate.policy.infrastructure.persistence.repository;
+package com.northgate.policy.jpa;
 
-import com.northgate.policy.application.port.IdGenerator;
-import com.northgate.policy.domain.model.Policy;
-import com.northgate.policy.domain.model.PolicyId;
-import com.northgate.policy.domain.repository.PolicyRepository;
-import com.northgate.policy.infrastructure.persistence.entity.PolicyEntity;
-import com.northgate.policy.infrastructure.persistence.entity.PolicyEntityMapper;
-import com.northgate.policy.infrastructure.persistence.entity.PolicyVersionEntity;
-import com.northgate.policy.infrastructure.persistence.entity.PremiumMovementEntity;
+import com.northgate.policy.entity.PolicyEntity;
+import com.northgate.policy.entity.PolicyEntityMapper;
+import com.northgate.policy.entity.PolicyVersionEntity;
+import com.northgate.policy.entity.PremiumMovementEntity;
+import com.northgate.policy.model.Policy;
+import com.northgate.policy.model.PolicyId;
+import com.northgate.policy.port.IdGenerator;
+import com.northgate.policy.repository.PolicyRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.List;

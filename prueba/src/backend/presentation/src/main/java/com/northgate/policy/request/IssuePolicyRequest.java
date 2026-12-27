@@ -1,4 +1,4 @@
-package com.northgate.policy.infrastructure.web.request;
+package com.northgate.policy.request;
 
 import jakarta.validation.constraints.NotNull;
 import java.util.UUID;

@@ -1,6 +1,6 @@
-package com.northgate.quoting.infrastructure.persistence.entity;
+package com.northgate.quoting.entity;
 
-import com.northgate.quoting.domain.model.ReviewReasonCode;
+import com.northgate.quoting.model.ReviewReasonCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

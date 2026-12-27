@@ -1,4 +1,4 @@
-package com.northgate.rating.api;
+package com.northgate.rating.contract;
 
 import com.northgate.shared.Money;
 

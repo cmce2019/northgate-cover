@@ -1,6 +1,6 @@
-package com.northgate.app.web.error;
+package com.northgate.app.error;
 
-import com.northgate.app.web.filter.CorrelationFilter;
+import com.northgate.app.filter.CorrelationFilter;
 import java.io.IOException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;

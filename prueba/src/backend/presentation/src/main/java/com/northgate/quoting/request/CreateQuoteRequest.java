@@ -1,9 +1,9 @@
-package com.northgate.quoting.infrastructure.web.request;
+package com.northgate.quoting.request;
 
-import com.northgate.quoting.domain.model.QuoteRequest;
-import com.northgate.quoting.infrastructure.web.validation.IsoDate;
-import com.northgate.quoting.infrastructure.web.validation.KnownBusinessType;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.validation.IsoDate;
+import com.northgate.quoting.validation.KnownBusinessType;
+import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;

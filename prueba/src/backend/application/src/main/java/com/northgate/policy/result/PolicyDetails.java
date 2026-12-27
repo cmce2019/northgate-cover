@@ -1,10 +1,10 @@
-package com.northgate.policy.application.result;
+package com.northgate.policy.result;
 
-import com.northgate.policy.domain.model.NoPremiumReason;
-import com.northgate.policy.domain.model.Policy;
-import com.northgate.policy.domain.model.PolicyStatus;
-import com.northgate.policy.domain.model.PolicyVersion;
-import com.northgate.policy.domain.model.VersionState;
+import com.northgate.policy.model.NoPremiumReason;
+import com.northgate.policy.model.Policy;
+import com.northgate.policy.model.PolicyStatus;
+import com.northgate.policy.model.PolicyVersion;
+import com.northgate.policy.model.VersionState;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;

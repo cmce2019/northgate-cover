@@ -1,6 +1,6 @@
-package com.northgate.policy.application.port;
+package com.northgate.policy.port;
 
-import com.northgate.policy.domain.model.PolicyNumber;
+import com.northgate.policy.model.PolicyNumber;
 
 public interface PolicyNumbers {
 

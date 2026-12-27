@@ -1,7 +1,7 @@
-package com.northgate.quoting.application.result;
+package com.northgate.quoting.result;
 
-import com.northgate.quoting.domain.model.Quote;
-import com.northgate.quoting.domain.model.QuoteStatus;
+import com.northgate.quoting.model.Quote;
+import com.northgate.quoting.model.QuoteStatus;
 
 /** A quote and its status today, so that the web layer needs no clock. */
 public record QuoteDetails(Quote quote, QuoteStatus status) {}

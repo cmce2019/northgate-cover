@@ -1,4 +1,4 @@
-package com.northgate.policy.application.port;
+package com.northgate.policy.port;
 
 import java.util.UUID;
 

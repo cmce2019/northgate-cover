@@ -1,4 +1,4 @@
-package com.northgate.app.web.error;
+package com.northgate.app.error;
 
 import org.apache.catalina.core.StandardHost;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;

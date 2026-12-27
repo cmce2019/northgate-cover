@@ -1,7 +1,7 @@
-package com.northgate.quoting.domain.repository;
+package com.northgate.quoting.repository;
 
-import com.northgate.quoting.domain.model.Quote;
-import com.northgate.quoting.domain.model.QuoteId;
+import com.northgate.quoting.model.Quote;
+import com.northgate.quoting.model.QuoteId;
 import java.util.Optional;
 
 public interface QuoteRepository {

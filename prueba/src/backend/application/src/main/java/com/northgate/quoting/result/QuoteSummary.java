@@ -1,8 +1,8 @@
-package com.northgate.quoting.application.result;
+package com.northgate.quoting.result;
 
-import com.northgate.quoting.domain.model.Agent;
-import com.northgate.quoting.domain.model.QuoteStatus;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.quoting.model.Agent;
+import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import java.time.LocalDate;
 import java.util.UUID;

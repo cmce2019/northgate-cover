@@ -1,7 +1,7 @@
-package com.northgate.quoting.infrastructure.persistence.entity;
+package com.northgate.quoting.entity;
 
-import com.northgate.quoting.domain.model.ReviewStatus;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.quoting.model.ReviewStatus;
+import com.northgate.rating.contract.BusinessType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

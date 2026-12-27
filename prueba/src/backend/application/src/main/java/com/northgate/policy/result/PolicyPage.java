@@ -1,4 +1,4 @@
-package com.northgate.policy.application.result;
+package com.northgate.policy.result;
 
 import java.util.List;
 

@@ -1,4 +1,4 @@
-package com.northgate.quoting.api;
+package com.northgate.quoting.contract;
 
 import java.util.UUID;
 

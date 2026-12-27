@@ -1,14 +1,14 @@
-package com.northgate.policy.domain.model;
+package com.northgate.policy.model;
 
-import com.northgate.policy.domain.error.ChangeBeforeLatest;
-import com.northgate.policy.domain.error.EffectiveDateOutOfRange;
-import com.northgate.policy.domain.error.InsuredValueUnchanged;
-import com.northgate.policy.domain.error.PolicyCancelled;
-import com.northgate.policy.domain.error.PolicyExpired;
-import com.northgate.quoting.api.ConvertedQuote;
-import com.northgate.rating.api.BusinessType;
-import com.northgate.rating.api.PremiumRating;
-import com.northgate.rating.api.RatedPremium;
+import com.northgate.policy.error.ChangeBeforeLatest;
+import com.northgate.policy.error.EffectiveDateOutOfRange;
+import com.northgate.policy.error.InsuredValueUnchanged;
+import com.northgate.policy.error.PolicyCancelled;
+import com.northgate.policy.error.PolicyExpired;
+import com.northgate.quoting.contract.ConvertedQuote;
+import com.northgate.rating.contract.BusinessType;
+import com.northgate.rating.contract.PremiumRating;
+import com.northgate.rating.contract.RatedPremium;
 import com.northgate.shared.Money;
 import java.time.Instant;
 import java.time.LocalDate;

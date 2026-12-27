@@ -1,15 +1,15 @@
-package com.northgate.quoting.infrastructure.web.request;
+package com.northgate.quoting.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.northgate.quoting.application.result.QuotePage;
-import com.northgate.quoting.application.result.QuoteSummary;
-import com.northgate.quoting.domain.model.Agent;
-import com.northgate.quoting.domain.model.QuoteStatus;
-import com.northgate.quoting.infrastructure.web.response.QuotePageResponse;
-import com.northgate.quoting.infrastructure.web.response.QuoteResponse;
-import com.northgate.rating.api.BusinessType;
+import com.northgate.quoting.result.QuotePage;
+import com.northgate.quoting.result.QuoteSummary;
+import com.northgate.quoting.model.Agent;
+import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.quoting.response.QuotePageResponse;
+import com.northgate.quoting.response.QuoteResponse;
+import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import java.time.LocalDate;
 import java.util.List;

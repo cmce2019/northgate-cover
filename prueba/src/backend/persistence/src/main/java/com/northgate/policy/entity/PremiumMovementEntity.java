@@ -1,6 +1,6 @@
-package com.northgate.policy.infrastructure.persistence.entity;
+package com.northgate.policy.entity;
 
-import com.northgate.policy.domain.model.MovementType;
+import com.northgate.policy.model.MovementType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

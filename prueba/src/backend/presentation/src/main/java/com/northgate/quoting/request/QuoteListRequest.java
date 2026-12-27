@@ -1,6 +1,6 @@
-package com.northgate.quoting.infrastructure.web.request;
+package com.northgate.quoting.request;
 
-import com.northgate.quoting.domain.model.QuoteStatus;
+import com.northgate.quoting.model.QuoteStatus;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 

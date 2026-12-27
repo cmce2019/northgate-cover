@@ -1,8 +1,8 @@
-package com.northgate.policy.infrastructure.web.request;
+package com.northgate.policy.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.northgate.policy.infrastructure.web.validation.IfMatch;
+import com.northgate.policy.validation.IfMatch;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import java.util.List;
