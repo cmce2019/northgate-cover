@@ -7,7 +7,6 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.northgate.quoting.application.port.CurrentAgent;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletResponse;
@@ -23,24 +22,16 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.ModelAndView;
 
 /** The request line, written through the filter that calls it. */
 class RequestLogTest {
-
-    private static final CurrentAgent AGENT = new CurrentAgent() {
-        @Override
-        public String id() {
-            return "agent-7";
-        }
-
-        @Override
-        public String name() {
-            return "Name Of The Agent";
-        }
-    };
 
     private final Logger logger = (Logger) LoggerFactory.getLogger(RequestLog.class);
     private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -55,6 +46,7 @@ class RequestLogTest {
 
     @BeforeEach
     void listen() {
+        loggedInAs("agent-7", "Name Of The Agent");
         appender.start();
         logger.addAppender(appender);
     }
@@ -64,8 +56,20 @@ class RequestLogTest {
         logger.detachAppender(appender);
     }
 
+    /** Where the security filter leaves the token of a request that it accepted. */
+    private void loggedInAs(String sub, String name) {
+        Jwt token = Jwt.withTokenValue("not-a-real-token")
+                .header("alg", "RS256")
+                .subject(sub)
+                .claim("name", name)
+                .build();
+        request.setAttribute(
+                RequestAttributeSecurityContextRepository.DEFAULT_REQUEST_ATTR_NAME,
+                new SecurityContextImpl(new JwtAuthenticationToken(token, List.of())));
+    }
+
     private void send(HandlerExceptionResolver exceptions, FilterChain chain) throws ServletException, IOException {
-        new CorrelationFilter(exceptions, new RequestLog(AGENT)).doFilter(request, response, chain);
+        new CorrelationFilter(exceptions, new RequestLog()).doFilter(request, response, chain);
     }
 
     private void answer(String route, int status) throws ServletException, IOException {
@@ -185,5 +189,28 @@ class RequestLogTest {
 
         assertThat(onlyLine()).containsEntry("errorCode", "POLICY_CHANGED");
         assertThat(List.of(appender.list.getFirst().getFormattedMessage())).containsExactly("Request");
+    }
+
+    /** A 403 comes after the token was accepted. */
+    @Test
+    void E04_AC7_the_line_of_a_403_has_the_sub_and_no_line_has_the_name() throws Exception {
+        loggedInAs("sub-of-alba", "Alba Marsh");
+
+        answer(null, 403);
+
+        assertThat(onlyLine()).containsEntry("agentId", "sub-of-alba").doesNotContainValue("Alba Marsh");
+    }
+
+    /** A 401: the filter accepted no token, so it left none. */
+    @Test
+    void E04_AC7_the_line_of_a_request_without_an_accepted_token_has_no_agent() throws Exception {
+        answer(null, 403);
+        assertThat(onlyLine()).containsEntry("agentId", "agent-7");
+        appender.list.clear();
+        request.removeAttribute(RequestAttributeSecurityContextRepository.DEFAULT_REQUEST_ATTR_NAME);
+
+        answer(null, 401);
+
+        assertThat(onlyLine()).containsEntry("status", 401).doesNotContainKey("agentId");
     }
 }

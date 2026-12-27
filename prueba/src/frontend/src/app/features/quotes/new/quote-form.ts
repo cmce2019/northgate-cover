@@ -15,6 +15,7 @@ import { RouterLink } from '@angular/router';
 import type { ApiError } from '../../../core/errors/api-error';
 import { applyFieldErrors } from '../../../core/errors/field-errors';
 import type { ReferenceData } from '../../../core/reference-data/reference-data';
+import { AmountField } from '../../../shared/amount-field';
 import { groupThousands } from '../../../shared/amount.pipe';
 import type { QuoteInput } from '../quotes-api';
 

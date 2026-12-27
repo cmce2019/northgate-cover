@@ -232,6 +232,29 @@ function decoded(part: string): unknown {
   return JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
 }
 
+/*
+ * A token of the login server is valid for 5 minutes. One that is older than 200 s is not used for a new test or request, so that it does
+ * not end in the middle.
+ */
+const TOKEN_IS_NEW_MS = 200_000;
+const newTokens = new Map<string, {token: Promise<Tokens>; until: number}>();
+
+/** The header of a request to the API of this copy, as this agent. The tests of one process share the token. */
+export async function authorization(url: string, agent: Agent = 'agent-a'): Promise<{Authorization: string}> {
+  const key = `${url} ${agent}`;
+  let found = newTokens.get(key);
+  if (found === undefined || performance.now() > found.until) {
+    found = {token: passwordsOf(url).then((passwords) => login(url, agent, passwords[agent])), until: performance.now() + TOKEN_IS_NEW_MS};
+    newTokens.set(key, found);
+    // Another try gets another login.
+    found.token.catch(() => newTokens.delete(key));
+  }
+  return {Authorization: `Bearer ${(await found.token).access}`};
+}
+
+/** After each start that can replace Keycloak. A new one has new keys, so the API refuses the tokens of the one before. */
+export const forgetTokens = (): void => newTokens.clear();
+
 /** A new login for a browser, without typing: a page of this copy then opens without asking for anything. */
 export async function sessionOf(url: string, agent: Agent = 'agent-a'): Promise<Session> {
   const page = new LoginPage(url);
@@ -288,13 +311,21 @@ export async function takeTurn(): Promise<void> {
 }
 
 /**
- * For every test that opens a page of the application: Alba Marsh is logged in, once for each process of Playwright. A test that
+ * For every test that opens a page of the application or sends requests to its API with `request`: Alba Marsh is logged in, once for each
+ * process of Playwright. A test that
  * renews, logs out or ends a session has its own with `testWithOwnSession`, or the ones after it would lose theirs.
  * Without a trace, which would have the cookies and the tokens of each request.
  */
 export const test = base.extend<object, {sharedSession: Session}>({
   sharedSession: [async ({}, use) => use(await sessionOf(process.env['BASE_URL']!)), {scope: 'worker'}],
   storageState: ({sharedSession}, use) => use(sharedSession),
+  // The option `extraHTTPHeaders` would also give the token to every request of the page.
+  request: async ({playwright}, use) => {
+    const baseURL = process.env['BASE_URL']!;
+    const request = await playwright.request.newContext({baseURL, extraHTTPHeaders: await authorization(baseURL)});
+    await use(request);
+    await request.dispose();
+  },
   page: async ({page}, use) => {
     const [goto, reload] = [page.goto.bind(page), page.reload.bind(page)];
     page.goto = async (...options) => takeTurn().then(() => goto(...options));

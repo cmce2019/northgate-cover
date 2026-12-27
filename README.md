@@ -4,7 +4,7 @@
 
 - Northgate Cover: agents quote, issue, endorse and cancel small business policies. Java and Spring Boot, Angular, PostgreSQL.
 - Start it with `./run.sh`, which needs only Docker. Check it with `./verify.sh`. See [How to run the tests](#how-to-run-the-tests).
-- Not finished: agents log in, but the API does not check the login yet, so nobody proves the author of a change. See [Observations](#observations).
+- Agents log in, and each change keeps the agent who made it. The known limits are in [Observations](#observations).
 
 This repository is your submission. Fill in this README, the questionnaire answers, and the technical exercise, then send us the repository URL.
 
@@ -66,13 +66,13 @@ The full text is [`spec.md`](prueba/especificacion/spec.md). The design is [`hld
 - A quote whose start date passed cannot be issued (A7). A review is final and does not extend the quote (A24, A25).
 - A cancellation before a scheduled endorsement first reverses it (A9). A cancellation is final (A10).
 - A changed rate applies to new quotes and to later endorsements (A22).
-- Until E04 the API does not use the login: the author of a change is a name configured in the API (A19).
+- Quotes and changes from before the login keep the configured agent, `Agent A`. Any agent who logs in can review such a quote (A28).
 
 ### The pages
 
 The data in the pictures is invented.
 
-![A quote of a restaurant for 600,000 euros, approved by Agent B, with the button to issue the policy](docs/screenshots/quote.png)
+![A quote of a restaurant for 600,000 euros, approved by Bruno Field, with the button to issue the policy](docs/screenshots/quote.png)
 
 ![A policy with its premium in force, a scheduled version, its premium movements and the forms to endorse and cancel](docs/screenshots/policy.png)
 
@@ -91,7 +91,7 @@ These are the decisions that the repository records. Each [ADR](prueba/especific
 | `If-Match` to endorse and cancel, `Idempotency-Key` to issue, endorse and cancel | Two agents cannot overwrite each other's change of a policy, and a retry of one of these three adds nothing. Creating a quote has no such key |
 | Every business rule and amount in the Java domain | The page only shows what the API decides. The search by status repeats the rule of the status in its query, and a test checks that both agree |
 | The backend uses a database user with few permissions | It cannot change a premium movement, or delete anything. See [Observations](#observations) |
-| OAuth 2.0 with Keycloak (ADR-003), after R01 to R07. Agents log in, but the API does not check it until E04 | The history needs a reliable author, and the client put login out of scope |
+| OAuth 2.0 with Keycloak (ADR-003), after R01 to R07 | The history needs a reliable author, and the client put login out of scope |
 
 *To complete by the person who delivers:* which of these decisions you took yourself. The history does not say it for each one.
 
@@ -164,22 +164,12 @@ No configuration is needed. `run.sh` creates the passwords of the database and o
 
 ### Review a quote as another agent
 
-An agent cannot review a quote that they created. Until E04 the API does not use the login but a configured agent, so you change that agent with a restart. The data and your login are kept.
+An agent cannot review a quote that they created. There are two demo agents: `agent-a` is Alba Marsh and `agent-b` is Bruno Field. `./run.sh agents` shows their passwords.
 
-1. Start with `./run.sh`. Create a quote for a Restaurant with an insured value of `600000.00`. It waits for review.
+1. Log in as `agent-a`. Create a quote for a Restaurant with an insured value of `600000.00`. It waits for review.
 2. Write a comment and select `Approve`. The page says `Another agent must review a quote that you created.`
-3. Start again as another agent. The header still has the name of your login.
-
-   ```sh
-   NORTHGATE_AGENT_ID=agent-b NORTHGATE_AGENT_NAME="Agent B" ./run.sh
-   ```
-
-4. Open the quote again (menu `Quotes`), write a comment and select `Approve`. The quote is `Ready`, reviewed by `Agent B`, and you can issue the policy.
-5. Go back to the first agent, with the same data:
-
-   ```sh
-   ./run.sh
-   ```
+3. Select `Log out` and log in as `agent-b`. The header then says `Working as Bruno Field`.
+4. Open the quote again (menu `Quotes`), write a comment and select `Approve`. The quote is `Ready`, and you can issue the policy.
 
 ### Search and logs
 
@@ -195,7 +185,7 @@ docker ps --quiet --filter "label=com.docker.compose.project.working_dir=$(pwd -
   grep '"event":"transaction"' || echo "No line to show: start the application and save a change, then run this again"
 ```
 
-A restart that replaces the containers, such as a change of agent, starts new logs.
+A restart that replaces the containers, such as one with a changed setting, starts new logs.
 
 ### Stop or delete
 
@@ -258,7 +248,7 @@ Known limits of your solution, what you would do with more time, and anything el
 ### Known limits
 
 - An endorsement can raise a policy above the review thresholds without a review, because R07 covers only quotes.
-- The author of a change is not verified until E04: it is the name configured in the API. In a normal run nobody can approve a quote that needs review without the restart above.
+- After a logout, an access token that somebody copied works up to 6 minutes more: it lasts 5 minutes, and the API allows 1 minute because clocks can differ.
 - All users behind one internet address share the limit of 50 requests per second, with short bursts allowed.
 - Search ignores case but not accents.
 - The backend connects to PostgreSQL as `northgate_app`. It owns no table, deletes nothing and cannot change a premium movement. The owner of the database still could.

@@ -28,7 +28,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tell who is working, for the header of the page (S22) */
+        /**
+         * Tell who is working, for the header of the page (S22)
+         * @description The agent of the access token, never the configured one.
+         */
         get: operations["getCurrentAgent"];
         put?: never;
         post?: never;
@@ -560,6 +563,27 @@ export interface components {
         };
     };
     responses: {
+        /** @description No valid access token: `UNAUTHENTICATED`. It does not say why */
+        Unauthenticated: {
+            headers: {
+                "X-Correlation-Id": components["headers"]["CorrelationId"];
+                "WWW-Authenticate"?: "Bearer";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The token is valid and lacks the role `agent`: `FORBIDDEN` */
+        Forbidden: {
+            headers: {
+                "X-Correlation-Id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description Error. See `code` */
         Problem: {
             headers: {
@@ -660,7 +684,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The configured agent */
+            /** @description The agent of the token */
             200: {
                 headers: {
                     "X-Correlation-Id": components["headers"]["CorrelationId"];
@@ -670,13 +694,15 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "id": "agent-a",
-                     *       "name": "Agent A"
+                     *       "id": "5f0c6a52-0d1e-4c57-9a37-6d1c1b0a0001",
+                     *       "name": "Alba Marsh"
                      *     }
                      */
                     "application/json": components["schemas"]["Agent"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
@@ -700,6 +726,8 @@ export interface operations {
                     "application/json": components["schemas"]["ReferenceData"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
@@ -729,6 +757,8 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
@@ -765,6 +795,8 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
@@ -790,6 +822,8 @@ export interface operations {
                     "application/json": components["schemas"]["Quote"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
@@ -820,6 +854,8 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
@@ -854,6 +890,8 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
@@ -887,6 +925,8 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
@@ -915,6 +955,8 @@ export interface operations {
                     "application/json": components["schemas"]["Policy"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
@@ -941,6 +983,8 @@ export interface operations {
         responses: {
             200: components["responses"]["ChangedPolicy"];
             400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             412: components["responses"]["Problem"];
@@ -978,6 +1022,8 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             412: components["responses"]["Problem"];
@@ -1008,6 +1054,8 @@ export interface operations {
         responses: {
             200: components["responses"]["ChangedPolicy"];
             400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             412: components["responses"]["Problem"];
@@ -1045,6 +1093,8 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             412: components["responses"]["Problem"];

@@ -26,12 +26,12 @@ import {
   throwError,
   timeout,
 } from 'rxjs';
-import { toApiError, type ApiError } from '../../../core/errors/api-error';
-import { ErrorAlert } from '../../../core/errors/error-alert';
-import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../../core/loading/loaded';
-import { ReferenceDataService, type ReferenceData } from '../../../core/reference-data/reference-data';
-import { bringIntoSight } from '../../../shared/in-sight';
-import { StatusLabel } from '../../../shared/status-label';
+import { toApiError, type ApiError } from '../../core/errors/api-error';
+import { ErrorAlert } from '../../core/errors/error-alert';
+import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
+import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
+import { bringIntoSight } from '../../shared/in-sight';
+import { StatusLabel } from '../../shared/status-label';
 import { IssuePanel } from './issue-panel';
 import { QuoteDetails } from './quote-details';
 import { QuoteReview } from './quote-review';

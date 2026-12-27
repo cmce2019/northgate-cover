@@ -3,6 +3,7 @@ package com.northgate.acceptance.errors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.northgate.acceptance.Postgres;
+import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import java.io.IOException;
 import java.net.URI;
@@ -350,7 +351,7 @@ class ErrorFormatAcceptanceTest {
     }
 
     private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+        return Tokens.asAgentA(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)));
     }
 
     private static HttpResponse<String> send(HttpRequest.Builder request) {

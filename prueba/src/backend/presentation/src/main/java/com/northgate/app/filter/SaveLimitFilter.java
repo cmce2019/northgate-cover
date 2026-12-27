@@ -9,7 +9,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
@@ -20,8 +19,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * connections that reads need. A save uses one connection at a time.
  */
 @Component
-// Right after CorrelationFilter, which answers the rejection.
-@Order(Ordered.HIGHEST_PRECEDENCE + 1)
+// After the security filter, which is at -100: a request without a valid token never takes a place (S13).
+// CorrelationFilter, before both, answers the rejection.
+@Order(0)
 class SaveLimitFilter extends OncePerRequestFilter {
 
     private static final String API = "/api/v1/";
