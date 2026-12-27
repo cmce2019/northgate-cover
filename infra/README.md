@@ -42,14 +42,16 @@ In `container-apps/`, the `<8>` characters are new in every creation. Azure adds
 ## What a person needs
 
 - Terraform 1.17.3, the Azure CLI, and Docker with buildx, which looks at the image.
-- In Entra ID, two applications. Register both in the Microsoft Entra admin center, under "App registrations".
-  - `northgate-api`, "Expose an API": set the Application ID URI to `api://<ID of northgate-api>`. "Add" proposes exactly that. No `/` at the end. Then add the scope `access`.
-  - `northgate-api`, "Manifest": inside `api`, set `requestedAccessTokenVersion` to `2`. With `null` or `1` the API answers `401` to every request.
-  - `northgate-api`, "App roles": the role `agent`, only for `Users/Groups`.
-  - `northgate-web`, "Authentication": the redirect `http://localhost:8080/` of the type **SPA** ("Single-page application").
-  - `northgate-web`, "API permissions": add the scope `access` of `northgate-api`.
-  - Give the people who use the page the role `agent`: "Enterprise applications", `northgate-api`, "Users and groups".
-  - "Overview" of each application has its ID ("Application (client) ID") and the tenant ID ("Directory (tenant) ID").
+- In Entra ID, two applications. Do these steps in the Microsoft Entra admin center. Each way starts at "Entra ID". The names of the menus were checked on 2026-12-27 in Microsoft's documentation, not in the portal.
+  1. "App registrations", "New registration", "Single tenant only": once for `northgate-api`, once for `northgate-web`.
+  2. `northgate-api`, "Expose an API": set the Application ID URI to `api://<ID of northgate-api>`. "Add" proposes exactly that. No `/` at the end.
+  3. The same page, "Add a scope": `access`. Set "Who can consent" to "Admins and users", or only an administrator can agree.
+  4. `northgate-api`, "Manifest": inside `api`, set `requestedAccessTokenVersion` to `2`. With `null` or `1` the API answers `401` to every request.
+  5. `northgate-api`, "App roles", "Create app role": "Allowed member types" `Users/Groups`, `agent` in "Value" and not only in "Display name", then "Apply".
+  6. `northgate-web`, "Authentication", tab "Redirect URI configuration", "Add Redirect URI", "Single-page application" (the type **SPA**): `http://localhost:8080/`, then "Configure".
+  7. `northgate-web`, "API permissions", "Add a permission", "My APIs", `northgate-api`, "Delegated permissions", `access`, "Add permissions". If `northgate-api` is not in the list, make yourself owner of both applications ("Owners").
+  8. "Enterprise apps", "All applications", `northgate-api`, "Users and groups", "Add user/group": the person, then the role `agent`, then "Assign". Do this for each person who uses the page.
+  9. The IDs: "Overview" of each application has its "Application (client) ID". The tenant ID is in "Entra ID", "Overview", "Properties", "Tenant ID".
 - The role `Owner` on the subscription, or `Contributor` with `User Access Administrator`: it creates role assignments.
 - A login on the subscription of `subscription_id`:
 
@@ -137,7 +139,7 @@ The commands start at the root of the repository. A second person does all of th
    |---|---|
    | `subscription_id` | `az account show --query id --output tsv` |
    | `image` | Step 3 |
-   | `login_issuer`, `login_audience` | The tenant ID and the ID of `northgate-api`, from "Overview" (see "What a person needs"). No `/` at the end of `login_issuer`. No `api://` in `login_audience` |
+   | `login_issuer`, `login_audience` | The tenant ID and the ID of `northgate-api`, see step 9 in "What a person needs". No `/` at the end of `login_issuer`. No `api://` in `login_audience` |
    | `monthly_budget`, `budget_email` | You choose them |
    | `allowed_addresses` | Your public IPv4 address. A web search for "what is my IP" shows it |
 
