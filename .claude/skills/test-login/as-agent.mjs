@@ -1,9 +1,12 @@
 /*
  * Logs in as a demo agent, as a browser does, and sends one request to the API with the token.
  *   node as-agent.mjs <address> <agent-a|agent-b|none> <method> <path> [JSON body] [Name:value of a header]...
- * It prints the status and the body of the answer. It never prints a password or a token.
+ *   node as-agent.mjs <address> <agent-a|agent-b> run <command> [argument]...
+ * The first prints the status and the body of the answer. The second runs a command that finds the token in its variable TOKEN.
+ * It never prints a password or a token.
  * The password comes from the environment: AGENT_PASSWORD.
  */
+import {spawnSync} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
 
 const [address, agent, method, path, body, ...headers] = process.argv.slice(2);
@@ -40,6 +43,12 @@ async function token() {
   })});
   must(tokens.ok, 'no tokens for the code', tokens.status);
   return (await tokens.json()).access_token;
+}
+
+if (method === 'run') {
+  const {AGENT_PASSWORD: _, ...env} = process.env;
+  const {status} = spawnSync(path, process.argv.slice(6), {stdio: 'inherit', env: {...env, TOKEN: await token()}});
+  process.exit(status ?? 1);
 }
 
 const sent = new Headers(headers.map((header) => [header.slice(0, header.indexOf(':')), header.slice(header.indexOf(':') + 1).trim()]));
