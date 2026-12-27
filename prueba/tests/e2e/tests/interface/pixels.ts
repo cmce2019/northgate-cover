@@ -3,16 +3,19 @@ import type {Page} from '@playwright/test';
 export type Area = {x: number; y: number; width: number; height: number};
 type Pixels = {width: number; height: number; data: number[]};
 
+/** What the page draws in this area, as a PNG. */
+export const picture = (page: Page, clip: Area): Promise<Buffer> => page.screenshot({clip, scale: 'css', caret: 'hide'});
+
 /**
  * What the page draws in this area, as red, green, blue and alpha. An empty page of its own reads the picture and gives the numbers
  * back as one text: Playwright handles a list one number at a time, which took seconds for the millions of numbers of a large area.
  */
 export async function pixels(page: Page, clip: Area): Promise<Pixels> {
-  const picture = await page.screenshot({clip, scale: 'css', caret: 'hide'});
+  const source = (await picture(page, clip)).toString('base64');
   const reader = await page.context().newPage();
   try {
-    const {width, height, bytes} = await reader.evaluate(async (source) => {
-      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(source), (letter) => letter.charCodeAt(0))]));
+    const {width, height, bytes} = await reader.evaluate(async (png) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (letter) => letter.charCodeAt(0))]));
       const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
       context.drawImage(image, 0, 0);
       const packed = new FileReader();
@@ -22,7 +25,7 @@ export async function pixels(page: Page, clip: Area): Promise<Pixels> {
         packed.onerror = reject;
       });
       return {width: image.width, height: image.height, bytes: (packed.result as string).split(',')[1]};
-    }, picture.toString('base64'));
+    }, source);
     return {width, height, data: Array.from(Buffer.from(bytes, 'base64'))};
   } finally {
     await reader.close();
@@ -43,18 +46,29 @@ export function drawn({width, height, data}: Pixels): {width: number; height: nu
   return {width: length(columns), height: length(rows)};
 }
 
-/** How many pixels an eye can tell apart: at least 20 of 255 in one of the three colours. */
-export function different(one: Pixels, other: Pixels): number {
-  if (one.width !== other.width || one.height !== other.height) {
-    return Infinity;
-  }
-  let count = 0;
-  for (let index = 0; index < one.data.length; index += 4) {
-    if ([0, 1, 2].some((colour) => Math.abs(one.data[index + colour] - other.data[index + colour]) >= 20)) {
-      count++;
+/**
+ * How many pixels an eye can tell apart in two pictures: at least 20 of 255 in one of the three colours. The page counts them itself and gives
+ * back one number. With the millions of numbers of both pictures, a test reached its limit of 30 s on a busy machine.
+ */
+export function different(page: Page, one: Buffer, other: Buffer): Promise<number> {
+  return page.evaluate(async (pictures) => {
+    const [before, after] = await Promise.all(pictures.map(async (png) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (letter) => letter.charCodeAt(0))]));
+      const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, image.width, image.height);
+    }));
+    if (before.width !== after.width || before.height !== after.height) {
+      return Infinity;
     }
-  }
-  return count;
+    let count = 0;
+    for (let index = 0; index < before.data.length; index += 4) {
+      if ([0, 1, 2].some((colour) => Math.abs(before.data[index + colour] - after.data[index + colour]) >= 20)) {
+        count++;
+      }
+    }
+    return count;
+  }, [one.toString('base64'), other.toString('base64')]);
 }
 
 /** The colours that the page draws in this area, as `#rrggbb`, line by line. */

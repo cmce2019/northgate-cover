@@ -2,7 +2,7 @@ import {expect, type Locator, type Page} from '@playwright/test';
 import {test} from '../login/login';
 import {movementsTable, scrollBox, versionsTable} from '../policies/history';
 import {doubleText, openView, POLICY_WITH_HISTORY, settled, SIZES} from './pages';
-import {different, pixels} from './pixels';
+import {different, picture} from './pixels';
 
 // Playwright hides every scrollbar, also one that the page draws itself and that would be a good sign.
 test.use({launchOptions: {ignoreDefaultArgs: ['--hide-scrollbars']}});
@@ -32,7 +32,7 @@ async function look(box: Locator, place: 'start' | 'end') {
       x: Math.ceil(left) + side, y: from, width: Math.floor(right - left) - side + 8, height: Math.min(Math.ceil(bottom) + 8, innerHeight) - from,
     };
   }, {to: place, side: LEFT});
-  return pixels(box.page(), area);
+  return picture(box.page(), area);
 }
 
 /** The texts and columns move with the table and always look different, so only what is drawn around them can be the sign. */
@@ -64,7 +64,8 @@ async function hideEnd(table: Locator): Promise<void> {
 async function expectSign(box: Locator, name: string): Promise<void> {
   await hidePassingScrollbar(box);
   const start = await look(box, 'start');
-  expect.soft(different(start, await look(box, 'end')), `pixels of the ${name} that change at the end`).toBeGreaterThan(100);
+  const end = await look(box, 'end');
+  expect.soft(await different(box.page(), start, end), `pixels of the ${name} that change at the end`).toBeGreaterThan(100);
 }
 
 for (const size of SIZES) {
