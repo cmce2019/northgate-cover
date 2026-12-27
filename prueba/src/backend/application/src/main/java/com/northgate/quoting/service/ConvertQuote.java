@@ -5,7 +5,7 @@ import com.northgate.quoting.contract.QuoteConversion;
 import com.northgate.quoting.error.QuoteNotFound;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
-import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.repository.QuoteRepository;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -35,7 +35,7 @@ class ConvertQuote implements QuoteConversion {
         Quote quote = quotes.findForUpdate(new QuoteId(quoteId)).orElseThrow(QuoteNotFound::new);
         quote.convert(policyId, policyNumber, LocalDate.ofInstant(clock.instant(), zone));
         quotes.save(quote);
-        QuoteRequest request = quote.request();
+        QuoteTerms request = quote.request();
         return new ConvertedQuote(
                 quoteId,
                 request.businessName(),

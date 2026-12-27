@@ -3,7 +3,7 @@ package com.northgate.quoting.service;
 import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
-import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.model.QuotingRules;
 import com.northgate.quoting.port.CurrentAgent;
 import com.northgate.quoting.port.IdGenerator;
@@ -55,12 +55,12 @@ public class CreateQuote {
     }
 
     @Transactional
-    public QuoteDetails create(QuoteRequest request) {
+    public QuoteDetails create(QuoteTerms request) {
         var id = new QuoteId(ids.newId());
         return log.inTransaction(OperationLog.Operation.CREATE_QUOTE, id.value(), () -> createNew(id, request));
     }
 
-    private QuoteDetails createNew(QuoteId id, QuoteRequest request) {
+    private QuoteDetails createNew(QuoteId id, QuoteTerms request) {
         // PostgreSQL keeps microseconds: without this, the answers to create and to open would differ.
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         LocalDate today = LocalDate.ofInstant(now, zone);

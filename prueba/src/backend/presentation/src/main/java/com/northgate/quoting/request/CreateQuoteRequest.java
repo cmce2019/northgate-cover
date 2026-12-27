@@ -1,6 +1,6 @@
 package com.northgate.quoting.request;
 
-import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.validation.IsoDate;
 import com.northgate.quoting.validation.KnownBusinessType;
 import com.northgate.rating.contract.BusinessType;
@@ -27,8 +27,8 @@ public record CreateQuoteRequest(
     }
 
     /** Only after validation. */
-    public QuoteRequest toDomain() {
-        return new QuoteRequest(
+    public QuoteTerms toDomain() {
+        return new QuoteTerms(
                 businessName, BusinessType.valueOf(businessType), Money.of(insuredValue), LocalDate.parse(startDate));
     }
 }

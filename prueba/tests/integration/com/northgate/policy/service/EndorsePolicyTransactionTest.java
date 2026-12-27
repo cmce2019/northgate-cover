@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.northgate.app.NorthgateApplication;
 import com.northgate.policy.command.EndorsePolicyCommand;
 import com.northgate.quoting.service.CreateQuote;
-import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import com.northgate.support.LoggedInAgent;
@@ -66,7 +66,7 @@ class EndorsePolicyTransactionTest {
     @Test
     void R03_AC1_a_failure_while_saving_the_key_leaves_no_version_or_movement() {
         LocalDate today = LocalDate.now(zone);
-        var request = new QuoteRequest("Atomic Shop", BusinessType.OFFICE, Money.of("10000.00"), today);
+        var request = new QuoteTerms("Atomic Shop", BusinessType.OFFICE, Money.of("10000.00"), today);
         UUID quote = createQuote.create(request).quote().id().value();
         UUID policy = issuePolicy
                 .issue(UUID.randomUUID(), quote)

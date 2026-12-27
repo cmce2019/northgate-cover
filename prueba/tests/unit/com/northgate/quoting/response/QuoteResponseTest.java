@@ -7,7 +7,7 @@ import com.northgate.quoting.result.QuoteDetails;
 import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
-import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.model.QuoteStatus;
 import com.northgate.quoting.model.Review;
 import com.northgate.quoting.model.ReviewDecision;
@@ -47,7 +47,7 @@ class QuoteResponseTest {
         var now = Instant.parse("2026-12-23T09:15:30.123456Z");
         Quote quote = Quote.restore(
                 new QuoteId(UUID.randomUUID()),
-                new QuoteRequest("Bar", BusinessType.RESTAURANT, Money.of("600000"), LocalDate.parse("2027-02-01")),
+                new QuoteTerms("Bar", BusinessType.RESTAURANT, Money.of("600000"), LocalDate.parse("2027-02-01")),
                 new RatedPremium(Money.of("2244"), rating),
                 LocalDate.parse("2027-01-22"),
                 new Agent("agent-a", "Agent A"),

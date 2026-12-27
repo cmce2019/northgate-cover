@@ -14,7 +14,7 @@ import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.IssuedPolicy;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
-import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.model.QuoteStatus;
 import com.northgate.quoting.model.QuotingRules;
 import com.northgate.quoting.model.Review;
@@ -95,7 +95,7 @@ class QuoteUseCasesTest {
     private QuoteDetails create(String now) {
         var use = new CreateQuote(
                 log, quotes, agent, () -> ID, rating, RULES, new ReviewRule(List.of()), at(now), MADRID);
-        return use.create(new QuoteRequest(
+        return use.create(new QuoteTerms(
                 "Night Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.parse("2026-12-24")));
     }
 
@@ -196,7 +196,7 @@ class QuoteUseCasesTest {
     void R07_AC4_a_review_locks_the_quote_and_saves_it_with_the_agent_and_the_time() {
         var waiting = new ReviewRule(List.of(new HighValueCondition(Money.of("1.00"))));
         new CreateQuote(log, quotes, agent, () -> ID, rating, RULES, waiting, at("2026-12-23T09:00:00Z"), MADRID)
-                .create(new QuoteRequest(
+                .create(new QuoteTerms(
                         "Big Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.parse("2026-12-24")));
         CurrentAgent other = new CurrentAgent() {
             @Override
@@ -229,7 +229,7 @@ class QuoteUseCasesTest {
     void S15_AC1_creating_and_reviewing_report_the_quote() {
         var waiting = new ReviewRule(List.of(new HighValueCondition(Money.of("1.00"))));
         new CreateQuote(log, quotes, agent, () -> ID, rating, RULES, waiting, at("2026-12-23T09:00:00Z"), MADRID)
-                .create(new QuoteRequest(
+                .create(new QuoteTerms(
                         "Big Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.parse("2026-12-24")));
         var use = new ReviewQuote(log, quotes, agent, at("2026-12-23T10:00:00Z"), MADRID);
 

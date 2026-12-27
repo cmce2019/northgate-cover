@@ -22,7 +22,7 @@ import java.util.UUID;
 public final class Quote {
 
     private final QuoteId id;
-    private final QuoteRequest request;
+    private final QuoteTerms request;
     private final RatedPremium premium;
     private final LocalDate validUntil;
     private final Agent createdBy;
@@ -33,7 +33,7 @@ public final class Quote {
 
     private Quote(
             QuoteId id,
-            QuoteRequest request,
+            QuoteTerms request,
             RatedPremium premium,
             LocalDate validUntil,
             Agent createdBy,
@@ -53,7 +53,7 @@ public final class Quote {
      */
     public static Quote create(
             QuoteId id,
-            QuoteRequest request,
+            QuoteTerms request,
             Agent creator,
             Instant now,
             LocalDate today,
@@ -78,7 +78,7 @@ public final class Quote {
      */
     public static Quote restore(
             QuoteId id,
-            QuoteRequest request,
+            QuoteTerms request,
             RatedPremium premium,
             LocalDate validUntil,
             Agent createdBy,
@@ -171,7 +171,7 @@ public final class Quote {
         return id;
     }
 
-    public QuoteRequest request() {
+    public QuoteTerms request() {
         return request;
     }
 

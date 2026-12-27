@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.northgate.app.NorthgateApplication;
 import com.northgate.quoting.service.CreateQuote;
-import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import com.northgate.support.LoggedInAgent;
@@ -135,7 +135,7 @@ class StrictUuidTest {
     }
 
     private UUID quote() {
-        var request = new QuoteRequest("Strict Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.now(zone));
+        var request = new QuoteTerms("Strict Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.now(zone));
         return createQuote.create(request).quote().id().value();
     }
 

@@ -6,9 +6,9 @@ import java.time.LocalDate;
 import java.util.Objects;
 
 /** What the agent asks a quote for. */
-public record QuoteRequest(String businessName, BusinessType businessType, Money insuredValue, LocalDate startDate) {
+public record QuoteTerms(String businessName, BusinessType businessType, Money insuredValue, LocalDate startDate) {
 
-    public QuoteRequest {
+    public QuoteTerms {
         Objects.requireNonNull(businessName, "businessName");
         Objects.requireNonNull(businessType, "businessType");
         Objects.requireNonNull(insuredValue, "insuredValue");

@@ -35,7 +35,7 @@ class QuoteReviewTest {
         var reason = new ReviewReason(ReviewReasonCode.HIGH_RISK_BUSINESS, Money.of("500000.00"));
         return Quote.restore(
                 new QuoteId(UUID.randomUUID()),
-                new QuoteRequest("Bar P", BusinessType.RESTAURANT, Money.of("600000.00"), start),
+                new QuoteTerms("Bar P", BusinessType.RESTAURANT, Money.of("600000.00"), start),
                 new RatedPremium(Money.of("2244.00"), rating),
                 LAST_DAY,
                 CREATOR,

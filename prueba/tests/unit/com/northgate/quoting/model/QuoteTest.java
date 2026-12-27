@@ -50,7 +50,7 @@ class QuoteTest {
     private static final ReviewRule NO_REVIEW = new ReviewRule(List.of());
 
     private Quote create(LocalDate startDate) {
-        var request = new QuoteRequest("Example Bakery", BusinessType.RETAIL_SHOP, Money.of("300000.00"), startDate);
+        var request = new QuoteTerms("Example Bakery", BusinessType.RETAIL_SHOP, Money.of("300000.00"), startDate);
         return Quote.create(
                 new QuoteId(UUID.randomUUID()),
                 request,
@@ -77,7 +77,7 @@ class QuoteTest {
     @Test
     void R01_AC1_keeps_the_id_it_was_given() {
         var id = new QuoteId(UUID.randomUUID());
-        var request = new QuoteRequest("Example Bakery", BusinessType.OFFICE, Money.of("10000.00"), TODAY);
+        var request = new QuoteTerms("Example Bakery", BusinessType.OFFICE, Money.of("10000.00"), TODAY);
 
         Quote quote = Quote.create(id, request, new Agent("a", "Agent A"), NOW, TODAY, RULES, NO_REVIEW, rating);
 
@@ -91,7 +91,7 @@ class QuoteTest {
             asked.add(type + " " + value);
             return Optional.of(REASON);
         }));
-        var request = new QuoteRequest("Example Bakery", BusinessType.OFFICE, Money.of("300000.00"), TODAY);
+        var request = new QuoteTerms("Example Bakery", BusinessType.OFFICE, Money.of("300000.00"), TODAY);
 
         Quote quote = Quote.create(
                 new QuoteId(UUID.randomUUID()), request, new Agent("a", "Agent A"), NOW, TODAY, RULES, rule, rating);
@@ -104,7 +104,7 @@ class QuoteTest {
 
     @Test
     void R07_AC1_a_value_that_cannot_be_rated_keeps_its_error_and_is_not_reviewed() {
-        var request = new QuoteRequest("Example Bakery", BusinessType.OFFICE, Money.of("1.00"), TODAY);
+        var request = new QuoteTerms("Example Bakery", BusinessType.OFFICE, Money.of("1.00"), TODAY);
         var rule = new ReviewRule(List.of((type, value) -> {
             throw new AssertionError("asked before the rating");
         }));
@@ -151,7 +151,7 @@ class QuoteTest {
     @Test
     void R01_AC6_restores_a_stored_quote_without_checking_it_again() {
         var request =
-                new QuoteRequest("Old Shop", BusinessType.OFFICE, Money.of("1.00"), LocalDate.parse("2000-01-01"));
+                new QuoteTerms("Old Shop", BusinessType.OFFICE, Money.of("1.00"), LocalDate.parse("2000-01-01"));
 
         Quote quote = Quote.restore(
                 new QuoteId(UUID.randomUUID()),

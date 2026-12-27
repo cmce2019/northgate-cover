@@ -3,8 +3,8 @@ package com.northgate.quoting.response;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.Quote;
-import com.northgate.quoting.model.QuoteRequest;
 import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.model.ReviewDecision;
 import com.northgate.quoting.result.QuoteDetails;
 import com.northgate.rating.contract.BusinessType;
@@ -43,7 +43,7 @@ public record QuoteResponse(
 
     public static QuoteResponse of(QuoteDetails details) {
         Quote quote = details.quote();
-        QuoteRequest request = quote.request();
+        QuoteTerms request = quote.request();
         return new QuoteResponse(
                 quote.id().value(),
                 request.businessName(),

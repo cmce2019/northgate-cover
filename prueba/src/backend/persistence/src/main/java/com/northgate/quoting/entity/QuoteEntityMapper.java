@@ -4,7 +4,7 @@ import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.IssuedPolicy;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
-import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.model.Review;
 import com.northgate.quoting.model.ReviewDecision;
 import com.northgate.quoting.model.ReviewReason;
@@ -22,7 +22,7 @@ public final class QuoteEntityMapper {
     public static QuoteEntity toEntity(Quote quote) {
         var entity = new QuoteEntity();
         entity.id = quote.id().value();
-        QuoteRequest request = quote.request();
+        QuoteTerms request = quote.request();
         entity.businessName = request.businessName();
         entity.businessType = request.businessType();
         entity.insuredValue = request.insuredValue().amount();
@@ -72,7 +72,7 @@ public final class QuoteEntityMapper {
     }
 
     public static Quote toQuote(QuoteEntity entity, List<QuoteReviewReasonEntity> reasons) {
-        var request = new QuoteRequest(
+        var request = new QuoteTerms(
                 entity.businessName, entity.businessType, new Money(entity.insuredValue), entity.startDate);
         var applied = new AppliedRating(
                 entity.ratePerThousand,

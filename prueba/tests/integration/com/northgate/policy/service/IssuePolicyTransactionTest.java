@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.northgate.app.NorthgateApplication;
 import com.northgate.quoting.service.CreateQuote;
 import com.northgate.quoting.service.GetQuote;
-import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.model.QuoteStatus;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
@@ -62,7 +62,7 @@ class IssuePolicyTransactionTest {
 
     @Test
     void R02_AC4_a_failure_while_saving_the_key_leaves_the_quote_ready_and_no_policy() {
-        var request = new QuoteRequest("Atomic Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.now(zone));
+        var request = new QuoteTerms("Atomic Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.now(zone));
         UUID quote = createQuote.create(request).quote().id().value();
         database.sql("alter table idempotency_record add constraint no_key check (false)")
                 .update();

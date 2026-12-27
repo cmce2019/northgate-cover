@@ -10,7 +10,7 @@ import com.northgate.quoting.result.QuoteSummary;
 import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
-import com.northgate.quoting.model.QuoteRequest;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.model.QuoteStatus;
 import com.northgate.quoting.model.Review;
 import com.northgate.quoting.model.ReviewDecision;
@@ -77,7 +77,7 @@ class QuotePersistenceTest {
                 new BigDecimal("4.50"), Money.of("500000.00"), new BigDecimal("1.10"), Money.of("150.00"), true, false);
         return Quote.restore(
                 new QuoteId(UUID.randomUUID()),
-                new QuoteRequest("Stored Workshop", BusinessType.WORKSHOP, Money.of("1500000.00"), TODAY),
+                new QuoteTerms("Stored Workshop", BusinessType.WORKSHOP, Money.of("1500000.00"), TODAY),
                 new RatedPremium(Money.of("7425.00"), rating),
                 TODAY.plusDays(30),
                 new Agent("agent-a", "Agent A"),
