@@ -264,7 +264,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S20-S26, S28 |
-| 2 Should | OAuth 2.0 (E18, E19, E04), folders without the layer twice and one project for the Java tests, the version of the API in one place, errors and amounts that are easy to read, security headers, one pattern for the folders of the page, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure, and the backend there | E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S37, S36, S40, S29, S39, S31, S09, S41, S42, S43, S46, S45. Beside them E25, E05, E08, E13, E14, E06, E09, E28, E20, E10, E22, E23. E30, the registry of the base images, as soon as possible, and E31 after E08. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10, and S46, its findings of style, after S44 and E14. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
+| 2 Should | OAuth 2.0 (E18, E19, E04), folders without the layer twice and one project for the Java tests, the version of the API in one place, errors and amounts that are easy to read, security headers, one pattern for the folders of the page, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure, and the backend there | E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S37, S36, S40, S29, S39, S31, S09, S41, S42, S43, S46, S45. Beside them E25, E05, E08, E13, E14, E06, E09, E28, E20, E10, E22, E23. E30, the registry of the base images, as soon as possible, and E31 after E08. E33, a slow Keycloak, before every story that has not started. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10, and S46, its findings of style, after S44 and E14. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
 | 3 Could | Clearer code, two agents on one policy, sorted lists, quote numbers and search, names that look empty, undoing a scheduled endorsement, repeated code, scanning and metrics, load test, approval of large changes, the label of development | S38, S11, S19, S32, S17, S12, S27, E07, S10, S30, E26 |
 | 4 Last | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended` | E11, E24, S33, S34, S35. Only after everything else, and the first to leave out |
 
@@ -281,6 +281,8 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 
 **E30 now, E31 after E08,** since 2026-12-27. A run on GitHub failed because `public.ecr.aws` refused an image. E30 changes the registry in two Dockerfiles. Its first complete check then failed on Ubuntu because builds of Terraform changed the network of the browser, so it also takes the network from those builds. It shares no file with E08, so neither waits for the other. S44 changes `infra/Dockerfile` too, and comes later. E31 makes a refusal end a run at once. It changes `verify.sh`, as E08 and E28 do.
 
+**E33 now, before every story that has not started,** since 2026-12-27. While a healthy but slow Keycloak gives its keys, the API answers `503` to all but one of the requests that wait. Until E33 is on `main`, any complete check can fail for that in `errors/own-copy.spec.ts:142`. It is small, needs no cluster and shares no file with an open story. Merge it before the next complete check starts.
+
 **What is on `main` on 2026-12-27, 07:40:** E04, E05, S37, S39, S36, E29, S40, S31, E30, S41. S09 passed its review and is merged after E08. The complete checks of E06 and E08 run.
 
 **What runs beside what,** decided on 2026-12-27. At most three complete checks run at the same time, of them one with a cluster on each of the two Docker machines of the Mac. Who is ready goes first, in this order:
@@ -290,6 +292,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E08, then S09 | | |
 | E06 | | E09, E21: `deploy/` |
 | S42 | On `main` since 2026-12-27 | |
+| E33 | At once. The second computer can check it | Nobody |
 | E31 | E08 | E28: `verify.sh` |
 | E13 | E08 and S44, and the yes of the person who delivers to the change of the login | S44: `infra/README.md`, `infra/aks/README.md`. S45: `core/login/`. E27: `README.md` |
 | E14 | E08, only while E09 is open | E28, E22: `verify.yaml`. S43: `prueba/tests/pom.xml` |
@@ -351,7 +354,7 @@ false (`stories/S08.md`).
 | Version | Content | Stories |
 |---|---|---|
 | `v1.0` | The complete application with Compose | Level 1 |
-| `v2.0` | Login, CI, published images | E18, E19, E04, E29, E30, E31, E25, E05, E08, E14 |
+| `v2.0` | Login, CI, published images | E18, E19, E04, E29, E30, E31, E33, E25, E05, E08, E14 |
 | `v3.0` | Local development and production environments with Argo CD, production only from the branch `release` | E06, E09, E28, E21, E22, E23, E27 |
 | `v4.0` | The backend runs on Azure Container Apps, created with Terraform | E20, E13 |
 | `v5.0` | Terraform creates AKS | E10 |
