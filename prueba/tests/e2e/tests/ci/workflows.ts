@@ -141,7 +141,8 @@ function runsForTag(trigger: Trigger, tag: string): boolean {
 
 /** The value of an expression for one push. An expression with something that is not here fails the test, and its message names it. */
 export function evaluate(text: string, github: Run, contexts: Record<string, unknown> = {}): string {
-  return text.replace(/\$\{\{(.*?)\}\}/gs, (_, expression: string) => String(valueOf(expression.trim(), {...contexts, github})));
+  // A text inside an expression can have the signs of its end.
+  return text.replace(/\$\{\{((?:'[^']*'|.)*?)\}\}/gs, (_, expression: string) => valueOf(expression.trim(), {...contexts, github}));
 }
 
 export type Run = Record<string, unknown>;

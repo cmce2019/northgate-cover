@@ -8,20 +8,50 @@ type Contexts = Record<string, unknown>;
 const PARTS = /\s*('(?:[^']|'')*'|[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*|\d\w*|&&|\|\||==|!=|\.\*|[^\s])/y;
 const NAME = /^[A-Za-z_]/;
 
-const FUNCTIONS: Record<string, (...values: string[]) => unknown> = {
-  format: (pattern, ...values) => pattern.replaceAll(/\{(\d+)\}/g, (_, index) => String(values[index])),
-  startsWith: (value, start) => value.startsWith(start),
+/** GitHub ignores capitals. Where they decide the answer, the tests cannot judge. */
+const same = (one: string, other: string): boolean => one.toLowerCase() === other.toLowerCase();
+
+/** `undefined` is a call that the tests cannot judge. */
+const FUNCTIONS: Record<string, (...values: string[]) => string | boolean | undefined> = {
+  format(pattern, ...values) {
+    const INDEX = /\{(\d+)\}/g;
+    // What is left may have no brace and no index without a value: GitHub refuses them, or reads two braces as one.
+    const right = pattern.split(/\{\d+\}/).every((part) => !/[{}]/.test(part))
+      && Array.from(pattern.matchAll(INDEX)).every(([, index]) => Number(index) < values.length);
+    return right && values.length > 0 ? pattern.replaceAll(INDEX, (_, index) => values[index]) : undefined;
+  },
+  startsWith(value, start, ...more) {
+    if (start === undefined || more.length > 0) {
+      return undefined;
+    }
+    const found = value.startsWith(start);
+    return !found && same(value.slice(0, start.length), start) ? undefined : found;
+  },
 };
+
+/** GitHub always gives each first name of these, so one that the test does not give is not empty there. */
+const COMPLETE = ['github', 'runner'];
+
+const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
 
 function partsOf(expression: string): string[] {
   return Array.from(expression.matchAll(new RegExp(PARTS, 'gy')), ([, part]) => part);
 }
 
 /** The value of one expression, without its `${{ }}`. `contexts` has every name that it may start with, for example `github`. */
-export function valueOf(expression: string, contexts: Contexts): unknown {
+export function valueOf(expression: string, contexts: Contexts): string {
   const parts = partsOf(expression);
   const unknown = (what: string): Error => new Error(`the tests cannot judge ${what} in the expression: ${expression}`);
   const next = (): string => parts.shift() ?? 'its end';
+  /** The names of the objects and lists that were read, for the message. */
+  const names = new Map<object, string>();
+  /** What is missing is empty. */
+  const textOf = (value: unknown): string => {
+    if (isObject(value)) {
+      throw unknown(`${names.get(value)} as a text`);
+    }
+    return String(value ?? '');
+  };
   const take = (part: string): void => {
     const found = next();
     if (found !== part) {
@@ -34,8 +64,20 @@ export function valueOf(expression: string, contexts: Contexts): unknown {
     if (!Object.hasOwn(contexts, context)) {
       throw unknown(name);
     }
-    return properties.reduce<unknown>((value, property) =>
-      (typeof value === 'object' && value !== null && Object.hasOwn(value, property) ? (value as Contexts)[property] : ''), contexts[context]) ?? '';
+    const found = properties.reduce<unknown>((value, property, index) => {
+      const keys = isObject(value) ? Object.keys(value) : [];
+      if (keys.includes(property) && !Array.isArray(value)) {
+        return (value as Contexts)[property];
+      }
+      if (Array.isArray(value) || keys.some((key) => same(key, property)) || (index === 0 && COMPLETE.includes(context))) {
+        throw unknown(name);
+      }
+      return undefined;
+    }, contexts[context]) ?? undefined;
+    if (isObject(found)) {
+      names.set(found, name);
+    }
+    return found;
   };
 
   const call = (name: string): unknown => {
@@ -49,7 +91,11 @@ export function valueOf(expression: string, contexts: Contexts): unknown {
       values.push(either());
     }
     take(')');
-    return FUNCTIONS[name](...values.map(String));
+    const value = FUNCTIONS[name](...values.map(textOf));
+    if (value === undefined) {
+      throw unknown(`${name} with these values`);
+    }
+    return value;
   };
 
   const single = (): unknown => {
@@ -79,11 +125,13 @@ export function valueOf(expression: string, contexts: Contexts): unknown {
     while (parts[0] === '==' || parts[0] === '!=') {
       const sign = next();
       const other = single();
-      const capitals = typeof value === 'string' && typeof other === 'string' && value !== other && value.toLowerCase() === other.toLowerCase();
-      if (typeof value !== typeof other || typeof value === 'object' || capitals) {
-        throw unknown(`${sign} of ${JSON.stringify(value)} and ${JSON.stringify(other)}`);
+      // A missing name is equal to '' and to another missing one. For GitHub it is equal to '0' too, so nothing else can be judged.
+      const empty = (value ?? '') === '' && (other ?? '') === '';
+      const capitals = typeof value === 'string' && typeof other === 'string' && value !== other && same(value, other);
+      if (!empty && (typeof value !== typeof other || isObject(value) || capitals)) {
+        throw unknown(sign);
       }
-      value = (value === other) === (sign === '==');
+      value = (empty || value === other) === (sign === '==');
     }
     return value;
   };
@@ -104,5 +152,5 @@ export function valueOf(expression: string, contexts: Contexts): unknown {
   if (parts.length > 0) {
     throw unknown(parts[0]);
   }
-  return value;
+  return textOf(value);
 }
