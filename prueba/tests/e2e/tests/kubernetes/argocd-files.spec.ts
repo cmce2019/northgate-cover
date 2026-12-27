@@ -50,22 +50,29 @@ test('E09_AC7 every image of the example in overlays/prod has a tag and a digest
 
 test('E09_AC2 E09_AC4 each version runs its migrations after the database and the configuration, then changes the API, and then the rest', async () => {
   const objects = await production();
-  const wave = (object: KubeObject): number => Number(annotation(object, 'sync-wave') ?? 0);
   const [job, ...others] = ofKind(objects, 'Job');
   expect(others).toEqual([]);
   // A normal Job cannot change its image: the second version would fail.
   expect(annotation(job, 'hook')).toBe('Sync');
   expect(annotation(job, 'hook-delete-policy')).toBe('BeforeHookCreation');
-  const before = objects.filter((object) => ['StatefulSet', 'ConfigMap', 'NetworkPolicy', 'Namespace'].includes(object.kind)
-    || (object.kind === 'Service' && object.metadata.name === 'db'));
-  expect(before.length).toBeGreaterThan(4);
-  expect(before.filter((object) => wave(object) >= wave(job)).map(({kind, metadata}) => `${kind} ${metadata.name}`), 'not before the migrations').toEqual([]);
-  const [api] = ofKind(objects, 'Deployment').filter(({metadata}) => metadata.name === 'api');
-  expect(wave(api), 'the API after the migrations').toBeGreaterThan(wave(job));
-  // Argo CD waits until the API is ready, so one that never is changes nothing of these.
-  const after = ofKind(objects, 'Deployment', 'Gateway', 'HTTPRoute').filter((object) => object !== api);
-  expect(after).toHaveLength(6);
-  expect(after.filter((object) => wave(object) <= wave(api)).map(({kind, metadata}) => `${kind} ${metadata.name}`), 'not after the API').toEqual([]);
+  // Argo CD goes on to a wave when the one before is ready. So an API that never is changes nothing of the last one.
+  const waves = {
+    0: [
+      'Namespace/northgate', 'ConfigMap/web', 'Service/db', 'StatefulSet/db',
+      ...['deny-all', 'dns', 'gateway', 'db', 'migrations', 'api', 'keycloak', 'web'].map((name) => `NetworkPolicy/${name}`),
+    ],
+    1: ['Job/migrations'],
+    2: ['Deployment/api', 'Service/api'],
+    3: [
+      'Deployment/keycloak', 'Service/keycloak', 'Deployment/web', 'Service/web', 'Gateway/northgate', 'HTTPRoute/api', 'HTTPRoute/login', 'HTTPRoute/web',
+      'SnippetsFilter/api', 'SnippetsFilter/keycloak', 'SnippetsFilter/web', 'SnippetsPolicy/northgate',
+    ],
+  };
+  // Every object, so a new one has to come here too. Kustomize ends the name of a ConfigMap with a hash.
+  const nameOf = ({kind, metadata: {name}}: KubeObject) => `${kind}/${kind === 'ConfigMap' ? name.replace(/-[0-9a-z]{10}$/, '') : name}`;
+  expect(objects.map(nameOf).sort(), 'each object once').toEqual(Object.values(waves).flat().sort());
+  expect(Object.fromEntries(objects.map((object) => [nameOf(object), Number(annotation(object, 'sync-wave') ?? 0)])))
+    .toEqual(Object.fromEntries(Object.entries(waves).flatMap(([wave, names]) => names.map((name) => [name, Number(wave)]))));
 });
 
 test('E09_AC3 only the migrations accept a database that has more of them than the version', async () => {
