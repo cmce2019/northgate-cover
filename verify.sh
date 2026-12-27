@@ -127,6 +127,8 @@ keep_images() {
 reset_out_of_reach() (
   trap '' INT TERM PIPE
   {
+    # Here and not before the call: it goes through cat, so it cannot end the script before the removal when nobody reads.
+    echo 'Removing the copy of the application. If Docker does not answer, Ctrl-\ ends this, and the next ./verify.sh removes what is left.'
     set -m
     copy reset </dev/null 2>&1 &
     wait $!
