@@ -74,6 +74,10 @@ export const fieldMessages: Record<FieldCode, string> = {
   OUT_OF_RANGE: 'This value is outside the allowed range.',
 };
 
+/** An amount says how to write it: "the right format" helps nobody with too many digits. */
+export const amountFormatMessage =
+  'Write at most 9 digits before the point and 2 after it. For example 600,000.00.';
+
 export function messageFor(error: ApiError): string {
   // hasOwn: a code such as "constructor" must not find what every object inherits.
   return error.code !== null && Object.hasOwn(messages, error.code)
