@@ -30,6 +30,7 @@ With ten rows every query is fast. The database is the first thing that gets ful
 | Lists and quotes are slow, and opening a policy too | One slow query uses the whole database. Look at the plans of the lists |
 | `503` with `HikariPool-1 - Connection is not available` | The connections are taken by slow queries. More connections do not help while the CPU of the database is full |
 | `412` when many change one policy | Correct: only one change of a version can win |
+| `401` | The login of the test did not work, or the token ended. The numbers say nothing |
 | Any `500`, or a number that is not 0 below `stored data` | A fault in the code. Stop and report it |
 
 A `503` in the overload is the protection of S13, not a fault. Report the numbers before and after, with the number of users and rows.

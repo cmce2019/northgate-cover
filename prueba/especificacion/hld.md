@@ -52,7 +52,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-1 | Stories cannot be built in parallel or checked without a running base | E01 |
 | RISK-2 | The author of a movement is not proven | E18, E19, E04, S33, S34, S35 |
 | RISK-3 | Checks pass only on one machine | E05 |
-| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E20, E21, E22, E23, E24, E26, E27 |
+| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E20, E21, E22, E23, E24, E26, E27, E28 |
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured in S10 |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | S14, S15, E07 |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
@@ -182,7 +182,7 @@ A version 2 of one endpoint is one more method, with `version = "2"`, and `"2"` 
 - `policy_version.reversed` is stored. A cancellation sets it for the versions it reverses, and so does undoing an endorsement (S12).
   `versionInForceOn` ignores reversed versions from S05, and the date of the latest endorsement from S12. A version is never reversed twice.
 - Proportional amounts start from annual premiums already rounded to two decimals. They multiply first and divide once: `amount x days remaining / days in term`, `HALF_UP`, two decimals.
-- `reference/DomainReference.java` gives the expected results. It is an example, not product code.
+- The expected amounts are in the tests of the domain: `PremiumCalculatorTest`, `TermTest`, `EndorsementTest` and `CancellationTest`.
 
 ### Issuing
 
@@ -292,15 +292,15 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
 | `review.yaml` | `northgate.review`: `high-value-threshold: 1000000`, `high-risk-threshold: 500000`, `high-risk-types: RESTAURANT, WORKSHOP` |
 
 `application.yaml` imports the three from E01 as optional files. Their properties are validated at startup, so a missing value stops
-the API. Environment: `DB_*`, `NORTHGATE_TIME_ZONE` (default `Europe/Madrid`), `NORTHGATE_AGENT_ID`, `NORTHGATE_AGENT_NAME`.
-`compose.yaml` passes them to the API. `app` offers the time zone as a `ZoneId` bean: use cases get "today" from it and `Clock`.
+the API. Environment: `DB_*`, `NORTHGATE_TIME_ZONE` (default `Europe/Madrid`), and from E04 `OIDC_ISSUER_URI`, `OIDC_JWK_SET_URI` and `OIDC_AUDIENCE` (default `northgate-api`).
+`compose.yaml` passes them to the API, except the audience. `app` offers the time zone as a `ZoneId` bean: use cases get "today" from it and `Clock`.
 
-### Agent before OAuth
+### The agent, from E04
 
-`ConfiguredAgent` in `app` implements `CurrentAgent` from the two agent variables (default `agent-a`, `Agent A`). It never reads the
-request, because an unverified header would look like proof. The port returns `id()` and `name()` as text, not a domain type, because `app` may not
-use the `domain` of a module. `quoting` and `policy` each declare it with the same two methods, so one class implements both. To try a review as another agent, run
-`NORTHGATE_AGENT_ID=agent-b NORTHGATE_AGENT_NAME="Agent B" ./run.sh`: data is kept. E04 replaces this class and deletes the variables. `GET /agent` (S22) shows this agent, and from E04 the one of the token. From E19 the header takes the name from the login.
+`TokenAgent` in `app` implements `CurrentAgent` from the access token that the API verified: `id()` is `sub` and `name()` is `name`. It reads nothing else of the
+request, because an unverified header would look like proof. The port returns both as text, not a domain type, because `app` may not
+use the `domain` of a module. `quoting` and `policy` each declare it with the same two methods, so one class implements both. `GET /agent` (S22) shows this agent, and the header of the page takes the name from the login (E19).
+To review as another agent, log in as the other demo agent. Before E04 the agent was a name in the configuration: older stories call this section "Agent before OAuth".
 
 ### Login, from E18
 
@@ -308,6 +308,7 @@ use the `domain` of a module. `quoting` and `policy` each declare it with the sa
 - The issuer is the address of the browser, `http://localhost:<port>/auth/realms/northgate`. The API gets the public keys inside Docker, so it uses two addresses.
 - An agent is the `sub` of the token, a fixed UUID in the realm. Rows with an ID that is not a UUID are from before the login (A28).
 - Nginx lets through only the exact addresses of Keycloak that a login needs, and the clients that Keycloak adds itself are off (E18). The API checks the audience as a second line (E04).
+- The API reads the keys again only for a token that names an unknown one. If Keycloak does not answer then, it is `503` and not `401`: a `401` would end a session that may be good. Known tokens never wait for Keycloak (E04).
 - `Log out` is a request of the page, which reads the answer, so an agent knows when it did not work. Then the browser goes to the logout address of Keycloak without a token, and Keycloak gives the last answer: its login page, or its question if this browser has a session. The page never opens the application by itself after `Log out`, because only Keycloak knows if there is a session (E19). It needs the login server on our own address.
 - The passwords of the demo agents are random for each copy, in the same file as the ones of the database. `./run.sh agents` shows them.
 - Java tests sign their own tokens and start no Keycloak. Browser tests use the one of their copy.
@@ -340,17 +341,16 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `./verify.sh backend` | Format, likely bugs, length and complexity (E12), then all Java tests, and PIT on the project `domain` with at least 85% |
 | `./verify.sh frontend` | Generated types are current, format (E12), lint, production build, unit tests |
 | `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application |
-| `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
-| `deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. It runs what the branch `deployed/prod` says. Only a person uses it. The tests use the same command with the cluster `northgate` |
+| `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. A second `create` finishes one that was stopped, and keeps the data. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
+| `deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. It runs what the branch `deployed/prod` says, which CI writes from E28 on. A second `create` finishes one that was stopped. Only a person uses it. The tests use the same command with the cluster `northgate` |
 | `deploy/environment.sh create dev`, `… delete dev`, from E22 | The same for `northgate-dev`, at port 28180 + slot, with the branch `deployed/dev` |
 | `deploy/check-release.sh`, from E23 | Whether the last commit of `main` may enter `release`, and what it brings. Reads only the local copy of the branches |
 | `deploy/cluster.sh agents northgate`, `deploy/environment.sh agents prod`, from E21 | The passwords of the two demo agents of that cluster |
 | `NORTHGATE_IMAGES=<folder> ./verify.sh`, from E08 | Also leaves the three images that the browser tests used, if every check passed. For CI |
 | `infra/check.sh`, from E20 | Format, `validate` and tests of Terraform with simulated providers, in Docker |
-| `infra/aks.sh`, from E10 | `check`, `create`, `stop`, `start` and `delete` of the AKS cluster. Only a person uses it |
 
 The checks of the workflow (E05), the manifests (E06) and Terraform (E20) are Playwright files in `prueba/tests/e2e/tests/ci/`, `kubernetes/` and `terraform/`, so `./verify.sh` runs them without a change. Their tools run in containers with a fixed version: a reviewer needs only Docker, JDK 25 and Node 24.
-The tests with a cluster need up to 2.4 GiB more and 6 to 9 minutes, and with Argo CD about 3.1 GiB (E09), so they run only with `NORTHGATE_CLUSTER=1`. The harness sets it for the stories that change `deploy/` (`harness.json`). Without it each one is in the list of results as skipped, with the reason in its name.
+The tests with a cluster need up to 2.4 GiB more and 9 to 12 minutes, and with Argo CD about 3.1 GiB (E09), so they run only with `NORTHGATE_CLUSTER=1`. The harness sets it for the stories that change `deploy/` (`harness.json`). Without it each one is in the list of results as skipped, with the reason in its name.
 
 Stories are built at the same time, each in its own worktree. The harness gives each one `HARNESS_SLOT` (1 to 90) and
 `COMPOSE_PROJECT_NAME`, which contains the story ID. Without them the slot is 0 and `<name>` is `northgate`; with them `<name>` is
@@ -378,6 +378,7 @@ Stories are built at the same time, each in its own worktree. The harness gives 
   does not, `run.sh` deletes nothing: it exits 1 and says that `./run.sh reset` deletes the data. Only `reset` deletes data of `run.sh`.
 - `web` must start after the API, or it keeps the failures of the time without one and answers 503. Compose does that when it replaces an API container (`restart: true`, E16). When no API is running, because both were stopped,
   killed, removed or never started, `run.sh` stops `web` before `compose up` (S14). With one still running, `web` stays.
+- `run.sh` sets `COMPOSE_BAKE=false` and `BUILDX_NO_DEFAULT_ATTESTATIONS=1` (E05). Without the first, Compose 2.37.0 to 2.38.2, which the runner of GitHub has, keeps the old containers after a change, and `reset` the images, both without an error. Without the second, 2.40.3 on Docker 29 replaces every container in each run.
 - Clean build in `architecture`: evals apply and remove files in one folder, and an old `.class` file would hide the change.
 
 ### Where tests live
@@ -393,8 +394,8 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 | `prueba/tests/evals/` | Verifier | `evals.json` and violation patches |
 
 - `prueba/tests/pom.xml` is the only project with Java tests. The main `pom.xml` adds it when the folder exists (S37). Until S37 they are in `src/test` of each project and in `prueba/tests/backend`.
-- Java acceptance tests start the application with Testcontainers on a random port and use only HTTP and SQL. They replace two beans:
-  `java.time.Clock` and the `CurrentAgent` adapter.
+- Java acceptance tests start the application with Testcontainers on a random port and use only HTTP and SQL. They replace one bean,
+  `java.time.Clock`, and from E04 the agent comes from a token that they sign.
 - Browser tests cannot change the date. They reach "182 days left" by choosing a future effective date.
 
 ### When each ARC rule can be checked
@@ -492,13 +493,14 @@ flowchart LR
   S21 --> S22
   E01 --> E16
   S31 --> S17
-  E05 --> E08 --> E09
+  E05 --> E08 --> E28
+  E09 --> E28
   E05 --> E14
   S37 --> E14
   E18 --> E06 --> E09 --> E21 --> E11
   E04 --> E21
-  E09 --> E22 --> E27
-  E09 --> E23 --> E27
+  E28 --> E22 --> E27
+  E28 --> E23 --> E27
   E21 --> E27
   E22 --> E26
   E19 --> E26
@@ -514,7 +516,7 @@ flowchart LR
   S26 --> S29
   S26 --> S27
   S29 --> S31 --> S32
-  S31 --> S39
+  S29 --> S39 --> S31
   S31 --> S09
   E04 --> S31
   S19 --> S32
@@ -528,11 +530,11 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
-start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. S31, S17 and S19 change the contract, the web layer or the lists after them, and S19 and S32 the queries that S31 changes. S11 changes the forms that S29 touches and has to know a session that ended. S12 and S32 are specified only after the stories before them are built. E04, E05, E06, E08, E09, E10, E14, E18, E19, E20, E21, E22, E23, E25, E27, S09, S11, S12, S17, S19, S27, S29, S31 and S32 are level 2, E07, E13, E26, S10 and S30 level 3, E11, E24, S33, S34 and S35 level 4: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. S31, S17 and S19 change the contract, the web layer or the lists after them, and S19 and S32 the queries that S31 changes. S11 changes the forms that S29 touches and has to know a session that ended. S12 and S32 are specified only after the stories before them are built. E04, E05, E06, E08, E09, E10, E14, E18, E19, E20, E21, E22, E23, E25, E27, E28, S09, S11, S12, S17, S19, S27, S29, S31 and S32 are level 2, E07, E13, E26, S10 and S30 level 3, E11, E24, S33, S34 and S35 level 4: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
-A developer works with Compose. Development and production are two local `kind` clusters that only Argo CD changes: development runs what CI published from `main`, production what CI published from the branch `release` ([ADR-007](adr/007-gitops.md), E08, E09, E22, E23).
+A developer works with Compose. Development and production are two local `kind` clusters that only Argo CD changes: development runs what CI published from `main`, production what CI published from the branch `release` ([ADR-007](adr/007-gitops.md), E08, E28, E09, E22, E23).
 
 ```mermaid
 flowchart LR
@@ -561,7 +563,7 @@ flowchart LR
 | `release` | Only merges of `main`, approved by a person, after the check `release` (E23) | What may run in production |
 | `deployed/dev`, `deployed/prod` | CI, and a person for a rollback | What runs: the folder `deploy/` of one commit, with the digests of its images |
 
-CI runs all checks for `main` and for `release` (E05), and publishes from each one the images that it tested there (E08). Nothing is built from `deployed/*`. How a release and a rollback work, and every case that was thought of, is in E09.
+CI runs all checks for `main` and for `release` (E05), and publishes from each one the images that it tested there (E08). Nothing is built from `deployed/*`. How a release works is in E28, how the cluster follows and a rollback in E09, each with every case that was thought of.
 
 Agents work only in the cluster `northgate`, never in `northgate-dev` or `northgate-prod`, and never push. A person creates the repository and confirms the first run.
 
@@ -581,8 +583,8 @@ flowchart LR
 
 The database user and the tables must exist before the backend starts, so a person creates it in three steps: what the migrations need, the migrations, the backend. The budget counts both resource groups, ours and the one where Azure puts the load balancer and its address (E20).
 
-AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/` creates the cluster, and Argo CD fills it from
-`deploy/overlays/aks`. They never manage the same thing.
+AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/aks/` creates the cluster, and Argo CD fills it from
+`deploy/overlays/aks`. They never manage the same thing. A person creates and deletes it with the commands of `infra/aks/README.md` (E10). Both Azure environments keep their state in the group `northgate-state`, so it is deleted only when both are gone.
 
 ## Accepted limits and risks
 
@@ -592,15 +594,14 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | From E18 only the address `http://localhost:<port>` works, not `127.0.0.1` | Tokens name their address. `./run.sh` prints the right one |
 | From E18 anybody who reaches the port can block the login of an agent with wrong passwords, for 1 minute and up to 15 if they go on | It is the price of the protection against guessed passwords. Open sessions go on, and it ends by itself (E18) |
 | From E19 the page does not check the signature of the ID token, whose name it shows | It comes from the token address of our own server in a direct request, as OpenID Connect allows. The API checks the access token (E04) |
-| From E19, after `Log out` another tab that was already open goes on until its next renewal, at most 5 minutes | Then it says that the session has ended. The access token is valid that long in any case (A29). A message between the tabs could end it at once |
+| From E19, after `Log out` another tab that was already open goes on until its next renewal, at most 5 minutes | Then it says that the session has ended. The API accepts the access token that long in any case, and 1 minute more (A29). A message between the tabs could end it at once |
 | From E19 `Log out` cannot end the session while Keycloak is stopped or frozen, or without a network. A frozen one can still know the session when it answers again, for up to 30 minutes without use, and a new visit then asks for no password | Nobody can end a session in a server that does not answer. The page shows no data any more, says that it did not work, and has `Log out again` |
 | From E19, when only one tab can no longer renew its token, it says that the session has ended, but `Log in again` there can open the page without a password | The session lives in Keycloak, and the page cannot know it. It ends after 30 minutes without use |
 | From E19, if the application is opened in another tab while Keycloak asks `Do you want to log out?`, `Logout` there says `Logout failed` and the session goes on. A reload before the login page appears opens the application again while the session lives | Both can be seen: the first has a link back, the second the name and `Log out` in the header |
 | From E19 the cookies of Keycloak have no `Secure` at `http://localhost` | Safari does not keep them otherwise, and there is no network to protect. At any other address the mark stays |
 | When a change of a policy may not have been saved, the question opens again with the error. After it is closed, the same error on the page can be above the window (S28) | The agent has just read it in the question, and the page must stay at its place (S23) |
 | Endorsements above the review thresholds are not reviewed | R07 covers quotes. Declared in the README |
-| No verified author until E04 | Authentication is out of scope. Priority set in `decisions.md` |
-| In a default run nobody can approve a quote that needs review, until E04 | A restart with another agent does it (A19). The README says how |
+| Nobody proved the author of rows from before E04 | They keep the configured agent, and any agent who logs in can review such a quote (A28) |
 | Criteria that need another date, such as an expired quote, are tested through the API and in component tests, not in the browser | `testing.md` asks for the browser. A way to change the date of the running application would be a bigger risk |
 | After a database restart, for up to about 10 s one API instance can answer 503 while the other already works | Each one finds the database again by itself, and nothing is lost (E16) |
 | `./run.sh` can fail once, or answer 503 for some seconds, when both API containers were stopped and a person started only one again by hand. With a paused API it exits 1 with the message of Docker | Rare, and nothing is lost. The next run works, for a paused API after `docker unpause` (S14) |
@@ -608,13 +609,14 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | Leftover volumes when a checkout is deleted without `./run.sh reset` | They only use disk. Deleting them without asking could lose data |
 | Two Docker machines on one Mac use the same range of random ports, 32768 to 60999. If both give the same port, a Java test can reach the container of another story | Not seen yet. The slot keeps the fixed ports apart. It ends if one machine gets another range (`net.ipv4.ip_local_port_range`), which a person decides |
 | In a cluster, a request whose first line or `Host` Nginx cannot read, or with a header that is too long before `Host`, gets HTML and not the error format | No browser sends one (E06) |
-| If a rollback happens while a run of `release` is not finished, that run puts its version in production when it ends | The first step of a rollback is to cancel it. `deployed/prod` shows it (E09) |
+| If a rollback happens while a run of `release` is not finished, that run puts its version in production when it ends | The first step of a rollback is to cancel it. `deployed/prod` shows it (E09, E28) |
 | The images of production are built again from `release`, so those same ones never ran in development | They pass all checks in `release`, and their code ran in development. Decided by the person who delivers (ADR-007) |
 | Development and production are both at `localhost`, so a login in one ends the one in the other | Browsers keep one set of cookies for all ports. No data is lost and nobody gets a wrong name. A private window separates them (E22) |
 | The check of a release proves that CI gave the version to development, not that somebody looked at it or that it worked | GitHub cannot see the Mac. The person who merges looks (E23) |
 | `deploy/environment.sh delete prod` deletes the data of production without a question | It is a demo with invented data. The version comes back from Git, the data does not (E23) |
+| After a version that failed, Argo CD corrects no manual change in the cluster until another version arrives or `create` is repeated | The old version goes on, and a rollback or `create` ends it (E09) |
 | Whoever may write in the repository can write in `deployed/prod` | One person can. The history shows it (ADR-007) |
-| Nobody runs the tests with a cluster in CI until E09 | `./verify.sh` shows them as skipped. The harness runs them for each story that changes `deploy/` |
+| Nobody runs the tests with a cluster in CI until E28 | `./verify.sh` shows them as skipped. The harness runs them for each story that changes `deploy/` |
 | With a wide font of the system, such as DejaVu Sans on Linux, a premium such as €2,000,000.00 breaks into two lines on a phone, and part of the state of a version is outside the table until it is scrolled | Nothing is lost. Phones have narrower fonts: Roboto and San Francisco are fine. An own font would end it, for about 100 kB more (E05) |
 | Nginx holds about 4,000 connections at once. With 4,000 new ones it drops about 1 in 10, without an answer. 2,000 were all answered (S14) | A browser opens about 6. The limit of requests does not count connections. A limit per address would also affect an office behind one address |
 | With Colima, all copies together share about 1,000 connections, and more are dropped | Only tests open so many. S14 makes them use 50 |

@@ -28,9 +28,12 @@ for api in $(service api); do docker update --cpus 0.75 "$api" >/dev/null; done
 network=$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$db")
 
 sql() { docker exec -i "$db" psql -qtA -F ': ' -v ON_ERROR_STOP=1 -v rows="$rows" -U northgate -d northgate; }
+# One login for each part: a token lasts 5 minutes. It goes from variable to variable, never into an argument or a file.
+password=$("$root/run.sh" agents | sed -n 's/^agent-a //p')
 load() {
-  docker run --rm -i --cpus 0.75 --network "$network" -e M="$1" -e VUS="$2" -e D="$3" "$K6" \
-    run --quiet --no-usage-report - <"$here/load.js" 2>/dev/null
+  AGENT_PASSWORD=$password node "$root/.claude/skills/test-login/as-agent.mjs" "http://localhost:$((8080 + HARNESS_SLOT))" agent-a run \
+    docker run --rm -i --cpus 0.75 --network "$network" -e TOKEN -e M="$1" -e VUS="$2" -e D="$3" "$K6" \
+    run --quiet --log-output=none --no-usage-report - <"$here/load.js"
 }
 
 sql <"$here/seed.sql" >/dev/null
