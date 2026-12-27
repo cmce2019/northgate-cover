@@ -60,7 +60,8 @@ In an environment the cluster runs what Git says, not what is in your checkout. 
   `origin`: `--repository <address>`.
 - A new version in `deployed/prod` arrives by itself. A change of an object by hand is corrected by itself.
 - After a change of `deploy/argocd/`, run `create` again. A version cannot change that folder.
-- Never use `cluster.sh` with `northgate-prod`: the script and Argo CD would change the same objects.
+- The clusters `northgate-dev` and `northgate-prod` belong to their environments: `cluster.sh` refuses both. The option
+  `--cluster` is only for the tests: never use one name for two environments.
 
 `deploy/environment.sh agents prod` shows the passwords of the two agents. The access to the cluster is as above, with
 `northgate-prod` in place of `northgate`.

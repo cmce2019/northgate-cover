@@ -21,6 +21,9 @@ case $command in create | delete | agents) ;; *) usage ;; esac
 # The pwd of the system and not the one of Bash, which gives upper and lower case as somebody typed it, also on a Mac that ignores it.
 deploy=$(cd "$(dirname "$0")" && /bin/pwd -P)
 . "$deploy/common.sh"
+# Before anybody is asked: the script would change the objects of Argo CD, or delete the data of an environment.
+owner=$(environment_of "$name")
+[ -z "$owner" ] || fail "The cluster $name belongs to the environment $owner: use deploy/environment.sh. Nothing was changed."
 script=deploy/cluster.sh
 target=$name
 memory_mib=2500

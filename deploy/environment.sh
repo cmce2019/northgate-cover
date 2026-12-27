@@ -46,6 +46,10 @@ ADDRESS_FORM='^https?://[A-Za-z0-9._~:/%+-]+$'
 # The pwd of the system and not the one of Bash, which gives upper and lower case as somebody typed it, also on a Mac that ignores it.
 deploy=$(cd "$(dirname "$0")" && /bin/pwd -P)
 . "$deploy/common.sh"
+# Before anybody is asked: the other environment would follow the branch of this one, or lose its data.
+owner=$(environment_of "$name")
+[ -z "$owner" ] || [ "$owner" = "$environment" ] ||
+  fail "The cluster $name belongs to the environment $owner, not to $environment. Nothing was changed."
 script=deploy/environment.sh
 # For a new cluster. The programs of the node need it, with Argo CD.
 memory_mib=3200

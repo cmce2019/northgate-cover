@@ -45,6 +45,14 @@ require() {
   [ -z "$missing" ] || fail "Missing programs:$missing . Install them and try again. Nothing was changed."
 }
 
+# The clusters of the environments are theirs: the environment that a name belongs to, or nothing for a name of nobody.
+environment_of() {
+  case $1 in
+    northgate-dev) echo dev ;;
+    northgate-prod) echo prod ;;
+  esac
+}
+
 # The complete ID of the container of the node, or nothing.
 node_id() {
   docker ps --all --quiet --no-trunc --filter "name=^/?$node\$"
