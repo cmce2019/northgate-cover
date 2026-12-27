@@ -19,6 +19,8 @@ const QUOTE = {
   createdAt: '2026-12-23T09:15:30Z',
   createdBy: { id: 'agent-a', name: 'Agent A' },
   reviewReasons: [],
+  issueBy: '2026-12-23',
+  canReview: false,
 };
 
 /** Everything is above the window, so whatever has to be in sight is scrolled to. Returns what was. */
@@ -170,6 +172,11 @@ describe('QuotePage', () => {
   it.each([
     ['QUOTE_ALREADY_ISSUED', 409, 'This quote already has a policy.'],
     ['QUOTE_EXPIRED', 422, 'This quote has expired. Create a new quote.'],
+    [
+      'QUOTE_START_DATE_PASSED',
+      422,
+      'The start date of this quote has passed. Create a new quote.',
+    ],
   ])('R02_AC3_loads_the_quote_again_after_%s_and_keeps_the_alert', (code, status, message) => {
     const { press, alert, load, button } = render();
 
@@ -183,9 +190,9 @@ describe('QuotePage', () => {
   it('R02_AC5_keeps_the_quote_after_another_error', () => {
     const { press, alert, http, button } = render();
 
-    press().flush({ code: 'QUOTE_START_DATE_PASSED' }, { status: 422, statusText: 'x' });
+    press().flush({ code: 'QUOTE_REVIEW_PENDING' }, { status: 422, statusText: 'x' });
 
-    expect(alert()).toBe('The start date of this quote has passed. Create a new quote.');
+    expect(alert()).toBe('This quote is waiting for review by another agent.');
     expect(button()?.disabled).toBe(false);
     http.expectNone('/api/v1/quotes/q1');
   });
@@ -210,9 +217,58 @@ describe('QuotePage', () => {
     expect(pending.cancelled).toBe(true);
   });
 
+  const PASSED = { ...QUOTE, status: 'START_DATE_PASSED', issueBy: undefined };
+  const PASSED_TEXT = 'The start date 23 Dec 2026 has passed. Create a new quote.';
+  const headings = (page: HTMLElement) =>
+    Array.from(page.querySelectorAll('h2'), (heading) => heading.textContent?.trim());
+  const lastValue = (page: HTMLElement) =>
+    Array.from(page.querySelectorAll('.summary > div'), (value) => [
+      value.querySelector('dt')?.textContent?.trim(),
+      value.querySelector('dd')?.textContent?.trim(),
+    ]).at(-1);
+
+  it('S31_AC3_shows_the_last_day_to_issue_of_the_api_as_the_last_value', () => {
+    const { page } = render({ ...QUOTE, issueBy: '2027-01-03' });
+
+    expect(lastValue(page())).toEqual(['Issue by', '3 Jan 2027']);
+  });
+
+  it('S31_AC3_shows_no_last_day_for_a_quote_that_the_api_gives_none', () => {
+    const { page } = render(PASSED);
+
+    expect(lastValue(page())).toEqual(['Created by', 'Agent A']);
+  });
+
+  it('S31_AC2_says_once_that_the_start_date_has_passed_and_offers_nothing', () => {
+    const { page, alert } = render(PASSED);
+
+    expect(page().querySelector('.title app-status-label')?.textContent?.trim()).toBe(
+      'Start date passed',
+    );
+    expect(headings(page())).toEqual(['Policy']);
+    expect(page().querySelector('section.card p')?.textContent?.trim()).toBe(PASSED_TEXT);
+    expect(page().querySelector('button')).toBeNull();
+    expect(alert()).toBeUndefined();
+  });
+
+  it('S31_AC2_says_it_only_in_the_alert_after_an_issue_that_came_too_late', () => {
+    const { press, alert, load, page } = render();
+
+    press().flush(
+      { code: 'QUOTE_START_DATE_PASSED', params: { startDate: '2026-12-23' } },
+      { status: 422, statusText: 'x' },
+    );
+    load(PASSED);
+
+    expect(alert()).toBe(PASSED_TEXT);
+    expect(headings(page())).toEqual([]);
+    expect(page().textContent?.split(PASSED_TEXT)).toHaveLength(2);
+  });
+
   const PENDING = {
     ...QUOTE,
     status: 'PENDING_REVIEW',
+    canReview: true,
     reviewReasons: [
       { code: 'HIGH_VALUE', threshold: '1234567.89' },
       { code: 'HIGH_RISK_BUSINESS', threshold: '345678.90' },
@@ -224,7 +280,43 @@ describe('QuotePage', () => {
     reviewedBy: { id: 'agent-c', name: 'Agent C' },
     reviewedAt: '2026-12-23T09:15:30Z',
   };
-  const APPROVED = { ...PENDING, status: 'READY', review: REVIEW };
+  const APPROVED = { ...PENDING, status: 'READY', canReview: false, review: REVIEW };
+  const OWN_QUOTE = 'You created this quote, so another agent must review it.';
+
+  it('S31_AC4_shows_why_in_place_of_the_form_when_this_agent_cannot_review', () => {
+    // The API decides: the name of the creator says nothing.
+    const { page } = render({ ...PENDING, canReview: false });
+
+    const card = page().querySelector('section.card:has(#review-heading)');
+    expect(card?.textContent).toContain(OWN_QUOTE);
+    expect(card?.textContent).toContain(
+      'Another agent must review this quote before a policy can be issued.',
+    );
+    expect(page().querySelector('textarea')).toBeNull();
+    expect(page().querySelector('button')).toBeNull();
+  });
+
+  it('S31_AC4_does_not_say_it_to_an_agent_who_can_review', () => {
+    const { page } = render(PENDING);
+
+    expect(page().querySelector('textarea')).not.toBeNull();
+    expect(page().textContent).not.toContain(OWN_QUOTE);
+  });
+
+  it('S31_AC2_keeps_the_review_and_no_policy_card_after_a_review_that_came_too_late', () => {
+    const { send, alert, load, page } = waiting();
+
+    send('Late').flush(
+      { code: 'QUOTE_START_DATE_PASSED', params: { startDate: '2026-12-23' } },
+      { status: 422, statusText: 'x' },
+    );
+    load({ ...PENDING, status: 'START_DATE_PASSED', canReview: false, issueBy: undefined });
+
+    expect(alert()).toBe(PASSED_TEXT);
+    expect(headings(page())).toEqual(['Review']);
+    expect(page().querySelector('textarea')).toBeNull();
+    expect(page().textContent).not.toContain(OWN_QUOTE);
+  });
 
   function waiting() {
     const rendered = render(PENDING);
@@ -330,6 +422,11 @@ describe('QuotePage', () => {
     ['QUOTE_ALREADY_REVIEWED', 409, 'This quote has already been reviewed.'],
     ['QUOTE_ALREADY_ISSUED', 409, 'This quote already has a policy.'],
     ['QUOTE_EXPIRED', 422, 'This quote has expired. Create a new quote.'],
+    [
+      'QUOTE_START_DATE_PASSED',
+      422,
+      'The start date of this quote has passed. Create a new quote.',
+    ],
   ])('R07_AC5_loads_the_quote_again_after_%s', (code, status, message) => {
     const { send, alert, load, page } = waiting();
 

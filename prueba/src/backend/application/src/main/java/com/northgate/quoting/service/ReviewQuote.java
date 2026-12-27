@@ -45,8 +45,9 @@ public class ReviewQuote {
         Quote quote = quotes.findForUpdate(new QuoteId(id)).orElseThrow(QuoteNotFound::new);
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         LocalDate today = LocalDate.ofInstant(now, zone);
-        quote.review(decision, comment, new Agent(agent.id(), agent.name()), now, today);
+        var reviewer = new Agent(agent.id(), agent.name());
+        quote.review(decision, comment, reviewer, now, today);
         quotes.save(quote);
-        return new QuoteDetails(quote, quote.status(today));
+        return QuoteDetails.of(quote, reviewer, today);
     }
 }

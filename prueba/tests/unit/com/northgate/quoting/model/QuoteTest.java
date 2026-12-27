@@ -145,7 +145,7 @@ class QuoteTest {
     @ParameterizedTest
     @CsvSource({"2026-12-23, READY", "2027-01-22, READY", "2027-01-23, EXPIRED"})
     void R01_AC6_expires_after_the_last_valid_day(LocalDate day, QuoteStatus status) {
-        assertThat(create(TODAY).status(day)).isEqualTo(status);
+        assertThat(create(LocalDate.parse("2027-01-23")).status(day)).isEqualTo(status);
     }
 
     @Test

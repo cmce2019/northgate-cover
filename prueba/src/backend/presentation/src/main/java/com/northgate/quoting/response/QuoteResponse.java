@@ -23,6 +23,8 @@ public record QuoteResponse(
         String annualPremium,
         LocalDate validUntil,
         QuoteStatus status,
+        @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate issueBy,
+        boolean canReview,
         Instant createdAt,
         AgentResponse createdBy,
         List<ReviewReason> reviewReasons,
@@ -53,6 +55,8 @@ public record QuoteResponse(
                 quote.premium().annualPremium().toString(),
                 quote.validUntil(),
                 details.status(),
+                details.issueBy(),
+                details.canReview(),
                 quote.createdAt(),
                 agent(quote.createdBy()),
                 quote.reviewReasons().stream()

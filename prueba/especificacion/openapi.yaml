@@ -155,6 +155,9 @@ paths:
       tags: [quotes]
       operationId: reviewQuote
       summary: Approve or reject a quote that needs review (R07)
+      description: |
+        Nobody reviews a quote that is expired or whose start date has passed (QUOTE_EXPIRED,
+        QUOTE_START_DATE_PASSED, checked in this order and before REVIEWER_IS_CREATOR).
       requestBody:
         required: true
         content:
@@ -472,7 +475,7 @@ components:
       examples: ['1050.00']
     AmountInput:
       type: string
-      description: Euros, up to two decimals. The limits are a business rule
+      description: Euros, up to two decimals. Trimmed before the check, so the pattern is for the text without its outer spaces. The limits are a business rule
       pattern: '^\d{1,9}(\.\d{1,2})?$'
       examples: ['300000.00']
     BusinessType:
@@ -481,9 +484,10 @@ components:
     QuoteStatus:
       type: string
       description: |
-        READY can be issued if its start date has not passed. PENDING_REVIEW waits for another agent.
-        The first that applies is shown: ISSUED, REJECTED, EXPIRED, PENDING_REVIEW, READY.
-      enum: [READY, PENDING_REVIEW, REJECTED, EXPIRED, ISSUED]
+        READY can be issued. PENDING_REVIEW waits for another agent. START_DATE_PASSED: the start date is before
+        today, so it can be neither reviewed nor issued.
+        The first that applies is shown: ISSUED, REJECTED, EXPIRED, START_DATE_PASSED, PENDING_REVIEW, READY.
+      enum: [READY, PENDING_REVIEW, REJECTED, EXPIRED, START_DATE_PASSED, ISSUED]
     PolicyStatus:
       type: string
       enum: [ACTIVE, CANCELLED, EXPIRED]
@@ -547,7 +551,7 @@ components:
 
     Quote:
       type: object
-      required: [id, businessName, businessType, insuredValue, startDate, annualPremium, validUntil, status, createdAt, createdBy, reviewReasons]
+      required: [id, businessName, businessType, insuredValue, startDate, annualPremium, validUntil, status, createdAt, createdBy, reviewReasons, canReview]
       properties:
         id: {type: string, format: uuid}
         businessName: {type: string}
@@ -557,6 +561,8 @@ components:
         annualPremium: {$ref: '#/components/schemas/Amount'}
         validUntil: {type: string, format: date, description: Last valid day}
         status: {$ref: '#/components/schemas/QuoteStatus'}
+        issueBy: {type: string, format: date, description: 'Last day to issue: the earlier of `startDate` and `validUntil`. Only with `READY` or `PENDING_REVIEW`'}
+        canReview: {type: boolean, description: 'This agent can review the quote now: it waits for review and somebody else created it'}
         createdAt: {type: string, format: date-time}
         createdBy: {$ref: '#/components/schemas/Agent'}
         reviewReasons:

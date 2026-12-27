@@ -26,10 +26,14 @@ import {
   throwError,
   timeout,
 } from 'rxjs';
-import { toApiError, type ApiError } from '../../../core/errors/api-error';
+import { apiError, toApiError, type ApiError } from '../../../core/errors/api-error';
 import { ErrorAlert } from '../../../core/errors/error-alert';
+import { messageFor } from '../../../core/errors/error-messages';
 import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../../core/loading/loaded';
-import { ReferenceDataService, type ReferenceData } from '../../../core/reference-data/reference-data';
+import {
+  ReferenceDataService,
+  type ReferenceData,
+} from '../../../core/reference-data/reference-data';
 import { bringIntoSight } from '../../../shared/in-sight';
 import { StatusLabel } from '../../../shared/status-label';
 import { IssuePanel } from './issue-panel';
@@ -45,7 +49,12 @@ interface Data {
 }
 
 /** After these errors the quote is no longer what the page shows. */
-const QUOTE_CHANGED = ['QUOTE_ALREADY_REVIEWED', 'QUOTE_ALREADY_ISSUED', 'QUOTE_EXPIRED'];
+const QUOTE_CHANGED = [
+  'QUOTE_ALREADY_REVIEWED',
+  'QUOTE_ALREADY_ISSUED',
+  'QUOTE_EXPIRED',
+  'QUOTE_START_DATE_PASSED',
+];
 
 /**
  * The API does not accept an ID that is not a UUID. When a quote is opened this means the same as an unknown one, and
@@ -114,12 +123,14 @@ function unknownIfNotAnId(failure: unknown): Observable<never> {
                       [quote]="quote"
                       [businessTypes]="page.data.reference.businessTypes"
                     >
-                      @if (quote.status === 'PENDING_REVIEW') {
+                      @if (quote.canReview) {
                         <app-review-form
                           [saving]="saving()"
                           [error]="actionError()"
                           (decided)="review(quote.id, $event)"
                         />
+                      } @else if (quote.status === 'PENDING_REVIEW') {
+                        <p>You created this quote, so another agent must review it.</p>
                       }
                     </app-quote-review>
                   }
@@ -130,6 +141,12 @@ function unknownIfNotAnId(failure: unknown): Observable<never> {
                       [saving]="saving()"
                       (issued)="issue(quote.id)"
                     />
+                  }
+                  @if (saysStartDatePassed(quote)) {
+                    <section class="card roomy" aria-labelledby="policy-heading">
+                      <h2 id="policy-heading">Policy</h2>
+                      <p>{{ startDatePassed(quote.startDate) }}</p>
+                    </section>
                   }
                   @if (quote.policy; as policy) {
                     <section class="card roomy" aria-labelledby="policy-heading">
@@ -208,7 +225,21 @@ export class QuotePage {
   }
 
   protected hasPanel(quote: Quote): boolean {
-    return quote.status === 'READY' || quote.policy !== undefined;
+    return (
+      quote.status === 'READY' || quote.policy !== undefined || this.saysStartDatePassed(quote)
+    );
+  }
+
+  /** The alert of an action that came too late already says it. */
+  protected saysStartDatePassed(quote: Quote): boolean {
+    return (
+      quote.status === 'START_DATE_PASSED' && this.actionError()?.code !== 'QUOTE_START_DATE_PASSED'
+    );
+  }
+
+  /** The words of the error that an action would get. */
+  protected startDatePassed(startDate: string): string {
+    return messageFor({ ...apiError(422, 'QUOTE_START_DATE_PASSED'), params: { startDate } });
   }
 
   protected issue(quoteId: string): void {

@@ -4,7 +4,7 @@ import {CancelForm} from '../policies/cancellations';
 import {EndorseForm, issuePolicy, POLICY_API, withETag} from '../policies/endorsements';
 import {issueButton, POLICY, POLICY_ID} from '../policies/policies';
 import {day, expectDetails, json, QuoteForm, REFERENCE_DATA} from '../quotes/quotes';
-import {ReviewForm} from '../quotes/review';
+import {createWaitingOfAnotherAgent, ReviewForm} from '../quotes/review';
 import {test, testWithOwnSession} from './login';
 import {isApi, requestWith, setClock, TokenAnswers, visitsOf} from './tokens';
 
@@ -20,18 +20,16 @@ function requestsOf(page: Page): Request[] {
 test('E19_AC3 every request to the API has the access token, and no other request has it', async ({page, request}) => {
   test.slow();
   const policy = await issuePolicy(request, 'Token Shop');
+  const waiting = await createWaitingOfAnotherAgent(request, 'Token Restaurant');
   const answers = await TokenAnswers.of(page);
   const requests = requestsOf(page);
   const quote = new QuoteForm(page);
-  await quote.open();
-  await quote.fill('Token Restaurant', 'Restaurant', '600000', day(0));
-  await quote.create.click();
+  await page.goto(`/quotes/${waiting}`);
   await expectDetails(page, {'Business name': 'Token Restaurant', Status: 'Waiting for review'});
   const review = new ReviewForm(page);
   await review.comment.fill('Seen on site');
   await review.approve.click();
-  // The API refuses it: the same agent created the quote.
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expectDetails(page, {Status: 'Ready', Decision: 'Approved'});
   await header(page).getByRole('link', {name: 'Quotes', exact: true}).click();
   await expect(heading(page, 'Quotes')).toBeVisible();
   await header(page).getByRole('link', {name: 'Policies', exact: true}).click();

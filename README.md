@@ -174,10 +174,9 @@ No configuration is needed. `run.sh` creates the passwords of the database and o
 
 An agent cannot review a quote that they created. There are two demo agents: `agent-a` is Alba Marsh and `agent-b` is Bruno Field. `./run.sh agents` shows their passwords.
 
-1. Log in as `agent-a`. Create a quote for a Restaurant with an insured value of `600000.00`. It waits for review.
-2. Write a comment and select `Approve`. The page says `Another agent must review a quote that you created.`
-3. Select `Log out` and log in as `agent-b`. The header then says `Working as Bruno Field`.
-4. Open the quote again (menu `Quotes`), write a comment and select `Approve`. The quote is `Ready`, and you can issue the policy.
+1. Log in as `agent-a`. Create a quote for a Restaurant with an insured value of `600000.00`. It waits for review. The page says `You created this quote, so another agent must review it.`
+2. Select `Log out` and log in as `agent-b`. The header then says `Working as Bruno Field`.
+3. Open the quote again (menu `Quotes`), write a comment and select `Approve`. The quote is `Ready`, and you can issue the policy.
 
 ### Search and logs
 
