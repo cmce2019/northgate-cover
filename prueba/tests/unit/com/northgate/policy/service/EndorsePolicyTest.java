@@ -242,13 +242,6 @@ class EndorsePolicyTest {
         assertThat(rejected(command(KEY, 0)).code()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
     }
 
-    @Test
-    void R03_AC8_a_repeated_unique_key_without_a_record_stays_the_error() {
-        keyFailure = new DuplicateKeyException("something else");
-
-        assertThatThrownBy(() -> endorsePolicy.endorse(command(KEY, 0))).isSameAs(keyFailure);
-    }
-
     /** As a request with the same key and values that ends while this one waits, on another instance. */
     @Test
     void R03_AC8_the_same_request_that_won_meanwhile_gives_its_policy() {

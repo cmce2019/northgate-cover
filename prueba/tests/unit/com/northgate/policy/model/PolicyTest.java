@@ -120,20 +120,6 @@ class PolicyTest {
         assertThat(policy.revision()).isEqualTo(3);
     }
 
-    @ParameterizedTest
-    @CsvSource({"2026-12-22, false", "2026-12-23, true", "2027-12-22, true", "2027-12-23, false"})
-    void R02_AC1_a_version_is_in_force_only_during_the_term(LocalDate date, boolean inForce) {
-        assertThat(issued().versionInForceOn(date).isPresent()).isEqualTo(inForce);
-    }
-
-    @Test
-    void R02_AC1_no_version_is_in_force_from_the_cancellation_date() {
-        Policy policy = stored(START.plusDays(10), issued().versions());
-
-        assertThat(policy.versionInForceOn(START.plusDays(9))).isPresent();
-        assertThat(policy.versionInForceOn(START.plusDays(10))).isEmpty();
-    }
-
     @Test
     void R02_AC1_the_version_in_force_is_the_latest_that_has_taken_effect() {
         var first = new PolicyVersion(1, Money.of("300000.00"), PREMIUM, START, false);

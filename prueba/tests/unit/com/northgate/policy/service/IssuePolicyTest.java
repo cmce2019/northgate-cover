@@ -33,7 +33,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.DuplicateKeyException;
 
 class IssuePolicyTest {
@@ -189,18 +192,20 @@ class IssuePolicyTest {
         beforeFailure = () -> records.put("agent-a" + KEY, winner);
     }
 
-    @Test
-    void R02_AC4_after_a_conflict_the_key_of_the_winner_gives_its_policy() {
-        otherRequestWins(new Conflict(ViolationKind.CONFLICT));
-
-        assertThat(issuePolicy.issue(KEY, QUOTE).replayed()).isTrue();
+    static Stream<RuntimeException> failuresOfTheOneThatWaited() {
+        return Stream.of(new Conflict(ViolationKind.CONFLICT), new DuplicateKeyException("taken"));
     }
 
-    @Test
-    void R02_AC4_after_a_repeated_unique_key_the_key_of_the_winner_gives_its_policy() {
-        otherRequestWins(new DuplicateKeyException("taken"));
+    @ParameterizedTest
+    @MethodSource("failuresOfTheOneThatWaited")
+    void R02_AC4_the_key_of_the_winner_gives_its_policy(RuntimeException failure) {
+        otherRequestWins(failure);
+        PolicyId winner = stored.keySet().iterator().next();
 
-        assertThat(issuePolicy.issue(KEY, QUOTE).replayed()).isTrue();
+        Issued issued = issuePolicy.issue(KEY, QUOTE);
+
+        assertThat(issued.replayed()).isTrue();
+        assertThat(issued.details().policy().id()).isEqualTo(winner);
     }
 
     @Test

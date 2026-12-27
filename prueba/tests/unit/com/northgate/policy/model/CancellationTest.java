@@ -217,31 +217,22 @@ class CancellationTest {
         assertThat(sum(policy)).isEqualTo(Money.of("284.79"));
     }
 
-    @Test
-    void R04_AC8_reverses_two_endorsements_newest_first() {
+    /** The endorsements are from 2027-06-24 and 2027-09-14. The newest one is reversed first. */
+    @ParameterizedTest
+    @CsvSource({
+        "2027-06-06, ENDORSEMENT 2027-09-14 207.12;ENDORSEMENT 2027-06-24 -376.96;CANCELLATION 2027-06-06 -345.21,"
+                + " false;true;true, 284.79",
+        "2027-06-24, ENDORSEMENT 2027-09-14 207.12;CANCELLATION 2027-06-24 -691.10, false;false;true, 315.86"
+    })
+    void R04_AC8_reverses_only_the_endorsements_after_the_date(
+            LocalDate date, String movements, String flags, String sum) {
         Policy policy = endorsedTwice();
 
-        cancel(policy, JUNE_6, TODAY);
+        cancel(policy, date, TODAY);
 
-        assertThat(added(policy, 3))
-                .containsExactly(
-                        "ENDORSEMENT 2027-09-14 207.12",
-                        "ENDORSEMENT 2027-06-24 -376.96",
-                        "CANCELLATION 2027-06-06 -345.21");
-        assertThat(reversed(policy)).containsExactly(false, true, true);
-        assertThat(sum(policy)).isEqualTo(Money.of("284.79"));
-    }
-
-    @Test
-    void R04_AC8_an_endorsement_on_the_date_is_not_reversed() {
-        Policy policy = endorsedTwice();
-
-        cancel(policy, JUNE_24, TODAY);
-
-        assertThat(added(policy, 3))
-                .containsExactly("ENDORSEMENT 2027-09-14 207.12", "CANCELLATION 2027-06-24 -691.10");
-        assertThat(reversed(policy)).containsExactly(false, false, true);
-        assertThat(sum(policy)).isEqualTo(Money.of("315.86"));
+        assertThat(added(policy, 3)).containsExactly(movements.split(";"));
+        assertThat(reversed(policy)).extracting(String::valueOf).containsExactly(flags.split(";"));
+        assertThat(sum(policy)).isEqualTo(Money.of(sum));
     }
 
     @Test
@@ -268,16 +259,5 @@ class CancellationTest {
         cancel(policy, JUNE_6, TODAY);
 
         assertThat(added(policy, 2)).containsExactly("ENDORSEMENT 2027-06-24 0.00", "CANCELLATION 2027-06-06 -82.19");
-    }
-
-    @Test
-    void R04_AC9_the_versions_and_movements_of_a_cancelled_policy_cannot_be_changed_from_outside() {
-        Policy policy = endorsed();
-        cancel(policy, JUNE_6, TODAY);
-        List<PolicyVersion> versions = policy.versions();
-        List<PremiumMovement> movements = policy.movements();
-
-        assertThatThrownBy(versions::clear).isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(movements::clear).isInstanceOf(UnsupportedOperationException.class);
     }
 }

@@ -122,26 +122,19 @@ class RequestLogTest {
         assertThat((Long) line.get("durationMs")).isNotNegative();
     }
 
-    @Test
-    void S14_AC2_a_request_that_no_controller_took_has_an_unknown_route() throws Exception {
-        answer(null, 404);
-
-        assertThat(onlyLine()).containsEntry("route", "unknown").doesNotContainValue("/api/v1/quotes/secret");
-    }
-
     /** A 503 also comes after a controller took the request, not only for a save without a place. */
-    @Test
-    void S14_AC2_a_503_keeps_the_route_of_its_controller() throws Exception {
-        answer("/api/v1/policies/{policyId}/endorsements", 503);
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "none",
+            value = {
+                "none, 404, unknown",
+                "none, 503, unknown",
+                "/api/v1/policies/{policyId}/endorsements, 503, /api/v1/policies/{policyId}/endorsements"
+            })
+    void S14_AC2_logs_the_route(String controller, int status, String route) throws Exception {
+        answer(controller, status);
 
-        assertThat(onlyLine()).containsEntry("route", "/api/v1/policies/{policyId}/endorsements");
-    }
-
-    @Test
-    void S14_AC2_a_503_that_no_controller_took_has_an_unknown_route() throws Exception {
-        answer(null, 503);
-
-        assertThat(onlyLine()).containsEntry("route", "unknown");
+        assertThat(onlyLine()).containsEntry("route", route).doesNotContainValue("/api/v1/quotes/secret");
     }
 
     @ParameterizedTest
