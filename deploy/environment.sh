@@ -79,7 +79,8 @@ require_release() {
     0) ;;
     2) fail "There is no release yet: $repository has no branch $branch. Nothing was changed." ;;
     *) fail "$answer
-Git at $repository did not answer, or it needs a login, which Argo CD does not have. Nothing was changed." ;;
+Git at $repository did not answer, or it needs a login. Argo CD has no login, proxy or certificate of this machine, so this \
+question does not use your configuration of Git. Nothing was changed." ;;
   esac
 }
 

@@ -118,20 +118,20 @@ Both scripts. With an environment, `delete` loses its data too, so first make su
 | "Docker is still removing the old cluster" | Run the same command again. If it stays so: `delete` |
 | "Docker still shows the container ... after 60 s" | The message has the answer of Docker. Correct that, or start Docker again, and run `delete` again |
 | "Docker does not describe the container" | Run the same command again. Do not remove that container by hand: it can have data |
-| Another `create` or `delete` of this checkout is still running | Wait until it has ended. After a kill of only the script, its `helm` can go on for 5 minutes |
+| Another `create` or `delete` of this checkout is still running | Wait until it has ended. After a kill of only the script, its `helm` can go on for 5 minutes, and for 10 while it installs Argo CD |
 | Docker does not answer | Start it, or correct `DOCKER_HOST` |
 | Another program uses the port | `lsof -nP -iTCP:<port> -sTCP:LISTEN` names it. Stop it, or set another `HARNESS_SLOT` if there is no cluster yet |
 | Docker has less memory than the message asks for | Give it more. With Colima: `colima stop`, then `colima start --memory 4` |
-| A workload does not become ready | The list of pods above the message often says why: `OOMKilled`, `Pending` or `ErrImagePull` |
+| A workload does not become ready, with `cluster.sh` | The list of pods above the message often says why: `OOMKilled`, `Pending` or `ErrImagePull` |
 | No network | `create` again when it is back |
-| The job migrations failed | The API was not changed. The message has the command that shows the log. Correct the data, then `create` |
+| The job migrations failed, with `cluster.sh` | The API was not changed. The message has the command that shows the log. Correct the data, then `create` |
 | The gateway did not accept an object | The message has the reason. A wrong snippet stops every later change of the gateway |
 | Docker or the machine started again | It works by itself. If not, `create` |
 | `.local/` is gone | `create` and `delete` work |
 | Another checkout created the cluster | Run `delete` there. If that folder is gone: the next part |
 | `DOCKER_HOST` names another Docker than before | The first cluster keeps its data, but the command does not see it there: use the Docker that created the cluster. `delete` on another one also removes the files of `.local/` |
 
-Do not change the branch while `create` works. If it happened: `create` again.
+Do not change the branch while `create` of `cluster.sh` works, which builds from your checkout. If it happened: `create` again.
 
 Only an environment:
 
@@ -142,7 +142,8 @@ Only an environment:
 | The version that was put back does not work either | The last one that worked goes on answering | An earlier one, with the same commands |
 | `create` says that Argo CD is still trying | The old version, or none yet | `create` again: it goes on waiting |
 | `create` says that there is no release yet | Nothing changed | Wait for the first release |
-| `create` says that Git did not answer | Nothing changed | Check the network, and that the repository is public |
+| `create` says that Git did not answer | Nothing changed | Check the network, and that the repository is public. The question uses nothing of your configuration of Git, so `git ls-remote` by hand can work where it fails: Argo CD has no login, proxy or certificate of this machine. An environment does not work behind a proxy that everything has to use, nor with a certificate authority of a company |
+| The proxy is in `HTTPS_PROXY`, and `create` ends after 10 minutes with what Argo CD says about the repository | The cluster, without the version | The question passed, because Git reads that variable, and Argo CD does not have it. It needs a network in which the repository is reached without a proxy |
 | `kind` itself was killed, or Docker or the machine stopped, while the node was made | A node that is not complete, without data | `create` fails again. **Only if no version ever ran there:** `delete`, then `create` |
 | `create` fails again in the same way, and it is neither the version nor something outside | | **Only if nobody needs the data:** `delete`, then `create` |
 
@@ -161,7 +162,7 @@ After Argo CD gave up with a version it corrects no change by hand either, until
 
 ### The folder that created the cluster is gone
 
-Only the folder that created a cluster may use and delete it. When that folder was moved or deleted, no command of this script
+Only the folder that created a cluster may use and delete it. When that folder was moved or deleted, no command of these scripts
 does it. First make sure that nobody needs the cluster: `docker ps --filter name=<name>-control-plane` shows its node, and
 `docker inspect --format '{{json .Mounts}}' <name>-control-plane` has `northgate-checkout-` with a hash of the path of the folder
 that created it, the same text as `printf '%s' <path of that folder> | git hash-object --stdin`. Ask the people who share this
@@ -175,7 +176,7 @@ kind delete cluster --name <name>
 
 While a cluster works, nothing watches its port: a program that takes it later answers at the address until `create` runs again.
 
-The images have the commit in their tag. A change that is not committed is built, but its pods are not replaced.
+The images that `cluster.sh` builds have the commit in their tag. A change that is not committed is built, but its pods are not replaced.
 
 ## Folders
 

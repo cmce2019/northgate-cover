@@ -22,9 +22,12 @@ notifications:
 applicationSet:
   replicas: 0
 controller:
-  # Also a liveness probe, which the chart leaves off. It asks only the program itself, and waits for long.
+  # Also a liveness probe, which the chart leaves off. It asks only the program itself, and waits for long: the program does not
+  # listen before it has read the cluster, which a slow machine needs some minutes for.
   livenessProbe:
     enabled: true
+    timeoutSeconds: 15
+    failureThreshold: 10
   resources:
     requests:
       cpu: 40m
