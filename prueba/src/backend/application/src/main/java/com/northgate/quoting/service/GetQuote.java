@@ -1,8 +1,10 @@
 package com.northgate.quoting.service;
 
 import com.northgate.quoting.error.QuoteNotFound;
+import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
+import com.northgate.quoting.port.CurrentAgent;
 import com.northgate.quoting.repository.QuoteRepository;
 import com.northgate.quoting.result.QuoteDetails;
 import java.time.Clock;
@@ -16,11 +18,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class GetQuote {
 
     private final QuoteRepository quotes;
+    private final CurrentAgent agent;
     private final Clock clock;
     private final ZoneId zone;
 
-    GetQuote(QuoteRepository quotes, Clock clock, ZoneId zone) {
+    GetQuote(QuoteRepository quotes, CurrentAgent agent, Clock clock, ZoneId zone) {
         this.quotes = quotes;
+        this.agent = agent;
         this.clock = clock;
         this.zone = zone;
     }
@@ -28,6 +32,7 @@ public class GetQuote {
     @Transactional(readOnly = true)
     public QuoteDetails byId(UUID id) {
         Quote quote = quotes.findById(new QuoteId(id)).orElseThrow(QuoteNotFound::new);
-        return new QuoteDetails(quote, quote.status(LocalDate.ofInstant(clock.instant(), zone)));
+        LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
+        return QuoteDetails.of(quote, new Agent(agent.id(), agent.name()), today);
     }
 }

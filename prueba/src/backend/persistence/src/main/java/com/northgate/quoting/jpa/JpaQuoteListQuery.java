@@ -63,12 +63,15 @@ class JpaQuoteListQuery implements QuoteListQuery {
         String open = " where q.policyId is null and q.reviewStatus";
         String rejected = " com.northgate.quoting.model.ReviewStatus.REJECTED";
         String pending = " com.northgate.quoting.model.ReviewStatus.PENDING";
+        String valid = " and q.validUntil >= :today";
+        String inTime = valid + " and q.startDate >= :today";
         return switch (status) {
             case ISSUED -> " where q.policyId is not null";
             case REJECTED -> open + " =" + rejected;
             case EXPIRED -> open + " <>" + rejected + " and q.validUntil < :today";
-            case PENDING_REVIEW -> open + " =" + pending + " and q.validUntil >= :today";
-            case READY -> open + " not in (" + pending + "," + rejected + ") and q.validUntil >= :today";
+            case START_DATE_PASSED -> open + " <>" + rejected + valid + " and q.startDate < :today";
+            case PENDING_REVIEW -> open + " =" + pending + inTime;
+            case READY -> open + " not in (" + pending + "," + rejected + ")" + inTime;
         };
     }
 }

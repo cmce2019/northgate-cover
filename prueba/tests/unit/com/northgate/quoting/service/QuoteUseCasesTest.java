@@ -115,14 +115,14 @@ class QuoteUseCasesTest {
     void R01_AC6_opens_a_quote_with_its_status_of_today() {
         create("2026-12-23T23:30:00Z");
 
-        var details = new GetQuote(quotes, at("2027-01-23T23:00:00Z"), MADRID).byId(ID);
+        var details = new GetQuote(quotes, agent, at("2027-01-23T23:00:00Z"), MADRID).byId(ID);
 
         assertThat(details.status()).isEqualTo(QuoteStatus.EXPIRED);
     }
 
     @Test
     void R01_AC6_an_unknown_quote_is_not_found() {
-        var use = new GetQuote(quotes, at("2026-12-23T12:00:00Z"), MADRID);
+        var use = new GetQuote(quotes, agent, at("2026-12-23T12:00:00Z"), MADRID);
 
         assertThatThrownBy(() -> use.byId(UUID.randomUUID())).isInstanceOf(QuoteNotFound.class);
     }
@@ -215,6 +215,8 @@ class QuoteUseCasesTest {
 
         assertThat(locked).containsExactly(new QuoteId(ID));
         assertThat(reviewed.status()).isEqualTo(QuoteStatus.READY);
+        assertThat(reviewed.issueBy()).isEqualTo(LocalDate.parse("2026-12-24"));
+        assertThat(reviewed.canReview()).isFalse();
         assertThat(stored.get(new QuoteId(ID)).review())
                 .contains(new Review(
                         ReviewDecision.APPROVED,
@@ -223,6 +225,34 @@ class QuoteUseCasesTest {
                         Instant.parse("2026-12-23T23:30:00.123456Z")));
         assertThatThrownBy(() -> use.review(UUID.randomUUID(), ReviewDecision.APPROVED, "Seen"))
                 .isInstanceOf(QuoteNotFound.class);
+    }
+
+    @Test
+    void S31_AC4_creating_and_opening_say_who_can_review_and_the_last_day_to_issue() {
+        var waiting = new ReviewRule(List.of(new HighValueCondition(Money.of("1.00"))));
+        QuoteDetails created = new CreateQuote(
+                        log, quotes, agent, () -> ID, rating, RULES, waiting, at("2026-12-23T09:00:00Z"), MADRID)
+                .create(new QuoteTerms(
+                        "Big Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.parse("2026-12-24")));
+        CurrentAgent other = new CurrentAgent() {
+            @Override
+            public String id() {
+                return "agent-b";
+            }
+
+            @Override
+            public String name() {
+                return "Agent B";
+            }
+        };
+
+        QuoteDetails mine = new GetQuote(quotes, agent, at("2026-12-23T10:00:00Z"), MADRID).byId(ID);
+        QuoteDetails theirs = new GetQuote(quotes, other, at("2026-12-23T10:00:00Z"), MADRID).byId(ID);
+
+        assertThat(List.of(created.canReview(), mine.canReview(), theirs.canReview()))
+                .containsExactly(false, false, true);
+        assertThat(List.of(created.issueBy(), mine.issueBy(), theirs.issueBy()))
+                .containsOnly(LocalDate.parse("2026-12-24"));
     }
 
     @Test

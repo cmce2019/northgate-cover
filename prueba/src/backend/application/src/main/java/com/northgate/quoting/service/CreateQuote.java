@@ -67,6 +67,6 @@ public class CreateQuote {
         var creator = new Agent(agent.id(), agent.name());
         Quote quote = Quote.create(id, request, creator, now, today, rules, reviewRule, rating);
         quotes.save(quote);
-        return new QuoteDetails(quote, quote.status(today));
+        return QuoteDetails.of(quote, creator, today);
     }
 }
