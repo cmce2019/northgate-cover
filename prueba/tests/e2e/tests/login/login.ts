@@ -278,6 +278,16 @@ export async function expectLoginForm(page: Page): Promise<void> {
   await expect.poll(() => userName(page).isVisible(), {message: 'the login page is there', timeout: 15_000}).toBe(true);
 }
 
+/**
+ * Waits until the application has started. It does that only when its login has ended, also when that failed. Before, the page is empty and
+ * stands still, and then the browser leaves it for the login server and comes back: each load does this again, also with a session.
+ * Like `expectLoginForm`, a failure must not list the addresses that the page went to.
+ */
+export async function loginEnded(page: Page): Promise<void> {
+  const hasStarted = await page.locator('[ng-version]').waitFor({state: 'attached', timeout: 15_000}).then(() => true, () => false);
+  expect(hasStarted, 'the application has started, so its login has ended').toBe(true);
+}
+
 /** Types the login as a person does. The page shows the login page already, or will. */
 export async function typeLogin(page: Page, agent: Agent, password: string): Promise<void> {
   await expect(page.getByRole('button', {name: 'Sign In'})).toBeEnabled({timeout: 15_000});
