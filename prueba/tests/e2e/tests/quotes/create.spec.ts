@@ -103,7 +103,7 @@ test('R01_AC3 a value outside the limits shows both limits, keeps the form and c
   expect(new URL(page.url()).pathname).toBe('/quotes/new');
   await expect(form.name).toHaveValue('Small Office');
   await expect(form.type.locator('option:checked')).toHaveText('Office');
-  await expect(form.value).toHaveValue('9999.99');
+  await expect(form.value).toHaveValue('9,999.99');
   await expect(form.startDate).toHaveValue(day(1));
   await expect(form.name).not.toHaveAttribute('aria-invalid', 'true');
 
@@ -261,7 +261,7 @@ test('R01_AC7 the form shows other types and limits when the API answers with th
   await form.fill('Other Shop', 'Garage', '1', '2020-02-29');
   await form.create.click();
   await expect(form.alert).toBeVisible();
-  expect(sent).toEqual([{businessName: 'Other Shop', businessType: 'WORKSHOP', insuredValue: '1', startDate: '2020-02-29'}]);
+  expect(sent).toEqual([{businessName: 'Other Shop', businessType: 'WORKSHOP', insuredValue: '1.00', startDate: '2020-02-29'}]);
 });
 
 test('R01_AC7 the form waits for the reference data, and can ask again after a failure', async ({page}) => {
