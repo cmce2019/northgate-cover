@@ -294,8 +294,9 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E09 | `story/E06`: the tests without a cluster, and the Git server and registry | E06 | The functions of `cluster.sh`, `cluster.ts`, `script.spec.ts` |
 | E23 | `main`: E23_AC1 to E23_AC3 | E28 | The file of the images (E09), the version of `actions/checkout` (E05), the job `deploy` for E23_AC4 |
 | S31 | `story/E04`: the API and the pages | S36 and S39 | The folder of the acceptance tests (S37), and the form, hint and message of the amount (S39) |
+| S41 | `main` with `story/S40` and `story/S31`. Written on 2026-12-27 | S31 | It uses no new file of S31. Run it again on the merged `main` |
 
-  On the second day: S40 as soon as it is specified, E28 from E08 and E09, E21 from E04 and E09, S09 from S31, E22 from E28. No draft for S41, S42, S43, S44, E14 and E27: they need the final files.
+  On the second day: S40 as soon as it is specified, E28 from E08 and E09, E21 from E04 and E09, S09 from S31, E22 from E28. No draft for S42, S43, S44, E14 and E27: they need the final files.
 - **Only if the time is not enough,** the person who delivers decides on the evening of 2026-12-28 what leaves the plan, in this order: E31, S42, then E14 without E14_AC1, then S43_AC5 and S43_AC6, then S41. E22 and E23 stay. **Nothing has left the plan today.** What leaves is named in the README, and is taken out of the `depends_on` of the others.
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. Until S40 the README says what is not in `v1.0`. From then on it says how to see what is done, and names what has left the plan. A later story changes it only if it makes one of its sentences
