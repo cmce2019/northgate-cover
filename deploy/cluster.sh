@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Creates or deletes a local kind cluster with the whole application. Must work with Bash 3.2 and any Docker.
 # After an error or a stop, the same command finishes the work: each step asks Docker or the cluster what is there.
-# The files of one cluster are .local/kind-<name>.kubeconfig, its access, and .local/kind-<name>.id, the ID of its node.
+# The files of one cluster are .local/kind-<name>.kubeconfig, its access, and .local/kind-<name>.id, the ID of its node, or
+# what a create or delete that did not end has left there.
 set -euo pipefail
 
 usage() {
@@ -33,6 +34,12 @@ fi
 CHART=oci://ghcr.io/nginx/charts/nginx-gateway-fabric
 CHART_DIGEST=sha256:d3d065faf571ca34f410de7857969ecbdfa0c129f0704dd99b2fd5b24747fcd3
 IMAGES='api:prueba/src/backend keycloak:prueba/src/keycloak web:prueba/src/frontend'
+# State, whether it runs, the port and the mounts of a node, in one question. port= stays empty for a node without that port.
+NODE_FACTS='{{.State.Status}} {{.State.Running}} port={{range index .HostConfig.PortBindings "30080/tcp"}}{{.HostPort}}{{end}} \
+{{range .Mounts}}{{.Destination}} {{end}}'
+NO_DOCKER='Docker does not answer. Start it, or correct DOCKER_HOST, and run the command again. Nothing was changed.'
+# What look_at_node found. The ID is empty when there is no node.
+node_found='' node_running='' node_port='' node_mounts='' was_stopped=''
 
 fail() {
   echo "$1" >&2
@@ -53,7 +60,7 @@ node_id() {
   docker ps --all --quiet --no-trunc --filter "name=^/?$node\$"
 }
 
-# lock, require_ours, ask, answers and check, and later forget_unfinished_releases, are the steps that the environments of E09 need too.
+# lock, look_at_node, require_ours, ask, answers and check, and later forget_unfinished_releases, are the steps that the environments of E09 need too.
 
 # One command at a time in this checkout. Every program that the script starts inherits the lock, so it lasts until the last one
 # ends, and the system leaves none behind after a kill.
@@ -66,12 +73,43 @@ lock() {
   rm -f "$access.lock"
 }
 
+# Docker goes on removing a node when the command that asked for it is gone, after Ctrl-C or a kill. So the only look at the node
+# before anything changes waits until that has ended. It sets node_found, and for a node node_running, node_port and node_mounts.
+look_at_node() {
+  local start=$SECONDS facts state port_field is_told=''
+  # The last line of the file is the ID of the node, unless a create or delete was stopped.
+  if [ -f "$id_file" ] && ! [[ $(tail -n 1 "$id_file") =~ ^[0-9a-f]{64}$ ]]; then was_stopped=1; fi
+  while true; do
+    node_found=$(node_id) || fail "$NO_DOCKER"
+    [ -n "$node_found" ] || return 0
+    state=''
+    # It fails when the node went away since the question before. The state comes only from here, and no error text decides.
+    if facts=$(docker container inspect --format "$NODE_FACTS" "$node_found" 2>/dev/null); then
+      read -r state node_running port_field node_mounts <<<"$facts"
+      node_port=${port_field#port=}
+      case $state in
+        removing | dead) ;;
+        # Some seconds pass before Docker says `removing`: after a stopped command, running does not yet mean that it stays.
+        *) [ -n "$was_stopped" ] && [ $((SECONDS - start)) -lt 15 ] || return 0 ;;
+      esac
+    fi
+    # By the clock and not by the tries: one inspect can block for more than 6 s.
+    [ $((SECONDS - start)) -lt 60 ] || break
+    [ -n "$is_told" ] || echo "Docker may still be removing the old cluster $name. Waiting, at most 60 s."
+    is_told=1
+    sleep 1
+  done
+  [ -n "$state" ] || fail "Docker does not describe the container $node. Nothing was changed. Run the same command again."
+  fail "Docker still shows the old container $node as $state after 60 s. Nothing was changed. Run the same command again. \
+If it stays: docker rm --force --volumes $node"
+}
+
 # The node says which checkout created it, from the moment it exists, also after a kill or without .local/.
 require_ours() {
-  local mounts owner
-  mounts=$(docker inspect --format '{{range .Mounts}}{{.Destination}} {{end}}' "$node")
+  local owner
   owner=$(checkout_hash)
-  case " $mounts" in
+  # Docker gives the mounts in any order.
+  case " $node_mounts " in
     *" /northgate-checkout-$owner "*) ;;
     *) fail "A cluster named $name exists and this checkout did not create it. Nothing was changed. \
 Delete it where it was created, or with: kind delete cluster --name $name" ;;
@@ -101,21 +139,20 @@ with HARNESS_SLOT if there is no cluster yet. To see it: lsof -nP -iTCP:$1 -sTCP
 
 # Everything that can refuse, before anything is changed. For create it also sets port and url.
 check() {
-  local memory id is_running
+  local memory
   # This also asks whether Docker answers. Some versions of Docker say 0 and no error when it does not.
   if ! memory=$(docker info --format '{{.MemTotal}}') || [ "$memory" = 0 ]; then
-    fail "Docker does not answer. Start it, or correct DOCKER_HOST, and run the command again. Nothing was changed."
+    fail "$NO_DOCKER"
   fi
-  id=$(node_id)
-  if [ -n "$id" ]; then require_ours; fi
+  look_at_node
+  if [ -n "$node_found" ]; then require_ours; fi
   if [ "$command" = delete ]; then
     # Without a node, delete needs only Docker.
-    [ -z "$id" ] || require kind
-  elif [ -n "$id" ]; then
-    port=$(docker inspect --format '{{(index (index .HostConfig.PortBindings "30080/tcp") 0).HostPort}}' "$node")
-    is_running=$(docker inspect --format '{{.State.Running}}' "$node")
+    [ -z "$node_found" ] || require kind
+  elif [ -n "$node_found" ]; then
+    port=$node_port
     # A node that runs has the port itself: only the last step of create can tell who answers.
-    [ "$is_running" = true ] || require_free_port "$port"
+    [ "$node_running" = true ] || require_free_port "$port"
     url=http://localhost:$port
   else
     port=$new_port
@@ -139,9 +176,8 @@ random_password() {
 }
 
 delete() {
-  local id images dangling
-  id=$(node_id)
-  if [ -n "$id" ]; then
+  local images dangling
+  if [ -n "$node_found" ]; then
     kind delete cluster --name "$name" --kubeconfig "$access"
   fi
   images=$(docker images --filter "label=northgate.cluster=$name" --format '{{.Repository}}:{{.Tag}}')
@@ -162,21 +198,20 @@ delete() {
 # The ID file is made empty before kind starts, and gets the ID when the cluster answers. Empty means that kind never ended,
 # so the cluster has no data. With an ID, or without the file, create never deletes a cluster.
 create_cluster() {
-  local id owner until
+  local owner until
   mkdir -p "$root/.local"
-  id=$(node_id)
-  if [ -n "$id" ] && [ -f "$id_file" ] && [ ! -s "$id_file" ]; then
+  if [ -n "$node_found" ] && [ -f "$id_file" ] && [ ! -s "$id_file" ]; then
     echo "An earlier create was stopped before the cluster $name was complete. It has no data, so it is deleted and created again."
     kind delete cluster --name "$name" --kubeconfig "$access"
-    id=''
+    node_found=''
   fi
-  if [ -z "$id" ]; then
+  if [ -z "$node_found" ]; then
     : >"$id_file"
     owner=$(checkout_hash)
     if ! sed -e "s/HOST_PORT/$port/" -e "s/CHECKOUT/$owner/" "$deploy/overlays/local/kind.yaml" |
       kind create cluster --name "$name" --kubeconfig "$access" --config -; then
       # The empty file stays while a node is there, or while Docker cannot say.
-      if id=$(node_id) && [ -z "$id" ]; then rm -f "$id_file"; fi
+      if node_found=$(node_id) && [ -z "$node_found" ]; then rm -f "$id_file"; fi
       fail "kind could not create the cluster $name."
     fi
   elif ! answers "$port"; then
@@ -191,9 +226,9 @@ create_cluster() {
     [ "$SECONDS" -lt "$until" ] || fail "The cluster $name does not answer."
     sleep 2
   done
-  id=$(node_id)
+  [ -n "$node_found" ] || node_found=$(node_id)
   # Moved into place: a kill never leaves the file of a cluster with data empty.
-  printf '%s\n' "$id" >"$id_file.new"
+  printf '%s\n' "$node_found" >"$id_file.new"
   mv "$id_file.new" "$id_file"
 }
 
