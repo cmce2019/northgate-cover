@@ -104,7 +104,7 @@ test('S44_AC3 the image of Keycloak names its user, which is 1000', () => {
   expect(userOf('FROM a AS build\nUSER 1000\nFROM a\nENTRYPOINT ["b"]\n'), 'only in another stage').toBeUndefined();
   expect(userOf('FROM a\n# USER 1000\n'), 'only in a comment').toBeUndefined();
   expect(userOf('FROM a\nUSER 1000\nUSER root\n'), 'and then another one').toBe('root');
-  expect(userOf('FROM a\nUSER root\nRUN b\nUSER 1000\n')).toBe('1000');
+  expect(userOf('FROM a\nUSER root\nWORKDIR /b\nUSER 1000\n')).toBe('1000');
 
   expect(userOf(read('prueba/src/keycloak/Dockerfile'))).toBe('1000');
 });
