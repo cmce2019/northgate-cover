@@ -33,7 +33,7 @@ function contains(cidr: string, address: string): boolean {
   return !network.includes(':') && Math.floor(number(network) / size) === Math.floor(number(address) / size);
 }
 
-function isPeer(peer: Peer, place: Place): boolean {
+function isPeer(peer: Peer, place: Place, namespace: string): boolean {
   if ('address' in place) {
     return peer.ipBlock !== undefined && contains(peer.ipBlock.cidr, place.address)
       && !(peer.ipBlock.except ?? []).some((cidr) => contains(cidr, place.address));
@@ -43,7 +43,7 @@ function isPeer(peer: Peer, place: Place): boolean {
     return true;
   }
   const inNamespace = peer.namespaceSelector === undefined
-    ? place.namespace['kubernetes.io/metadata.name'] === NAMESPACE : selects(peer.namespaceSelector, place.namespace);
+    ? place.namespace['kubernetes.io/metadata.name'] === namespace : selects(peer.namespaceSelector, place.namespace);
   return inNamespace && selects(peer.podSelector ?? {}, place.labels);
 }
 
@@ -52,19 +52,22 @@ const hasPort = (rule: Rule, port: number, protocol: string): boolean => (rule.p
   || rule.ports!.some((one) => (one.protocol ?? 'TCP') === protocol
     && (one.port === undefined || typeof one.port === 'string' || (port >= one.port && port <= (one.endPort ?? one.port))));
 
-function isOpen(policies: KubeObject[], side: 'Ingress' | 'Egress', self: Place, other: Place, port: number, protocol: string): boolean {
-  if ('address' in self || self.namespace['kubernetes.io/metadata.name'] !== NAMESPACE) {
+function isOpen(policies: KubeObject[], side: 'Ingress' | 'Egress', self: Place, other: Place, port: number, protocol: string,
+  namespace: string): boolean {
+  if ('address' in self || self.namespace['kubernetes.io/metadata.name'] !== namespace) {
     return true;
   }
   const own = policies.filter(({spec}) => selects(spec.podSelector ?? {}, self.labels)
     && (spec.policyTypes ?? ['Ingress', ...(spec.egress ? ['Egress'] : [])]).includes(side));
   return own.length === 0 || own.some(({spec}) => ((side === 'Ingress' ? spec.ingress : spec.egress) ?? []).some((rule: Rule) => {
     const peers = (side === 'Ingress' ? rule.from : rule.to) ?? [];
-    return hasPort(rule, port, protocol) && (peers.length === 0 || peers.some((peer) => isPeer(peer, other)));
+    return hasPort(rule, port, protocol) && (peers.length === 0 || peers.some((peer) => isPeer(peer, other, namespace)));
   }));
 }
 
-export function allows(objects: KubeObject[], from: Place, to: Place, port: number, protocol = 'TCP'): boolean {
+/** The policies are the ones of one namespace, and nothing is known about the others. */
+export function allows(objects: KubeObject[], from: Place, to: Place, port: number, protocol = 'TCP', namespace = NAMESPACE): boolean {
   const policies = ofKind(objects, 'NetworkPolicy');
-  return isOpen(policies, 'Egress', from, to, port, protocol) && isOpen(policies, 'Ingress', to, from, port, protocol);
+  return isOpen(policies, 'Egress', from, to, port, protocol, namespace)
+    && isOpen(policies, 'Ingress', to, from, port, protocol, namespace);
 }

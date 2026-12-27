@@ -1,4 +1,5 @@
-import {existsSync, readdirSync, readFileSync} from 'node:fs';
+import {chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {join, relative, resolve} from 'node:path';
 import {expect} from '@playwright/test';
 import {Checkout, docker, execute} from '../checkout';
@@ -51,23 +52,44 @@ export type PodSpec = {
 };
 export type Workload = {kind: string; name: string; labels: Labels; spec: any; pod: PodSpec};
 
-/** The objects of a folder of `deploy/`, made by the kubectl of a container, so that the machine needs only Docker. */
-export async function render(folder: 'base' | 'overlays/local'): Promise<KubeObject[]> {
-  expect(existsSync(join(DEPLOY, folder)), `deploy/${folder} exists`).toBe(true);
+/** The objects of a folder of `deploy/`, or of a copy of it, made by the kubectl of a container, so that the machine needs only Docker. */
+export function render(folder: 'base' | 'overlays/local' | 'overlays/prod', deploy = DEPLOY): Promise<KubeObject[]> {
+  return toObjects(folder, '-k', deploy);
+}
+
+/** The objects of one file of `deploy/`. */
+export const objectsIn = (file: string): Promise<KubeObject[]> => toObjects(file, '-f', DEPLOY);
+
+async function toObjects(path: string, option: '-k' | '-f', deploy: string): Promise<KubeObject[]> {
+  expect(existsSync(join(deploy, path)), `deploy/${path} exists`).toBe(true);
   // `patch --local` with nothing to change is the way of kubectl to write JSON without a cluster.
   // On Linux a container with a network can break a page that another test loads (E05).
-  const id = await docker('create', '--network', 'none', KUBECTL, 'patch', '--local', '-k', `/deploy/${folder}`, '--type=merge', '-p', '{}', '-o', 'json');
+  const id = await docker('create', '--network', 'none', KUBECTL, 'patch', '--local', option, `/deploy/${path}`, '--type=merge', '-p', '{}', '-o', 'json');
   try {
     // A mount does not work where the evals run.
-    await docker('cp', DEPLOY, `${id}:/deploy`);
+    await docker('cp', deploy, `${id}:/deploy`);
     const {code, stdout, output} = await execute('docker', ['start', '--attach', id]);
     expect(code, output).toBe(0);
     // One JSON after another, and each one starts and ends at the beginning of a line.
     const objects = stdout.split(/^(?=\{$)/m).filter((text) => text.trim() !== '').map((text) => JSON.parse(text) as KubeObject);
-    expect(objects.length, `objects of deploy/${folder}`).toBeGreaterThan(0);
+    expect(objects.length, `objects of deploy/${path}`).toBeGreaterThan(0);
     return objects;
   } finally {
     await docker('rm', '--force', id);
+  }
+}
+
+/** Helm values. kubectl reads only objects, so they become a field of one. */
+export async function valuesIn(file: string): Promise<any> {
+  const folder = mkdtempSync(join(tmpdir(), 'northgate-values-'));
+  try {
+    const lines = readFileSync(join(DEPLOY, file), 'utf8').split('\n').filter((line) => line !== '---').map((line) => (line === '' ? '' : `  ${line}`));
+    writeFileSync(join(folder, 'values.yaml'), ['apiVersion: v1', 'kind: Values', 'metadata: {name: values}', 'values:', ...lines].join('\n'), {mode: 0o644});
+    chmodSync(folder, 0o755);
+    const [object] = await toObjects('values.yaml', '-f', folder);
+    return (object as KubeObject & {values: unknown}).values;
+  } finally {
+    rmSync(folder, {recursive: true, force: true});
   }
 }
 
@@ -120,6 +142,25 @@ export function missingSettings(name: string, pod: PodSpec, isJob: boolean): str
     }
     return Object.entries(wanted).filter(([, isThere]) => !isThere).map(([setting]) => `${name}/${container.name}: ${setting}`);
   });
+}
+
+/** What an overlay must not change (rule 2 of kubernetes.md): everything except configuration, replicas, resources and images. */
+export function fixedPart(all: KubeObject[]): Record<string, unknown> {
+  // A name that Kustomize makes from the content of a ConfigMap changes with its configuration.
+  const withoutSuffix = (text: string, names: string[]): string =>
+    names.reduce((result, name) => result.replaceAll(`"${name}"`, `"${name.replace(/-[a-z0-9]{10}$/, '')}"`), text);
+  const maps = ofKind(all, 'ConfigMap').map(({metadata}) => metadata.name);
+  const rest = all.filter(({kind}) => kind !== 'ConfigMap')
+    .map((object) => JSON.parse(withoutSuffix(JSON.stringify(object), maps)) as KubeObject);
+  for (const {spec, pod: {containers, initContainers = []}} of workloads(rest)) {
+    delete spec.replicas;
+    for (const one of [...containers, ...initContainers] as Partial<Container>[]) {
+      delete one.resources;
+      delete one.image;
+      delete one.env;
+    }
+  }
+  return Object.fromEntries(rest.map((object) => [`${object.kind} ${object.metadata.name}`, object]));
 }
 
 export type ComposeService = {
