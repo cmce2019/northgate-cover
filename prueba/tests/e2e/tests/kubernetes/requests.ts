@@ -1,9 +1,10 @@
 import {expect} from '@playwright/test';
+import {execute} from '../checkout';
 import {answersOf, type HttpRequest} from '../errors/many-requests';
 import {expectProblem, type Answer} from '../errors/problem';
-import {login} from '../login/login';
-import {kube, kubectl, passwords, URL_OF_CLUSTER} from './cluster';
-import {errorsOfCompose} from './manifests';
+import {AGENT_NAMES, AGENTS, login} from '../login/login';
+import {kube, kubectl, NODE, passwords, podsOf, URL_OF_CLUSTER} from './cluster';
+import {errorsOfCompose, type KubeObject} from './manifests';
 
 /* What the tests with a real cluster ask: the application through its port, its database, and Helm. */
 /** The Secret by which Helm knows its try. While it is there, Helm refuses every other one. */
@@ -23,6 +24,24 @@ export async function answer(path: string, seconds = 10, request: Partial<HttpRe
 export async function asAgent(): Promise<Record<string, string>> {
   const {access} = await login(URL_OF_CLUSTER, 'agent-a', (await passwords())['AGENT_A_PASSWORD']);
   return {Authorization: `Bearer ${access}`};
+}
+
+/**
+ * A new login of both agents, and a request of each one to each API pod: 200 four times. The requests come from the node, so that the gateway
+ * does not choose the pod. curl reads the token from its input: no argument has it.
+ */
+export async function expectBothAgentsWork(): Promise<void> {
+  const all = await passwords();
+  const statuses: string[] = [];
+  for (const agent of AGENT_NAMES) {
+    const {access} = await login(URL_OF_CLUSTER, agent, all[AGENTS[agent].variable]);
+    for (const {status: {podIP}} of await podsOf('deployment', 'api') as KubeObject[]) {
+      const {stdout} = await execute('docker', ['exec', '--interactive', NODE, 'curl', '--silent', '--max-time', '10', '--output', '/dev/null',
+        '--write-out', '%{http_code}', '--header', '@-', `http://${podIP}:8080/api/v1/quotes`], {input: `Authorization: Bearer ${access}\n`});
+      statuses.push(stdout);
+    }
+  }
+  expect(statuses, 'both agents at both API pods').toEqual(['200', '200', '200', '200']);
 }
 
 /** A JSON request. The body of a failure is only shown when it is an answer of the API. */

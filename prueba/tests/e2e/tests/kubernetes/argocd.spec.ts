@@ -11,7 +11,7 @@ import {ACCESS, ClusterScript, get, isReady, kube, kubectl, list, NAME, NODE, no
 import {reference, type Version} from './deployed';
 import {containersOf, DEPLOY, NAMESPACE, type KubeObject} from './manifests';
 import {anotherWebConf, ReleaseServers} from './release';
-import {answer, asAgent, expectErrorOfCompose, expectWorks, hasUnfinishedHelm, runSql, send, statusOf} from './requests';
+import {answer, asAgent, expectBothAgentsWork, expectErrorOfCompose, expectWorks, hasUnfinishedHelm, runSql, send, statusOf} from './requests';
 
 /*
  * environment.sh and Argo CD in a real cluster, with versions that arrive in a branch, as after a release. As cluster.spec.ts it runs only with
@@ -383,9 +383,12 @@ clusterTest('E09_AC4 E09_AC3 a version whose API never gets ready changes nothin
 
 const mapsOfWeb = async (): Promise<string[]> => (await list('configmaps')).map(({metadata}) => metadata.name).filter((name) => name.startsWith('web-')).sort();
 
+/** Until Argo CD has begun with version 4: before that it still shows the tries and the failure of an earlier operation. */
 async function publishFour(): Promise<void> {
+  const before = (await application()).status!.operationState!.startedAt;
   commitOfFour = await servers!.publish('Version 4', versions.four, {change: anotherWebConf});
   await lookAtGit();
+  await until('Argo CD begins with version 4', MINUTE, (one) => one?.status?.sync.revision === commitOfFour && one.status.operationState!.startedAt !== before);
 }
 
 clusterTest('E09_AC4 after a migration that fails Nginx starts again with its old configuration, and a rollback works while Argo CD is still trying', async () => {
@@ -442,7 +445,8 @@ clusterTest('E09_AC4 E09_AC8 after Argo CD gave up create names the job, and wit
   await kube('wait', 'pod/db-0', '--for=delete', '--timeout=90s');
   const works = await create();
   expect(works.code, works.output).toBe(0);
-  expect(isAt(commitOfFour)(await application())).toBe(true);
+  // `create` ends when all is synced and healthy. Argo CD can still try to remove the old configuration of Nginx once more.
+  await until('version 4', 3 * MINUTE, isAt(commitOfFour));
   await expectRuns(versions.four, MINUTE);
   expect(await runSql("select count(*) from pg_constraint where conname = 'only_positive'")).toBe('1');
   expect(await passwordsNow() === secret, 'the same passwords').toBe(true);
@@ -462,9 +466,12 @@ clusterTest('E09_AC5 Argo CD corrects two manual changes, each one within a minu
   await expectWorks(120, HEALTH, '/');
 });
 
-clusterTest('E09_AC5 after the node starts again the application answers by itself, with its data', async () => {
+clusterTest('E09_AC5 after the node starts again the application answers by itself, both agents log in within 2 minutes, and the data is the same', async () => {
+  test.setTimeout(12 * MINUTE);
   await docker('restart', NODE);
   await expectWorks(5 * 60, HEALTH, '/', DISCOVERY);
+  // Keycloak has other keys now, and each API pod reads them by itself. Nobody runs `create`.
+  await expect(expectBothAgentsWork).toPass({timeout: 2 * MINUTE, intervals: [SECOND]});
   expect(await readPolicy()).toEqual(policy);
   await until('healthy again', 3 * MINUTE, isAt(commitOfFour));
 });
