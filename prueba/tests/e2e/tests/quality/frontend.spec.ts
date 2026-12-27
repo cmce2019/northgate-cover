@@ -232,6 +232,64 @@ test('S41_AC3 the two lists and their grid are loaded only when a list is opened
   }
 });
 
+test('S42_AC1 the page of a policy has its three parts, and the steps of a change know nothing of the DOM', async () => {
+  const policies = `${APP}/features/policies/`;
+  const parts = ['change/change-flow.ts', 'change/policy-changes.ts', 'details/policy-page.ts'];
+  const files = (await git('ls-files', '--full-name', '--', policies)).split('\n').map((file) => file.slice(policies.length));
+  expect(parts.filter((part) => files.includes(part))).toEqual(parts);
+  const words = ['ElementRef', 'viewChild', 'querySelector', 'afterNextRender'];
+  const used = (file: string) => words.filter((word) => project.read(`${policies}${file}`).includes(word));
+  expect(used('change/change-flow.ts')).toEqual([]);
+  // Moving the focus is the job of the component, so the same search finds something there.
+  expect(used('change/policy-changes.ts')).toContain('afterNextRender');
+});
+
+test('S42_AC2 a file with more than 300 counted lines fails everywhere, and blank lines, comments, tests and the generated client do not count', async () => {
+  const lines = (count: number) => repeat(count, (index) => `export const value${index} = ${index};\n`);
+  // 301 lines that count, with a blank line and a comment before the last one.
+  const tooLong = `${lines(300)}\n// The last one.\nexport const last = 300;\n`;
+  const forbidden = ['features/alpha/list/too-long.ts', 'shared/too-long.ts', 'core/login/too-long.ts', 'too-long.ts'];
+  forbidden.forEach((file) => add(file, tooLong));
+  const allowed = {
+    'features/alpha/long-enough.ts': `/**\n${repeat(10, () => ' * Words.\n')} */\n${repeat(8, () => '// Words.\n')}${
+      repeat(20, (index) => `${repeat(15, (row) => `export const value${index}x${row} = ${row};\n`)}\n`).trimEnd()}\n`,
+    'features/alpha/long-test.spec.ts': `describe('a long test', () => {\n  it('has many lines', () => {\n${
+      repeat(396, (index) => `    expect(${index}).toBe(${index});\n`)}  });\n});\n`,
+  };
+  Object.entries(allowed).forEach(([file, text]) => add(file, text));
+  expect(project.read(`${APP}/api/schema.ts`).split('\n').length, 'the generated client is long').toBeGreaterThan(700);
+
+  const result = await project.verify('frontend');
+  for (const file of forbidden) {
+    expect.soft(problems(result, file), `${file}\n${result.output}`).toEqual([{line: lineOf(tooLong, 'last = 300'), rule: 'max-lines'}]);
+  }
+  for (const file of [...Object.keys(allowed), 'api/schema.ts']) {
+    expect.soft(problems(result, file), file).toEqual([]);
+  }
+  // The four examples and no file of the page.
+  const reported = result.output.replace(/\u001b\[[0-9;]*m/g, '').match(/\smax-lines\s*$/gm) ?? [];
+  expect.soft(reported, result.output).toHaveLength(forbidden.length);
+  expect(result.code, result.output).not.toBe(0);
+});
+
+test('S42_AC2 no file of the page is excused from the limit, in the configuration or in a comment of its own', async () => {
+  const source = `${FRONTEND}/src/`;
+  const files = (await git('ls-files', '--full-name', '--', source)).split('\n')
+    .filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts') && file !== `${APP}/api/schema.ts`);
+  expect(files).toContain(`${APP}/features/policies/details/policy-page.ts`);
+  // With 301 lines more each one is too long, whatever it has now.
+  const before = new Map(files.map((file) => [file, project.read(file)]));
+  before.forEach((text, file) => project.write(file, `${text}\n${repeat(301, (index) => `export const added${index} = ${index};\n`)}`));
+  try {
+    const result = await project.in(FRONTEND, 'npx', 'eslint', '--format', 'json', 'src');
+    const linted: {filePath: string; messages: {ruleId: string}[]}[] = JSON.parse(result.stdout);
+    const found = linted.filter(({messages}) => messages.some(({ruleId}) => ruleId === 'max-lines')).map(({filePath}) => filePath);
+    expect(files.filter((file) => !found.some((path) => path.endsWith(`/${file}`)))).toEqual([]);
+  } finally {
+    before.forEach((text, file) => project.write(file, text));
+  }
+});
+
 test('S36_AC6 the address of the API written by hand fails, and in the one file for it, the client and the tests it does not', async () => {
   // The lines with a problem. The line of a template inside a .ts file is reported twice: for the file and for the template.
   const forbidden: Record<string, {text: string; lines: number[]}> = {
