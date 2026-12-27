@@ -1,0 +1,220 @@
+import {existsSync, readdirSync, readFileSync} from 'node:fs';
+import {join, relative, resolve} from 'node:path';
+import {expect, test} from '@playwright/test';
+import {execute} from '../checkout';
+import {filesInGit} from '../terraform/repository';
+
+/*
+ * What Sonar found and S44 corrected does not come back. It only reads files, and starts nothing but ESLint. Each check is also proven with
+ * a wrong example: one that finds nothing in it would prove nothing about the right files.
+ */
+const ROOT = resolve(__dirname, '../../../../..');
+const TESTS = 'prueba/tests/e2e/tests';
+const FRONTEND = 'prueba/src/frontend';
+const SPECIFICATION = 'prueba/especificacion/';
+/** This file: its examples are wrong on purpose. */
+const EXAMPLES = relative(ROOT, __filename);
+
+const read = (file: string): string => readFileSync(join(ROOT, file), 'utf8');
+
+/** Every `.ts` file of the browser tests and of the page, also one that is not in Git yet. */
+function typeScript(): string[] {
+  return [TESTS, `${FRONTEND}/src`].flatMap((folder) => readdirSync(join(ROOT, folder), {recursive: true, encoding: 'utf8'})
+    .filter((name) => name.endsWith('.ts')).map((name) => `${folder}/${name}`));
+}
+
+/** `file:line` of each place, with the line where it starts. */
+function places(files: Record<string, string>, pattern: RegExp): string[] {
+  return Object.entries(files).flatMap(([file, text]) =>
+    [...text.matchAll(pattern)].map(({index}) => `${file}:${text.slice(0, index).split('\n').length}`));
+}
+
+const textsOf = (files: string[]): Record<string, string> => Object.fromEntries(files.map((file) => [file, read(file)]));
+
+/** Brackets with nothing or only a comment between them, also when the call goes on in the next line. */
+const SORT_WITHOUT_ORDER = /\.\s*(?:sort|toSorted)\s*\((?:\s|\/\*.*?\*\/|\/\/.*\n)*\)/g;
+/** `$eval` of Playwright, `evaluate`, `waitForFunction` and `exposeFunction` get a function and not a text, so they are right. */
+const CODE_FROM_TEXT = /\bnew\s+Function\b|(?<![\w$])(?:Function|eval)\s*\(/g;
+
+test('S44_AC1 every sort of the tests and the page says how it compares, and one that does not is found with its file and line', () => {
+  const wrong = {
+    'sort.ts': 'const names = [\'b\', \'a\'];\nnames.sort();\n',
+    'sorted.ts': 'const names = [\'b\', \'a\'].toSorted();\n',
+    'next-line.ts': 'const names = [\'b\', \'a\']\n  .map(String)\n  .sort(\n  );\n',
+    'perhaps.ts': '\n\nconst names = tags?.sort() ?? [];\n',
+    'comment.ts': 'names.sort(/* by name */);\n',
+  };
+  expect(places(wrong, SORT_WITHOUT_ORDER)).toEqual(['sort.ts:2', 'sorted.ts:1', 'next-line.ts:3', 'perhaps.ts:3', 'comment.ts:1']);
+  const right = {'right.ts': 'names.sort((one, other) => other - one);\nnames.toSorted(byName);\nnames.sort(\n  byName,\n);\nsort();\n'};
+  expect(places(right, SORT_WITHOUT_ORDER)).toEqual([]);
+
+  // Sonar does not ask for it in the files *.spec.ts.
+  const files = typeScript().filter((file) => !file.endsWith('.spec.ts'));
+  expect(files).toEqual(expect.arrayContaining([`${TESTS}/login/login.ts`, `${FRONTEND}/src/app/shared/narrow.ts`]));
+  expect(places(textsOf(files), SORT_WITHOUT_ORDER)).toEqual([]);
+});
+
+test('S44_AC2 the search for the password makes its file with mktemp, and names no file in /tmp', () => {
+  const text = read(`${TESTS}/backend-user.ts`);
+  expect(/\bmktemp\b/.test(text), 'mktemp in backend-user.ts').toBe(true);
+  expect(places({'backend-user.ts': text}, /\/tmp\//g)).toEqual([]);
+});
+
+/** The instructions of a Dockerfile, each in one line and without comments. */
+function instructions(dockerfile: string): string[] {
+  return dockerfile.replace(/^\s*#.*\n/gm, '').replace(/\\\n/g, ' ').split('\n').map((line) => line.trim().replace(/\s+/g, ' ')).filter(Boolean);
+}
+
+/** What is wrong in how the image of `infra/check.sh` gets the folders that have files of Terraform. */
+function copyProblems(dockerfile: string, folders: string[]): string[] {
+  const copies = instructions(dockerfile).filter((line) => /^(COPY|ADD) /i.test(line))
+    .map((line) => ({line, words: line.split(' ').slice(1).filter((word) => !word.startsWith('--')).map((word) => word.replace(/(?<=.)\/$/, ''))}));
+  return [
+    ...copies.filter(({words}) => words.slice(0, -1).some((source) => /^(\.|\/|\.?\/?\*+)$/.test(source))).map(({line}) => `takes everything: ${line}`),
+    ...folders.filter((folder) => !copies.some(({words}) => words.length === 2 && words.every((word) => word.replace(/^\.\//, '') === folder)))
+      .map((folder) => `not copied: ${folder}`),
+  ];
+}
+
+test('S44_AC3 the image that checks infra/ copies each folder with Terraform by its name, and not everything', () => {
+  const versions = 'FROM terraform\nCOPY aks/versions.tf aks/.terraform.lock.hcl aks/\n';
+  const three = `${versions}COPY bootstrap bootstrap\nCOPY container-apps/ container-apps/\n# The last one.\nCOPY aks \\\n  aks\n`;
+  expect(copyProblems(three, ['bootstrap', 'container-apps', 'aks'])).toEqual([]);
+  expect(copyProblems(three, ['bootstrap', 'container-apps', 'aks', 'network'])).toEqual(['not copied: network']);
+  expect(copyProblems(versions, ['aks']), 'only its versions').toEqual(['not copied: aks']);
+  expect(copyProblems('FROM terraform\n# COPY aks aks\n', ['aks'])).toEqual(['not copied: aks']);
+  for (const everything of ['COPY . .', 'COPY ./ /infra/', 'COPY --chown=1000 . .', 'ADD . .', 'COPY * ./']) {
+    expect(copyProblems(`${three}${everything}\n`, ['aks']), everything).toEqual([`takes everything: ${everything}`]);
+  }
+
+  const files = readdirSync(join(ROOT, 'infra'), {recursive: true, encoding: 'utf8'});
+  const folders = [...new Set(files.filter((file) => /^[^/.]+\/.*\.tf$/.test(file) && !file.includes('/.terraform/')).map((file) => file.split('/')[0]))];
+  expect(folders).toEqual(expect.arrayContaining(['bootstrap', 'container-apps', 'aks']));
+  expect(copyProblems(read('infra/Dockerfile'), folders)).toEqual([]);
+});
+
+/** The user that the last stage of a Dockerfile names, and nothing if it only gets the one of its base image. */
+function userOf(dockerfile: string): string | undefined {
+  const all = instructions(dockerfile);
+  const last = all.slice(all.findLastIndex((line) => /^FROM /i.test(line)));
+  return last.findLast((line) => /^USER /i.test(line))?.split(' ')[1];
+}
+
+test('S44_AC3 the image of Keycloak names its user, which is 1000', () => {
+  expect(userOf('FROM a AS build\nUSER 1000\nFROM a\nENTRYPOINT ["b"]\n'), 'only in another stage').toBeUndefined();
+  expect(userOf('FROM a\n# USER 1000\n'), 'only in a comment').toBeUndefined();
+  expect(userOf('FROM a\nUSER 1000\nUSER root\n'), 'and then another one').toBe('root');
+  expect(userOf('FROM a\nUSER root\nRUN b\nUSER 1000\n')).toBe('1000');
+
+  expect(userOf(read('prueba/src/keycloak/Dockerfile'))).toBe('1000');
+});
+
+/** The conditions of a script with `[` or `test` in the place of `[[`, with their lines. */
+function oldConditions(script: string): string[] {
+  const start = String.raw`(?:^|[;|&(){}!\x60]|\b(?:if|elif|then|else|while|until|do)\b)[^\S\n]*`;
+  return places({line: script.replace(/^\s*#.*$/gm, '')}, new RegExp(String.raw`(?<=${start})(?:\[|test)(?=\s)`, 'gm'));
+}
+
+/** The lines of a function that use its first parameter, except the one that gives it a name. */
+function unnamedParameter(script: string, name: string): string[] {
+  const body = new RegExp(String.raw`^${name}\(\) \{\n([\s\S]*?)^\}`, 'm').exec(script)?.[1];
+  if (body === undefined) {
+    return [`there is no function ${name}`];
+  }
+  const lines = body.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !line.startsWith('#'));
+  const named = lines.filter((line) => /^local \w+="?\$\{?1\}?"?$/.test(line));
+  return [
+    ...(named.length === 1 ? [] : [`${named.length} names for $1`]),
+    ...lines.filter((line) => !named.includes(line) && /\$(?:1|\{1\b)/.test(line)),
+  ];
+}
+
+test('S44_AC4 run.sh has [[ for every condition, and one with [ or test is found with its line', () => {
+  const wrong = `[ $# -le 1 ] || usage
+if [ -n "$a" ]; then b; fi
+if [[ -n $a ]] && [ -z "$b" ]; then c; fi
+if ! [ -f "$a" ]; then
+  while test -f "$a"; do b; done
+fi
+case $a in b) [ -f "$b" ] ;; esac
+`;
+  expect(oldConditions(wrong)).toEqual([1, 2, 3, 4, 5, 7].map((line) => `line:${line}`));
+  const right = `# [ -f "$a" ] is not used here
+[[ $# -le 1 ]] || usage
+if ! grep -q '^[a-z]=' "$a" || [[ -z $b ]]; then
+  echo "Usage: ./run.sh [stop|reset]" >&2
+  c=\${a[0]} # a test of a list
+fi
+`;
+  expect(oldConditions(right)).toEqual([]);
+
+  expect(oldConditions(read('run.sh'))).toEqual([]);
+});
+
+test('S44_AC4 password_of of run.sh gives its parameter a name and uses only that', () => {
+  const example = (...lines: string[]) => `a() {\n  b "$1"\n}\n\npassword_of() {\n${lines.map((line) => `  ${line}\n`).join('')}}\n`;
+  expect(unnamedParameter(example('local variable=$1', 'sed -n "s/^$variable=//p" "$passwords"'), 'password_of')).toEqual([]);
+  expect(unnamedParameter(example('sed -n "s/^$1=//p" "$passwords"'), 'password_of')).toEqual(['0 names for $1', 'sed -n "s/^$1=//p" "$passwords"']);
+  expect(unnamedParameter(example('local variable=$1', 'echo "${1}"'), 'password_of')).toEqual(['echo "${1}"']);
+
+  expect(unnamedParameter(read('run.sh'), 'password_of')).toEqual([]);
+});
+
+test('S44_AC5 the page reads numbers with Number.parseFloat', () => {
+  const pattern = /(?<!\bNumber\.)\bparseFloat\s*\(/g;
+  expect(places({'wrong.ts': '\nconst size = parseFloat(text) || Number.parseFloat(text);\n'}, pattern)).toEqual(['wrong.ts:2']);
+
+  const texts = textsOf(['in-sight', 'narrow'].map((name) => `${FRONTEND}/src/app/shared/${name}.ts`));
+  expect(places(texts, pattern)).toEqual([]);
+  for (const [file, text] of Object.entries(texts)) {
+    expect(text.includes('Number.parseFloat('), `Number.parseFloat in ${file}`).toBe(true);
+  }
+});
+
+test('S44_AC5 no condition inside another chooses the cell of the grid', async () => {
+  const folder = join(ROOT, FRONTEND);
+  // Without the update check of npx: the version is the one of package-lock.json, which verify.sh installs first.
+  const lint = (args: string[], input?: string) =>
+    execute(join(folder, 'node_modules/.bin/eslint'), ['--rule', 'no-nested-ternary: error', ...args], {cwd: folder, input});
+  expect(existsSync(join(folder, 'node_modules/.bin/eslint')), 'npm ci in prueba/src/frontend').toBe(true);
+  const nested = 'export function kindOf(value: number): string {\n  return value > 1 ? \'many\' : value === 1 ? \'one\' : \'none\';\n}\n';
+  const wrong = await lint(['--stdin', '--stdin-filename', 'src/app/shared/nested.ts'], nested);
+  expect(wrong.output).toMatch(/^\s+2:\d+\s+error\s.*\sno-nested-ternary\s*$/m);
+  expect(wrong.code).toBe(1);
+
+  const {code, output} = await lint(['src/app/shared/data-grid/data-grid.ts']);
+  expect(code, output).toBe(0);
+});
+
+test('S44_AC5 the measure of the page fills no list that it never reads, and writes a choice of two digits as [01]', () => {
+  const text = read(`${TESTS}/interface/measure.ts`);
+  expect(places({'measure.ts': text}, /viewportClips|\(0\|1\)/g)).toEqual([]);
+  // The check of what only a screen reader gets is still there.
+  expect(text.includes('[01]px'), '[01]px in measure.ts').toBe(true);
+});
+
+test('S44_AC6 no file of Git hides a finding from Sonar, except the documents that speak about it', async () => {
+  const comment = /NOSONAR/gi;
+  expect(places({'wrong.ts': 'const a = 1;\nconst b = eval(text); // NOSONAR\n'}, comment)).toEqual(['wrong.ts:2']);
+
+  const files = (await filesInGit(ROOT)).filter((file) => existsSync(join(ROOT, file)));
+  expect(files).toEqual(expect.arrayContaining(['run.sh', EXAMPLES, `${SPECIFICATION}stories/S44.md`]));
+  const looked = files.filter((file) => file !== EXAMPLES && !file.startsWith(SPECIFICATION));
+  expect(places(textsOf(looked), comment)).toEqual([]);
+});
+
+test('S44_AC9 no test and no file of the page makes code from a text, and one that does is found with its file and line', () => {
+  const wrong = {
+    'new.spec.ts': 'const text = \'1\';\nconst one = new Function(`return ${text}`);\n',
+    'call.ts': 'const one = Function(\'return 1\');\n',
+    'eval.ts': '\n\nconst one = eval(\'1\');\n',
+    'window.ts': 'window.eval(\'1\');\n',
+  };
+  expect(places(wrong, CODE_FROM_TEXT)).toEqual(['new.spec.ts:2', 'call.ts:1', 'eval.ts:3', 'window.ts:1']);
+  const right = 'await page.evaluate(() => 1);\nawait page.waitForFunction(() => true);\nawait page.exposeFunction(\'a\', b);\nawait page.$eval(\'a\', b);\n';
+  expect(places({'right.ts': right}, CODE_FROM_TEXT)).toEqual([]);
+
+  const files = typeScript().filter((file) => file !== EXAMPLES);
+  expect(files).toEqual(expect.arrayContaining([`${TESTS}/ci/workflows.ts`, `${TESTS}/ci/workflows.spec.ts`, `${FRONTEND}/src/app/shared/narrow.ts`]));
+  expect(places(textsOf(files), CODE_FROM_TEXT)).toEqual([]);
+});
