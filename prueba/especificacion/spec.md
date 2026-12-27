@@ -282,6 +282,17 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 
 **Order of the merges:** E04, E05, S37, S39, S36, **E29**, S40, **E30**, E08, E06, E31, E09, S31, E21, E28, S09, E22, E23, S41, S44, E27, E14, S42, S43. Who is ready goes first, if its `depends_on` are merged. E04 is always the first. The board would offer E14 earlier: write its tests only after E22, because it changes the same `verify.yaml` as E08, E28 and E22, and would hold them back.
 
+**State on 2026-12-27, 05:20.** On `main`: E04, E05, S37, S39, S36, E29, S40, S31. Being built: E06, E08, E30, S09, S41.
+
+**The critical path** is E06, E09, E28, E22, E27. Each one waits for the one before, and only the Mac can check the first four. E21 and E23 run beside them. From `.harness/log.jsonl`: 7 of the last 10 enablers failed their first review, and one failed review with a cluster costs 3 to 4.5 hours.
+
+| On `main` at the latest | If not, in that hour |
+|---|---|
+| E06: 2026-12-28, 13:00 | Ask the person who delivers again: E22 and E23 stay by decision, the list below has no story of this path, and so it does not make it shorter |
+| E09: 2026-12-28, 18:00 | The same |
+| S42: 2026-12-28, 20:00. After it come S43, and E14 after S43 and E22 | The person who delivers decides with the list below |
+| Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub (E08, E28, E22, E23): about three runs of 85 minutes, one after another |
+
 - **One complete check at a time on the Mac and one on the second computer.** The Mac takes the ones with a cluster, one after another: E06, E09, E21, E28, E22. The second computer takes the others. It can do so only for a commit that has E05, so E05 comes right after E04.
 - A merge makes every other story that is being verified repeat its complete check. So merge what is approved before the next complete check starts.
 - **A draft of tests** is written in a copy, before the story before is merged. It is not sealed. When the last story of "Sealed after" is merged, the verifier prepares the story as usual, takes over the draft and compares the last column:
@@ -293,11 +304,16 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S36 | `story/E04` | S37 | Packages and folders, `ArchitectureRules`, `ProjectLayoutTest`, the test of E04_AC4 |
 | E08 | `story/E05`: E08_AC5 and the steps of `publish`. The rest when E05 is specified again | E05 | `ci/workflows.ts`, the version of Compose, the steps of `verify` |
 | E09 | `story/E06`: the tests without a cluster, and the Git server and registry | E06 | The functions of `cluster.sh`, `cluster.ts`, `script.spec.ts`. E06 changed them on 2026-12-27: the table in "Tests" of E09 says what changes in the draft |
+| E21 | Written on 2026-12-27, from `story/E06` and the draft of E09 | E09 | "Changes in the draft" of E21 |
+| E28 | `story/E08` and the draft of E09: E28_AC1 and E28_AC3. Of E28_AC2 the steps, without running them | E09, and `harness.json` with E28 | `ci/workflows.ts` (E08), the functions that skip a test with a cluster (E06, E09), `verify.sh` if E31 came first |
 | E23 | `main`: E23_AC1 to E23_AC3 | E28 | The file of the images (E09), the version of `actions/checkout` (E05), the job `deploy` for E23_AC4 |
+| E22 | The drafts of E09 and E28: E22_AC1, E22_AC3 and E22_AC4 without a cluster, and E22_AC2 after the draft of E28 | E28 | `overlays/prod`, `argocd/prod.yaml` and `environment.sh` (E09), the job `deploy` (E28) |
+| S42 | `story/S41`: the few tests of the verifier | S41 | The folders of S41 |
+| S44 | `story/E08`: all but `kubernetes/manifests.ts` | E06 and E08 | The lines of its table in `manifests.ts` (E06) and `ci/` (E08) |
 | S31 | `story/E04`: the API and the pages | S36 and S39 | The folder of the acceptance tests (S37), and the form, hint and message of the amount (S39) |
 | S41 | `main` with `story/S40` and `story/S31`. Written on 2026-12-27 | S31 | It uses no new file of S31. Run it again on the merged `main` |
 
-  On the second day: S40 as soon as it is specified, E28 from E08 and E09, E21 from E04 and E09, S09 from S31, E22 from E28. No draft for S42, S43, S44, E14 and E27: they need the final files.
+  First E28, then E23, then E22. No draft for S43, E14 and E27: they need the final files.
 - **Only if the time is not enough,** the person who delivers decides on the evening of 2026-12-28 what leaves the plan, in this order: E31, S42, then E14 without E14_AC1, then S43_AC5 and S43_AC6, then S41. E22 and E23 stay. **Nothing has left the plan today.** What leaves is named in the README, and is taken out of the `depends_on` of the others.
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. Until S40 the README says what is not in `v1.0`. From then on it says how to see what is done, and names what has left the plan. A later story changes it only if it makes one of its sentences
