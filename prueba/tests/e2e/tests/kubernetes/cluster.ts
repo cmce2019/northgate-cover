@@ -73,17 +73,32 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
     return this.start(command, minutes, path, slot).ended;
   }
 
-  /** Stops `create` and every program that it started, as soon as the state is there. Fails if `create` ends before. */
-  async interruptCreate(signal: 'SIGINT' | 'SIGKILL', minutes: number, state: string, isThere: () => Promise<boolean>): Promise<Result> {
-    const {child, ended} = this.start('create', minutes, SCRIPT, ownSlot);
+  /** Stops the script and every program that it started, as soon as the state is there. Fails if the script ends before. */
+  async interrupt(command: 'create' | 'delete', signal: 'SIGINT' | 'SIGKILL', minutes: number, state: string, isThere: () => Promise<boolean>): Promise<Result> {
+    const {child, ended} = this.start(command, minutes, SCRIPT, ownSlot);
     let result: Result | undefined;
     void ended.then((one) => { result = one; }, () => undefined);
     while (!result && !await isThere()) {
       await new Promise((done) => setTimeout(done, 100));
     }
-    expect(result?.output, `create ended before this: ${state}`).toBeUndefined();
+    expect(result?.output, `${command} ended before this: ${state}`).toBeUndefined();
     stop(child, signal);
     return ended;
+  }
+
+  /**
+   * Ctrl-C to `delete` while Docker removes the node. The call of `docker rm` is too early for that: Docker may not have the request
+   * yet, and then the node stays. Its event says that it began.
+   */
+  async interruptRemoval(id: string): Promise<Result> {
+    const events = spawn('docker', ['events', '--since', '1h', '--filter', `container=${id}`, '--filter', 'event=kill', '--format', '{{index .Actor.Attributes "signal"}}']);
+    let signals = '';
+    events.stdout.on('data', (text: Buffer) => { signals += text; });
+    try {
+      return await this.interrupt('delete', 'SIGINT', 3, 'Docker began to remove the node', () => Promise.resolve(/^9$/m.test(signals)));
+    } finally {
+      events.kill();
+    }
   }
 
   private start(command: string, minutes: number, path: string, slot: number): {child: ChildProcess; ended: Promise<Result>} {

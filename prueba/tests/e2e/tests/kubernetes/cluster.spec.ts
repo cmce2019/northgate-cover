@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {existsSync, readFileSync, rmSync, statSync} from 'node:fs';
 import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
-import {docker, execute, ownSlot} from '../checkout';
+import {docker, dockerLines, execute, ownSlot} from '../checkout';
 import {answersOf, BURST, useUpTheLimit, type HttpRequest} from '../errors/many-requests';
 import {expectProblem, type Answer} from '../errors/problem';
 import {DISCOVERY, login, OIDC} from '../login/login';
@@ -44,11 +44,12 @@ const MARKER = `marker-${randomUUID()}`;
 /** What a create that does not finish says at its end. */
 const HOW_TO_GO_ON = `create did not finish. Correct the reason above and run it again: it goes on and keeps the data. If it fails again in the same way: \
 deploy/cluster.sh delete ${NAME}, and then create. That deletes the data.`;
+const HOW_TO_DELETE = `delete did not finish. Correct the reason above and run it again: deploy/cluster.sh delete ${NAME}`;
 const ID_FILE = join(ROOT, '.local', `kind-${NAME}.id`);
 
 let script: ClusterScript | undefined;
 /** Two times `create` did not end, and each time the next one had to go on from there. */
-let interrupted: {output: string; node: string | undefined; idFile: string | undefined}[];
+let interrupted: {output: string; node: string | undefined; mounts: string[]; idFile: string | undefined}[];
 let first: {code: number; stdout: string; output: string};
 let firstAnswer: Answer;
 /** Read when the cluster is new, before a test changes something. */
@@ -69,8 +70,8 @@ test.beforeAll(async () => {
     ['SIGINT', 'kind prepares the node', async () => the().hasCreatedNode() && the().calls().some(({program, args}) => program === 'docker' && args.includes('kubeadm'))],
     ['SIGKILL', 'helm installs the gateway', hasUnfinishedHelm],
   ] as const) {
-    const {output} = await script.interruptCreate(signal, CREATE_MINUTES / 2, state, isThere);
-    interrupted.push({output, node: await nodeId(), idFile: existsSync(ID_FILE) ? readFileSync(ID_FILE, 'utf8').trim() : undefined});
+    const {output} = await script.interrupt('create', signal, CREATE_MINUTES / 2, state, isThere);
+    interrupted.push({output, node: await nodeId(), mounts: await mountsOfNode(), idFile: existsSync(ID_FILE) ? readFileSync(ID_FILE, 'utf8').trim() : undefined});
   }
   expect(await hasUnfinishedHelm(), 'helm did not end before it was killed').toBe(true);
   first = await script.run('create', CREATE_MINUTES);
@@ -84,6 +85,9 @@ test.afterAll(async () => {
   test.setTimeout((DELETE_MINUTES + 2) * 60_000);
   await script?.cleanUp();
 });
+
+/** Where the node has something of this machine. Two of them say which checkout and which try of kind made it. */
+const mountsOfNode = (): Promise<string[]> => dockerLines('inspect', '--format', '{{range .Mounts}}{{println .Destination}}{{end}}', NODE);
 
 /** The Secret by which Helm knows its try. While it is there, Helm refuses every other one. */
 async function hasUnfinishedHelm(): Promise<boolean> {
@@ -177,7 +181,9 @@ clusterTest('E06_AC8 create finishes after Ctrl-C while kind worked, and after a
   const [stopped, killed] = interrupted;
   expect(stopped.node, 'the node that kind left').toMatch(/^[0-9a-f]{64}$/);
   // `stop` of harness.json deletes the cluster of a story only if this file is there.
-  expect(stopped.idFile).toBe('');
+  expect(stopped.idFile).toMatch(/^unfinished [0-9a-f]{16,}$/);
+  // Only this mount lets the next create delete the node.
+  expect(stopped.mounts).toContain(`/northgate-try-${stopped.idFile!.split(' ')[1]}`);
   expect(stopped.output.trimEnd().split('\n').at(-1)).toBe(HOW_TO_GO_ON);
   // A node without data is not used again.
   expect(killed.node).toMatch(/^[0-9a-f]{64}$/);
@@ -712,4 +718,22 @@ clusterTest('E06_AC6 no password is in the output of create, in an argument or i
   const after = await passwords();
   expect(Object.keys(before).filter((name) => Object.values(before).includes(after[name])), 'passwords of the cluster before').toEqual([]);
   await expectHidden(after);
+});
+
+// The last one, because it leaves no cluster. Docker needs some time for a node with an application, and refuses a second removal.
+clusterTest('E06_AC8 delete finishes at once after Ctrl-C while Docker removed the node, and leaves nothing', async () => {
+  test.setTimeout((DELETE_MINUTES * 2 + 1) * 60_000);
+  const [id, images] = [await nodeId(), await imagesOf(the().builtImages())];
+  expect(id, 'the node').toBeDefined();
+  expect(images, 'the images before').not.toEqual([]);
+  const stopped = await the().interruptRemoval(id!);
+  expect(stopped.code, stopped.output).not.toBe(0);
+  expect(stopped.output.trimEnd().split('\n').at(-1)).toBe(HOW_TO_DELETE);
+
+  const again = await the().run('delete', DELETE_MINUTES);
+  expect(again.code, again.output).toBe(0);
+  expect(again.output, 'Docker still removed the node').toContain('Docker may still be removing the old cluster');
+  expect(await nodeId()).toBeUndefined();
+  expect(await imagesOf(images)).toEqual([]);
+  expect([ACCESS, ID_FILE].filter((file) => existsSync(file))).toEqual([]);
 });
