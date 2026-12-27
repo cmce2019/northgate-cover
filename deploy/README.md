@@ -81,6 +81,9 @@ kubectl --kubeconfig .local/kind-northgate-prod.kubeconfig --context kind-northg
 Puts an earlier version into `deployed/prod`. Nothing is built, and the data stays: a migration is never undone, and each one
 works with the version before. Go back one release. Further back nobody promises that it works.
 
+**For `deployed/dev`,** so after a message of a run of `main` or of `create dev`, do not use the first block, which changes
+production: use the one under "Development" at the end of this part.
+
 First:
 
 1. Cancel a run of `release` that is not finished, and wait until it has ended. Else it puts its version there. A cancelled run
@@ -103,6 +106,21 @@ commit=$(git commit-tree '<commit>^{tree}' -p origin/deployed/prod -m 'Roll back
 - **Do not revert `release`.** Git takes the commits of a reverted merge as already merged, so the next release would leave them
   out, without a message. The correction goes to `main`, and then to `release` with a normal pull request.
 - `release` says what was approved, and `deployed/prod` what runs and since when. After a rollback they differ, on purpose.
+
+**Development**
+
+The same for `deployed/dev`. First cancel a run of `main` that is not finished, and wait until it has ended, and do not
+repeat the run of the version that you take back. The correction goes to `main`, and the next merge brings its version.
+
+```bash
+git fetch origin
+git log --format='%h %ad %s' origin/deployed/dev
+commit=$(git commit-tree '<commit>^{tree}' -p origin/deployed/dev -m 'Roll back to <commit>') && git push origin "${commit}:refs/heads/deployed/dev"
+```
+
+- Paste the last command exactly as it is, and repeat after a refused push, as above.
+- In both blocks, `<commit>` is from the list of the same branch. One of the other branch names images that do not exist:
+  the running version goes on, and each later run fails. The way out is the same block again, with the line below the wrong one.
 
 ## When something goes wrong
 
