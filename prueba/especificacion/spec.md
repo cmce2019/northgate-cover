@@ -264,7 +264,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S20-S26, S28 |
-| 2 Should | OAuth 2.0 (E18, E19, E04), folders without the layer twice and one project for the Java tests, the version of the API in one place, errors and amounts that are easy to read, security headers, one pattern for the folders of the page, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure, and the backend there | E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S37, S36, S40, S29, S39, S31, S09, S41, S42, S43, S46, S45. Beside them E25, E05, E08, E13, E14, E06, E09, E28, E20, E10, E22, E23. E30, the registry of the base images, as soon as possible, and E31 after E08. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10, and S46, its findings of style, after S44 and E14. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
+| 2 Should | OAuth 2.0 (E18, E19, E04), folders without the layer twice and one project for the Java tests, the version of the API in one place, errors and amounts that are easy to read, security headers, one pattern for the folders of the page, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure, and the backend there | E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S37, S36, S40, S29, S39, S31, S09, S41, S42, S43, S46, S47, S45. Beside them E25, E05, E08, E13, E14, E06, E09, E28, E20, E10, E22, E23. E30, the registry of the base images, as soon as possible, and E31 after E08. E33, a slow Keycloak, before every story that has not started. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10, and S46, its findings of style, after S44 and E14. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
 | 3 Could | Clearer code, two agents on one policy, sorted lists, quote numbers and search, names that look empty, undoing a scheduled endorsement, repeated code, scanning and metrics, load test, approval of large changes, the label of development | S38, S11, S19, S32, S17, S12, S27, E07, S10, S30, E26 |
 | 4 Last | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended` | E11, E24, S33, S34, S35. Only after everything else, and the first to leave out |
 
@@ -281,6 +281,8 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 
 **E30 now, E31 after E08,** since 2026-12-27. A run on GitHub failed because `public.ecr.aws` refused an image. E30 changes the registry in two Dockerfiles. Its first complete check then failed on Ubuntu because builds of Terraform changed the network of the browser, so it also takes the network from those builds. It shares no file with E08, so neither waits for the other. S44 changes `infra/Dockerfile` too, and comes later. E31 makes a refusal end a run at once. It changes `verify.sh`, as E08 and E28 do.
 
+**E33 now, before every story that has not started,** since 2026-12-27. While a healthy but slow Keycloak gives its keys, the API answers `503` to all but one of the requests that wait. Until E33 is on `main`, any complete check can fail for that in `errors/own-copy.spec.ts:142`. It is small, needs no cluster and shares no file with an open story. Merge it before the next complete check starts.
+
 **What is on `main` on 2026-12-27, 07:40:** E04, E05, S37, S39, S36, E29, S40, S31, E30, S41. S09 passed its review and is merged after E08. The complete checks of E06 and E08 run.
 
 **What runs beside what,** decided on 2026-12-27. At most three complete checks run at the same time, of them one with a cluster on each of the two Docker machines of the Mac. Who is ready goes first, in this order:
@@ -290,32 +292,35 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E08, then S09 | | |
 | E06 | | E09, E21: `deploy/` |
 | S42 | On `main` since 2026-12-27 | |
+| E33 | At once. The second computer can check it | Nobody |
 | E31 | E08 | E28: `verify.sh` |
 | E13 | E08 and S44, and the yes of the person who delivers to the change of the login | S44: `infra/README.md`, `infra/aks/README.md`. S45: `core/login/`. E27: `README.md` |
 | E14 | E08, only while E09 is open | E28, E22: `verify.yaml`. S43: `prueba/tests/pom.xml` |
 | S44 | E08, S09, E06. Before E13 | E13, as above. S45: `shared/`. S09: `run.sh` |
 | E09 | E06 | E21, E22, E23: `deploy/` |
-| S43, Java | S09, E14 | E14. S09: `ProblemAdviceTest` |
+| S43, Java | Both are on `main` since 2026-12-27, S09 and E14: it can start. Without a cluster | Nobody |
 | E28 | E08, E09, and E31 and E14 if they have started | E31, E14, E22 |
-| E21 | E09. Beside E28, each on its own Docker machine | E27: `deploy/README.md` |
-| E23, E22 | E28. Beside each other | E22: E14, E28 |
+| E21 | E09. Beside E28, each on its own Docker machine | E22, E27: `deploy/README.md` |
+| E23 | E28. Beside E21 and E22 | Nobody |
+| E22 | E28 and E21, which refuses the cluster of the other environment (E21_AC6) | E14, E28: `verify.yaml`. E21, E27: `deploy/README.md` |
 | S46, the style that Sonar found | S44, E14. Only when none of E09, E28, E21, E22, E23 and E13 waits for the same place | S45: `shared/amount.pipe.ts` |
+| S47, what Sonar reads | E14, S44 and S46. Only when none of E09, E28, E21, E22, E23, E27 and E13 waits for the same place | Nobody |
 | S45, the page | S42, S44 and S46, if they stay in the plan | S42, S44, S46, E13 |
 | E27 | E21, E22, E23 | Every story with `README.md` |
 
 - **The board does not see the files of the verifier.** `ci/workflows.ts` and `ci/publish.ts` are changed by S44, E14 and E28, and what E28 expects of `verify.sh cluster` by E31: the pairs are in [E28](stories/E28.md), "Joined with other stories". `script.spec.ts` and the false programs of `kubernetes/` are changed by E09 and E21. The second one joins them by hand and runs its tests again before the seal.
 - **E31 and E14 must be merged before E09 is, or they wait until after E28 and E22.** Nothing holds back the critical path.
 - **E13 and S44:** S44 is sealed and merged first, since 2026-12-27. Before, it was E13. The login part of E13 waits for an answer of the person who delivers, and E13 joins what both change ([E13](stories/E13.md), "With other stories").
-- **What E13 pushes back.** Nothing of the critical path: it leaves `verify.yaml`, `verify.sh` and `deploy/` alone. It takes one of the six developers and complete checks without a cluster, for which S42, E31, E14, S44, S43, S45 and E27 also wait. It comes after S44, and S45 waits for both, because E13 changes the login of the page. So **S45 is the first one that may not be ready by 2026-12-30**, then S43. It also needs hours of a person in Azure, and first an image that can be read without a login: the one that CI publishes (E08, "A person does this"). The repository is public since 2026-12-27, but nothing is published yet, so E13_AC6 to E13_AC8 may not be seen before the delivery. What it can leave out is in [E13](stories/E13.md), "If time is short".
+- **What E13 pushes back.** Nothing of the critical path: it leaves `verify.yaml`, `verify.sh` and `deploy/` alone. It takes one of the six developers and complete checks without a cluster, for which S42, E31, E14, S44, S43, S45 and E27 also wait. It comes after S44, and S45 waits for both, because E13 changes the login of the page. So **S45 is the first one that may not be ready by 2026-12-30**, then S43. It also needs hours of a person in Azure, and first an image that has E13. CI publishes since 2026-12-27, and its images can be read without a login (E08). E13_AC6 to E13_AC8 may still not be seen before the delivery. What it can leave out is in [E13](stories/E13.md), "If time is short".
 
-**The critical path** is E06, E09, E28, E22, E27. Each one waits for the one before, and only the Mac can check the first four. E21 and E23 run beside them. From `.harness/log.jsonl`: 7 of the last 10 enablers failed their first review, and one failed review with a cluster costs 3 to 4.5 hours.
+**The critical path** is E06, E09, E28, E22, E27. Each one waits for the one before, and only the Mac can check the first four. E21 runs beside E28, and since 2026-12-27 E22 waits for both, so E21 may not be later than E28. E23 runs beside E22. From `.harness/log.jsonl`: 7 of the last 10 enablers failed their first review, and one failed review with a cluster costs 3 to 4.5 hours.
 
 | On `main` at the latest | If not, in that hour |
 |---|---|
 | E06: 2026-12-28, 13:00 | Ask the person who delivers again: E22 and E23 stay by decision, the list below has no story of this path, and so it does not make it shorter |
 | E09: 2026-12-28, 18:00 | The same |
-| S42, S44 and E14: 2026-12-28, 20:00. After them come S46 and then S45, and S43 after E14 | The person who delivers decides with the list below |
-| Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub (E08, E28, E22, E23): about three runs of 85 minutes, one after another |
+| S42, S44 and E14: 2026-12-28, 20:00. After them come S46 and then S45. S43 waits for none of them | The person who delivers decides with the list below |
+| Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub (E08, E28, E22, E23): about three runs of 70 minutes, one after another. 53 were measured on 2026-12-27 (E08), and the job with a cluster is calculated (E28) |
 
 - **Three complete checks at a time,** since 2026-12-27: the two Docker machines of the Mac and the second computer. The Mac takes the ones with a cluster, one on each Docker machine: E06, E09, then E21 and E28, then E22. The second computer takes only checks without a cluster.
 - **What Sonar found in E06** needs no new story, decided on 2026-12-27: S44 corrects one finding, the draft of E09 one more, and the others are accepted in [E06](stories/E06.md), "What Sonar found".
@@ -337,13 +342,13 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S44 | Written on 2026-12-27, from `story/E08`: all but `kubernetes/manifests.ts` | E06, E08 and S09 | The lines of its table in `manifests.ts` (E06) and `ci/` (E08), and the conditions of `run.sh` (S09) |
 | E31 | `story/E08` | E08 | `verify.sh`, if the check of E08 changes it |
 | E14 | Written on 2026-12-27, from `story/E08` | E08 | The table in "Tests" of E14 |
-| S43 | `story/S09`, now: S43_AC1, S43_AC2 and S43_AC4 | S09 and E14 | `prueba/tests/pom.xml` (E14) and `ProblemAdviceTest` (S09) |
-| E13 | Written on 2026-12-27, from `story/E08` | E08 | `ONE_FILE_AT_A_TIME` in `playwright.config.ts`. Sealed again after S44: `terraform/files.spec.ts`, and `byName` in `remote/entra.ts` |
+| S43 | Written on 2026-12-27, tried on `main` with E14 and S09. It can be sealed now | | Nothing, if `main` has not changed the files of S43 |
+| E13 | Written on 2026-12-27, from `story/E08` | E08 | `ONE_FILE_AT_A_TIME` in `playwright.config.ts`. Sealed again after S44: `terraform/files.spec.ts`, and `byName` in `remote/entra.ts`. With it, the tests of the early review ("Who does what" in the story) |
 | S31 | `story/E04`: the API and the pages | S36 and S39 | The folder of the acceptance tests (S37), and the form, hint and message of the amount (S39) |
 | S41 | `main` with `story/S40` and `story/S31`. Written on 2026-12-27 | S31 | It uses no new file of S31. Run it again on the merged `main` |
 
   The next drafts: E13, E14, S43, then E22. S46 from `story/S44`, compared with `quality/sonar.spec.ts` after the merge. No draft for S45 and E27: they need the final files.
-- **Only if the time is not enough,** the person who delivers decides on the evening of 2026-12-28 what leaves the plan, in this order: E31, then S45_AC5, then S43_AC6 and S45_AC6, then all of S45, then S46, and only then parts of E13 ("If time is short" there). **S45 before S46:** said by that person on 2026-12-27. **S45 goes before E13, and E14 stays complete:** both reported on 2026-12-27 by another session of the person who delivers. S41 and S42 are done. E22 and E23 stay. **Nothing has left the plan today.** What leaves is named in the README, and is taken out of the `depends_on` of the others.
+- **Only if the time is not enough,** the person who delivers decides on the evening of 2026-12-28 what leaves the plan, in this order: E31, then S45_AC5, then S43_AC6 and S45_AC6, then all of S45, then S47 (an assumption of the planner: nothing needs it), then S46, and only then parts of E13 ("If time is short" there). **S45 before S46:** said by that person on 2026-12-27. **S45 goes before E13, and E14 stays complete:** both reported on 2026-12-27 by another session of the person who delivers. S41 and S42 are done. E22 and E23 stay. **Nothing has left the plan today.** What leaves is named in the README, and is taken out of the `depends_on` of the others.
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. Until S40 the README says what is not in `v1.0`. From then on it says how to see what is done, and names what has left the plan. A later story changes it only if it makes one of its sentences
 false (`stories/S08.md`).
@@ -351,7 +356,7 @@ false (`stories/S08.md`).
 | Version | Content | Stories |
 |---|---|---|
 | `v1.0` | The complete application with Compose | Level 1 |
-| `v2.0` | Login, CI, published images | E18, E19, E04, E29, E30, E31, E25, E05, E08, E14 |
+| `v2.0` | Login, CI, published images | E18, E19, E04, E29, E30, E31, E33, E25, E05, E08, E14 |
 | `v3.0` | Local development and production environments with Argo CD, production only from the branch `release` | E06, E09, E28, E21, E22, E23, E27 |
 | `v4.0` | The backend runs on Azure Container Apps, created with Terraform | E20, E13 |
 | `v5.0` | Terraform creates AKS | E10 |
@@ -361,7 +366,7 @@ false (`stories/S08.md`).
 The login comes before the changes of the pages. Its tests are written or planned for the pages of today, and each later story is then built and tested once, with two real agents (S31_AC4). The price: S31 takes one screenshot again and changes the steps of the README that E04 writes.
 E05, E08, E14, E06 and E09 were of type `story`, and E10 of level 3, until E19 failed three reviews on 2026-12-26: the harness builds no story while an enabler of its level is open, so they waited for a login that they do not need. They are now enablers of level 2, with E20, the part of E13 that needs no login, and are built beside it. E21 then adds the login to the cluster. Since the same day a story waits only for what is in its `depends_on`, not for every enabler of its level: S29 for the login, and S31, S11 and S09 also for S36, so that the later pages start with the new folders and version. A person confirms the first run of E05 and E14, and everything in Azure, afterwards.
 
-S09, S11, S12, S17, S19, S30, S31, S32, S33, S34, S35, S36, S37, S38, S39, S40, S41, S42, S43, S44, S45, S46 and E26 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
+S09, S11, S12, S17, S19, S30, S31, S32, S33, S34, S35, S36, S37, S38, S39, S40, S41, S42, S43, S44, S45, S46, S47 and E26 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
 
 Concurrency tests are part of S02, S03, S04 and S07. S13 adds ten agents at once and a save that gets stuck. S11 only helps the agent: the data is already safe without it. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
 in the README.

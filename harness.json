@@ -9,7 +9,7 @@
   "protected": ["prueba/tests/architecture/", "prueba/tests/integration/com/northgate/acceptance/", "prueba/tests/e2e/", "prueba/tests/evals/", "prueba/ENUNCIADO.md", ".claude/"],
   "commands": {
     "setup": "for d in prueba/src/frontend prueba/tests/e2e; do if [ -f $d/package-lock.json ] && [ ! $d/node_modules/.package-lock.json -nt $d/package-lock.json ]; then (cd $d && npm ci) || exit 1; fi; done",
-    "verify": "case ${HARNESS_STORY:-} in E06|E09|E21|E22|E28) export NORTHGATE_CLUSTER=1 ;; esac; if [ -n \"${HARNESS_CHECK_LOCK:-}\" ]; then exec lockf -k \"$HARNESS_CHECK_LOCK\" ./verify.sh; fi; ./verify.sh",
+    "verify": "check=./verify.sh; if [ -n \"${HARNESS_FIRST_FAILURE:-}\" ]; then check=.claude/scripts/first-failure.mjs; else case ${HARNESS_STORY:-} in E06|E09|E21|E22|E28) export NORTHGATE_CLUSTER=1 ;; esac; fi; if [ -n \"${HARNESS_CHECK_LOCK:-}\" ]; then exec lockf -k \"$HARNESS_CHECK_LOCK\" $check; fi; $check",
     "stop": "failed=0; if [ -e .local/kind-northgate.id ]; then deploy/cluster.sh delete northgate || failed=1; fi; if [ -x run.sh ]; then ./run.sh reset || failed=1; fi; exit $failed"
   },
   "copy": [],
