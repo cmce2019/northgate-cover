@@ -1,7 +1,8 @@
 import {expect, test} from '@playwright/test';
 import type {Document} from 'yaml';
 import {
-  actionlint, changed, EXCEPTIONS, OTHER_JOBS, parsed, readWorkflow, rightsProblems, stepProblems, triggerProblems, VERIFY, verifyStep, workflowFiles,
+  actionlint, changed, ENVIRONMENT, EXCEPTIONS, OTHER_JOBS, parsed, readWorkflow, rightsProblems, stepProblems, triggerProblems, VERIFY, verifyStep,
+  workflowFiles,
 } from './workflows';
 
 /*
@@ -117,6 +118,9 @@ test('E05_AC1 a workflow that leaves out a change is found', () => {
     ['a group that is also the name of a branch',
       setConcurrency({group: STORY_GROUP.replace('{0}:{1}', '{0}-{1}'), 'cancel-in-progress': true}),
       `in the same concurrency group: main and main-${'1'.repeat(40)}`],
+    ['a group that is also the name of a branch, for release',
+      setConcurrency({group: STORY_GROUP.replace('{0}:{1}', '{0}-{1}'), 'cancel-in-progress': true}),
+      `in the same concurrency group: release and release-${'1'.repeat(40)}`],
     ['a group that another workflow can have', setConcurrency({group: STORY_GROUP.replace('verify-', ''), 'cancel-in-progress': true}),
       'does not start with verify-: main'],
     ['a group that another workflow can have, only for pull requests',
@@ -193,7 +197,7 @@ test('E05_AC2 a run with other settings, other code or other programs, or one th
 
 test('E05_AC2 only a name of the list may be set for ./verify.sh', () => {
   const both = changed(readWorkflow(VERIFY), setInStep('env', {NORTHGATE_EXAMPLE: '1', MAVEN_ARGS: '-DskipTests'}));
-  expect(stepProblems(both, OTHER_JOBS, ['NORTHGATE_EXAMPLE'])).toEqual([expect.stringContaining('sets MAVEN_ARGS')]);
+  expect(stepProblems(both, OTHER_JOBS, [...ENVIRONMENT, 'NORTHGATE_EXAMPLE'])).toEqual([expect.stringContaining('sets MAVEN_ARGS')]);
 });
 
 test('E05_AC3 every workflow can only read the code, uses no secret and has actions with a full commit SHA', () => {
@@ -245,10 +249,12 @@ test('E05_AC3 an exception is only for its file, its job and its right', () => {
     setInStep('env', {TOKEN: '${{ secrets.SONAR_TOKEN }}'})(document);
   });
   const more = {permissions: {packages: 'write'}, secrets: ['SONAR_TOKEN']};
-  expect(rightsProblems(asks, VERIFY, {[VERIFY]: {[id]: more}})).toEqual([]);
-  expect(rightsProblems(asks, VERIFY, {'other.yaml': {[id]: more}})).toHaveLength(2);
-  expect(rightsProblems(asks, VERIFY, {[VERIFY]: {other: more}})).toHaveLength(2);
-  expect(rightsProblems(asks, VERIFY, {[VERIFY]: {[id]: {permissions: {packages: 'read'}, secrets: ['OTHER']}}})).toHaveLength(2);
+  // On top of the real ones, which another job of the same file needs.
+  const inVerify = (jobs: object) => ({...EXCEPTIONS, [VERIFY]: {...EXCEPTIONS[VERIFY], ...jobs}});
+  expect(rightsProblems(asks, VERIFY, inVerify({[id]: more}))).toEqual([]);
+  expect(rightsProblems(asks, VERIFY, {...EXCEPTIONS, 'other.yaml': {[id]: more}})).toHaveLength(2);
+  expect(rightsProblems(asks, VERIFY, inVerify({other: more}))).toHaveLength(2);
+  expect(rightsProblems(asks, VERIFY, inVerify({[id]: {permissions: {packages: 'read'}, secrets: ['OTHER']}}))).toHaveLength(2);
 });
 
 test('E05_AC2 E05_AC3 every exception is for a job that exists', () => {
