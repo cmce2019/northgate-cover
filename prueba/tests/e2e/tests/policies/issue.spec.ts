@@ -1,6 +1,6 @@
 import {expect, type APIRequestContext, type Page} from '@playwright/test';
 import {test} from '../login/login';
-import {day, detail, expectDetails, json, problem, QUOTE, QUOTE_ID, shown} from '../quotes/quotes';
+import {day, detail, expectDetails, json, problem, QUOTE, QUOTE_ID, shown, withStatus} from '../quotes/quotes';
 import {expectPolicy, isIssue, issueButton, ISSUED_QUOTE, POLICY, POLICY_ID, termEnd, UUID} from './policies';
 import {expectFigure, IN_FORCE} from './summary';
 
@@ -68,7 +68,7 @@ test('R02_AC1 an agent issues a policy from a quote and sees it', async ({page, 
 
 for (const status of ['PENDING_REVIEW', 'REJECTED', 'EXPIRED', 'ISSUED']) {
   test(`R02_AC3 a quote with status ${status} has no button to issue`, async ({page}) => {
-    await page.route(QUOTE_API, (route) => route.fulfill(json(status === 'ISSUED' ? ISSUED_QUOTE : {...QUOTE, status})));
+    await page.route(QUOTE_API, (route) => route.fulfill(json(status === 'ISSUED' ? ISSUED_QUOTE : withStatus(QUOTE, status))));
     await page.goto(`/quotes/${QUOTE_ID}`);
 
     await expectDetails(page, {'Business name': 'Corner Shop'});
@@ -144,7 +144,7 @@ test('R02_AC4 each opened quote has its own key', async ({page}) => {
 test('R02_AC2 an expired quote shows its last valid day and its new status', async ({page}) => {
   let quote: object = QUOTE;
   await page.route(ISSUE_API, (route) => {
-    quote = {...QUOTE, status: 'EXPIRED'};
+    quote = withStatus(QUOTE, 'EXPIRED');
     return route.fulfill(problem(422, 'QUOTE_EXPIRED', {validUntil: '2027-01-22'}));
   });
   await showQuote(page, () => quote);
@@ -172,20 +172,22 @@ test('R02_AC3 a quote that another agent issued shows a link to its policy', asy
   await expect(issueButton(page)).toHaveCount(0);
 });
 
-test('R02_AC5 a passed start date is shown and the button works again with the same key', async ({page}) => {
-  const keys: string[] = [];
+test('R02_AC5 S31_AC2 a passed start date is shown once with the new status, and the button is gone', async ({page}) => {
+  const message = 'The start date 23 Dec 2026 has passed. Create a new quote.';
+  const ready = {...QUOTE, startDate: '2026-12-23', issueBy: '2026-12-23'};
+  let quote: object = ready;
   await page.route(ISSUE_API, (route) => {
-    keys.push(route.request().headers()['idempotency-key']);
+    quote = withStatus(ready, 'START_DATE_PASSED');
     return route.fulfill(problem(422, 'QUOTE_START_DATE_PASSED', {startDate: '2026-12-23'}));
   });
-  await showQuote(page);
+  await showQuote(page, () => quote);
   await issueButton(page).click();
-  await expect(page.getByRole('alert')).toHaveText('The start date 23 Dec 2026 has passed. Create a new quote.');
-  await expect(issueButton(page)).toBeEnabled();
 
-  await issueButton(page).click();
-  await expect.poll(() => keys.length).toBe(2);
-  expect(keys[1]).toBe(keys[0]);
+  await expectDetails(page, {Status: 'Start date passed'});
+  await expect(page.getByRole('alert')).toHaveText(message);
+  await expect(page.getByText(message)).toHaveCount(1);
+  await expect(page.getByRole('heading', {name: 'Policy', exact: true})).toHaveCount(0);
+  await expect(issueButton(page)).toHaveCount(0);
 });
 
 for (const [code, message] of Object.entries({
@@ -193,8 +195,12 @@ for (const [code, message] of Object.entries({
   QUOTE_START_DATE_PASSED: 'The start date of this quote has passed. Create a new quote.',
 })) {
   test(`${code === 'QUOTE_EXPIRED' ? 'R02_AC2' : 'R02_AC5'} the message of ${code} is readable without params`, async ({page}) => {
-    await page.route(ISSUE_API, (route) => route.fulfill(problem(422, code)));
-    await showQuote(page);
+    let quote: object = QUOTE;
+    await page.route(ISSUE_API, (route) => {
+      quote = code === 'QUOTE_START_DATE_PASSED' ? withStatus(QUOTE, 'START_DATE_PASSED') : QUOTE;
+      return route.fulfill(problem(422, code));
+    });
+    await showQuote(page, () => quote);
     await issueButton(page).click();
     await expect(page.getByRole('alert')).toHaveText(message);
   });

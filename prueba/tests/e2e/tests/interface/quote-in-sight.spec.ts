@@ -1,7 +1,7 @@
 import {expect, type Locator, type Page} from '@playwright/test';
 import {test} from '../login/login';
 import {ISSUED_QUOTE} from '../policies/policies';
-import {json, loading, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA, titleStatus} from '../quotes/quotes';
+import {json, loading, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA, titleStatus, withStatus} from '../quotes/quotes';
 import {APPROVED, PENDING, REVIEW_API, ReviewForm} from '../quotes/review';
 import {
   AT_THE_END, countAnnounced, hasFocus, IN_THE_MIDDLE, loseTheScrollOfFocus, NEAR_THE_LOWER_EDGE, NEAR_THE_UPPER_EDGE, outside, pressEnterAt, type TopIn,
@@ -154,7 +154,9 @@ for (const {start, code, status, message, quote, shown} of [
   {start: end('Issue policy', 200), code: 'QUOTE_ALREADY_ISSUED', status: 409, message: 'This quote already has a policy.',
     quote: ISSUED_QUOTE, shown: 'Issued'},
   {start: end('Issue policy', 200), code: 'QUOTE_EXPIRED', status: 422,
-    message: 'The last valid day of this quote was 22 Jan 2027. Create a new quote.', quote: {...QUOTE, status: 'EXPIRED'}, shown: 'Expired'},
+    message: 'The last valid day of this quote was 22 Jan 2027. Create a new quote.', quote: withStatus(QUOTE, 'EXPIRED'), shown: 'Expired'},
+  {start: end('Issue policy', 200), code: 'QUOTE_START_DATE_PASSED', status: 422,
+    message: 'The start date 5 Jan 2027 has passed. Create a new quote.', quote: withStatus(QUOTE, 'START_DATE_PASSED'), shown: 'Start date passed'},
   {start: middle('Approve', 200), code: 'QUOTE_ALREADY_REVIEWED', status: 409, message: 'This quote has already been reviewed.',
     quote: APPROVED, shown: 'Ready'},
 ]) {
@@ -162,7 +164,7 @@ for (const {start, code, status, message, quote, shown} of [
   for (const late of code === 'QUOTE_ALREADY_ISSUED' ? [false, true] : [true]) {
     test(`S29_AC1 the alert is whole in the window after ${nameOf(start)} gets ${code} and the quote is loaded again ${late ? 'late' : 'at once'}`, async ({page}) => {
       await open(page, start.action, start.text);
-      await fail(page, start.action, {answer: problem(status, code, {validUntil: '2027-01-22'})});
+      await fail(page, start.action, {answer: problem(status, code, {validUntil: '2027-01-22', startDate: '2027-01-05'})});
       let release = () => {};
       const held = late ? new Promise<void>((resolve) => { release = resolve; }) : Promise.resolve();
       await page.route(QUOTE_API, async (route) => {

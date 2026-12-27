@@ -1,8 +1,11 @@
 import {expect, type Locator, type Page} from '@playwright/test';
 import {test} from '../login/login';
 import {ISSUED_QUOTE, issueButton} from '../policies/policies';
-import {day, detail, expectDetails, json, problem, QUOTE, QUOTE_ID, QuoteForm} from './quotes';
-import {APPROVED, createWaiting, createWaitingOfAnotherAgent, PENDING, REVIEW, REVIEW_API, reviewHeading, ReviewForm, WAITING_SENTENCE} from './review';
+import {day, detail, expectDetails, json, problem, QUOTE, QUOTE_ID, QuoteForm, withStatus} from './quotes';
+import {
+  APPROVED, createWaiting, createWaitingOfAnotherAgent, OWN_QUOTE_SENTENCE, PENDING, REVIEW, REVIEW_API, reviewHeading, ReviewForm,
+  WAITING_SENTENCE,
+} from './review';
 
 const QUOTE_API = `**/api/v1/quotes/${QUOTE_ID}`;
 
@@ -59,9 +62,9 @@ test('R07_AC2 a quote without reasons shows nothing about a review', async ({pag
 
 for (const [name, quote] of Object.entries({
   approved: APPROVED,
-  rejected: {...PENDING, status: 'REJECTED', review: {...REVIEW, decision: 'REJECTED'}},
-  'expired without review': {...PENDING, status: 'EXPIRED'},
-  issued: {...APPROVED, status: 'ISSUED', policy: ISSUED_QUOTE.policy},
+  rejected: {...withStatus(PENDING, 'REJECTED'), review: {...REVIEW, decision: 'REJECTED'}},
+  'expired without review': withStatus(PENDING, 'EXPIRED'),
+  issued: {...withStatus(APPROVED, 'ISSUED'), policy: ISSUED_QUOTE.policy},
 })) {
   test(`R07_AC2 a quote that is ${name} keeps its reasons and does not wait`, async ({page}) => {
     await showQuote(page, () => quote);
@@ -111,9 +114,18 @@ for (const {button, decision, status} of [
   });
 }
 
-test('R07_AC4 the creator gets the message of the API and keeps the comment', async ({page, request}) => {
-  const quoteId = await createWaiting(request, 'Browser Own Bar');
-  await page.goto(`/quotes/${quoteId}`);
+test('R07_AC4 S31_AC4 the creator reads that another agent must review the quote, and has no form', async ({page, request}) => {
+  await page.goto(`/quotes/${await createWaiting(request, 'Browser Own Bar')}`);
+
+  await expectDetails(page, {'Business name': 'Browser Own Bar', Status: 'Waiting for review'});
+  await expect(page.getByText(OWN_QUOTE_SENTENCE, {exact: true})).toBeVisible();
+  await expect(page.getByText(WAITING_SENTENCE, {exact: true})).toBeVisible();
+  await new ReviewForm(page).expectAbsent();
+});
+
+test('R07_AC4 REVIEWER_IS_CREATOR shows the message of the API and keeps the comment', async ({page}) => {
+  await page.route(REVIEW_API, (route) => route.fulfill(problem(422, 'REVIEWER_IS_CREATOR')));
+  await showQuote(page, () => PENDING);
   const review = new ReviewForm(page);
   await review.comment.fill('I like my own quote');
   await review.approve.click();
@@ -143,7 +155,7 @@ test('R07_AC4 both buttons are disabled while the review is saved, so it is sent
   await page.route(REVIEW_API, async (route) => {
     sent.push(route.request().postDataJSON());
     await held;
-    await route.fulfill(json({...PENDING, status: 'REJECTED', review: {...REVIEW, decision: 'REJECTED'}}));
+    await route.fulfill(json({...withStatus(PENDING, 'REJECTED'), review: {...REVIEW, decision: 'REJECTED'}}));
   });
   await showQuote(page, () => PENDING);
   const review = new ReviewForm(page);
@@ -174,7 +186,7 @@ test('R07_AC4 after a failure the comment stays and the review can be sent again
 });
 
 test('R07_AC5 the page shows the error next to the comment', async ({page, request}) => {
-  await page.goto(`/quotes/${await createWaiting(request, 'Browser Wrong Bar')}`);
+  await page.goto(`/quotes/${await createWaitingOfAnotherAgent(request, 'Browser Wrong Bar')}`);
   const review = new ReviewForm(page);
   const before = await description(review.comment);
   const texts = new Set<string>();
@@ -201,9 +213,9 @@ for (const {criterion, code, status, params, message, quote, shown} of [
   {criterion: 'R07_AC5', code: 'QUOTE_ALREADY_REVIEWED', status: 409, params: {}, message: 'This quote has already been reviewed.',
     quote: APPROVED, shown: 'Ready'},
   {criterion: 'R07_AC5', code: 'QUOTE_ALREADY_ISSUED', status: 409, params: {}, message: 'This quote already has a policy.',
-    quote: {...APPROVED, status: 'ISSUED', policy: ISSUED_QUOTE.policy}, shown: 'Issued'},
+    quote: {...withStatus(APPROVED, 'ISSUED'), policy: ISSUED_QUOTE.policy}, shown: 'Issued'},
   {criterion: 'R07_AC6', code: 'QUOTE_EXPIRED', status: 422, params: {validUntil: '2027-01-22'},
-    message: 'The last valid day of this quote was 22 Jan 2027. Create a new quote.', quote: {...PENDING, status: 'EXPIRED'},
+    message: 'The last valid day of this quote was 22 Jan 2027. Create a new quote.', quote: withStatus(PENDING, 'EXPIRED'),
     shown: 'Expired'},
 ]) {
   test(`${criterion} after ${code} the page shows the new state of the quote and keeps the message`, async ({page}) => {
