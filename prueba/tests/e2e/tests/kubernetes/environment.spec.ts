@@ -2,8 +2,8 @@ import {execFile} from 'node:child_process';
 import {appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {expect, test} from '@playwright/test';
-import {FalseMachine, kill, NAME, PROGRAMS, REAL_GIT, type ArgoStatus, type Ended, type Node, type Question, type Release, type Steps} from './false-machine';
-import {PrivateGit, WebServer} from './other-program';
+import {FalseMachine, kill, NAME, PROGRAMS, REAL_GIT, type ArgoStatus, type Deployment, type Ended, type Node, type Question, type Release, type Steps} from './false-machine';
+import {freePort, PrivateGit, SilentServer, WebServer} from './other-program';
 
 /*
  * deploy/environment.sh with false programs, as cluster.sh in script.spec.ts, and here also with a false server of Git and a false Argo CD.
@@ -241,11 +241,11 @@ async function question(env: NodeJS.ProcessEnv): Promise<Question> {
 }
 
 /** The real git with a question of the script, only for another address. */
-function reallyAsk({args, env, folder}: Omit<Question, 'run'>, address: string): Promise<{code: unknown; stdout: string}> {
+function reallyAsk({args, env, folder}: Omit<Question, 'run'>, address: string): Promise<{code: unknown; stdout: string; stderr: string}> {
   const all = args.map((arg) => arg.startsWith(ADDRESS) ? address : arg);
   expect(all).toContain(address);
   return new Promise((done) => {
-    execFile(REAL_GIT!, all, {env, cwd: folder, timeout: 30_000}, (error, stdout) => done({code: error ? error.code : 0, stdout}));
+    execFile(REAL_GIT!, all, {env, cwd: folder, timeout: 30_000}, (error, stdout, stderr) => done({code: error ? error.code : 0, stdout, stderr}));
   });
 }
 
@@ -297,7 +297,7 @@ for (const [name, prepare] of Object.entries(LOGINS)) {
       // By hand it works, so there is a login to find.
       const byHand = {PATH: process.env.PATH, HOME: machine.home, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...env};
       expect(await reallyAsk({args: ['-c', 'credential.helper=', 'ls-remote', '--exit-code', ADDRESS, BRANCH], env: byHand, folder: '/'}, address))
-        .toEqual({code: 0, stdout: `${SHA}\t${BRANCH}\n`});
+        .toMatchObject({code: 0, stdout: `${SHA}\t${BRANCH}\n`});
       expect(server.questions).toContain(true);
 
       server.questions.length = 0;
@@ -313,8 +313,8 @@ for (const [name, prepare] of Object.entries(LOGINS)) {
 test('E09_AC1 the real Git does not ask the proxy of this machine when create asks', async () => {
   const proxy = await PrivateGit.start(BRANCH, SHA);
   try {
-    // Only the proxy could answer for this name.
-    const address = 'http://git.invalid/somebody/something';
+    // Only the proxy could answer for this port. Not a name that nobody has: a slow DNS would hold the test.
+    const address = `http://127.0.0.1:${await freePort()}/somebody/something`;
     const env = {http_proxy: proxy.address};
     await reallyAsk({args: ['-c', 'credential.helper=', 'ls-remote', ADDRESS], env: {PATH: process.env.PATH, HOME: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...env}, folder: '/'}, address);
     expect(proxy.questions).toEqual([false]);
@@ -325,6 +325,31 @@ test('E09_AC1 the real Git does not ask the proxy of this machine when create as
   } finally {
     await proxy.stop();
   }
+});
+
+test('E09_AC1 the real Git ends after some seconds when the server accepts the question of create and never answers', async () => {
+  const server = await SilentServer.start();
+  try {
+    const asked = await question({});
+    const start = performance.now();
+    const {code, stderr} = await reallyAsk(asked, `${server.address}/somebody/something`);
+    expect(server.connections, 'the server got the question').toBeGreaterThan(0);
+    // Exit 128 is Git itself. The test ends one that waits for longer than 30 s, and that one has no exit code.
+    expect({code, stderr}).toEqual({code: 128, stderr: expect.stringContaining('Operation too slow')});
+    expect(performance.now() - start).toBeLessThan(30_000);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('E09_AC1 create says for which branch and address it waits before Git answers', async () => {
+  installAll();
+  machine.publish();
+  const waits = machine.start('create', {args: ARGS, fault: {at: /^git .*ls-remote/, does: 'hold', when: 'before'}});
+  await machine.held(waits);
+  await expect.poll(() => waits.output().replace(`${ADDRESS}.git`, ADDRESS)).toBe(`Branch deployed/prod at ${ADDRESS}...\n`);
+  machine.letGoOn(waits);
+  expectWorked(await waits.ended);
 });
 
 test('E09_AC1 with --repository create asks no server of Git from this machine, and Argo CD gets that address', async () => {
@@ -480,6 +505,25 @@ test('E09_AC1 create does not print the address when another program answers 200
   }
 });
 
+for (const [object, condition] of [
+  ['httproute/web', 'Accepted'], ['httproute/api', 'ResolvedRefs'], ['snippetspolicy/northgate', 'Accepted'], ['snippetsfilter/api', 'Accepted'],
+] as const) {
+  test(`E09_AC1 create ends with an error that names ${object} and what the gateway says when ${condition} is not true, although all else works`, async () => {
+    installAll();
+    machine.publish();
+    const message = 'the false gateway does not take it (reason-of-the-gateway)';
+    machine.modes = {refused: {object, condition, message}};
+    const refused = await run('create');
+    expectFailed(refused, 'create');
+    expect(refused.errors).toMatch(new RegExp(object.replace('/', '[/ "]+'), 'i'));
+    expect(refused.errors).toContain(message);
+
+    // Nothing else was missing.
+    machine.modes = {};
+    expectWorked(await run('create'));
+  });
+}
+
 // Each one is a moment at which create was killed or got Ctrl-C. The one after it has to finish, whatever is there.
 for (const [step, at, signal] of [
   ['the gateway is installed', /^helm .*nginx-gateway-fabric/, 'SIGKILL'],
@@ -630,6 +674,8 @@ for (const [name, status] of [
     expectWorked(await run('create'));
     const [operation, ...others] = machine.operations();
     expect(others).toEqual([]);
+    // Every Deployment is as it should be.
+    expect(machine.restarts()).toEqual([]);
     // Without a version it takes the tip of the branch. The rest is as in the application that is there, also what our file does not have.
     expect(operation).toEqual({
       sync: {prune: true, syncOptions: ['PruneLast=true', 'ServerSideApply=true']},
@@ -637,6 +683,45 @@ for (const [name, status] of [
     });
   });
 }
+
+const EXCEEDED: Deployment['reason'] = 'ProgressDeadlineExceeded';
+/** One that is not ready yet, and has time left: nobody starts it again. */
+const STILL_STARTS: Deployment = {name: 'keycloak', reason: 'ReplicaSetUpdated', isAvailable: false};
+// As in Argo CD, an operation fails at once while a Deployment still has this reason, also when what was wrong is corrected.
+for (const names of [['api'], ['api', 'web']]) {
+  test(`E09_AC8 create starts ${names.join(' and ')} again, which needed too long, and no other Deployment, just before the new operation, and works`, async () => {
+    await created(NEVER_READY);
+    machine.deployments = [
+      ...['api', 'web'].map((name): Deployment => ({name, reason: names.includes(name) ? EXCEEDED : 'NewReplicaSetAvailable'})), STILL_STARTS,
+    ];
+    expectWorked(await run('create'));
+    expect(machine.restarts().sort((a, b) => a.name.localeCompare(b.name))).toEqual(names.map((name) => ({name, operations: 0})));
+    expect(machine.operations()).toHaveLength(1);
+  });
+}
+
+test('E09_AC8 create finishes after Ctrl-C between the new start of the API and the new operation', async () => {
+  await created(NEVER_READY);
+  machine.deployments = [{name: 'api', reason: EXCEEDED}, STILL_STARTS];
+  expectFailed(await machine.interrupt('create', /^kubectl .*\brollout restart\b/, 'SIGINT', 'after', {args: ARGS}), 'create');
+  expect(machine.operations()).toEqual([]);
+  expectWorked(await run('create'));
+  expect(machine.restarts()).toEqual([{name: 'api', operations: 0}]);
+  expect(machine.operations()).toHaveLength(1);
+});
+
+test('E09_AC8 a warning of kubectl in its error output is no state, so create starts the operation and works as without it', async () => {
+  await created(FAILED);
+  // With the time of SLOW, a script that takes the warning for the state ends after its 10 minutes, and not after the ones of the test.
+  machine.argocd = {...SLOW, afterOperation: SOON, warning: 'Warning: the false kubectl warns (a|warning|Failed|Unknown|Missing)'};
+  const result = await run('create');
+  expectWorked(result);
+  expect(result.seconds).toBeLessThan(120);
+  expect(machine.operations()).toEqual([{
+    sync: {prune: true, syncOptions: ['PruneLast=true', 'ServerSideApply=true']},
+    retry: {limit: 1, refresh: true, backoff: {duration: '10s', maxDuration: '59s'}},
+  }]);
+});
 
 for (const [name, now, steps] of [
   ['one runs already', BUSY, [{after: 9000, status: WORKS}]],
@@ -646,9 +731,13 @@ for (const [name, now, steps] of [
   test(`E09_AC8 create starts no operation when ${name}`, async () => {
     await created();
     machine.cluster = {...machine.cluster, application: {...machine.cluster.application!, since: machine.now, status: now, steps}};
+    // Argo CD can still try, although the API already needed too long.
+    machine.deployments = [{name: 'api', reason: EXCEEDED}, STILL_STARTS];
     expectWorked(await run('create'));
     expect(machine.operations()).toEqual([]);
+    expect(machine.restarts()).toEqual([]);
     // The same script does start one when Argo CD gave up.
+    machine.deployments = [];
     machine.cluster = {...machine.cluster, application: {...machine.cluster.application!, since: machine.now, status: FAILED, steps: []}};
     expectWorked(await run('create'));
     expect(machine.operations()).toHaveLength(1);
@@ -669,7 +758,7 @@ for (const [name, last] of [['works', WORKS], ['ends as Failed', {...WORKS, phas
 
 // The status in the cluster is the one from before the node stopped, or from before another version arrived.
 for (const [name, old, steps, isGood] of [
-  ['an old "works" when the version of now fails', WORKS, [{after: 1100, status: BUSY}, {after: 2500, status: FAILED}], false],
+  ['an old "works" when the version of now fails', WORKS, [{after: 900, status: BUSY}, {after: 2500, status: FAILED}], false],
   ['an old "failed" when Argo CD brings the version of now', FAILED, [{after: 900, status: BUSY}, {after: 4000, status: WORKS}], true],
 ] as [string, ArgoStatus, Steps, boolean][]) {
   test(`E09_AC8 create does not believe ${name}`, async () => {
@@ -691,6 +780,8 @@ for (const [name, before] of [['its migrations fail again', FAILED], ['its API n
     await created(before);
     const first = machine.node!.id;
     machine.argocd = {afterOperation: [{after: 700, status: BUSY}, {after: 1500, status: before}]};
+    const isApi = before === NEVER_READY;
+    machine.deployments = isApi ? [{name: 'api', reason: EXCEEDED, isHopeless: true}] : [];
     const result = await run('create');
     expectFailed(result, 'create');
     expect(result.errors).toContain(REASON);
@@ -698,6 +789,7 @@ for (const [name, before] of [['its migrations fail again', FAILED], ['its API n
     expect(result.output).not.toContain('<no value>');
     expect(result.seconds, 'not the 10 minutes').toBeLessThan(40);
     expect(machine.operations()).toHaveLength(1);
+    expect(machine.restarts(), 'only before the one operation').toEqual(isApi ? [{name: 'api', operations: 0}] : []);
     expect(machine.node!.id).toBe(first);
     expect(machine.clusterChanges(result.id)).toEqual([]);
   });
@@ -736,7 +828,6 @@ for (const [step, at] of [
   ['kind', /^kind create cluster/], ['Gateway API', /^kubectl .*standard-install/], ['the gateway', /^helm .*nginx-gateway-fabric/],
   ['the passwords', /<Secret>/],
   ['the namespace of Argo CD', /^kubectl .*argocd\/namespace\.yaml/], ['Argo CD', /^helm .*argo-helm\/argo-cd/],
-  ['the question for the application', /^kubectl .*\bget app/],
 ] as const) {
   test(`E09_AC8 a create that fails in the step of ${step} says to run it again, and that finishes`, async () => {
     installAll();
@@ -912,6 +1003,23 @@ test('E09_AC1 E09_AC8 create ends after 10 minutes, says that Argo CD is still t
   expectWorked(await run('create'));
   expect(machine.node!.id).toBe(first);
   expect(machine.operations()).toEqual([]);
+});
+
+const ASKS_FOR_APPLICATION = /^kubectl .*\bget app/;
+test('E09_AC8 create goes on when the cluster does not answer the question for the application a few times', async () => {
+  installAll();
+  machine.publish();
+  const result = await run('create', [], {fault: {at: ASKS_FOR_APPLICATION, does: 'fail', when: 'before', times: 3}});
+  expectWorked(result);
+  const asked = machine.calls(result.id).filter(({program, args}) => ASKS_FOR_APPLICATION.test(`${program} ${args.join(' ')}`));
+  expect(asked.length, 'three failed, and at least one worked').toBeGreaterThan(3);
+});
+
+test('E09_AC8 create ends after 10 minutes with what kubectl says when the cluster never answers the question for the application, and the next one finishes', async () => {
+  installAll();
+  machine.publish();
+  expectStillTrying(await run('create', [], {fault: {at: ASKS_FOR_APPLICATION, does: 'fail', when: 'before', seconds: SLOW.answerSeconds}}), 'the false kubectl failed');
+  expectWorked(await run('create'));
 });
 
 test('E09_AC8 create ends after 10 minutes when all is Synced and Healthy and the operation never ends', async () => {

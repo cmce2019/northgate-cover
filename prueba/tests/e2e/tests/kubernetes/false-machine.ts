@@ -60,7 +60,11 @@ export type Modes = {
   inspectFails?: boolean;
   /** `docker inspect` needs this time for each answer, as the real one while it stops the programs of a node. */
   inspectSeconds?: number;
+  /** The gateway does not accept this one, such as `httproute/api`, and says why in the message of this condition. */
+  refused?: {object: string; condition: 'Accepted' | 'ResolvedRefs' | 'Programmed'; message: string};
 };
+/** A Deployment of the application with the reason of its condition `Progressing`. `isHopeless` is one that a new start does not help. */
+export type Deployment = {name: string; reason: 'NewReplicaSetAvailable' | 'ReplicaSetUpdated' | 'ProgressDeadlineExceeded'; isAvailable?: boolean; isHopeless?: boolean};
 export type Release = {namespace: string; name: string; labels: Record<string, string>};
 /** What Argo CD says of its application, with the message of its last operation or of an error with Git. */
 export type ArgoStatus = {
@@ -70,14 +74,17 @@ export type ArgoStatus = {
 };
 /** What Argo CD says from so many milliseconds after the start. */
 export type Steps = {after: number; status: ArgoStatus}[];
-/** It needs `refreshSeconds` to look at Git, or 1. With `answerSeconds` each question for the application needs that time, so minutes pass soon. */
-export type Argocd = {afterCreate?: Steps; afterRefresh?: Steps; afterOperation?: Steps; refreshSeconds?: number; answerSeconds?: number};
+/**
+ * It needs `refreshSeconds` to look at Git, or 1. With `answerSeconds` each question for the application needs that time, so minutes pass soon.
+ * kubectl writes `warning` in its error output each time, and works.
+ */
+export type Argocd = {afterCreate?: Steps; afterRefresh?: Steps; afterOperation?: Steps; refreshSeconds?: number; answerSeconds?: number; warning?: string};
 export type Cluster = {
   objects: Record<string, string>; releases: Release[]; namespaces?: string[];
   application?: {name: string; since: number; status?: ArgoStatus; steps?: Steps};
 };
-/** One call that goes wrong. The expression is for the program and its arguments. */
-export type Fault = {at: RegExp; does: 'hold' | 'fail'; when: 'before' | 'after'};
+/** One call that goes wrong. The expression is for the program and its arguments. Only the first `times` calls fail, and each needs `seconds` of the clock. */
+export type Fault = {at: RegExp; does: 'hold' | 'fail'; when: 'before' | 'after'; times?: number; seconds?: number};
 /** `path` is another way to write the folder of the checkout, and `env` changes variables. `args` come after the command. */
 type Options = {fault?: Fault; slot?: string; proxy?: string; path?: string; env?: NodeJS.ProcessEnv; args?: string[]; script?: Script};
 export type Script = 'cluster.sh' | 'environment.sh';
@@ -129,7 +136,7 @@ export class FalseMachine {
 
   private newDocker(): void {
     mkdirSync(this.state);
-    for (const file of ['calls.txt', 'gateway-log.txt', 'skipped.txt', 'inputs.txt', 'operations.txt', 'questions.txt']) {
+    for (const file of ['calls.txt', 'gateway-log.txt', 'skipped.txt', 'inputs.txt', 'operations.txt', 'restarts.txt', 'questions.txt']) {
       writeFileSync(join(this.state, file), '');
     }
     this.memory = 8 * 1024 ** 3;
@@ -137,6 +144,7 @@ export class FalseMachine {
     this.node = null;
     this.cluster = {objects: {}, releases: []};
     this.modes = {};
+    this.deployments = ['api', 'keycloak', 'web'].map((name) => ({name, reason: 'NewReplicaSetAvailable'}));
     this.dockers.add(this.state);
   }
 
@@ -194,6 +202,8 @@ export class FalseMachine {
   get images(): string[] { return this.read('images.json'); }
   set images(images: string[]) { this.write('images.json', images); }
   set modes(modes: Modes) { this.write('modes.json', modes); }
+  /** The ones of `northgate`. */
+  set deployments(deployments: Deployment[]) { this.write('deployments.json', deployments); }
   set memory(bytes: number) { writeFileSync(join(this.state, 'memory.txt'), String(bytes)); }
 
   /** Some seconds pass for Docker, and nobody waits for them. */
@@ -243,6 +253,11 @@ export class FalseMachine {
   /** The operations of Argo CD that the script started. */
   operations(): Record<string, any>[] {
     return this.lines('operations.txt');
+  }
+
+  /** The Deployments that the script started again, each with how many operations it had started before that. */
+  restarts(): {name: string; operations: number}[] {
+    return this.lines('restarts.txt');
   }
 
   questions(run: string): Question[] {
@@ -335,6 +350,7 @@ export class FalseMachine {
     const fakes = {
       FAKE_STATE: state, FAKE_ID: this.local('id'), FAKE_NAME: this.name, FAKE_SED: SED, FAKE_GIT: REAL_GIT,
       FAKE_RUN: id, FAKE_AT: fault?.at.source, FAKE_DO: fault?.does, FAKE_WHEN: fault?.when,
+      FAKE_TIMES: fault?.times?.toString(), FAKE_SECONDS: fault?.seconds?.toString(),
     };
     // The false git gets no variable of this machine. In one step, because the git of another script can read it now.
     const file = join(this.checkout.tools, 'git.json');

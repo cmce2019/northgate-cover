@@ -1,5 +1,5 @@
 import {createServer, type Server} from 'node:http';
-import {createConnection, type AddressInfo} from 'node:net';
+import {createConnection, createServer as createTcpServer, type AddressInfo, type Server as TcpServer, type Socket} from 'node:net';
 
 /** Below the ports that a system gives to connections, so that none of them takes one between the search and its use. */
 const [FIRST_PORT, PORTS] = [30_100, 2_500];
@@ -50,6 +50,35 @@ export class WebServer {
 
   async stop(): Promise<void> {
     this.server.closeAllConnections();
+    await new Promise((done) => this.server.close(done));
+  }
+}
+
+/** A server that accepts every connection and never answers. */
+export class SilentServer {
+  private readonly sockets: Socket[] = [];
+  private readonly server: TcpServer = createTcpServer((socket) => {
+    this.sockets.push(socket.on('error', () => undefined).resume());
+  });
+
+  static async start(): Promise<SilentServer> {
+    const silent = new SilentServer();
+    await new Promise<void>((done, fail) => {
+      silent.server.on('error', fail);
+      silent.server.listen(0, '127.0.0.1', done);
+    });
+    return silent;
+  }
+
+  /** How many connections it got. */
+  get connections(): number { return this.sockets.length; }
+
+  get address(): string {
+    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+  }
+
+  async stop(): Promise<void> {
+    this.sockets.forEach((socket) => socket.destroy());
     await new Promise((done) => this.server.close(done));
   }
 }

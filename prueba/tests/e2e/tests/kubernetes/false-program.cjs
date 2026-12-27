@@ -5,7 +5,8 @@
  * with the file of the ID as it was at that moment.
  *
  * FAKE_AT is an expression for one call that goes wrong: with FAKE_DO=fail it ends with an error, with FAKE_DO=hold it waits until the test
- * ends it or lets it go on. FAKE_WHEN says if that is before or after the call did its work.
+ * ends it or lets it go on. FAKE_WHEN says if that is before or after the call did its work. FAKE_TIMES is how many of these calls fail, or
+ * all of them without it, and each one that fails needs FAKE_SECONDS of the clock.
  *
  * modes.json says what is different in this Docker: see `Modes` in false-machine.ts.
  *
@@ -22,7 +23,7 @@ const {jsonpath, REFRESHED, shownApplication, statusNow} = require('./false-argo
 
 const program = basename(process.argv[1]);
 const settings = program === 'git' ? JSON.parse(readFileSync(join(dirname(process.argv[1]), 'git.json'), 'utf8')) : process.env;
-const {FAKE_STATE: folder, FAKE_RUN: run, FAKE_ID: idFile, FAKE_AT: at, FAKE_DO: what, FAKE_WHEN: when, FAKE_NAME: NAME, FAKE_GIT} = settings;
+const {FAKE_STATE: folder, FAKE_RUN: run, FAKE_ID: idFile, FAKE_AT: at, FAKE_DO: what, FAKE_WHEN: when, FAKE_TIMES, FAKE_SECONDS, FAKE_NAME: NAME, FAKE_GIT} = settings;
 const NODE = `${NAME}-control-plane`;
 /** A test that is killed cannot let a program go on, so it ends by itself. */
 const LONGEST_HOLD = 90_000;
@@ -295,6 +296,11 @@ function kubectl() {
   const isNodeReady = !look(folder).node.isHalfMade;
 
   if (isApplication && ['get', 'patch', 'annotate', 'wait'].includes(verb)) return application(verb, name, namespace, output);
+  if (/^deploy(ment)?s?(\.apps)?$/.test(verb === 'rollout' ? names[0]?.split('/')[0] : type) && (verb === 'get' || noun === 'restart')) {
+    return deployments(verb, namespace, output, verb === 'get' ? [noun, ...names] : names);
+  }
+  const accepts = /^(gateway|httproute|snippetsfilter|snippetspolic(?:y|ies))s?(?:\.|$)/.exec(type)?.[1];
+  if (accepts && verb === 'get' && name) return say(shownAs(output, acceptedOrNot(accepts, name)));
   if (verb === 'wait' && isType('node') && !isNodeReady) {
     skip(Number(/^(\d+)s$/.exec(option('--timeout') ?? '30s')?.[1] ?? 60));
     end(1, `error: timed out waiting for the condition on nodes/${NODE}`);
@@ -350,6 +356,57 @@ function createApplication(name) {
   save('cluster.json', {...cluster, application: {name, since: now(folder), steps: load('argocd.json').afterCreate}});
 }
 
+/** The answer of kubectl with this object. */
+function shownAs(output, object) {
+  if (output === 'json') return JSON.stringify(object);
+  if (output.startsWith('jsonpath=')) return jsonpath(output.slice('jsonpath='.length), object);
+  if (output.startsWith('go-template=')) return goTemplate(output.slice('go-template='.length), object);
+  return end(64, `The false kubectl does not know the output ${output}`);
+}
+
+/** What our gateway says of one of its objects. Everything is accepted, except what `refused` of modes.json names. */
+function acceptedOrNot(kind, name) {
+  const {refused} = load('modes.json');
+  const conditions = ['Accepted', 'Programmed', 'ResolvedRefs'].map((type) => (refused?.object === `${kind}/${name}` && refused.condition === type
+    ? {type, status: 'False', reason: 'Invalid', message: refused.message} : {type, status: 'True', reason: type, message: `${type} is true`}));
+  const place = {httproute: 'parents', snippetspolicy: 'ancestors', snippetsfilter: 'controllers'}[kind];
+  return {metadata: {name}, status: place ? {[place]: [{conditions}]} : {conditions}};
+}
+
+/**
+ * `get` and `rollout restart` of the Deployments of `northgate`, which are in deployments.json. One that needed too long keeps that reason until
+ * somebody starts it again. restarts.txt gets each name, with how many operations of Argo CD somebody had started before.
+ */
+function deployments(verb, namespace, output, words) {
+  const all = namespace === 'northgate' ? load('deployments.json') : [];
+  // `deployment api web`, `deployment/api deployment/web`, or only the type for all of them.
+  const names = words.flatMap((word) => (word.includes('/') ? [word.split('/')[1]] : [])).concat(words[0].includes('/') ? [] : words.slice(1));
+  const missing = names.find((name) => !all.some((one) => one.name === name));
+  if (missing) end(1, `Error from server (NotFound): deployments.apps "${missing}" not found`);
+  if (selectorOf()) end(64, `The false kubectl does not know ${line}`);
+  const chosen = all.filter(({name}) => names.length === 0 || names.includes(name));
+  if (verb === 'rollout') {
+    const operations = readFileSync(join(folder, 'operations.txt'), 'utf8').split('\n').filter(Boolean).length;
+    chosen.forEach(({name}) => {
+      appendFileSync(join(folder, 'restarts.txt'), `${JSON.stringify({name, operations})}\n`);
+      say(`deployment.apps/${name} restarted`);
+    });
+    save('deployments.json', all.map((one) => (chosen.includes(one) && !one.isHopeless ? {...one, reason: 'ReplicaSetUpdated'} : one)));
+    return;
+  }
+  const items = chosen.map(({name, reason, isAvailable = true}) => ({
+    apiVersion: 'apps/v1', kind: 'Deployment', metadata: {name, namespace}, spec: {replicas: 2},
+    status: {conditions: [
+      {type: 'Available', status: isAvailable ? 'True' : 'False', reason: isAvailable ? 'MinimumReplicasAvailable' : 'MinimumReplicasUnavailable'},
+      {type: 'Progressing', status: reason === EXCEEDED ? 'False' : 'True', reason},
+    ]},
+  }));
+  if (output === 'name') return items.forEach(({metadata}) => say(`deployment.apps/${metadata.name}`));
+  process.stdout.write(shownAs(output, names.length === 1 ? items[0] : {apiVersion: 'v1', kind: 'List', items}));
+}
+const EXCEEDED = 'ProgressDeadlineExceeded';
+const selectorOf = () => option('--selector', '-l');
+
 async function application(verb, name, namespace, output) {
   const load1 = () => load('cluster.json').application;
   const found = () => {
@@ -366,6 +423,8 @@ async function application(verb, name, namespace, output) {
     change({refreshedAt: now(folder), refreshSeconds, ...(steps ? {status: statusNow(load1()), operation: undefined, since: now(folder), steps} : {})});
   };
   const change = (fields) => save('cluster.json', {...load('cluster.json'), application: {...load1(), ...fields}});
+  const {warning} = load('argocd.json');
+  if (warning) writeSync(2, `${warning}\n`);
   if (verb === 'get') {
     skip(load('argocd.json').answerSeconds ?? 0);
     const one = shownApplication(found());
@@ -385,7 +444,11 @@ async function application(verb, name, namespace, output) {
     if (patch.operation) {
       appendFileSync(join(folder, 'operations.txt'), `${JSON.stringify(patch.operation)}\n`);
       // Argo CD sees it some moments later, and until then says how the last one ended.
-      change({operation: patch.operation, status: statusNow(load1()), since: now(folder), steps: load('argocd.json').afterOperation});
+      // It ends the operation at once when a Deployment is still Degraded, and waits for no better answer.
+      const before = statusNow(load1());
+      const isDegraded = load('deployments.json').some(({reason}) => reason === EXCEEDED);
+      const steps = isDegraded ? [{after: 500, status: {...before, phase: 'Running'}}, {after: 2500, status: before}] : load('argocd.json').afterOperation;
+      change({operation: patch.operation, status: before, since: now(folder), steps});
     }
   } else {
     const [, path, wanted] = /^jsonpath=["']?{(.+)}["']?(?:=(.*))?$/.exec(option('--for')) ?? [];
@@ -454,7 +517,13 @@ function helmEnds() {
 
 async function goWrong(moment) {
   if (!at || when !== moment || !new RegExp(at).test(line)) return;
-  if (what === 'fail') end(1, `ERROR: the false ${program} failed`);
+  if (what === 'fail') {
+    const file = join(folder, `failed-${run}.txt`);
+    if (FAKE_TIMES && existsSync(file) && readFileSync(file, 'utf8').length >= Number(FAKE_TIMES)) return;
+    appendFileSync(file, '.');
+    skip(Number(FAKE_SECONDS ?? 0));
+    end(1, `ERROR: the false ${program} failed`);
+  }
   writeFileSync(join(folder, `held-${run}.txt`), String(process.pid));
   const start = Date.now();
   while (!existsSync(join(folder, `go-on-${run}`))) {
@@ -473,4 +542,4 @@ function sed() {
   await ({docker, kind, kubectl, helm: helmStarts, git, sed})[program]();
   await goWrong('after');
   await ({docker: dockerEnds, kind: kindEnds, helm: helmEnds})[program]?.();
-})();
+})().catch((error) => end(1, error.stack));
