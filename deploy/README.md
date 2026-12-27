@@ -165,7 +165,7 @@ Only an environment:
 | A version failed later | The old version answers | The same |
 | The version that was put back does not work either | The last one that worked goes on answering | An earlier one, with the same commands |
 | `create` says that Argo CD is still trying | The old version, or none yet | `create` again: it goes on waiting |
-| `create` says that there is no release yet | Nothing changed | Wait for the first release |
+| `create` says that there is no release yet, or no version yet | Nothing changed | Wait for the first release. With `dev`: wait until the run of `main` is green, also its job `deploy`. It needs no release |
 | `create` says that Git did not answer | Nothing changed | Check the network, and that the repository is public. The question uses no login, proxy or certificate authority of this machine, neither from your configuration of Git nor from variables such as `HTTPS_PROXY`, because Argo CD has none of them. So `git ls-remote` by hand can work where it fails. An environment does not work behind a proxy that everything has to use, nor with a certificate authority of a company |
 | `kind` itself was killed, or Docker or the machine stopped, while the node was made | A node that is not complete, without data | `create` fails again. **Only if no version ever ran there:** `delete`, then `create` |
 | `create` fails again in the same way, and it is neither the version nor something outside | | **Only if nobody needs the data:** `delete`, then `create` |
