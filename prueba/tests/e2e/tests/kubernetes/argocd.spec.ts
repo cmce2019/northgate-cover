@@ -10,8 +10,8 @@ import {DISCOVERY} from '../login/login';
 import {day} from '../quotes/quotes';
 import {ACCESS, ClusterScript, get, isReady, kube, kubectl, list, NAME, NODE, nodeId, podsOf, PORT, URL_OF_CLUSTER} from './cluster';
 import {reference, type Version} from './deployed';
-import {containersOf, DEPLOY, NAMESPACE, passwordCommand, type KubeObject} from './manifests';
-import {anotherWebConf, ReleaseServers, type Published} from './release';
+import {containersOf, DEPLOY, NAMESPACE, passwordCommand, workloads, type KubeObject} from './manifests';
+import {anotherWebConf, asDevelopment, ReleaseServers, type Published} from './release';
 import {answer, asAgent, expectBothAgentsWork, expectErrorOfCompose, expectWorks, hasUnfinishedHelm, runSql, send, statusOf} from './requests';
 
 /*
@@ -43,6 +43,8 @@ let servers: ReleaseServers | undefined;
 let versions: Record<'one' | 'two' | 'three' | 'four', Version>;
 /** Version 2, which the steps of `publish` and `deploy` bring (E28). */
 let published: Published;
+/** Every image that deployed/dev has named. This cluster follows deployed/prod. */
+const ofDevelopment: string[] = [];
 /** The commits of deployed/prod. */
 let [commitOfOne, commitOfFour] = ['', ''];
 let killed: {node: string | undefined; passwords: string};
@@ -101,13 +103,13 @@ async function running(): Promise<string[]> {
   return pods.map(({metadata, spec, status}) => `${metadata.labels?.['app.kubernetes.io/name']} ${containersOf(spec)[0].image} \
 ${isReady({metadata, spec, status} as KubeObject) ? 'ready' : `not ready ${status.containerStatuses?.[0]?.imageID ?? ''}`}`).sort();
 }
-const expected = (version: Version): string[] => Object.entries(WORKLOADS)
-  .flatMap(([name, workload]) => Array.from({length: workload === 'api' ? 2 : 1}, () => `${workload} ${reference(version[name as keyof Version])} ready`))
+const expected = (version: Version, apis = 2): string[] => Object.entries(WORKLOADS)
+  .flatMap(([name, workload]) => Array.from({length: workload === 'api' ? apis : 1}, () => `${workload} ${reference(version[name as keyof Version])} ready`))
   .sort();
 
 /** Until only the images of this version run. The old Keycloak needs some moments to stop, after Argo CD says that all is healthy. */
-async function expectRuns(version: Version, milliseconds: number): Promise<void> {
-  await expect.poll(running, {message: 'the pods of the version', timeout: Math.max(milliseconds, SECOND), intervals: [SECOND]}).toEqual(expected(version));
+async function expectRuns(version: Version, milliseconds: number, apis = 2): Promise<void> {
+  await expect.poll(running, {message: 'the pods of the version', timeout: Math.max(milliseconds, SECOND), intervals: [SECOND]}).toEqual(expected(version, apis));
 }
 
 /** Asks once a second from before `body` until after it. */
@@ -176,6 +178,7 @@ test.beforeAll(async () => {
     migration: {file: 'V209901020000__test_of_version_four.sql', sql: 'ALTER TABLE rows_of_the_test ADD CONSTRAINT only_positive CHECK (id > 0);'},
   });
   versions = {one, two: published.version, three, four};
+  ofDevelopment.push(...await servers.publishDevelopment('Development 1'));
   commitOfOne = await servers.publish('Version 1', one);
   first = await create();
   expect(first.code, first.output).toBe(0);
@@ -360,6 +363,30 @@ clusterTest('E28_AC2 E28_AC1 the pods and the job have the digests that publish 
   }
 });
 
+/** The images of every pod, and of what makes them. A Deployment keeps the ReplicaSets of its last ten versions. */
+async function imagesEver(): Promise<string[]> {
+  const objects = (await Promise.all(['pods', 'jobs', 'replicasets', 'statefulsets'].map((kind) => list(kind)))).flat();
+  return workloads(objects).flatMap(({pod}) => containersOf(pod).map(({image}) => image));
+}
+
+/** What Argo CD brought, its last ten versions. */
+const revisionsEver = async (): Promise<string[]> =>
+  ((await application()) as {status?: {history?: {revision: string}[]}}).status?.history?.map(({revision}) => revision) ?? [];
+
+clusterTest('E22_AC3 a new version in deployed/dev changes nothing in a cluster that follows deployed/prod, and no pod ever has one of its images', async () => {
+  const [before, pods] = [await application(), await instances('api', 'web', 'keycloak')];
+  ofDevelopment.push(...await servers!.publishDevelopment('Development 2'));
+  // Argo CD removes the annotation after it has looked at Git, and would start the operation at once.
+  await lookAtGit();
+  const now = await until('Argo CD has looked at Git', MINUTE, (one) => one !== undefined && one.metadata.annotations?.['argocd.argoproj.io/refresh'] === undefined);
+  expect(isAt(before.status!.sync.revision!)(now)).toBe(true);
+  expect(now.status!.operationState!.startedAt).toBe(before.status!.operationState!.startedAt);
+  expect(await instances('api', 'web', 'keycloak')).toEqual(pods);
+  const images = await imagesEver();
+  expect(images).toContain(reference(versions.two['northgate-api']));
+  expect(images.filter((image) => ofDevelopment.includes(image))).toEqual([]);
+});
+
 /** The version of the checkout again, as "Roll back" does it. */
 async function rollBack(minutes: number): Promise<void> {
   const started = performance.now();
@@ -494,6 +521,27 @@ clusterTest('E09_AC5 E21_AC5 after the node starts again the application answers
   await expect(expectBothAgentsWork).toPass({timeout: 2 * MINUTE, intervals: [SECOND]});
   expect(await readPolicy()).toEqual(policy);
   await until('healthy again', 3 * MINUTE, isAt(commitOfFour));
+});
+
+clusterTest('E22_AC2 E22_AC4 with the overlay of development a version runs with one API and exactly its digests, and every request gets 200', async () => {
+  test.setTimeout(12 * MINUTE);
+  await whileItAnswers(async () => {
+    // First the same images with one instance less. So the next version replaces the only instance, as each merge does in development.
+    const one = await servers!.publish('Development, version 4', versions.four, {change: (deploy) => { anotherWebConf(deploy); asDevelopment(deploy); }});
+    await lookAtGit();
+    await until('one instance', 5 * MINUTE, isAt(one));
+    await expectRuns(versions.four, MINUTE, 1);
+    const next = await servers!.publish('Development, version 2', versions.two, {change: (deploy) => { anotherWebConf(deploy); asDevelopment(deploy); }});
+    await lookAtGit();
+    await until('the next version', 5 * MINUTE, isAt(next));
+    await expectRuns(versions.two, MINUTE, 1);
+  });
+  expect(await readPolicy()).toEqual(policy);
+  // From the start until now. What only started, and never got ready, is in the first list.
+  expect((await imagesEver()).filter((image) => ofDevelopment.includes(image))).toEqual([]);
+  const [revisions, commits] = [await revisionsEver(), await servers!.history('deployed/prod')];
+  expect(revisions.length).toBeGreaterThan(1);
+  expect(revisions.filter((revision) => !commits.includes(revision))).toEqual([]);
 });
 
 clusterTest('E09_AC5 when the database is no longer in Git its volume stays, and with it in Git again the data is there', async () => {
