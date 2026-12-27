@@ -98,7 +98,7 @@ class Repository {
     return this.join(branch, inside, subject);
   }
 
-  private async join(branch: string, commit: string, subject: string): Promise<string> {
+  async join(branch: string, commit: string, subject: string): Promise<string> {
     await this.git('checkout', '--quiet', '--detach', `refs/remotes/origin/${branch}`);
     await this.git('merge', '--quiet', '--no-ff', '-m', subject, commit);
     const merged = await this.git('rev-parse', 'HEAD');
@@ -237,8 +237,15 @@ test.afterEach(() => repository?.delete());
 const NOT_IN_MAIN = /not in main\b(?!-)/;
 const LINES = (text: string) => text.split('\n').map((line) => line.trim()).filter((line) => line !== '');
 
-/** Refused for this reason, and for no other one, on the error output. `not` are names that would be wrong in the message. */
-function expectRefused(result: Result, reason: {main?: true; conflict?: true; names?: string[]; development?: string[]; not?: string[]}): void {
+/** What the person has to do, by the reason. A text never has the advice of another row. */
+const ADVICE = {
+  main: ['not from this branch'], development: ['Wait for the run of main', 'Waiting does not help'], files: ['Roll back'], branch: ['first run of main'],
+};
+type Reason = {main?: true; conflict?: true; names?: string[]; development?: string[]; not?: string[]; advice?: string | null};
+
+/** Refused for this reason, and for no other one, on the error output. `not` are names that would be wrong in the message.
+ * With `advice` it has that one and no other, and with `null` none. */
+function expectRefused(result: Result, reason: Reason): void {
   expect(result.code, result.output).toBe(1);
   expect(result.output).toMatch(/^Refused: /m);
   expect(result.stdout).toBe('');
@@ -252,6 +259,15 @@ function expectRefused(result: Result, reason: {main?: true; conflict?: true; na
   expect(NOT_IN_MAIN.test(result.output), `says that it is not in main: ${result.output}`).toBe(reason.main === true);
   expect(/conflict/i.test(result.output), `says that there is a conflict: ${result.output}`).toBe(reason.conflict === true);
   expect(result.output.includes('deployed/dev'), `names deployed/dev: ${result.output}`).toBe(reason.development !== undefined);
+  let possible = reason.main ? ADVICE.main : ADVICE.files;
+  if (reason.development) {
+    possible = ADVICE.development;
+  }
+  const given = Object.values(ADVICE).flat().filter((advice) => result.output.includes(advice));
+  expect(given.filter((advice) => !possible.includes(advice)), `advice for another reason: ${result.output}`).toEqual([]);
+  if (reason.advice !== undefined) {
+    expect(given, result.output).toEqual(reason.advice === null ? [] : [reason.advice]);
+  }
 }
 
 function expectPassed(result: Result): void {
@@ -271,7 +287,7 @@ test('E23_AC1 a commit passes when development has it, and is refused again as s
 
   // A person took it back. The version is still in the history of the branch.
   await repository.deploy(released);
-  expectRefused(await repository.check(next), {development: ['deployed/dev', `main-${released}`]});
+  expectRefused(await repository.check(next), {development: ['deployed/dev', `main-${released}`], advice: 'Wait for the run of main'});
 });
 
 test('E23_AC1 without an argument it takes the last commit of main on GitHub, not the one of this checkout', async () => {
@@ -295,16 +311,33 @@ test('E23_AC1 a commit of another branch, or of a fork, is refused because it is
   const other = await repository.after(repository.last, 'S03: Only in its branch', {'app.txt': 'three\n'});
   await repository.move('feature', other);
   await repository.deploy(other);
-  expectRefused(await repository.check(other), {main: true, names: [other]});
+  expectRefused(await repository.check(other), {main: true, names: [other], advice: 'not from this branch'});
 
   // A checkout has no commit of a fork.
   const fork = '1234567890'.repeat(4);
   await repository.deploy(fork);
-  expectRefused(await repository.check(fork), {main: true, names: [fork]});
+  expectRefused(await repository.check(fork), {main: true, names: [fork], advice: null});
 
   await repository.move('main', other);
   await repository.deploy(other);
   expectPassed(await repository.check(other));
+});
+
+test('E23_AC1 a commit inside a merge is sent to main, and nobody waits for a version that never comes', async () => {
+  repository = await new Repository().create();
+  const {last} = repository;
+  const inside = await repository.after(last, 'S03: A quick correction', {'app.txt': 'three\n'});
+  expectRefused(await repository.check(inside), {main: true, names: [inside], advice: 'not from this branch'});
+
+  const merged = await repository.join('main', inside, 'S03: The merge of the correction');
+  for (const commit of [inside, merged]) {
+    expectRefused(await repository.check(commit), {development: [commit, `main-${last}`], advice: 'Wait for the run of main'});
+  }
+
+  // Development gets the merge, never the commit inside of it.
+  await repository.deploy(merged);
+  expectRefused(await repository.check(inside), {development: [inside, `main-${merged}`], advice: 'Waiting does not help'});
+  expectPassed(await repository.check(merged));
 });
 
 test('E23_AC1 a release that somebody reverted is refused, with the files that would be missing', async () => {
@@ -323,10 +356,10 @@ test('E23_AC1 a release with a commit of its own is refused, with its file', asy
   const merged = await repository.release(repository.last);
   const next = await repository.merge('S03: The third version', {'other.txt': 'three\n'});
   await repository.deploy(next);
-  await repository.move('release', await repository.after(merged, 'Correct it here', {'hotfix.txt': 'now\n'}));
+  await repository.move('release', await repository.after(merged, 'Correct it here', {'hotfix.txt': 'now\n', 'año.txt': 'now\n'}));
   const refused = await repository.check(next);
-  expectRefused(refused, {names: ['hotfix.txt'], not: ['app.txt', 'other.txt']});
-  expect(LINES(refused.output)).toContain('hotfix.txt');
+  expectRefused(refused, {names: ['hotfix.txt', 'año.txt'], not: ['app.txt', 'other.txt'], advice: null});
+  expect(LINES(refused.output)).toEqual(expect.arrayContaining(['hotfix.txt', 'año.txt']));
 
   await repository.move('release', merged);
   expectPassed(await repository.check(next));
@@ -351,7 +384,7 @@ test('E23_AC1 an older commit of main is refused when release already has a late
   await repository.release(next);
   // Development took back the later one, so only the files are the reason.
   await repository.deploy(last);
-  expectRefused(await repository.check(last), {names: ['other.txt'], not: ['app.txt']});
+  expectRefused(await repository.check(last), {names: ['other.txt'], not: ['app.txt'], advice: 'Roll back'});
 
   await repository.move('release', repository.released);
   expectPassed(await repository.check(last));
@@ -371,6 +404,8 @@ test('E23_AC1 without one of the three branches it is refused, and the missing o
     expect(result.output, branch).toMatch(/^Refused: /m);
     expect(result.stdout, branch).toBe('');
     expect(result.output).toContain(`origin/${branch}`);
+    // Only this one can also be missing on GitHub.
+    expect(Object.values(ADVICE).flat().filter((advice) => result.output.includes(advice)), branch).toEqual(branch === 'deployed/dev' ? ADVICE.branch : []);
     for (const other of ['main', 'release', 'deployed/dev'].filter((name) => name !== branch)) {
       expect(result.output, `${branch} is missing, not ${other}`).not.toContain(`origin/${other}`);
     }
@@ -398,7 +433,7 @@ test('E23_AC1 development has the commit only if its three images have exactly t
   ];
   for (const [name, text, there] of wrong) {
     await repository.deploy(name, text);
-    await test.step(name, async () => expectRefused(await repository.check(last), {development: ['deployed/dev', ...there]}));
+    await test.step(name, async () => expectRefused(await repository.check(last), {development: ['deployed/dev', ...there], advice: 'Wait for the run of main'}));
   }
   await repository.deploy('without images', 'kind: Component\n');
   expectRefused(await repository.check(last), {development: ['deployed/dev']});
@@ -416,7 +451,7 @@ test('E23_AC1 an older commit passes while main is later, as long as development
   expect(result.output).not.toContain('S03');
 
   await repository.deploy(next);
-  expectRefused(await repository.check(last), {development: ['deployed/dev', `main-${next}`]});
+  expectRefused(await repository.check(last), {development: ['deployed/dev', `main-${next}`], advice: 'Waiting does not help'});
 });
 
 test('E23_AC1 when several conditions are false, only the first one is named', async () => {
@@ -437,7 +472,7 @@ test('E23_AC1 when several conditions are false, only the first one is named', a
 test('E23_AC1 an empty argument is refused, and does not mean the last commit of main', async () => {
   repository = await new Repository().create();
   expectPassed(await repository.check());
-  expectRefused(await repository.check(''), {main: true});
+  expectRefused(await repository.check(''), {main: true, advice: null});
 });
 
 for (const command of ['merge-tree', 'merge-base']) {
