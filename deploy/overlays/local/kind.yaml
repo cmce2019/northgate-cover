@@ -1,4 +1,4 @@
-# One node. cluster.sh writes the port in place of HOST_PORT, and the hash of the path of the checkout in place of CHECKOUT.
+# One node. cluster.sh writes the port in place of HOST_PORT, the hash of the path of the checkout in place of CHECKOUT, and the try in place of TRY.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
