@@ -81,7 +81,7 @@ kubectl --kubeconfig .local/kind-northgate-prod.kubeconfig --context kind-northg
 Puts an earlier version into `deployed/prod`. Nothing is built, and the data stays: a migration is never undone, and each one
 works with the version before. Go back one release. Further back nobody promises that it works.
 
-**For `deployed/dev`,** so after a message of a run of `main` or of `create dev`, do not use the first block, which changes
+For `deployed/dev`, so after a message of a run of `main` or of `create dev`, do not use the first block, which changes
 production: use the one under "Development" at the end of this part.
 
 First:
