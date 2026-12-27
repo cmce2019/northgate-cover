@@ -3,7 +3,7 @@ import { OAuthService } from 'angular-oauth2-oidc';
 
 /** What differs between the login servers in the page. The rest of the login is the same for all. */
 export interface LoginProvider {
-  /** Whether each endpoint of the provider has to start with its issuer. */
+  /** Whether the library refuses endpoints that do not start with the issuer. For `token_endpoint` it only writes an error. */
   readonly endpointsBelowIssuer: boolean;
   /** What the page asks the provider before it goes to the logout address. False: it did not work, and the page stays. */
   endSession(back: string): Promise<boolean>;
