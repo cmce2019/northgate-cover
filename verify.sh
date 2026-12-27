@@ -39,6 +39,28 @@ install() {
   fi
 }
 
+# Before the first check: a registry that refuses then costs a minute and not the whole run. Only a download is tried again,
+# never a check (E15, E31).
+base_images() {
+  local list image pause
+  # docker pull answers Ctrl-C with an ordinary failure, so Bash would go on and try again.
+  trap 'exit 130' INT
+  list=$({
+    sed -n 's/^ *image: *\([^ ]*@sha256:[0-9a-f]*\).*/\1/p' "$root/compose.yaml"
+    # A stage can name its platform first (E13).
+    sed -n 's/^FROM \(--platform=[^ ]* \)\{0,1\}\([^ ]*@sha256:[0-9a-f]*\).*/\2/p' "$root"/prueba/src/*/Dockerfile "$root/infra/Dockerfile"
+  } | sort -u)
+  for image in $list; do
+    if docker image inspect "$image" >/dev/null 2>&1; then continue; fi
+    for pause in 5 15 0; do
+      if docker pull --quiet "$image"; then continue 2; fi
+      sleep "$pause"
+    done
+    echo "Docker could not download $image in 3 tries. The answer is above. No check has run, so this says nothing about the code." >&2
+    return 1
+  done
+}
+
 # A clean build: the class of a removed file must not stay and hide or fake a broken rule.
 architecture() (
   cd "$root/prueba/src/backend"
@@ -150,6 +172,7 @@ if [ "$part" = all ]; then
     mkdir -p -- "$images"
     delete_images "$images"
   fi
+  base_images
   architecture
   backend
   frontend
