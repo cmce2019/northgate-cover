@@ -12,6 +12,9 @@ Docker (any engine), `kind` 0.33, `kubectl`, `helm`, `git`, `curl` and `perl`. A
 what else runs, and 3,200 MiB for an environment with Argo CD. Colima has 2 GiB when nobody says more. The first `create`
 downloads images and charts.
 
+Both environments at once need about 5.8 GiB of memory for Docker, estimated and not measured. `deploy/check-release.sh`
+needs Git 2.38 or later.
+
 ## Commands
 
 | Command | What it does |
@@ -49,6 +52,9 @@ deploy/cluster.sh agents northgate
 In an environment the cluster runs what Git says, not what is in your checkout. The branch `deployed/prod` has the folder
 `deploy/` and the digests of three images, and Argo CD follows it ([ADR-007](../prueba/especificacion/adr/007-gitops.md)).
 
+Development is the same with `dev`: the cluster `northgate-dev`, the port 28180 plus `HARNESS_SLOT`, the branch
+`deployed/dev`, which a green run of `main` writes, and one instance of the API.
+
 | Command | What it does |
 |---|---|
 | `deploy/environment.sh create prod` | Creates the cluster `northgate-prod` with the gateway and Argo CD, waits until the version works and prints its address. A second time it keeps the data, the passwords and the port |
@@ -66,6 +72,13 @@ In an environment the cluster runs what Git says, not what is in your checkout. 
 
 `deploy/environment.sh agents prod` shows the passwords of the two agents. The access to the cluster is as above, with
 `northgate-prod` in place of `northgate`.
+
+### Both at once
+
+- Both fit in a Docker with 7.7 GiB, estimated, but not beside `./verify.sh`. `create` compares only what Docker has in total,
+  and does not see another cluster that runs. `docker stats --no-stream` shows what runs.
+- To stop one and keep its data: `docker stop northgate-dev-control-plane`. Later: `docker start northgate-dev-control-plane`.
+  If it does not work by itself: `deploy/environment.sh create dev`.
 
 ### The page of Argo CD
 
@@ -497,8 +510,10 @@ The images that `cluster.sh` builds have the commit in their tag. A change that 
 | `gateway/` | Gateway API 1.7.0 and the values of the chart of NGINX Gateway Fabric 2.9.2 |
 | `base/` | The manifests. The label `northgate.dev/step` says when `cluster.sh` applies each one, and the annotation `sync-wave` when Argo CD does |
 | `overlays/local/` | The configuration of `kind`, for every cluster, and the images of this machine |
+| `overlays/dev/` | The same as `overlays/prod/` for development, with one instance of the API |
 | `overlays/prod/` | The images by their digests, and the setting of the migrations for a rollback |
 | `argocd/` | Argo CD: the values of its chart, its namespace and what it follows in each environment |
+| `check-release.sh` | Says whether a commit may enter `release` |
 
 `common.sh` has what `cluster.sh` and `environment.sh` share.
 

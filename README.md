@@ -156,6 +156,8 @@ Run every command from the root folder of the repository. The commands were trie
 | Run (`./run.sh`) | Only Docker: Engine 25 or later, and the Compose plugin. Tried with Engine 29.5.2 and Compose 5.8.1 |
 | Verify (`./verify.sh`) and correct the format | Also JDK 25 and Node 24 (24.15 or later), as in the images, and `openssl`, which macOS and Ubuntu have. Maven is not needed: `mvnw` downloads it. The browser tests download Chromium |
 
+On Linux `./verify.sh` also needs the font Roboto (package `fonts-roboto`) and the libraries of Chromium: in `prueba/tests/e2e`, run `npm ci` and then `npx playwright install-deps chromium`. `./verify.sh cluster` also needs `kind` 0.33, `kubectl` and `helm`.
+
 ### Start the backend and the frontend together
 
 1. Make sure that Docker runs.
