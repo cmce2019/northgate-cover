@@ -14,6 +14,7 @@ A local cluster cannot show that the same images and the same release process wo
 - One machine with 4 CPUs, the whole quota of the free trial (changed on 2026-12-26). AKS does not support the two smaller machines that were planned first (E10).
 - The application is not reachable from the internet. A person opens a tunnel with `kubectl port-forward`.
 - PostgreSQL and Keycloak run inside the cluster, only with demo data.
+- Names inside the cluster: the default of AKS stays (LocalDNS, on from Kubernetes 1.37.2), and a network rule that only AKS has opens it (added on 2026-12-26, E11).
 
 ## Rejected
 
@@ -24,10 +25,12 @@ A local cluster cannot show that the same images and the same release process wo
 | A separate repository | The client asks for one. With a team it would be separate: other permissions, other pace, more risk |
 | GitHub Actions applies Terraform | Gives a public repository access to a personal subscription |
 | A script with `check`, `create`, `stop`, `start` and `delete` | Planned first. The application on AKS is most likely not delivered, so the cluster is created once at most. Nobody could try the script against Azure, and every command brings its own errors |
+| LocalDNS switched off | `azurerm` 5.16.0 has no argument for it. A command after each creation would install the only machine again (E11) |
 | A public address | Needs a domain, HTTPS and more protection |
 
 ## Consequences
 
+- Created and deleted once, on 2026-12-26, in another session of the person who delivers: 5 min 23 s and 5 min 59 s. The real cost is not known yet
 - It costs money while it exists. The budget only warns, it does not stop the spending
 - The Terraform state can contain secrets. It is in private Azure storage, never in Git
 - It is not high availability: the database has one instance, and there is one machine
