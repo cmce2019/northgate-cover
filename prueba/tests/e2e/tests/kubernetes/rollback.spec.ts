@@ -3,7 +3,7 @@ import {tmpdir} from 'node:os';
 import {delimiter, dirname, join} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {execute, type Result} from '../checkout';
-import {DEPLOY} from './manifests';
+import {DEPLOY, passwordCommand} from './manifests';
 
 /*
  * The commands of "Roll back" in deploy/README.md, as a person pastes them, in repositories of the test. A false git takes only the push:
@@ -166,4 +166,6 @@ test('E09_AC7 E09_AC8 the README has the parts that a failure names, and opens t
   const readme = readFileSync(join(DEPLOY, 'README.md'), 'utf8');
   expect(readme).toMatch(/kubectl [^\n`]*port-forward[^\n`]*argocd/);
   expect(readme).not.toMatch(/port-forward[^\n`]*(--address|0\.0\.0\.0)/);
+  // argocd.spec.ts executes it.
+  passwordCommand();
 });

@@ -240,3 +240,16 @@ export const LOGIN_CLOSED_WITH_EXTENSION = [
   `${PREFIX}/.well-known/openid-configuration`, `${PREFIX}/protocol/openid-connect/token`, `${PREFIX}/login-actions/authenticate`,
   '/auth/resources/a;b', '/auth/%61dmin/x', '//auth/admin/x', '/auth/resources/%2e%2e/admin/x',
 ].flatMap((address) => EXTENSIONS.filter((extension) => extension !== '').map((extension) => `${address}${extension}`));
+
+/** The command of deploy/README.md that shows the password of the page of Argo CD, for the environment prod. A person copies it as it is. */
+export function passwordCommand(): string {
+  const readme = readFileSync(join(DEPLOY, 'README.md'), 'utf8').replace(/\\\n\s*/g, ' ');
+  const blocks = [...readme.matchAll(/^```\w*\n([\s\S]*?)^```/gm)].flatMap(([, block]) => block.split('\n'));
+  const inText = [...readme.replace(/^```[\s\S]*?^```/gm, '').matchAll(/`([^`\n]+)`/g)].map(([, text]) => text);
+  // In a cell of a table, Markdown needs a \ before each |.
+  const commands = [...blocks, ...inText.map((text) => text.replaceAll('\\|', '|'))].filter((line) => /^[^#]*\bkubectl\b.*\bargocd-initial-admin-secret\b/.test(line));
+  expect(commands, 'one command with argocd-initial-admin-secret in deploy/README.md').toHaveLength(1);
+  // Without it the command would ask the cluster that is active on the machine of the person.
+  expect(commands[0]).toContain('.local/kind-northgate-prod.kubeconfig');
+  return commands[0].trim();
+}
