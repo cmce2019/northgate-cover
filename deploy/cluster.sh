@@ -200,22 +200,31 @@ delete() {
   rm -f "$access" "$id_file" "$id_file.new"
 }
 
-# The ID file is made empty before kind starts, and gets the ID when the cluster answers. Empty means that kind never ended,
-# so the cluster has no data. With an ID, or without the file, create never deletes a cluster.
+# Whether the node is the one of a kind that never ended: the file and the node have the same try. Such a node has no data.
+is_unfinished() {
+  local try=''
+  [ ! -f "$id_file" ] || try=$(sed -n 's/^unfinished \([0-9a-f]\{1,\}\)$/\1/p' "$id_file")
+  [ -n "$try" ] || return 1
+  case " $node_mounts " in *" /northgate-try-$try "*) ;; *) return 1 ;; esac
+}
+
+# Before kind starts, the file says `unfinished <try>`, and kind gives the node the same try. The ID of the node replaces it when
+# the cluster answers, before anything makes data. In every other case than the same try in both, create keeps the node.
 create_cluster() {
-  local owner until
+  local owner try until
   mkdir -p "$root/.local"
-  if [ -n "$node_found" ] && [ -f "$id_file" ] && [ ! -s "$id_file" ]; then
+  if [ -n "$node_found" ] && is_unfinished; then
     echo "An earlier create was stopped before the cluster $name was complete. It has no data, so it is deleted and created again."
     delete_cluster
     node_found=''
   fi
   if [ -z "$node_found" ]; then
-    : >"$id_file"
+    try=$(random_password)
+    printf 'unfinished %s\n' "$try" >"$id_file"
     owner=$(checkout_hash)
-    if ! sed -e "s/HOST_PORT/$port/" -e "s/CHECKOUT/$owner/" "$deploy/overlays/local/kind.yaml" |
+    if ! sed -e "s/HOST_PORT/$port/" -e "s/CHECKOUT/$owner/" -e "s/TRY/$try/" "$deploy/overlays/local/kind.yaml" |
       kind create cluster --name "$name" --kubeconfig "$access" --config -; then
-      # The empty file stays while a node is there, or while Docker cannot say.
+      # The file stays while a node is there, or while Docker cannot say.
       if node_found=$(node_id) && [ -z "$node_found" ]; then rm -f "$id_file"; fi
       fail "kind could not create the cluster $name."
     fi
