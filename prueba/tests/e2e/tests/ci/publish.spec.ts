@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test';
 import type {Document} from 'yaml';
 import {artifactProblems, differentSteps, publishJob, publishProblems, starts} from './publish';
 import {
-  changed, parsed, PUBLISHES, pullRequest, push, readWorkflow, rightsProblems, stepProblems, triggerProblems, VERIFY, verifyStep,
+  changed, isCoverage, parsed, PUBLISHES, pullRequest, push, readWorkflow, rightsProblems, stepProblems, triggerProblems, VERIFY, verifyStep,
   type Run, type Workflow,
 } from './workflows';
 
@@ -19,9 +19,9 @@ const inArm = (key: string, value: unknown) => set(['jobs', ARM, key], value);
 const inArmStep = (key: string, value: unknown) => (document: Document) => set([...verifyStep(document, ARM), key], value)(document);
 
 const stepsOf = (document: Document, id: string) => (document.toJS() as Workflow).jobs[id].steps ?? [];
-/** The place of the step that uses this action. */
+/** The place of the step that uses this action, and not of the one that keeps the reports for `sonar`. */
 function placeOf(document: Document, id: string, action: string): [string, string, string, number] {
-  const index = stepsOf(document, id).findIndex(({uses}) => uses?.startsWith(`${action}@`));
+  const index = stepsOf(document, id).findIndex((step) => step.uses?.startsWith(`${action}@`) && !isCoverage(step));
   expect(index, `a step of ${id} that uses ${action}`).toBeGreaterThanOrEqual(0);
   return ['jobs', id, 'steps', index];
 }
@@ -78,7 +78,14 @@ test('E08_AC1 E08_AC2 E08_AC4 publish waits for both machines, can only write pa
 
 test('E08_AC1 E08_AC2 E08_AC4 a publish that waits for less, can do more or runs other code is found', () => {
   const SHA = '0'.repeat(40);
+  const identity = {contents: 'read', 'id-token': 'write'};
+  // From the file, so a new job is here too. The exception is only for `sonar`.
+  const others = Object.keys((parsed(readWorkflow(VERIFY)).toJS() as Workflow).jobs).filter((id) => !['publish', 'sonar'].includes(id));
+  expect(others).toEqual(expect.arrayContaining(['verify', ARM]));
   expectFound([
+    ...others.map((id): Broken => [`${id} can ask for an identity`, set(['jobs', id, 'permissions'], identity), `the job ${id} can write: {"contents"`]),
+    ['sonar can also write packages', set(['jobs', 'sonar', 'permissions'], {...identity, packages: 'write'}), 'the job sonar can write'],
+    ['sonar can write everything', set(['jobs', 'sonar', 'permissions'], 'write-all'), 'the job sonar can write: "write-all"'],
     ['after a failure', inPublish('if', 'always()'), 'another condition: always()'],
     ['after a failure, also with the condition', inPublish('if', `always() && ${PUBLISHES}`), 'another condition: always()'],
     ['after a cancelled run', inPublish('if', `!cancelled() && ${PUBLISHES}`), 'another condition'],
