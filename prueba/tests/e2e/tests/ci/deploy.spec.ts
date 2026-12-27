@@ -649,6 +649,8 @@ for (const environment of ['dev', 'prod'] as const) {
         expect.soft(code, `${ref}\n${output}`).not.toBe(0);
         expect.soft(output.trim(), `${ref}: a message`).not.toBe('');
         expect.soft(output, ref).not.toContain('may have changed');
+        // Nobody knows which branch it would be. Only the `ref` itself can have such a name.
+        expect.soft(output.replaceAll(ref, ''), `${ref}: a branch in the message`).not.toMatch(/deployed\/(dev|prod)/);
         expect.soft([...calls, ...forbidden], ref).toEqual([]);
         expect.soft(world.repository.refs(), ref).toEqual(before);
       }

@@ -96,10 +96,14 @@ function section(title: RegExp): string {
   return parts[0];
 }
 
-/** The three commands: ask the server, show the versions, put one back. */
+/** The commands of a block, without its comments. */
+const commandsIn = (block: string): string[] =>
+  block.replace(/\\\n\s*/g, ' ').split('\n').filter((line) => line.trim() !== '' && !line.trim().startsWith('#'));
+
+/** The three commands for production: ask the server, show the versions, put one back. */
 function commands(): [string, string, string] {
   const block = /```(?:bash|sh|shell)?\n([\s\S]*?)```/.exec(section(/roll back/i))?.[1] ?? '';
-  const lines = block.replace(/\\\n\s*/g, ' ').split('\n').filter((line) => line.trim() !== '' && !line.trim().startsWith('#'));
+  const lines = commandsIn(block);
   expect(lines).toHaveLength(3);
   expect(lines[2], 'the place for the version').toContain('<commit>');
   return lines as [string, string, string];
@@ -205,6 +209,26 @@ test('E09_AC3 "Roll back" says first to cancel a run of release and to wait unti
   expect(places.every((place) => place >= 0), `the three steps in: ${text}`).toBe(true);
   expect(places).toEqual([...places].sort((a, b) => a - b));
   expect(text, 'the run of the version that was taken back').toMatch(/\b(not|never) repeat\b[^.]*\brun\b/i);
+});
+
+test('E22_AC5 "Roll back" has one block of commands for production and one for development, and neither names the branch of the other', () => {
+  // The text before the first block, the first block, the text between them, the second block and the text after it.
+  const [, production, between, development, ...after] = section(/roll back/i).split(/^```.*\n/m);
+  expect(after, 'only the text after the second block').toHaveLength(1);
+  const commandsFor = (branch: string) => [
+    'git fetch origin',
+    `git log --format='%h %ad %s' origin/${branch}`,
+    `commit=$(git commit-tree '<commit>^{tree}' -p origin/${branch} -m 'Roll back to <commit>') && git push origin "\${commit}:refs/heads/${branch}"`,
+  ];
+  // The tests of E09 above execute the first block. Three names in the second one are the only difference.
+  expect(commandsIn(production)).toEqual(commandsFor('deployed/prod'));
+  expect(commandsIn(development)).toEqual(commandsFor('deployed/dev'));
+  // Also in no comment, because a person pastes the whole block.
+  expect(production).not.toMatch(/\bdev\b/);
+  expect(development).not.toMatch(/\bprod\b/);
+  // A person sees which one it is, and stops the run that would put its version there again.
+  expect(between, 'a line in bold before the second block').toMatch(/^\*\*[^*\n]*\bdev(elopment)?\b/im);
+  expect((between + after[0]).replace(/\s+/g, ' '), 'the run that writes deployed/dev').toMatch(/\bcancel\b[^.]*\bmain\b/i);
 });
 
 test('E09_AC1 the README says that an environment works with no proxy and no certificate of this machine, wherever they are set', () => {
