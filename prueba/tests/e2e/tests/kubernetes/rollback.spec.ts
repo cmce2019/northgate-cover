@@ -161,6 +161,15 @@ test('E09_AC3 "Roll back" says first to cancel a run of release and to wait unti
   expect(text, 'the run of the version that was taken back').toMatch(/\b(not|never) repeat\b[^.]*\brun\b/i);
 });
 
+test('E09_AC1 the README says that an environment works with no proxy and no certificate of this machine, wherever they are set', () => {
+  // One row of a table, one point of a list or one paragraph.
+  const parts = readFileSync(join(DEPLOY, 'README.md'), 'utf8').split(/\n(?=\n|\||\s*- )/).map((part) => part.replace(/\s+/g, ' ')).filter((part) => /\bproxy\b/i.test(part));
+  expect(parts.some((part) => /certificate/i.test(part) && /Argo CD/.test(part)), parts.join('\n')).toBe(true);
+  expect(parts.join('\n')).toContain('HTTPS_PROXY');
+  // The question for the branch does not get the variable, so create ends at once.
+  expect(parts.filter((part) => /10 minutes/.test(part))).toEqual([]);
+});
+
 test('E09_AC7 E09_AC8 the README has the parts that a failure names, and opens the page of Argo CD only from this machine', () => {
   expect(section(/when something goes wrong/i)).toContain('create');
   const readme = readFileSync(join(DEPLOY, 'README.md'), 'utf8');
