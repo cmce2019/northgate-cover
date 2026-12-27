@@ -174,6 +174,7 @@ test.describe('S37 the project of the tests', () => {
   const SHOWN = `${UNIT}/ShownExampleTest.java`;
   const RULE = `${TESTS}/architecture/com/northgate/architecture/ShownExampleTest.java`;
   const PASSING = `${TESTS}/unit/com/northgate/policy/model/ShownExampleTest.java`;
+  const MONEY = `${UNIT}/MoneyTest.java`;
   const source = (folder: string, tag: string, expected: number) => `package com.northgate.${folder};
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -189,7 +190,7 @@ ${tag}class ShownExampleTest {
 }
 `;
 
-  test.afterEach(() => project.remove(SHOWN, RULE, PASSING));
+  test.afterEach(() => project.remove(SHOWN, RULE, PASSING, MONEY));
 
   // Without its tests a build is green, so a part that does not run them would never be noticed.
   test('S37_AC8 ./verify.sh backend runs the tests of unit', async () => {
@@ -215,7 +216,8 @@ ${tag}class ShownExampleTest {
     const filter = /<targetClasses>[^]*?<\/targetClasses>/;
     expect(before).toMatch(filter);
     project.write(PASSING, source('policy.model', '', 2));
-    project.write(pom, before.replace(filter, '<targetClasses><param>com.northgate.*.domain.*</param></targetClasses>'));
+    // The parts of S43 run before the domain, and without their tests they would fail first.
+    project.write(pom, withoutParts(before).replace(filter, '<targetClasses><param>com.northgate.*.domain.*</param></targetClasses>'));
     try {
       const result = await project.verify('backend');
       expect(result.output).toContain('No mutations found');
@@ -224,7 +226,30 @@ ${tag}class ShownExampleTest {
       project.write(pom, before);
     }
   });
+
+  test('S43_AC4 ./verify.sh backend fails when the tests of Money notice nothing, also when the domain has no limit', async () => {
+    const pom = `${TESTS}/pom.xml`;
+    const before = project.read(pom);
+    // The first one is the limit of the domain, which comes before the profiles. With it this copy would always fail.
+    const limit = '<mutationThreshold>85</mutationThreshold>';
+    expect(before).toContain(limit);
+    project.write(MONEY, source('shared', '', 2).replaceAll('ShownExampleTest', 'MoneyTest'));
+    project.write(pom, before.replace(limit, '<mutationThreshold>0</mutationThreshold>'));
+    try {
+      const result = await project.verify('backend');
+      expect(result.output).toContain('Tests run: 1, Failures: 0, Errors: 0, Skipped: 0');
+      expect(result.output).toMatch(/Mutation score of \d+ is below threshold of 85/);
+      expect(result.code, result.output).not.toBe(0);
+    } finally {
+      project.write(pom, before);
+    }
+  });
 });
+
+/** The executions of PIT for the three parts of S43. */
+function withoutParts(pom: string): string {
+  return pom.replaceAll(/<execution>\s*<id>(money|use-cases|problem-advice)<\/id>[^]*?<\/execution>/g, '');
+}
 
 const WEB = `${BACKEND}/presentation/src/main/java/com/northgate/app/validation`;
 
