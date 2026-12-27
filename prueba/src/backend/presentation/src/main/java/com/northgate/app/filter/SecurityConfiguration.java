@@ -1,10 +1,9 @@
 package com.northgate.app.filter;
 
 import com.nimbusds.jose.JWSAlgorithm;
-import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
+import com.nimbusds.jose.jwk.source.URLBasedJWKSetSource;
 import com.nimbusds.jose.proc.JWSVerificationKeySelector;
-import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jose.util.DefaultResourceRetriever;
 import com.northgate.app.version.ApiVersions;
 import java.net.MalformedURLException;
@@ -106,22 +105,18 @@ class SecurityConfiguration {
 
     /**
      * How the keys of the login server are read. The reader of Spring asks one request after the other and forgets the
-     * keys after 5 minutes (E04_AC8). This one waits at most 4 s: 1 s for another request that is reading them, and
-     * 3 s for the whole reading, the search for the address included (E29_AC1). It reads them again only when a token
-     * names a key that it does not know.
+     * keys after 5 minutes (E04_AC8). Here they are kept, and read again only when a token names a key that is not one of
+     * them. A request waits at most 3 s, for the whole reading, the search for the address included (E29_AC1). The wait
+     * has no limit of its own: a shorter one refused requests while the login server was only slow (E33).
      */
     @Bean
     JwkSetUriJwtDecoderBuilderCustomizer keysOfTheLogin(OAuth2ResourceServerProperties properties)
             throws MalformedURLException {
         URL url = URI.create(properties.getJwt().getJwkSetUri()).toURL();
         var reader = new DefaultResourceRetriever(1_000, 2_000, JWKSourceBuilder.DEFAULT_HTTP_SIZE_LIMIT);
-        JWKSource<SecurityContext> keys = JWKSourceBuilder.<SecurityContext>create(
-                        url, new KeyReader(reader, Duration.ofSeconds(3)))
-                .cache(JWKSourceBuilder.DEFAULT_CACHE_TIME_TO_LIVE, 1_000)
-                .cacheForever()
-                .refreshAheadCache(false)
-                .rateLimited(false)
-                .build();
+        var login = new URLBasedJWKSetSource<>(url, new KeyReader(reader, Duration.ofSeconds(3)));
+        // This source reads each time it is asked, and looks at neither the evaluator nor the context.
+        var keys = new SharedKeys(() -> login.getJWKSet(null, System.currentTimeMillis(), null));
         return builder -> builder.jwtProcessorCustomizer(
                 processor -> processor.setJWSKeySelector(new JWSVerificationKeySelector<>(JWSAlgorithm.RS256, keys)));
     }
