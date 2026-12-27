@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Creates or deletes an environment, or shows the passwords of its agents: a local kind cluster in which Argo CD runs the version
-# that the branch deployed/<environment> names. Must work with Bash 3.2 and any Docker. After an error or a stop, the same command finishes the work, and only delete
-# deletes. What it shares with cluster.sh: common.sh.
+# Creates or deletes an environment, or shows the passwords of its agents. An environment is a local kind cluster in which
+# Argo CD runs the version that the branch deployed/<environment> names. Must work with Bash 3.2 and any Docker.
+# After an error or a stop, the same command finishes the work, and only delete deletes.
+# What it shares with cluster.sh: common.sh.
 set -euo pipefail
 
 usage() {

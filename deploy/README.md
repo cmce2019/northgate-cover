@@ -220,7 +220,7 @@ error, a limit or an address of the login changes both.
 
 ## Known limits
 
-- Each release, rollback or new start ends all sessions. For about 3 s a login can fail.
+- Each release, rollback or new start ends all sessions. While Keycloak is replaced, a login can fail, or a new session can end at once. Log in again.
 - Two copies at `localhost`, such as development and production, share the cookies of the browser: a login in one ends the one
   in the other. Use two profiles of the browser.
 - Only `http://localhost`, only on this machine.

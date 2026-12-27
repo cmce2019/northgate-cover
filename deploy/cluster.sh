@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Creates or deletes a local kind cluster with the whole application, or shows the passwords of its agents. Must work with Bash 3.2 and any Docker.
+# Creates or deletes a local kind cluster with the whole application, or shows the passwords of its agents.
+# Must work with Bash 3.2 and any Docker.
 # After an error or a stop, the same command finishes the work: each step asks Docker or the cluster what is there.
 # Only delete deletes: create has no command that removes a node. The node says which checkout created it, and no file does.
 # What it shares with environment.sh, also the files that it writes: common.sh.
