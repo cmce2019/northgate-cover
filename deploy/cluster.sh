@@ -205,70 +205,34 @@ delete() {
   rm -f "$access" "$access.lock" "$id_file" "$log"
 }
 
-# Whether the node is the one of a kind that never ended: the file and the node have the same try. Such a node has no data.
-is_unfinished() {
-  local try=''
-  [ ! -f "$id_file" ] || try=$(sed -n 's/^unfinished \([0-9a-f]\{1,\}\)$/\1/p' "$id_file")
-  [ -n "$try" ] || return 1
-  case " $node_mounts " in *" /northgate-try-$try "*) ;; *) return 1 ;; esac
-}
-
-# Each kind create gets a new try. Before it starts, the file says `unfinished <try>`, and kind gives the node the same try.
-new_cluster() {
-  local owner try made until=''
-  owner=$(checkout_hash)
-  while true; do
-    try=$(random_password)
-    printf 'unfinished %s\n' "$try" >"$id_file"
-    if sed -e "s/HOST_PORT/$port/" -e "s/CHECKOUT/$owner/" -e "s/TRY/$try/" "$deploy/overlays/local/kind.yaml" |
-      run_kind create cluster --name "$name" --kubeconfig "$access" --config -; then
-      return
-    fi
-    # The file stays while a node is there, or while Docker cannot say.
-    if ! made=$(node_id) || [ -n "$made" ]; then break; fi
-    # Just after a removal Docker may show no node and still refuse its name. That was read in the source of Docker 28.5.2 and
-    # never seen. So only after a stopped command, kind is tried again, for 30 s from its first failure.
-    if [ -n "$was_stopped" ]; then
-      [ -n "$until" ] || until=$((SECONDS + 30))
-      if [ "$SECONDS" -lt "$until" ]; then
-        sleep 5
-        continue
-      fi
-    fi
-    rm -f "$id_file"
-    break
-  done
-  fail "kind could not create the cluster $name."
-}
-
-# The ID of the node replaces the try in the file when the cluster answers, before anything makes data. create deletes a node only
-# when the file and the node have the same try. In every other case it keeps it.
+# create keeps every node that is there: only delete removes one.
 create_cluster() {
-  local until
+  local until image configuration
   mkdir -p "$root/.local"
-  if [ -n "$node_found" ] && is_unfinished; then
-    echo "An earlier create was stopped before the cluster $name was complete. It has no data, so it is deleted and created again."
-    delete_cluster
-    node_found=''
-  fi
+  # It says that this checkout may have a cluster, from before kind starts until delete has ended. Nothing reads what is in it.
+  : >"$id_file"
   if [ -z "$node_found" ]; then
-    new_cluster
+    # First the download, which can need minutes and can be stopped. Then the node is made in less than a minute.
+    image=$(sed -n 's/^ *image: //p' "$deploy/overlays/local/kind.yaml")
+    docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image" >/dev/null
+    # A text that is complete before kind starts: Ctrl-C would end the sed of a pipe, and kind would make a node without a mark.
+    configuration=$(sed -e "s/HOST_PORT/$port/" -e "s/CHECKOUT/$(checkout_hash)/" "$deploy/overlays/local/kind.yaml")
+    echo "Creating the node. This step runs to its end, also after Ctrl-C."
+    undisturbed kind create cluster --name "$name" --kubeconfig "$access" --config - <<<"$configuration" || fail "$(cat "$log")
+kind could not create the cluster $name."
   elif ! answers "$port"; then
     # It is stopped, or its port was taken by a program that is gone now.
-    docker restart "$node" >/dev/null
+    undisturbed docker restart "$node_found" || fail "$(cat "$log")"
   fi
   # Each time: the file can be lost.
-  run_kind export kubeconfig --quiet --name "$name" --kubeconfig "$access"
+  undisturbed kind export kubeconfig --name "$name" --kubeconfig "$access" || fail "$(cat "$log")"
   chmod 600 "$access"
+  # The node gets ready only with its network, which kind installs after the cluster answers. A half-made one never does.
   until=$((SECONDS + 120))
-  until kube get --raw /readyz --request-timeout=5s >/dev/null 2>&1; do
-    [ "$SECONDS" -lt "$until" ] || fail "The cluster $name does not answer."
+  until kube wait --for=condition=Ready --timeout=5s "node/$node" >/dev/null 2>&1; do
+    [ "$SECONDS" -lt "$until" ] || fail "The cluster $name does not get ready."
     sleep 2
   done
-  [ -n "$node_found" ] || node_found=$(node_id)
-  # Moved into place: a kill never leaves the file of a cluster with data empty.
-  printf '%s\n' "$node_found" >"$id_file.new"
-  mv "$id_file.new" "$id_file"
 }
 
 # A helm that was killed leaves a note of its unfinished try in the namespace of its release, and then refuses for ever. The lock
