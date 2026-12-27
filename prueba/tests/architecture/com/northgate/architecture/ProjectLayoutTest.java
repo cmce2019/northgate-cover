@@ -269,6 +269,21 @@ class ProjectLayoutTest {
         assertThat(types(TESTS, "integration/")).filteredOn(type -> matches(filter, type)).isEmpty();
     }
 
+    /** Without one of these the checks are weaker, or a test listens on another address (RISK-10), and nothing else fails. */
+    @Test
+    void S37_AC4_the_project_of_the_tests_keeps_the_limit_and_leaves_nothing_out() throws Exception {
+        assertThat(TESTS.resolve("pom.xml")).isRegularFile();
+        Element pom = read(TESTS.resolve("pom.xml"));
+
+        assertThat(texts(pom.getElementsByTagName("mutationThreshold"))).containsExactly("85");
+        assertThat(texts(pom.getElementsByTagName("failWhenNoMutations"))).containsExactly("true");
+        assertThat(texts(pom.getElementsByTagName("server.address"))).containsExactly("127.0.0.1");
+        assertThat(Stream.of("testFailureIgnore", "maven.test.failure.ignore", "skip", "skipPitest", "excludes", "groups",
+                        "excludedGroups", "excludedClasses", "excludedMethods", "excludedTestClasses", "avoidCallsTo", "mutators",
+                        "features"))
+                .filteredOn(setting -> pom.getElementsByTagName(setting).getLength() > 0).isEmpty();
+    }
+
     @Test
     void S37_AC5_the_terms_of_a_quote_have_another_name_than_the_payload() throws IOException {
         assertThat(files(BACKEND, "/QuoteTerms.java")).containsExactly("domain/src/main/java/com/northgate/quoting/model/QuoteTerms.java");
