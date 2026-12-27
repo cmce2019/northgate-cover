@@ -59,7 +59,7 @@ class ProjectLayoutTest {
             "infrastructure", Pattern.compile("app"),
             "persistence", Pattern.compile("(policy|quoting)/(entity|jpa)"),
             "migrations", Pattern.compile("app"),
-            "presentation", Pattern.compile("(policy|quoting)/(controller|request|response|validation)|app/(error|filter|validation)"),
+            "presentation", Pattern.compile("(policy|quoting)/(controller|request|response|validation)|app/(error|filter|validation|version)"),
             "bootstrap", Pattern.compile("app|(quoting|rating)/configuration"));
 
     /** The project says the layer, so no package repeats it. {@code api} was read as the REST API. */
@@ -192,7 +192,7 @@ class ProjectLayoutTest {
         "presentation, policy/controller", "presentation, policy/request", "presentation, policy/response",
         "presentation, policy/validation", "presentation, quoting/controller", "presentation, quoting/request",
         "presentation, quoting/response", "presentation, quoting/validation", "presentation, app/error",
-        "presentation, app/filter", "presentation, app/validation", "bootstrap, quoting/configuration",
+        "presentation, app/filter", "presentation, app/validation", "presentation, app/version", "bootstrap, quoting/configuration",
         "bootstrap, rating/configuration", "bootstrap, app", "infrastructure, app", "migrations, app",
     })
     void S37_AC1_the_folders_of_the_table_are_accepted(String project, String folder, @TempDir Path backend) throws IOException {

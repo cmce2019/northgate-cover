@@ -155,6 +155,63 @@ export const routes: Routes = [];
   }
 });
 
+test('S36_AC6 the address of the API written by hand fails, and in the one file for it, the client and the tests it does not', async () => {
+  // The lines with a problem. The line of a template inside a .ts file is reported twice: for the file and for the template.
+  const forbidden: Record<string, {text: string; lines: number[]}> = {
+    'features/alpha/written-text.ts': {text: `export const address = '/api/v1/quotes';\n`, lines: [1]},
+    'features/alpha/written-template.ts': {text: `export const address = (id: string) => \`/api/v1/quotes/\${id}\`;\n`, lines: [1]},
+    'features/alpha/written-end.ts': {text: `export const address = (host: string) => \`\${host}/api/v2/quotes\`;\n`, lines: [1]},
+    'features/alpha/written-comment.ts': {
+      text: `// Below /api/v1.\n/**\n * As /api/v1/quotes.\n */\nexport const address = 'quotes';\n`,
+      lines: [1, 3],
+    },
+    'shared/written-text.ts': {text: `export const address = '/api/v1/quotes';\n`, lines: [1]},
+    'core/written-text.ts': {text: `export const address = '/api/v1/health';\n`, lines: [1]},
+    'shared/written-page.html': {
+      text: `<p>Quotes</p>\n<a href="/api/v1/quotes">Quotes</a>\n<!-- Below /api/v1. -->\n<p>Policies</p>\n`,
+      lines: [2, 3],
+    },
+    'shared/written-inline.ts': {
+      text: `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'app-written-inline',
+  template: \`
+    <p>Quotes</p>
+    <a href="/api/v1/quotes">Quotes</a>
+  \`,
+})
+export class WrittenInline {}
+`,
+      lines: [7, 7],
+    },
+  };
+  const allowed = {
+    'features/alpha/used-address.ts': `import { API } from '../../core/api-address';\n\nexport const address = \`\${API}/quotes\`;\n`,
+    'features/alpha/written-text.spec.ts': `// Below /api/v1.\nexport const address = '/api/v1/quotes';\n`,
+    'api/written-text.ts': `export const address = '/api/v1/quotes';\n`,
+    'shared/other-page.html': `<a href="/api">Quotes</a>\n`,
+  };
+  for (const [file, {text}] of Object.entries(forbidden)) {
+    add(file, text);
+  }
+  for (const [file, text] of Object.entries(allowed)) {
+    add(file, text);
+  }
+  const result = await project.verify('frontend');
+  for (const [file, {lines}] of Object.entries(forbidden)) {
+    // The inline template of Angular has a name of its own below the file.
+    const found = [file, `${file}/1_inline-template-${file.split('/').pop()!.replace('.ts', '')}.component.html`]
+      .flatMap((name) => problems(result, name));
+    expect.soft(found, `${file}\n${result.output}`).toEqual(lines.map((line) => ({line, rule: 'northgate/api-address'})));
+  }
+  for (const file of [...Object.keys(allowed), 'core/api-address.ts']) {
+    expect.soft(problems(result, file), file).toEqual([]);
+  }
+  expect(project.read(`${APP}/core/api-address.ts`)).toContain(`export const API = '/api/v1';`);
+  expect(result.code, result.output).not.toBe(0);
+});
+
 test('E12_AC5 E12_AC6 Angular code with another format fails, the documented command corrects it and then everything passes', async () => {
   const files = {
     'shared/broken-format.ts': [`export const label = "label"\n`, `export const label = 'label';\n`],

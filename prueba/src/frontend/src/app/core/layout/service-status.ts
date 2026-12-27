@@ -3,6 +3,7 @@ import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, map, of, timeout } from 'rxjs';
 import type { components } from '../../api/schema';
+import { API } from '../api-address';
 import { toApiError, type ApiError } from '../errors/api-error';
 import { ErrorAlert } from '../errors/error-alert';
 
@@ -37,7 +38,7 @@ interface Status {
 export class ServiceStatus {
   protected readonly status = toSignal(
     inject(HttpClient)
-      .get<Health | null>('/api/v1/health')
+      .get<Health | null>(`${API}/health`)
       .pipe(
         // Without a limit, a connection that never answers would keep the page loading.
         timeout(10_000),

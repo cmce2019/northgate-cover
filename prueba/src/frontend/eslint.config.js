@@ -26,6 +26,30 @@ const zones = [
   { target: './src/app/core', from: './src/app/features', message: 'core never imports a feature.' },
 ];
 
+// The version of the API is written once. The whole text is searched, so comments and templates are no special case.
+const apiAddress = {
+  meta: {
+    type: /** @type {const} */ ('problem'),
+    messages: { written: 'Use API of core/api-address, also in a comment or a template.' },
+    schema: [],
+  },
+  /** @param {import('eslint').Rule.RuleContext} context */
+  create: (context) => ({
+    Program() {
+      const { sourceCode } = context;
+      for (const { index, 0: found } of sourceCode.text.matchAll(/\/api\/v/g)) {
+        context.report({
+          loc: {
+            start: sourceCode.getLocFromIndex(index),
+            end: sourceCode.getLocFromIndex(index + found.length),
+          },
+          messageId: 'written',
+        });
+      }
+    },
+  }),
+};
+
 module.exports = tseslint.config(
   {
     files: ['**/*.ts'],
@@ -52,6 +76,13 @@ module.exports = tseslint.config(
     // A describe block holds all its tests.
     files: ['**/*.spec.ts'],
     rules: { 'max-lines-per-function': 'off' },
+  },
+  {
+    files: ['src/**/*.ts', 'src/**/*.html'],
+    // The last one: the inline templates of a test are files of their own below it.
+    ignores: ['src/app/core/api-address.ts', 'src/app/api/**', '**/*.spec.ts', '**/*.spec.ts/**'],
+    plugins: { northgate: { rules: { 'api-address': apiAddress } } },
+    rules: { 'northgate/api-address': 'error' },
   },
   {
     files: ['**/*.html'],

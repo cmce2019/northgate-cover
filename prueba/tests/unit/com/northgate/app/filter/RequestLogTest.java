@@ -152,6 +152,17 @@ class RequestLogTest {
         assertThat(appender.list).isEmpty();
     }
 
+    /** The pattern of the controller has the list of the versions. The line says which one somebody uses. */
+    @Test
+    void S36_AC1_the_route_has_the_version_of_the_request_in_place_of_the_list() throws Exception {
+        request.setAttribute(
+                HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, Map.of("version", "2", "quoteId", "secret"));
+
+        answer("/api/v{version:1|2}/quotes/{quoteId}", 200);
+
+        assertThat(onlyLine()).containsEntry("route", "/api/v2/quotes/{quoteId}");
+    }
+
     @Test
     void S14_AC5_a_health_check_with_503_writes_a_line() throws Exception {
         answer("/api/v1/health", 503);
