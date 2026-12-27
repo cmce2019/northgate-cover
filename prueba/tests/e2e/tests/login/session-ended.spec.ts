@@ -95,7 +95,7 @@ for (const {name, end, reachesTheApi} of ENDS) {
     await work.expectEnded(reachesTheApi);
     await expect(form.name).toHaveValue('Kept Shop');
     await expect(form.type.locator('option:checked')).toHaveText('Retail shop');
-    await expect(form.value).toHaveValue('300000.00');
+    await expect(form.value).toHaveValue('300,000.00');
     await expect(form.startDate).toHaveValue(day(1));
 
     await page.unroute('**/api/v1/quotes');

@@ -103,7 +103,7 @@ test('R01_AC3 a value outside the limits shows both limits, keeps the form and c
   expect(new URL(page.url()).pathname).toBe('/quotes/new');
   await expect(form.name).toHaveValue('Small Office');
   await expect(form.type.locator('option:checked')).toHaveText('Office');
-  await expect(form.value).toHaveValue('9999.99');
+  await expect(form.value).toHaveValue('9,999.99');
   await expect(form.startDate).toHaveValue(day(1));
   await expect(form.name).not.toHaveAttribute('aria-invalid', 'true');
 
@@ -183,7 +183,7 @@ test('R01_AC5 the page sends what the agent typed and the API checks it', async 
   const form = new QuoteForm(page);
   const longName = 'n'.repeat(201);
   await form.open();
-  await form.fill(longName, 'Workshop', '300,000', day(1));
+  await form.fill(longName, 'Workshop', '300.000,00', day(1));
   const before = [await description(form.name), await description(form.value)];
   const answer = page.waitForResponse((response) => isCreate(response.request()));
   await form.create.click();
@@ -191,12 +191,12 @@ test('R01_AC5 the page sends what the agent typed and the API checks it', async 
   const response = await answer;
   expect(response.status()).toBe(400);
   expect(response.request().postDataJSON()).toEqual(
-    {businessName: longName, businessType: 'WORKSHOP', insuredValue: '300,000', startDate: day(1)});
+    {businessName: longName, businessType: 'WORKSHOP', insuredValue: '300.000,00', startDate: day(1)});
   await expectWrong(form.name, before[0]);
   await expectWrong(form.value, before[1]);
   await expectBox(form, 2);
   await expect(form.name).toHaveValue(longName);
-  await expect(form.value).toHaveValue('300,000');
+  await expect(form.value).toHaveValue('300.000,00');
   await expect(form.type).not.toHaveAttribute('aria-invalid', 'true');
   await expect(form.startDate).not.toHaveAttribute('aria-invalid', 'true');
 });
@@ -232,7 +232,7 @@ test('R01_AC7 the form starts empty and shows the types and limits of the API', 
   // Nothing is chosen for the agent.
   expect(['Office', 'Retail shop', 'Restaurant', 'Workshop'])
     .not.toContain((await form.type.locator('option:checked').allInnerTexts()).join());
-  await expect(page.getByText('From 10,000.00 to 2,000,000.00 euros, without thousands separators')).toBeVisible();
+  await expect(page.getByText('From 10,000.00 to 2,000,000.00 euros', {exact: true})).toBeVisible();
   await expect(page.getByText('Today or up to 60 days ahead (Europe/Madrid)')).toBeVisible();
 });
 
@@ -255,13 +255,13 @@ test('R01_AC7 the form shows other types and limits when the API answers with th
   const options = await form.type.locator('option').allInnerTexts();
   expect(options.slice(-2)).toEqual(['Garage', 'Consulting room']);
   expect(options).not.toContain('Restaurant');
-  await expect(page.getByText('From 25,000.00 to 1,234,567.89 euros, without thousands separators')).toBeVisible();
+  await expect(page.getByText('From 25,000.00 to 1,234,567.89 euros', {exact: true})).toBeVisible();
   await expect(page.getByText('Today or up to 45 days ahead (Atlantic/Canary)')).toBeVisible();
 
   await form.fill('Other Shop', 'Garage', '1', '2020-02-29');
   await form.create.click();
   await expect(form.alert).toBeVisible();
-  expect(sent).toEqual([{businessName: 'Other Shop', businessType: 'WORKSHOP', insuredValue: '1', startDate: '2020-02-29'}]);
+  expect(sent).toEqual([{businessName: 'Other Shop', businessType: 'WORKSHOP', insuredValue: '1.00', startDate: '2020-02-29'}]);
 });
 
 test('R01_AC7 the form waits for the reference data, and can ask again after a failure', async ({page}) => {

@@ -35,4 +35,23 @@ describe('applyFieldErrors', () => {
       api: 'The insured value is outside the allowed range.',
     });
   });
+
+  it.each([
+    [
+      'insuredValue',
+      'Write at most 9 digits before the point and 2 after it. For example 600,000.00.',
+    ],
+    ['startDate', 'This value does not have the right format.'],
+  ])('S39_AC4_says_how_to_write_%s_when_its_format_is_wrong', (field, message) => {
+    const target = new FormGroup({
+      insuredValue: new FormControl('x'),
+      startDate: new FormControl('x'),
+    });
+    applyFieldErrors(target, {
+      ...error('VALIDATION_FAILED', 'REQUIRED'),
+      errors: [{ field, code: 'INVALID_FORMAT', message: 'for other clients' }],
+    });
+
+    expect(target.get(field)?.errors).toEqual({ api: message });
+  });
 });
