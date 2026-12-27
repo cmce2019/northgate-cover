@@ -29,11 +29,12 @@ test.describe.configure({mode: 'serial', timeout: 5 * 60_000});
 // A trace would keep the password and the token of each request.
 test.use({trace: 'off'});
 
+/** By the tag `verify.sh cluster` finds them. */
 function clusterTest(title: string, body: () => Promise<void>): void {
   if (HAS_CLUSTER) {
-    test(title, body);
+    test(title, {tag: '@cluster'}, body);
   } else {
-    test.skip(`${title} (needs NORTHGATE_CLUSTER=1)`, body);
+    test.skip(`${title} (needs NORTHGATE_CLUSTER=1)`, {tag: '@cluster'}, body);
   }
 }
 
