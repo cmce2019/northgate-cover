@@ -5,10 +5,13 @@
  *
  * FAKE_AT is an expression for one call that goes wrong: with FAKE_DO=fail it ends with an error, with FAKE_DO=hold it waits until the test
  * ends it or lets it go on. FAKE_WHEN says if that is before or after the call did its work.
+ *
+ * modes.json says what is different in this Docker: see `Modes` in false-machine.ts.
  */
 const {appendFileSync, chmodSync, existsSync, readFileSync, writeFileSync} = require('node:fs');
 const {createHash} = require('node:crypto');
 const {basename, join} = require('node:path');
+const {look, now} = require('./false-state.cjs');
 
 const {FAKE_STATE: folder, FAKE_RUN: run, FAKE_ID: idFile, FAKE_AT: at, FAKE_DO: what, FAKE_WHEN: when, FAKE_NAME: NAME} = process.env;
 const NODE = `${NAME}-control-plane`;
@@ -56,15 +59,29 @@ function needDocker() {
 }
 function needCluster() {
   const access = option('--kubeconfig') ?? process.env.KUBECONFIG;
-  if (isDockerGone() || !load('node.json')?.isRunning || !access || !existsSync(access)) {
+  const {node, state} = look(folder);
+  if (isDockerGone() || state !== 'running' || node.removal || !access || !existsSync(access)) {
     end(1, 'The connection to the server 127.0.0.1:6443 was refused - did you specify the right host or port?');
   }
+}
+
+const refusesSecondRemoval = `Error response from daemon: removal of container ${NODE} is already in progress`;
+
+/** Docker removes the node at once, or goes on with it by itself, whoever asked for it. */
+function remove(node) {
+  const {removal} = load('modes.json');
+  save('node.json', removal ? {...node, removal: {...removal, start: now(folder)}} : null);
+}
+
+async function untilRemoved() {
+  while (look(folder).node?.removal) await new Promise((done) => setTimeout(done, 50));
 }
 
 /** The template of an answer of Docker, with the few fields that say something about a node or an image. */
 function shown(template, fields) {
   const text = template.replace(/^table /, '').replaceAll('\\n', '\n').replaceAll('\\t', '\t')
     .replace(/{{-?\s*range (?:\$\w+(?:, \$\w+)? := )?\.Mounts\s*-?}}(.*?){{-?\s*end\s*-?}}/gs, (_, body) => fields.Mounts.map((mount) => shown(body, mount)).join(''))
+    .replace(/{{-?\s*range \(?index \.HostConfig\.PortBindings "30080\/tcp"\)?\s*-?}}(.*?){{-?\s*end\s*-?}}/gs, (_, body) => shown(body, {HostIp: '127.0.0.1', HostPort: fields.port}))
     .replace(/{{\s*\(?index \(index \.(?:HostConfig\.PortBindings|NetworkSettings\.Ports) "30080\/tcp"\) 0\)?\.HostPort\s*}}/g, () => String(fields.port))
     .replace(/{{\s*(json )?\.([\w.]+)\s*}}/g, (all, json, name) => {
       const value = name.split('.').reduce((from, key) => from?.[key], fields);
@@ -76,19 +93,25 @@ function shown(template, fields) {
 
 function docker() {
   needDocker();
-  const node = load('node.json');
+  const {node, state} = look(folder);
+  const modes = load('modes.json');
   const filters = options('--filter');
   const fields = node && {
     Id: node.id, ID: has('--no-trunc') ? node.id : node.id.slice(0, 12), Name: `/${NODE}`, Names: NODE, port: node.port,
-    Mounts: ['/var', '/lib/modules', ...(node.mark ? [node.mark] : [])].map((Destination) => ({Destination, Source: '/dev/null', RW: false})),
+    // Docker gives them in any order.
+    Mounts: [node.try, '/var', '/lib/modules', node.mark].filter(Boolean).map((Destination) => ({Destination, Source: '/dev/null', RW: false})),
   };
-  const state = node?.isRunning ? 'running' : 'exited';
-  const command = words[0] === 'container' ? words[1] : words[0];
+  const [command, target] = words[0] === 'container' ? words.slice(1) : words;
+  const isFound = node && (target === NODE || (target?.length >= 12 && node.id.startsWith(target)));
+  if (command === 'inspect' && modes.inspectSeconds) appendFileSync(join(folder, 'skipped.txt'), `${run} ${modes.inspectSeconds * 100}\n`);
   if (command === 'info') {
     const MemTotal = Number(readFileSync(join(folder, 'memory.txt'), 'utf8'));
     say(shown(option('--format', '-f') ?? 'Total Memory: {{.MemTotal}}', {MemTotal}));
   } else if (command === 'inspect') {
-    if (!node) end(1, `Error: No such object: ${NODE}`);
+    // A question that fails has an empty line as its answer.
+    if (modes.inspectFails || !isFound) say('');
+    if (modes.inspectFails) end(1, `Error response from daemon: the false docker cannot describe ${target}`);
+    if (!isFound) end(1, words[0] === 'container' ? `Error response from daemon: No such container: ${target}` : `error: no such object: ${target}`);
     const all = {...fields, State: {Running: node.isRunning, Status: state}};
     const format = option('--format', '-f');
     const port = {'30080/tcp': [{HostIp: '127.0.0.1', HostPort: String(node.port)}]};
@@ -97,14 +120,19 @@ function docker() {
     if (!node?.isRunning) end(1, `Error: No such container: ${NODE}`);
     say(`127.0.0.1:${node.port}`);
   } else if (command === 'ps' || command === 'ls' || command === 'list') {
+    // The list says `dead` as soon as Docker removes the files of a node, and `inspect` still says `removing`.
+    const shownState = state === 'removing' ? 'dead' : state;
     const isShown = node && (node.isRunning || has('--all') || args.some((arg) => /^-[a-z]*a[a-z]*$/.test(arg)))
-      && filters.every((filter) => !filter.startsWith('status=') || filter === `status=${state}`);
-    if (isShown) say(isQuiet ? fields.ID : shown(option('--format') ?? '{{.ID}} {{.Names}}', {...fields, State: state, Status: node.isRunning ? 'Up 5 minutes' : 'Exited (137)'}));
+      && filters.every((filter) => !filter.startsWith('status=') || filter === `status=${shownState}`);
+    if (isShown) say(isQuiet ? fields.ID : shown(option('--format') ?? '{{.ID}} {{.Names}}', {...fields, State: shownState, Status: STATUS[shownState]}));
+    if (isShown && modes.isGoneAfterPs) save('node.json', null);
   } else if (['restart', 'start', 'stop', 'rm'].includes(command)) {
-    if (!node) end(1, `Error response from daemon: No such container: ${NODE}`);
+    if (!isFound) end(1, `Error response from daemon: No such container: ${target}`);
+    if (node.removal) end(1, command === 'rm' ? refusesSecondRemoval : `Error response from daemon: Cannot restart container ${NODE}: container is marked for removal and cannot be started`);
+    if (command === 'rm') return remove(node);
     // Only a start makes Docker listen at the port again.
     const isPublished = command === 'restart' || (command === 'start' && (!node.isRunning || node.isPublished));
-    save('node.json', command === 'rm' ? null : {...node, isRunning: command !== 'stop', isPublished});
+    save('node.json', {...node, isRunning: command !== 'stop', isPublished});
   } else if (command === 'images' || (command === 'image' && ['ls', 'list'].includes(words[1]))) {
     // Docker shows only the images with the label of the cluster, or all of them without a filter.
     if (!filters.every((filter) => /label=/.test(filter) && filter.includes(NAME))) return;
@@ -120,20 +148,27 @@ function docker() {
     end(64, `The false docker does not know ${line}`);
   }
 }
+const STATUS = {running: 'Up 5 minutes', exited: 'Exited (137) 5 minutes ago', dead: 'Dead'};
 const idOf = (image) => createHash('sha256').update(image).digest('hex').slice(0, 12);
 
 const EMPTY_CLUSTER = {objects: {}, releases: []};
 
+/** A kind that was killed leaves this file. Another one then does its work in Docker, and fails when it writes the access file. */
+function needNoLock(access) {
+  if (existsSync(`${access}.lock`)) end(1, `ERROR: failed to lock config file: open ${access}.lock: file exists`);
+}
+
 function writeAccess(mode) {
   const access = option('--kubeconfig') ?? process.env.KUBECONFIG;
   if (!access) end(1, 'this kind writes no ~/.kube/config');
+  needNoLock(access);
   writeFileSync(access, 'apiVersion: v1\nkind: Config\n');
   // As any program would leave a file that others can read.
   chmodSync(access, mode);
 }
 
 function kind() {
-  const node = load('node.json');
+  const {node, isNameFree} = look(folder);
   const [verb, noun] = words;
   if (verb === 'version' || has('--version')) return say('kind v0.33.0 go1.27.0 linux/arm64');
   needDocker();
@@ -141,16 +176,21 @@ function kind() {
     if (node) say(noun === 'nodes' ? NODE : NAME);
     else process.stderr.write(`No kind ${noun} found.\n`);
   } else if (verb === 'delete') {
-    save('node.json', null);
+    if (node?.removal) end(1, `ERROR: failed to delete cluster "${NAME}": failed to delete nodes: command "docker rm -f -v ${NODE}" failed with error: exit status 1\n\nCommand Output: ${refusesSecondRemoval}`);
+    if (node) remove(node);
     save('cluster.json', EMPTY_CLUSTER);
   } else if (verb === 'create') {
     if (node) end(1, `ERROR: failed to create cluster: node(s) already exist for a cluster with the name "${NAME}"`);
+    if (!isNameFree) end(1, `ERROR: failed to create cluster: command "docker run --name ${NODE}" failed with error: exit status 125\n\nCommand Output: docker: Error response from daemon: Conflict. The container name "/${NODE}" is already in use by container.`);
     const file = option('--config');
     const configuration = input || (file ? readFileSync(file, 'utf8') : '');
-    save('node.json', {
+    const created = {
       id: createHash('sha256').update(line + Date.now()).digest('hex'), isRunning: true, isPublished: true,
       mark: /containerPath:\s*["']?(\/northgate-checkout-[^\s"']+)/.exec(configuration)?.[1], port: Number(/hostPort:\s*(\d+)/.exec(configuration)?.[1]),
-    });
+      try: /containerPath:\s*["']?(\/northgate-try-[^\s"']+)/.exec(configuration)?.[1],
+    };
+    if (load('modes.json').createRemovesItsNode) remove(created);
+    else save('node.json', created);
     save('cluster.json', EMPTY_CLUSTER);
   } else if (verb === 'export') {
     if (!node) end(1, `ERROR: could not locate any control plane nodes for cluster named '${NAME}'`);
@@ -161,8 +201,12 @@ function kind() {
 }
 
 /** Its access file is the last thing that kind writes, so one that was stopped leaves none. */
-function kindEnds() {
-  if (words[0] === 'create') writeAccess(0o600);
+async function kindEnds() {
+  await untilRemoved();
+  if (words[0] === 'delete' && option('--kubeconfig')) needNoLock(option('--kubeconfig'));
+  if (words[0] !== 'create') return;
+  if (!look(folder).node) end(1, 'ERROR: failed to create cluster: the false kind removed its node');
+  writeAccess(0o600);
 }
 
 /** Whether the labels are the ones of a selector, such as `owner=helm,status in (a,b)`. */
@@ -253,5 +297,5 @@ async function goWrong(moment) {
   await goWrong('before');
   ({docker, kind, kubectl, helm: helmStarts})[program]();
   await goWrong('after');
-  ({kind: kindEnds, helm: helmEnds})[program]?.();
+  await ({kind: kindEnds, helm: helmEnds})[program]?.();
 })();

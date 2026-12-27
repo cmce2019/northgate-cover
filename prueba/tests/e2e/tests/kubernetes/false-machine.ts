@@ -3,6 +3,7 @@ import {appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileS
 import {join} from 'node:path';
 import {expect} from '@playwright/test';
 import {type Checkout, type Result} from '../checkout';
+import {look, skipped} from './false-state.cjs';
 import {gitCheckout} from './manifests';
 import {freePort, WebServer} from './other-program';
 
@@ -19,19 +20,36 @@ const LONGEST_RUN = 80_000;
 const LOG_DELAY = 200;
 
 export type Call = {run: string; program: string; args: string[]; access: string; id: string | null};
-export type Node = {id: string; mark?: string; isRunning: boolean; isPublished: boolean; port: number};
+/** `mark` and `try` are the two places in the node that say which checkout and which `kind create cluster` made it. */
+export type Node = {id: string; mark?: string; try?: string; isRunning: boolean; isPublished: boolean; port: number; removal?: Removal & {start: number}};
+/** How many seconds Docker shows a node in each state while it removes it, and then refuses its name although it shows no node. */
+export type Removal = {running: number; removing: number; dead: number; name: number};
+export type Modes = {
+  /** Docker needs this time to remove a node, and goes on when the command that asked for it is gone. Without it a node is gone at once. */
+  removal?: Removal;
+  /** `kind create cluster` fails and begins to remove its own node. */
+  createRemovesItsNode?: boolean;
+  /** `docker ps` shows the node, and it is gone before the next question. */
+  isGoneAfterPs?: boolean;
+  /** `docker ps` shows the node, and Docker never describes it. */
+  inspectFails?: boolean;
+  /** `docker inspect` needs this time for each answer, as the real one while it stops the programs of a node. */
+  inspectSeconds?: number;
+};
 export type Release = {namespace: string; name: string; labels: Record<string, string>};
 export type Cluster = {objects: Record<string, string>; releases: Release[]};
 /** One call that goes wrong. The expression is for the program and its arguments. */
 export type Fault = {at: RegExp; does: 'hold' | 'fail'; when: 'before' | 'after'};
 type Options = {fault?: Fault; slot?: string; proxy?: string};
+/** The seconds are the ones of the clock of the script: see false-clock.sh. */
 export type Ended = Result & {errors: string; seconds: number};
 export type Run = {id: string; child: ChildProcess; ended: Promise<Ended>; hasEnded: () => boolean};
 
 export class FalseMachine {
   /** A port at which nothing answers. The clusters of this machine get it. */
   port = 0;
-  readonly state: string;
+  /** The folder of the Docker that is used now. */
+  state: string;
   readonly home: string;
   private readonly runs: Run[] = [];
   private gateway: WebServer | undefined;
@@ -45,19 +63,12 @@ export class FalseMachine {
 
   static async start(): Promise<FalseMachine> {
     const machine = new FalseMachine(await gitCheckout());
-    const {checkout: {path, tools}, state, home} = machine;
+    const {checkout: {path, tools}, home} = machine;
     expect(existsSync(join(path, 'deploy/cluster.sh')), 'deploy/cluster.sh exists').toBe(true);
     machine.port = await freePort();
-    mkdirSync(state);
+    machine.newDocker();
     mkdirSync(join(home, '.kube'), {recursive: true});
     writeFileSync(join(home, '.kube/config'), TRAP);
-    for (const file of ['calls.txt', 'gateway-log.txt']) {
-      writeFileSync(join(state, file), '');
-    }
-    machine.memory = 8 * 1024 ** 3;
-    machine.images = [];
-    machine.node = null;
-    machine.cluster = {objects: {}, releases: []};
     // The programs of the system without the four, which a machine can also have there.
     const linked = new Set(PROGRAMS);
     for (const folder of ['/usr/bin', '/bin', '/usr/sbin', '/sbin']) {
@@ -69,6 +80,28 @@ export class FalseMachine {
       }
     }
     return machine;
+  }
+
+  private newDocker(): void {
+    mkdirSync(this.state);
+    for (const file of ['calls.txt', 'gateway-log.txt', 'skipped.txt']) {
+      writeFileSync(join(this.state, file), '');
+    }
+    this.memory = 8 * 1024 ** 3;
+    this.images = [];
+    this.node = null;
+    this.cluster = {objects: {}, releases: []};
+    this.modes = {};
+  }
+
+  /** Another DOCKER_HOST for the same checkout: its own node, images and calls. The first one is `state`. */
+  async useDocker(name: string): Promise<void> {
+    this.state = join(this.checkout.tools, '..', name);
+    if (!existsSync(this.state)) {
+      this.newDocker();
+    }
+    // The other one no longer has the port of this machine.
+    await expect.poll(() => !this.isBusy && (!this.gateway || this.gateway.port === this.publishedPort())).toBe(true);
   }
 
   /** Also after a failure: ends the programs that this test started, and nothing else. */
@@ -103,12 +136,13 @@ export class FalseMachine {
   }
 
   /** The container of the node that Docker has. */
-  get node(): Node | null { return this.read('node.json'); }
+  get node(): Node | null { return look(this.state).node as Node | null; }
   set node(node: Node | null) { this.write('node.json', node); }
   get cluster(): Cluster { return this.read('cluster.json'); }
   set cluster(cluster: Cluster) { this.write('cluster.json', cluster); }
   get images(): string[] { return this.read('images.json'); }
   set images(images: string[]) { this.write('images.json', images); }
+  set modes(modes: Modes) { this.write('modes.json', modes); }
   set memory(bytes: number) { writeFileSync(join(this.state, 'memory.txt'), String(bytes)); }
 
   set isDockerGone(isGone: boolean) {
@@ -125,16 +159,16 @@ export class FalseMachine {
     return `/northgate-checkout-${execFileSync('git', ['hash-object', '--stdin'], {input: this.checkout.path, encoding: 'utf8'}).trim()}`;
   }
 
-  local(file: 'id' | 'kubeconfig'): string {
+  local(file: 'id' | 'kubeconfig' | 'kubeconfig.lock'): string {
     return join(this.checkout.path, '.local', `kind-${NAME}.${file}`);
   }
 
-  /** The file with the ID of the node, or nothing. */
+  /** The file of the cluster: the ID of its node, or what a stopped command left. */
   get idFile(): string | undefined {
     return existsSync(this.local('id')) ? readFileSync(this.local('id'), 'utf8').trim() : undefined;
   }
 
-  /** What a checkout keeps of the cluster that it created. */
+  /** What a checkout keeps of the cluster that it created, or of a command that did not end. */
   remember(id: string): void {
     mkdirSync(join(this.checkout.path, '.local'), {recursive: true});
     writeFileSync(this.local('id'), id && `${id}\n`);
@@ -152,8 +186,7 @@ export class FalseMachine {
       }
       this.isBusy = true;
       try {
-        const node = this.nodeNow();
-        const port = node?.isRunning && node.isPublished ? node.port : undefined;
+        const port = this.publishedPort();
         if (this.gateway && this.gateway.port !== port) {
           await this.gateway.stop();
           this.gateway = undefined;
@@ -170,11 +203,12 @@ export class FalseMachine {
     this.timer = setInterval(() => void look(), 50);
   }
 
-  /** Nothing while a program writes the file. */
-  private nodeNow(): Node | null | undefined {
+  private publishedPort(): number | undefined {
     try {
-      return this.node;
+      const {node} = this;
+      return node?.isRunning && node.isPublished ? node.port : undefined;
     } catch {
+      // A program writes the file.
       return undefined;
     }
   }
@@ -182,13 +216,14 @@ export class FalseMachine {
   /** Starts `deploy/cluster.sh` in a process group of its own, as a terminal does. */
   start(command: string, {fault, slot = String(this.port - 28080), proxy}: Options = {}): Run {
     const id = `${this.runs.length + 1}`;
+    const {state} = this;
     const started = performance.now();
     const child = spawn(join(this.checkout.path, 'deploy/cluster.sh'), [command, NAME], {
       cwd: this.checkout.path, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: {
-        ...process.env, BASE_URL: undefined, PATH: this.checkout.tools, HOME: this.home, KUBECONFIG: undefined, DOCKER_HOST: undefined, HARNESS_SLOT: slot,
+        ...process.env, BASE_URL: undefined, PATH: this.checkout.tools, HOME: this.home, KUBECONFIG: undefined, DOCKER_HOST: `unix://${state}/docker.sock`, HARNESS_SLOT: slot,
         http_proxy: proxy, ALL_PROXY: proxy, all_proxy: undefined, NO_PROXY: undefined, no_proxy: undefined,
-        FAKE_STATE: this.state, FAKE_ID: this.local('id'), FAKE_NAME: NAME, FAKE_RUN: id, FAKE_AT: fault?.at.source, FAKE_DO: fault?.does, FAKE_WHEN: fault?.when,
+        BASH_ENV: join(__dirname, 'false-clock.sh'), FAKE_STATE: state, FAKE_ID: this.local('id'), FAKE_NAME: NAME, FAKE_RUN: id, FAKE_AT: fault?.at.source, FAKE_DO: fault?.does, FAKE_WHEN: fault?.when,
       },
     });
     let [stdout, errors, hasEnded] = ['', '', false];
@@ -202,7 +237,7 @@ export class FalseMachine {
         child.on('close', (code) => {
           hasEnded = true;
           clearTimeout(timer);
-          done({code: code ?? -1, stdout, errors, output: stdout + errors, seconds: (performance.now() - started) / 1000});
+          done({code: code ?? -1, stdout, errors, output: stdout + errors, seconds: (performance.now() - started + skipped(state, id)) / 1000});
         });
       }),
     };
