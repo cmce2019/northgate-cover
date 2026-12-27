@@ -2,13 +2,17 @@ import {expect, test} from '@playwright/test';
 import {chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
-import type {Document} from 'yaml';
+import {parse, type Document} from 'yaml';
 import {execute, type Result} from '../checkout';
-import {changed, parsed, readWorkflow, rightsProblems, VERIFY, workflowFiles} from './workflows';
+import {IMAGES_FILE, imagesFile, type Image} from '../kubernetes/deployed';
+import {FalseGitHub, Repository as RepositoryOfGitHub, resultsOf, type Call} from './deploy';
+import {runJob, type Published} from './publish';
+import {changed, parsed, pullRequest, push, readWorkflow, rightsProblems, VERIFY, workflowFiles, type Run} from './workflows';
 
 /*
  * What may enter `release` (E23), without GitHub. The script runs in a small repository of each test, whose branches of GitHub are only
- * `refs/remotes/origin/...`. The step of `release.yaml` is read from the file and executed as GitHub does.
+ * `refs/remotes/origin/...`. The step of `release.yaml` is read from the file and executed as GitHub does. So is the one of the job `deploy`,
+ * with the false GitHub of `deploy.ts`.
  */
 const ROOT = resolve(__dirname, '../../../../..');
 const SCRIPT = 'deploy/check-release.sh';
@@ -157,6 +161,72 @@ class Repository {
 
   delete(): void {
     rmSync(this.path, {recursive: true, force: true});
+  }
+}
+
+type Environment = 'dev' | 'prod';
+const overlay = (environment: Environment) => `deploy/${IMAGES_FILE.replace('/prod/', `/${environment}/`)}`;
+
+/** The job `deploy` of `verify.yaml`, with a false GitHub that has one commit of `main` and its merge into `release`. */
+class DeployJob {
+  private readonly folder = realpathSync(mkdtempSync(join(tmpdir(), 'northgate-release-deploy-')));
+  private readonly tools = join(this.folder, 'github');
+  private readonly github = new RepositoryOfGitHub(this.folder);
+  readonly text = readWorkflow(VERIFY);
+  readonly merged: string;
+  readonly released: string;
+
+  constructor() {
+    mkdirSync(this.tools);
+    // It leaves its programs in `tools/`.
+    new FalseGitHub(this.tools, this.github.bare);
+    const example = (source: string): Image => ({newName: 'ghcr.io/owner/example', newTag: `${source}-${'0'.repeat(40)}`, digest: `sha256:${'0'.repeat(64)}`});
+    const file = (source: string) => ({text: imagesFile({'northgate-api': example(source), 'northgate-keycloak': example(source), 'northgate-web': example(source)})});
+    const files = {'deploy/README.md': {text: 'Deploy\n'}, [overlay('dev')]: file('main'), [overlay('prod')]: file('release')};
+    this.merged = this.github.commit('S01: The first version', [], files);
+    this.released = this.github.commit('Merge main into release', [this.merged], files);
+    this.github.move('refs/heads/main', this.merged);
+    this.github.move('refs/heads/release', this.released);
+  }
+
+  /** Its steps for this run, with images that have this tag. The caller asks `runs` first. */
+  async run(run: Run, tag: string): Promise<Published & {calls: Call[]}> {
+    const calls = join(this.tools, 'calls.jsonl');
+    writeFileSync(calls, '');
+    writeFileSync(join(this.tools, 'plan.json'), '[]');
+    const outputs = Object.fromEntries(['api', 'web', 'keycloak'].map((name, index) =>
+      [name, `ghcr.io/some-owner/northgate-cover/${name}:${tag}@sha256:${String(index + 1).repeat(64)}`]));
+    const result = await runJob(this.text, 'deploy', {
+      run, needs: {publish: {outputs}}, env: {PATH: `${join(this.tools, 'tools')}:${process.env.PATH}`}, temp: mkdtempSync(join(this.folder, 'run-')),
+    });
+    return {...result, calls: readFileSync(calls, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line) as Call)};
+  }
+
+  runs(run: Run): boolean {
+    return resultsOf(this.text, run).deploy === 'success';
+  }
+
+  release(tag = `release-${this.released}`): Promise<Published & {calls: Call[]}> {
+    return this.run({...push('release', 1), sha: this.released}, tag);
+  }
+
+  refs(): Record<string, string> {
+    return this.github.refs();
+  }
+
+  /** The file of images in `deployed/dev` or `deployed/prod`, if the branch exists. */
+  images(environment: Environment): string | undefined {
+    const commit = this.refs()[`refs/heads/deployed/${environment}`];
+    return commit === undefined ? undefined : this.github.files(commit)[overlay(environment)].text;
+  }
+
+  tags(environment: Environment): string[] {
+    const text = this.images(environment);
+    return text === undefined ? [] : (parse(text) as {images: {newTag: string}[]}).images.map(({newTag}) => newTag);
+  }
+
+  delete(): void {
+    this.github.delete();
   }
 }
 
@@ -523,6 +593,24 @@ test('E23_AC3 it says that there is nothing to release when release already has 
   expect(result.output).not.toMatch(/S01|S02|rollback|Commits of/i);
 });
 
+test('E23_AC1 it reads the images as the job deploy writes them', async () => {
+  repository = await new Repository().create();
+  const {released, last} = repository;
+  const github = new DeployJob();
+  try {
+    expect((await github.release()).code).toBe(0);
+    const written = github.images('prod')!;
+    const deployed = (commit: string) => written.replaceAll(`release-${github.released}`, `main-${commit}`);
+    expect(deployed(last).split(`main-${last}`)).toHaveLength(4);
+    await repository.deploy(last, deployed(last));
+    expectPassed(await repository.check(last));
+    await repository.deploy(released, deployed(released));
+    expectRefused(await repository.check(last), {development: ['deployed/dev', `main-${released}`]});
+  } finally {
+    github.delete();
+  }
+});
+
 // The workflow
 
 type Step = {uses?: string; run?: string; shell?: string; with?: Record<string, unknown>; env?: Record<string, unknown>} & Record<string, unknown>;
@@ -761,4 +849,66 @@ test('E23_AC2 E23_AC3 the step with the real script shows the release in the sum
   expect(refused.output).toMatch(NOT_IN_MAIN);
   expect(refused.summary).toMatch(/^ {4}.*not in main\b/m);
   expect(refused.summary).not.toContain('S04: A new table');
+});
+
+// The job deploy
+
+const namesProduction = (calls: Call[]) => calls.filter((call) => JSON.stringify(call).includes('deployed/prod'));
+
+test('E23_AC4 a push to release writes three images in deployed/prod, all with the tag release and its whole commit, and no other tag gets there', async () => {
+  test.setTimeout(2 * 60_000);
+  const github = new DeployJob();
+  try {
+    const {merged, released} = github;
+    expect(github.runs({...push('release', 1), sha: released})).toBe(true);
+    const before = github.refs();
+    for (const tag of [`main-${released}`, `main-${merged}`, `release-${merged}`, `release-${released.slice(0, 12)}`, released, 'release']) {
+      const refused = await github.release(tag);
+      expect(refused.code, `${tag}: ${refused.output}`).toBe(1);
+      expect(github.refs(), tag).toEqual(before);
+    }
+    const result = await github.release();
+    expect(result.code, result.output).toBe(0);
+    expect(namesProduction(result.calls)).not.toEqual([]);
+    expect(github.tags('prod')).toEqual(Array(3).fill(`release-${released}`));
+  } finally {
+    github.delete();
+  }
+});
+
+test('E23_AC4 no other run writes in deployed/prod: one of main has no call with that name, and the others do not start the job', async () => {
+  test.setTimeout(2 * 60_000);
+  const github = new DeployJob();
+  try {
+    const {merged, released} = github;
+    const release = await github.release();
+    expect(release.code, release.output).toBe(0);
+    expect(namesProduction(release.calls)).not.toEqual([]);
+    const {'refs/heads/deployed/dev': _, ...before} = github.refs();
+
+    const others: [name: string, run: Run][] = [
+      ['a pull request from main into release', pullRequest(1, 1, 'main', 'release')],
+      ['a pull request from release into main', pullRequest(1, 1, 'release', 'main')],
+      ['a tag called release', {...push('release', 1), ref: 'refs/tags/release'}],
+      ['a push to release/1', push('release/1', 1)],
+      ['a push to deployed/prod', push('deployed/prod', 1)],
+      ['a push to another branch', push('feature', 1)],
+    ];
+    for (const [name, run] of others) {
+      expect(github.runs({...run, sha: released}), name).toBe(false);
+    }
+
+    // Before E22 the job does not start for main. After it, it writes in deployed/dev.
+    const main = {...push('main', 1), sha: merged};
+    if (github.runs(main)) {
+      const result = await github.run(main, `main-${merged}`);
+      expect(result.code, result.output).toBe(0);
+      expect(namesProduction(result.calls)).toEqual([]);
+      expect(github.tags('dev')).toEqual(Array(3).fill(`main-${merged}`));
+    }
+    const {'refs/heads/deployed/dev': __, ...after} = github.refs();
+    expect(after).toEqual(before);
+  } finally {
+    github.delete();
+  }
 });
