@@ -92,6 +92,26 @@ describe('Session', () => {
     );
   });
 
+  /** Before the settings the page does not know its login server, and takes the strict one, Keycloak. */
+  it('E13_AC9_log_out_after_a_start_without_settings_does_not_leave_and_says_so', async () => {
+    const replace = vi.fn<(url: string) => void>();
+    const send = vi.fn().mockResolvedValue({ type: 'basic', status: 405 });
+    const started = session.start();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/login.json')
+      .flush('', { status: 503, statusText: 'Service Unavailable' });
+    await started;
+    // The library was never configured: it has no address for a logout and no token.
+    library.logoutUrl = '';
+    vi.stubGlobal('location', { origin: location.origin, replace });
+    vi.stubGlobal('fetch', send);
+
+    await session.logOut();
+
+    expect(session.logoutState()).toBe('failed');
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   /** The library would refuse the endpoints of Entra ID, which do not start with its issuer. */
   it.each([
     ['/auth/realms/northgate', true],
