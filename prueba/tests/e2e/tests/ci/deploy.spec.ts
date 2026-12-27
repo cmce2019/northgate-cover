@@ -42,6 +42,13 @@ function outputsOf(commit: string, build = 'first build', registry = REGISTRY): 
 const isLast = ({method, path}: Call) => method === 'PATCH' || `${method} ${path}` === 'POST git/refs';
 const writesOf = ({calls}: Deployed) => calls.filter(({method}) => method !== 'GET').map(({method, path}) => `${method} ${path}`);
 
+/** Every failure says one of two things about the branch. The answer of a last call can get lost, so after one nothing is sure. */
+function expectSaysWhatIsSure(result: Deployed): void {
+  const sentences = ['did not change deployed/prod', 'may have changed deployed/prod'];
+  expect(sentences.filter((one) => result.output.includes(one)), `what the message says about the branch\n${result.output}`)
+    .toEqual([sentences[result.calls.some(isLast) ? 1 : 0]]);
+}
+
 /** Three tries in all, with 5 s after each one that another follows. */
 function expectThreeTries(result: Deployed): void {
   const sent = result.calls.flatMap((call, index) => (isLast(call) ? [index + 1] : []));
@@ -104,6 +111,9 @@ class World {
     const {[DEPLOYED]: before, ...others} = this.repository.refs();
     const result = await this.github.deploy(this.text, commit, outputs, troubles);
     expect(forbiddenIn(result), result.output).toEqual([]);
+    if (result.code !== 0) {
+      expectSaysWhatIsSure(result);
+    }
     const {[DEPLOYED]: _, ...now} = this.repository.refs();
     expect(now, 'main, release and every other branch and tag').toEqual(others);
     if (before !== undefined) {
@@ -274,6 +284,26 @@ test('E28_AC1 when GitHub refuses three times to move or to make the branch the 
   }
   // Nothing of those tries stays in the way.
   await world.release(two);
+});
+
+test('E28_AC1 after a last call, also a refused one, an error in the next try says that the branch may have changed, and before it that it did not', async () => {
+  test.setTimeout(3 * 60_000);
+  const [one, two] = world.releases;
+  for (const [commit, start] of [[one, undefined], [two, await world.release(one)]] as const) {
+    world.repository.move(DEPLOYED, start);
+    const {calls} = await world.deploy(commit);
+    // Before the last call, and then each call of the second try.
+    for (let nth = calls.length - 1; nth < calls.length * 2; nth++) {
+      world.repository.move(DEPLOYED, start);
+      const failed = await world.deploy(commit, undefined, [
+        {nth: calls.length, what: 'refuse', status: 422, message: 'Update is not a fast forward'}, {nth, last: null, what: 'network'},
+      ]);
+      expect(failed.code, `call ${nth} of the job\n${failed.output}`).not.toBe(0);
+      expect(failed.calls.filter(isLast)).toHaveLength(nth < calls.length ? 0 : 1);
+      expect(failed.output).toContain(nth < calls.length ? 'did not change deployed/prod' : 'may have changed deployed/prod');
+      expect(world.tip).toBe(start);
+    }
+  }
 });
 
 test('E28_AC1 the release after a rollback brings its own version, on top of the rollback', async () => {
