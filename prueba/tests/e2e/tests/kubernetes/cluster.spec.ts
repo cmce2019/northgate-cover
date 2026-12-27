@@ -1,6 +1,6 @@
 import {lookup} from 'node:dns/promises';
 import {randomUUID} from 'node:crypto';
-import {existsSync, statSync} from 'node:fs';
+import {existsSync, readFileSync, rmSync, statSync} from 'node:fs';
 import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {docker, execute, ownSlot} from '../checkout';
@@ -12,6 +12,7 @@ import {
   ACCESS, apply, ClusterScript, controlPod, gatewayPod, get, imagesOf, isReady, kube, kubectl, list, NAME, NODE, nodeId, passwords, podsOf, PORT, SCRIPT,
   URL_OF_CLUSTER,
 } from './cluster';
+import {WebServer} from './other-program';
 import {
   containersOf, errorsOfCompose, EXTENSIONS, GATEWAY_TAGS, gitCheckout, JWK_SET_URI, LOGIN_CLOSED, LOGIN_CLOSED_WITH_EXTENSION, LOGIN_OPEN,
   missingSettings, NAMESPACE, OWN_IMAGES, ROOT, type KubeObject,
@@ -40,7 +41,14 @@ const LAST_LINE = `Northgate Cover: ${URL_OF_CLUSTER}`;
 /** What a person searches or sends. It must not be in a log of the gateway. */
 const MARKER = `marker-${randomUUID()}`;
 
+/** What a create that does not finish says at its end. */
+const HOW_TO_GO_ON = `create did not finish. Correct the reason above and run it again: it goes on and keeps the data. If it fails again in the same way: \
+deploy/cluster.sh delete ${NAME}, and then create. That deletes the data.`;
+const ID_FILE = join(ROOT, '.local', `kind-${NAME}.id`);
+
 let script: ClusterScript | undefined;
+/** Two times `create` did not end, and each time the next one had to go on from there. */
+let interrupted: {output: string; node: string | undefined; idFile: string | undefined}[];
 let first: {code: number; stdout: string; output: string};
 let firstAnswer: Answer;
 /** Read when the cluster is new, before a test changes something. */
@@ -53,8 +61,18 @@ const the = (): ClusterScript => {
 };
 
 test.beforeAll(async () => {
-  test.setTimeout((CREATE_MINUTES + 2) * 60_000);
+  // The first two are stopped after about a minute. A machine that downloads the image of the node needs more.
+  test.setTimeout((CREATE_MINUTES * 2 + 2) * 60_000);
   script = await ClusterScript.prepare();
+  interrupted = [];
+  for (const [signal, state, isThere] of [
+    ['SIGINT', 'kind prepares the node', async () => the().hasCreatedNode() && the().calls().some(({program, args}) => program === 'docker' && args.includes('kubeadm'))],
+    ['SIGKILL', 'helm installs the gateway', hasUnfinishedHelm],
+  ] as const) {
+    const {output} = await script.interruptCreate(signal, CREATE_MINUTES / 2, state, isThere);
+    interrupted.push({output, node: await nodeId(), idFile: existsSync(ID_FILE) ? readFileSync(ID_FILE, 'utf8').trim() : undefined});
+  }
+  expect(await hasUnfinishedHelm(), 'helm did not end before it was killed').toBe(true);
   first = await script.run('create', CREATE_MINUTES);
   expect(first.code, first.output).toBe(0);
   // At once and only one time: `create` ends when the first request works.
@@ -66,6 +84,12 @@ test.afterAll(async () => {
   test.setTimeout((DELETE_MINUTES + 2) * 60_000);
   await script?.cleanUp();
 });
+
+/** The Secret by which Helm knows its try. While it is there, Helm refuses every other one. */
+async function hasUnfinishedHelm(): Promise<boolean> {
+  const {code, stdout} = await kubectl('--namespace', 'nginx-gateway', 'get', 'secret', '--selector', 'owner=helm,status=pending-install', '--output', 'name');
+  return code === 0 && stdout.trim() !== '';
+}
 
 async function answer(path: string, seconds = 10, request: Partial<HttpRequest> = {}): Promise<Answer> {
   const time = new Promise<never>((_, fail) => {
@@ -146,6 +170,20 @@ clusterTest('E06_AC1 create ends when everything works: the page, the API, a new
   expect(created.status, created.body).toBe(201);
   quote = JSON.parse(created.body) as typeof quote;
   expect(quote).toMatchObject({businessName: 'Cluster Shop', insuredValue: '500000.00', annualPremium: '1050.00'});
+});
+
+clusterTest('E06_AC8 create finishes after Ctrl-C while kind worked, and after a kill while helm worked', async () => {
+  const [stopped, killed] = interrupted;
+  expect(stopped.node, 'the node that kind left').toMatch(/^[0-9a-f]{64}$/);
+  // `stop` of harness.json deletes the cluster of a story only if this file is there.
+  expect(stopped.idFile).toBe('');
+  expect(stopped.output.trimEnd().split('\n').at(-1)).toBe(HOW_TO_GO_ON);
+  // A node without data is not used again.
+  expect(killed.node).toMatch(/^[0-9a-f]{64}$/);
+  expect(killed.node).not.toBe(stopped.node);
+  expect(killed.idFile).toBe(killed.node);
+  // And one that kind has finished is.
+  expect(await nodeId()).toBe(killed.node);
 });
 
 clusterTest('E06_AC1 all traffic comes in through Gateway API, at one port of this machine', async () => {
@@ -562,9 +600,28 @@ clusterTest('E06_AC5 when the migrations fail, create names the job, and the sam
   expect(await instances()).toEqual(before);
 });
 
-clusterTest('E06_AC1 a second create keeps the data, the passwords and the port', async () => {
+// With 127.0.0.1 in kind.yaml, the port is free at ::1 with every Docker, and localhost is that one first.
+clusterTest('E06_AC8 create does not print the address when another program answers 200 at ::1, and names the port', async () => {
   test.setTimeout((CREATE_MINUTES + 2) * 60_000);
+  const other = await WebServer.start('::1', PORT);
+  try {
+    const refused = await the().run('create', CREATE_MINUTES);
+    expect(refused.code, refused.output).not.toBe(0);
+    expect(refused.stdout).not.toContain('Northgate Cover:');
+    // The address of an error can have the port too, so not only the number.
+    expect(refused.output).toMatch(new RegExp(`\\b${PORT}\\b`));
+    expect(refused.output.trimEnd().split('\n').at(-1)).toBe(HOW_TO_GO_ON);
+  } finally {
+    await other.stop();
+  }
+  // The test after this one runs create again.
+});
+
+clusterTest('E06_AC1 E06_AC8 a second create keeps the data, the passwords and the port, also when the node is stopped and .local/ is gone', async () => {
+  test.setTimeout((CREATE_MINUTES + 3) * 60_000);
   const [before, id] = [await passwords(), await nodeId()];
+  await docker('stop', NODE);
+  ['kubeconfig', 'id'].forEach((file) => rmSync(join(ROOT, '.local', `kind-${NAME}.${file}`), {force: true}));
   // A port of kind cannot change, so another slot changes nothing.
   const second = await the().run('create', CREATE_MINUTES, SCRIPT, ownSlot + 1);
   expect(second.code, second.output).toBe(0);

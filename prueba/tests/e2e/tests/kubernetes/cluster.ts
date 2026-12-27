@@ -70,6 +70,23 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
 
   /** A time limit also stops the programs that the script started, so that nothing goes on while the cluster is deleted. */
   async run(command: 'create' | 'delete', minutes: number, path = SCRIPT, slot = ownSlot): Promise<Result> {
+    return this.start(command, minutes, path, slot).ended;
+  }
+
+  /** Stops `create` and every program that it started, as soon as the state is there. Fails if `create` ends before. */
+  async interruptCreate(signal: 'SIGINT' | 'SIGKILL', minutes: number, state: string, isThere: () => Promise<boolean>): Promise<Result> {
+    const {child, ended} = this.start('create', minutes, SCRIPT, ownSlot);
+    let result: Result | undefined;
+    void ended.then((one) => { result = one; }, () => undefined);
+    while (!result && !await isThere()) {
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    expect(result?.output, `create ended before this: ${state}`).toBeUndefined();
+    stop(child, signal);
+    return ended;
+  }
+
+  private start(command: string, minutes: number, path: string, slot: number): {child: ChildProcess; ended: Promise<Result>} {
     const child = spawn(path, [command, NAME], {
       cwd: ROOT, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: {
@@ -82,17 +99,23 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
     child.stdout.on('data', (text: Buffer) => { stdout += text; output += text; });
     child.stderr.on('data', (text: Buffer) => { output += text; });
     const timer = setTimeout(() => { output += `\nStopped by the test after ${minutes} minutes.`; stop(child); }, minutes * 60_000);
-    try {
-      const code = await new Promise<number>((done, fail) => {
-        child.on('error', fail);
-        child.on('close', (status) => done(status ?? -1));
+    // `close` comes when every program that has the output of the script has ended, and not only the script.
+    const ended = new Promise<Result>((done, fail) => {
+      child.on('error', fail);
+      child.on('close', (status) => {
+        this.output += output;
+        done({code: status ?? -1, stdout, output});
       });
-      this.output += output;
-      return {code, stdout, output};
-    } finally {
+    }).finally(() => {
       clearTimeout(timer);
       this.running.delete(child);
-    }
+    });
+    return {child, ended};
+  }
+
+  /** Whether Docker gave the ID of a node to the script. Only then can `cleanUp` know that it is ours. */
+  hasCreatedNode(): boolean {
+    return readFileSync(this.created, 'utf8').trim() !== '';
   }
 
   calls(): Call[] {
@@ -127,7 +150,7 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
    */
   async cleanUp(): Promise<void> {
     try {
-      this.running.forEach(stop);
+      this.running.forEach((child) => stop(child));
       const own = readFileSync(this.created, 'utf8').split('\n').filter((id) => /^[0-9a-f]{64}$/.test(id));
       const result = existsSync(SCRIPT) && own.includes((await nodeId()) ?? '') ? await this.run('delete', 3) : undefined;
       const left = (await dockerLines('ps', '--all', '--quiet', '--no-trunc')).filter((id) => own.includes(id));
@@ -149,9 +172,9 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
   }
 }
 
-function stop(child: ChildProcess): void {
+function stop(child: ChildProcess, signal: 'SIGINT' | 'SIGKILL' = 'SIGKILL'): void {
   try {
-    process.kill(-child.pid!, 'SIGKILL');
+    process.kill(-child.pid!, signal);
   } catch {
     // It ended by itself.
   }
