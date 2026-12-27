@@ -5,7 +5,7 @@ import {execute} from '../checkout';
 import {filesInGit} from '../terraform/repository';
 
 /*
- * What Sonar found and S44 corrected does not come back. It only reads files, and starts nothing but ESLint. Each check is also proven with
+ * What Sonar found and S44 and S46 corrected does not come back. It only reads files, and starts nothing but ESLint. Each check is also proven with
  * a wrong example: one that finds nothing in it would prove nothing about the right files.
  */
 const ROOT = resolve(__dirname, '../../../../..');
@@ -220,4 +220,85 @@ test('S44_AC9 no test and no file of the page makes code from a text, and one th
   const files = typeScript().filter((file) => file !== EXAMPLES);
   expect(files).toEqual(expect.arrayContaining([`${TESTS}/ci/workflows.ts`, `${TESTS}/ci/workflows.spec.ts`, `${FRONTEND}/src/app/shared/narrow.ts`]));
   expect(places(textsOf(files), CODE_FROM_TEXT)).toEqual([]);
+});
+
+test('S46_AC2 the browser tests and the page read numbers with Number.parseFloat, and one without Number. is found with its file and line', () => {
+  const pattern = /(?<!\bNumber\.)\bparseFloat\b/g;
+  const wrong = {
+    'call.ts': '\nconst size = parseFloat(text) || Number.parseFloat(text);\n',
+    'map.ts': 'const sizes = [\n  top, bottom,\n].map(parseFloat);\n',
+    'window.ts': 'const size = window.parseFloat(text);\n',
+  };
+  expect(places(wrong, pattern)).toEqual(['call.ts:2', 'map.ts:3', 'window.ts:1']);
+  const right = 'const sizes = [top, bottom].map(Number.parseFloat);\nconst size = Number.parseFloat(text);\n';
+  expect(places({'right.ts': right}, pattern)).toEqual([]);
+
+  // Sonar does not ask for it in the files *.spec.ts.
+  const files = typeScript().filter((file) => !file.endsWith('.spec.ts'));
+  expect(files).toEqual(expect.arrayContaining(
+    [...['theme', 'pictures', 'focus'].map((name) => `${TESTS}/interface/${name}.ts`), `${FRONTEND}/src/app/shared/narrow.ts`]));
+  expect(places(textsOf(files), pattern)).toEqual([]);
+});
+
+type ShellFunction = {name: string; line: number; body: string};
+
+/** Each function of a script, with the line where it starts and its text up to the closing bracket. */
+function functionsOf(script: string): ShellFunction[] {
+  return [...script.matchAll(/^(\w+)\(\) *\{(.*\}$|[\s\S]*?^\})/gm)]
+    .map(({1: name, 2: body, index}) => ({name, body, line: script.slice(0, index).split('\n').length}));
+}
+
+/** The `local` at the start of a function that only gives names to arguments. */
+const NAMES = {
+  // Only with quotes: the shell of the Terraform image is not Bash, and can divide a value with a space.
+  sh: /^\s*local(?: +\w+="\$[1-9]")+ *(?=[;\n])/,
+};
+
+/** `file:line function $N` for each use of an argument that is not in such a `local`. */
+function argumentsWithoutName(file: string, script: string, names: RegExp): string[] {
+  return functionsOf(script).flatMap(({name, line, body}) => {
+    // The new lines stay, so that each use keeps its line.
+    const uses = body.replace(names, (found) => found.replace(/[^\n]/g, '')).replace(/^[^\S\n]*#.*$/gm, '');
+    return [...uses.matchAll(/\$\{?([1-9])/g)]
+      .map(({1: number, index}) => `${file}:${line + uses.slice(0, index).split('\n').length - 1} ${name} $${number}`);
+  });
+}
+
+test('S46_AC2 the functions of steps.sh and aks-steps.sh give each argument a name, and one that does not is found with its file and line', () => {
+  const wrong = `fail() { echo "$*"; exit 1; }
+one() { echo "$1" | b; }
+
+two() { # resource, step
+  a "\${2}"
+  # $1 is only named here
+  if "$2"; then b "$1"; fi
+}
+late() {
+  a
+  local name="$1"
+}
+again() { local name="$1"; a "$name" "$1"; }
+open() { local name=$1; a "$name"; }
+case "$1" in b) one c ;; esac
+`;
+  expect(argumentsWithoutName('wrong.sh', wrong, NAMES.sh)).toEqual([
+    'wrong.sh:2 one $1', 'wrong.sh:5 two $2', 'wrong.sh:7 two $2', 'wrong.sh:7 two $1', 'wrong.sh:11 late $1', 'wrong.sh:13 again $1',
+    'wrong.sh:14 open $1',
+  ]);
+  // Outside a function `$1` is the case, and that is right.
+  const right = `same() { local is="$1" wanted="$2" why="$3"; [ "$is" = "$wanted" ] || fail "$why"; }
+refused() {
+  local resource="$1" step="$2"
+  if "$step"; then fail "$resource"; fi
+}
+case "$1" in b) same c d e ;; esac
+echo "CASE PASSED: $1"
+`;
+  expect(argumentsWithoutName('right.sh', right, NAMES.sh)).toEqual([]);
+
+  const scripts = ['steps.sh', 'aks-steps.sh'].map((file) => ({file, text: read(`${TESTS}/terraform/${file}`)}));
+  for (const {file, text} of scripts) {
+    expect(functionsOf(text).map(({name}) => name), file).toEqual(expect.arrayContaining(['fail', 'same']));
+  }
+  expect(scripts.flatMap(({file, text}) => argumentsWithoutName(file, text, NAMES.sh))).toEqual([]);
 });
