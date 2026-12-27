@@ -7,8 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.northgate.app.NorthgateApplication;
-import com.northgate.quoting.service.CreateQuote;
 import com.northgate.quoting.model.QuoteTerms;
+import com.northgate.quoting.service.CreateQuote;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import com.northgate.support.LoggedInAgent;

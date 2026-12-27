@@ -3,12 +3,12 @@ package com.northgate.policy.request;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.northgate.policy.result.PolicyPage;
-import com.northgate.policy.result.PolicySummary;
 import com.northgate.policy.model.PolicyId;
 import com.northgate.policy.model.PolicyNumber;
 import com.northgate.policy.model.PolicyStatus;
 import com.northgate.policy.response.PolicyPageResponse;
+import com.northgate.policy.result.PolicyPage;
+import com.northgate.policy.result.PolicySummary;
 import com.northgate.rating.contract.BusinessType;
 import java.time.LocalDate;
 import java.util.List;

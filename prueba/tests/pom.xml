@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.northgate</groupId>
+        <artifactId>northgate-cover</artifactId>
+        <version>1.0.0</version>
+        <relativePath>../src/backend/pom.xml</relativePath>
+    </parent>
+
+    <!-- All Java tests: unit, integration and architecture (ADR-010). -->
+    <artifactId>tests</artifactId>
+
+    <properties>
+        <skipTests>false</skipTests>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.northgate</groupId>
+            <artifactId>bootstrap</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Named although bootstrap brings it: PIT only mutates the classes of a direct dependency. -->
+        <dependency>
+            <groupId>com.northgate</groupId>
+            <artifactId>domain</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <version>${testcontainers.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>${archunit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <testSourceDirectory>unit</testSourceDirectory>
+        <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <version>3.9.0</version>
+                <executions>
+                    <execution>
+                        <id>add-the-other-tests</id>
+                        <phase>generate-test-sources</phase>
+                        <goals>
+                            <goal>add-test-source</goal>
+                        </goals>
+                        <configuration>
+                            <sources>
+                                <source>integration</source>
+                                <source>architecture</source>
+                            </sources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- Tests use the database image of compose.yaml, so both are always the same one. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>read-postgres-image</id>
+                        <phase>process-test-resources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <loadfile property="postgres.line" srcFile="${project.basedir}/../../compose.yaml">
+                                    <filterchain>
+                                        <linecontainsregexp>
+                                            <regexp pattern="^\s*image:\s*postgres:"/>
+                                        </linecontainsregexp>
+                                        <tokenfilter>
+                                            <replaceregex pattern="^\s*image:\s*" replace="postgres.image="/>
+                                        </tokenfilter>
+                                        <striplinebreaks/>
+                                    </filterchain>
+                                </loadfile>
+                                <echo file="${project.build.directory}/test.properties" message="${postgres.line}"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- Every test runs in the folder of the main pom.xml: the paths in them start there. -->
+                    <workingDirectory>${maven.multiModuleProjectDirectory}</workingDirectory>
+                    <!-- RISK-10: port 0 on every address can be one that another program has on 127.0.0.1. -->
+                    <systemPropertyVariables>
+                        <server.address>127.0.0.1</server.address>
+                    </systemPropertyVariables>
+                    <systemPropertiesFile>${project.build.directory}/test.properties</systemPropertiesFile>
+                </configuration>
+            </plugin>
+            <!-- Run by verify.sh backend. The other projects have no tests, so it skips them. -->
+            <plugin>
+                <groupId>org.pitest</groupId>
+                <artifactId>pitest-maven</artifactId>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-junit5-plugin</artifactId>
+                        <version>1.2.3</version>
+                    </dependency>
+                </dependencies>
+                <configuration>
+                    <!-- The classes of domain, which is another project. -->
+                    <crossModule>true</crossModule>
+                    <targetClasses>
+                        <param>com.northgate.*.model.*</param>
+                        <param>com.northgate.*.error.*</param>
+                        <param>com.northgate.*.repository.*</param>
+                        <param>com.northgate.quoting.review.*</param>
+                        <param>com.northgate.rating.service.*</param>
+                    </targetClasses>
+                    <!-- Not error: a test of it starts a container, for each mutation. -->
+                    <targetTests>
+                        <param>com.northgate.*.model.*</param>
+                        <param>com.northgate.quoting.review.*</param>
+                        <param>com.northgate.rating.service.*</param>
+                    </targetTests>
+                    <mutationThreshold>85</mutationThreshold>
+                    <failWhenNoMutations>true</failWhenNoMutations>
+                    <timestampedReports>false</timestampedReports>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

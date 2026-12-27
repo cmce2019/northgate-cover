@@ -2,8 +2,8 @@ package com.northgate.quoting.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.northgate.quoting.port.CurrentAgent;
 import com.northgate.quoting.model.Agent;
+import com.northgate.quoting.port.CurrentAgent;
 import org.junit.jupiter.api.Test;
 
 class GetCurrentAgentTest {

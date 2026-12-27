@@ -3,12 +3,12 @@ package com.northgate.quoting.request;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.northgate.quoting.result.QuotePage;
-import com.northgate.quoting.result.QuoteSummary;
 import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.QuoteStatus;
 import com.northgate.quoting.response.QuotePageResponse;
 import com.northgate.quoting.response.QuoteResponse;
+import com.northgate.quoting.result.QuotePage;
+import com.northgate.quoting.result.QuoteSummary;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import java.time.LocalDate;

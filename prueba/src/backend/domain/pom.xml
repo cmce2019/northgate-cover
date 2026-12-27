@@ -11,8 +11,4 @@
     </parent>
 
     <artifactId>domain</artifactId>
-
-    <properties>
-        <skipPitest>false</skipPitest>
-    </properties>
 </project>

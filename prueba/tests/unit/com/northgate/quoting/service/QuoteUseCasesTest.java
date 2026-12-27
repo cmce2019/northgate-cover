@@ -4,22 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.northgate.quoting.contract.ConvertedQuote;
-import com.northgate.quoting.port.CurrentAgent;
-import com.northgate.quoting.port.QuoteListQuery;
-import com.northgate.quoting.result.QuoteDetails;
-import com.northgate.quoting.result.QuotePage;
-import com.northgate.quoting.result.ReferenceData;
 import com.northgate.quoting.error.QuoteNotFound;
 import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.IssuedPolicy;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
-import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.model.QuotingRules;
 import com.northgate.quoting.model.Review;
 import com.northgate.quoting.model.ReviewDecision;
+import com.northgate.quoting.port.CurrentAgent;
+import com.northgate.quoting.port.QuoteListQuery;
 import com.northgate.quoting.repository.QuoteRepository;
+import com.northgate.quoting.result.QuoteDetails;
+import com.northgate.quoting.result.QuotePage;
+import com.northgate.quoting.result.ReferenceData;
 import com.northgate.quoting.review.HighValueCondition;
 import com.northgate.quoting.review.ReviewRule;
 import com.northgate.rating.contract.AppliedRating;
@@ -95,8 +95,8 @@ class QuoteUseCasesTest {
     private QuoteDetails create(String now) {
         var use = new CreateQuote(
                 log, quotes, agent, () -> ID, rating, RULES, new ReviewRule(List.of()), at(now), MADRID);
-        return use.create(new QuoteTerms(
-                "Night Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.parse("2026-12-24")));
+        return use.create(
+                new QuoteTerms("Night Shop", BusinessType.OFFICE, Money.of("10000.00"), LocalDate.parse("2026-12-24")));
     }
 
     @Test

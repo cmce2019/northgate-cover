@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.northgate.app.NorthgateApplication;
+import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.service.CreateQuote;
 import com.northgate.quoting.service.GetQuote;
-import com.northgate.quoting.model.QuoteTerms;
-import com.northgate.quoting.model.QuoteStatus;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
 import com.northgate.support.LoggedInAgent;

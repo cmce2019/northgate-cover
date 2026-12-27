@@ -3,16 +3,16 @@ package com.northgate.quoting.response;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.northgate.quoting.result.QuoteDetails;
 import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
-import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.model.Review;
 import com.northgate.quoting.model.ReviewDecision;
 import com.northgate.quoting.model.ReviewReason;
 import com.northgate.quoting.model.ReviewReasonCode;
+import com.northgate.quoting.result.QuoteDetails;
 import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.rating.contract.RatedPremium;

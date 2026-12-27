@@ -150,8 +150,7 @@ class QuoteTest {
 
     @Test
     void R01_AC6_restores_a_stored_quote_without_checking_it_again() {
-        var request =
-                new QuoteTerms("Old Shop", BusinessType.OFFICE, Money.of("1.00"), LocalDate.parse("2000-01-01"));
+        var request = new QuoteTerms("Old Shop", BusinessType.OFFICE, Money.of("1.00"), LocalDate.parse("2000-01-01"));
 
         Quote quote = Quote.restore(
                 new QuoteId(UUID.randomUUID()),
