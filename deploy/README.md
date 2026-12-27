@@ -14,10 +14,18 @@ what else runs. Colima has 2 GiB when nobody says more. The first `create` downl
 | Command | What it does |
 |---|---|
 | `deploy/cluster.sh create <name>` | Creates the cluster if there is none, builds the images, runs the migrations and starts everything. A second time it keeps the data, the passwords and the port |
-| `deploy/cluster.sh delete <name>` | Deletes the cluster, our images of it and its two files in `.local/`. Without a cluster it only removes what is left |
+| `deploy/cluster.sh delete <name>` | Deletes the cluster, our images of it and its files in `.local/`. It needs only Docker, `git` and `perl`. Without a cluster it only removes what is left |
 
 The port is 28080, plus `HARNESS_SLOT` if it is set. The access to the cluster is in `.local/kind-<name>.kubeconfig`, never in
-`~/.kube/config`:
+`~/.kube/config`.
+
+The files of one cluster in `.local/` are three:
+
+| File | What it is |
+|---|---|
+| `kind-<name>.kubeconfig` | The access to the cluster |
+| `kind-<name>.log` | The output of the last step that ran to its end. A failed step prints it |
+| `kind-<name>.id` | Empty. It only tells the harness that there may be a cluster |
 
 ```sh
 k() { kubectl --kubeconfig .local/kind-northgate.kubeconfig --context kind-northgate --namespace northgate "$@"; }
@@ -36,13 +44,18 @@ k get secret northgate-passwords --output 'jsonpath={.data.AGENT_A_PASSWORD}' | 
 
 **One rule: run the same command again.** `create` finishes the work and keeps the data and the passwords, and `delete` finishes
 deleting. If `create` fails again in the same way and the reason cannot be corrected: `delete`, then `create`, which loses the data.
+**Only `delete` deletes:** `create` never removes a cluster.
+
+A step that creates, starts or removes the node runs to its end, also after Ctrl-C, a closed terminal or a kill of the script.
+The next command waits for it, at most 30 s.
 
 | What happened | What to do |
 |---|---|
 | Error, Ctrl-C, closed terminal or kill, in any step of `create` or `delete` | Run the same command again |
-| `create` stopped before the cluster was complete | `create` again. It says that it deletes this cluster, which has no data, and creates it again |
-| "Docker may still be removing the old cluster" | Wait. Docker goes on with a removal after Ctrl-C or a kill, and the command waits for it, at most 60 s |
-| "Docker still shows the old container ... after 60 s" | Run the same command again. If it stays: `docker rm --force --volumes <name>-control-plane` |
+| Ctrl-C while the node is made or removed, and the command does not end at once | It ends when the step has ended, after some seconds |
+| `kind` itself was killed, or Docker or the machine stopped, while the node was made, and `create` fails | `delete`, then `create`. The cluster was not complete yet, so nothing is lost |
+| "Docker is still removing the old cluster" | Run the same command again. If it stays so: `delete` |
+| "Docker still shows the container ... after 60 s" | The message has the answer of Docker. Correct that, or start Docker again, and run `delete` again |
 | "Docker does not describe the container" | Run the same command again. Do not remove that container by hand: it can have data |
 | Another `create` or `delete` of this checkout is still running | Wait until it has ended. After a kill of only the script, its `helm` can go on for 5 minutes |
 | Docker does not answer | Start it, or correct `DOCKER_HOST` |
@@ -53,9 +66,25 @@ deleting. If `create` fails again in the same way and the reason cannot be corre
 | The job migrations failed | The API was not changed. The message has the command that shows the log. Correct the data, then `create` |
 | The gateway did not accept an object | The message has the reason. A wrong snippet stops every later change of the gateway |
 | Docker or the machine started again | It works by itself. If not, `create` |
-| `.local/` is gone | `create` and `delete` work. If a `create` was also killed before its cluster was complete: `delete`, then `create` |
-| Another checkout created the cluster | Run `delete` there. If that checkout was moved or deleted: `kind delete cluster --name <name>` |
-| `DOCKER_HOST` names another Docker than before | The first cluster keeps its data, but the command does not see it there: use the Docker that created the cluster |
+| `.local/` is gone | `create` and `delete` work |
+| Another checkout created the cluster | Run `delete` there. If that folder is gone: the next part |
+| `DOCKER_HOST` names another Docker than before | The first cluster keeps its data, but the command does not see it there: use the Docker that created the cluster. `delete` on another one also removes the files of `.local/` |
+
+Do not change the branch while `create` works. If it happened: `create` again.
+
+### The folder that created the cluster is gone
+
+Only the folder that created a cluster may use and delete it. When that folder was moved or deleted, no command of this script
+does it. First make sure that nobody needs the cluster: `docker ps --filter name=<name>-control-plane` shows its node, and
+`docker inspect --format '{{json .Mounts}}' <name>-control-plane` has `northgate-checkout-` with a hash of the path of the folder
+that created it, the same text as `printf '%s' <path of that folder> | git hash-object --stdin`. Ask the people who share this
+Docker.
+
+The next command deletes the cluster and all its data:
+
+```sh
+kind delete cluster --name <name>
+```
 
 While a cluster works, nothing watches its port: a program that takes it later answers at the address until `create` runs again.
 
