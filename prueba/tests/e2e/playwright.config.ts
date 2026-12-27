@@ -5,7 +5,11 @@ import {defineConfig, devices} from '@playwright/test';
  * Each of these files starts copies of the application of its own, of about 1 GB each. Docker has no memory for all of them at
  * once, so they never run at the same time. They are not a `dependencies` of another project, where a failure of one would skip the other.
  */
-const ONE_FILE_AT_A_TIME = ['run.spec.ts', 'errors/own-copy.spec.ts', 'readme/commands.spec.ts'].map((file) => `**/${file}`);
+const ONE_FILE_AT_A_TIME = [
+  'run.spec.ts', 'errors/own-copy.spec.ts', 'readme/commands.spec.ts',
+  // Small containers, but on Linux they also add interfaces while the pages are tested.
+  'ci/registry.spec.ts', 'ci/tested-images.spec.ts',
+].map((file) => `**/${file}`);
 
 const LINUX = process.platform === 'linux';
 

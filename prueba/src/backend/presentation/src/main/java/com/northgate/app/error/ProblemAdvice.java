@@ -15,7 +15,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.TypeMismatchException;
-import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -118,14 +117,30 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
         DataAccessResourceFailureException.class
     })
     ResponseEntity<Object> unavailable(Exception failure, WebRequest request) {
-        LOG.warn(
-                "Service unavailable: {}",
-                NestedExceptionUtils.getMostSpecificCause(failure).getMessage());
+        // Texts only: an exception as the last argument would print its stack trace.
+        LOG.warn("Service unavailable ({}): {}", failure.getClass().getName(), reasonOf(failure));
         return answer(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 "SERVICE_UNAVAILABLE",
                 "The service is not available. Try again in a moment.",
                 request);
+    }
+
+    /**
+     * The deepest cause that says something. Often the deepest one of all says nothing, such as the end of a
+     * connection or of a wait, and the message of the failure alone does not say of what.
+     */
+    private static String reasonOf(Throwable failure) {
+        Throwable deepest = failure;
+        String reason = null;
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            deepest = cause;
+            String message = cause.getMessage();
+            if (message != null && !message.isBlank()) {
+                reason = cause.getClass().getName() + ": " + message;
+            }
+        }
+        return reason != null ? reason : deepest.getClass().getName();
     }
 
     /** Without the reason: it would help to make a false token. */

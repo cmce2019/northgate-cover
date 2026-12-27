@@ -12,7 +12,7 @@ This repository is your submission. Fill in this README, the questionnaire answe
 
 The first build takes extra time, which is not in these minutes.
 
-1. Make sure that Docker runs. In the root folder, run `./run.sh` and then `./run.sh agents`.
+1. Make sure that Docker runs. In the root folder, run `./run.sh demo` and then `./run.sh agents`.
 2. Open `http://localhost:8080` and log in as `agent-a`. Create a quote, issue it, and endorse the policy.
 3. Read three files of the design: [`spec.md`](prueba/especificacion/spec.md) for what was asked and assumed, [`Policy.java`](prueba/src/backend/domain/src/main/java/com/northgate/policy/model/Policy.java) for the rules of the money, and [`ai-log.md`](prueba/especificacion/ai-log.md) for how the AI was corrected.
 
@@ -170,6 +170,14 @@ Run every command from the root folder of the repository. The commands were trie
 
 No configuration is needed. `run.sh` creates the passwords of the database and of the two demo agents in `.local/`, which Git ignores.
 
+### See it with data
+
+```sh
+./run.sh demo
+```
+
+This starts the application and adds 23 policies and 31 quotes with invented names: every status, changes, refunds, a scheduled change, and three quotes that wait for the other agent. Start with `Pebble Bay Outfitters`. It works only in a copy without quotes, and only `./run.sh reset` removes the data. The dates count from today and then stay: after a month the quotes have expired.
+
 ### Review a quote as another agent
 
 An agent cannot review a quote that they created. There are two demo agents: `agent-a` is Alba Marsh and `agent-b` is Bruno Field. `./run.sh agents` shows their passwords.
@@ -226,7 +234,7 @@ One part at a time. These have no browser tests:
 
 | Folder | Tests |
 |---|---|
-| `prueba/tests/frontend/` | Unit tests of the Angular code (`*.spec.ts`). Their `node_modules` is a link in Git to the packages of the page: without it they fail with many `Cannot find module '@angular/…'` errors. On Windows Git makes it only with `core.symlinks` turned on: without it these tests do not start. A clone without the link gets it with `git config core.symlinks true` and then `git checkout -- prueba/tests/frontend/node_modules`. Windows may also need Developer Mode. Nobody has tried this on Windows |
+| `prueba/src/frontend/src/` | Unit tests of the Angular code (`*.spec.ts`) |
 | `prueba/tests/` | Unit tests of the Java code (`unit/`), integration tests, also of the database (`integration/`), with the acceptance tests of the backend (`integration/com/northgate/acceptance/`), checks of the architecture rules (`architecture/`), tests with Playwright of the pages, the scripts and this README (`e2e/`), and patches that each break an architecture rule, to prove that its check fails (`evals/`). `./verify.sh` does not apply the patches |
 
 ### Git hooks
@@ -237,7 +245,7 @@ Activate them once in your clone. They work in every worktree:
 git config core.hooksPath .githooks
 ```
 
-- A commit checks the format of the staged Java files in `prueba/src/`, `prueba/tests/unit/` and `prueba/tests/integration/`, without `acceptance/`, and of the staged Angular files in `prueba/src/` and `prueba/tests/frontend/`, with their lint rules.
+- A commit checks the format of the staged Java files in `prueba/src/`, `prueba/tests/unit/` and `prueba/tests/integration/`, without `acceptance/`, and of the staged Angular files in `prueba/src/`, with their lint rules.
 - A push runs `./verify.sh`, and nothing is pushed if it fails.
 
 ### Correct the format

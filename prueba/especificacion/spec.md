@@ -264,11 +264,12 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S22-S26, S28 |
-| 2 Should | OAuth 2.0 (E18, E19, E04), the version of the API in one place, errors and amounts that are easy to read, security headers, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure | E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S36, S40, S29, S39, S31, S09, S42, S43. Beside them E25, E05, E08, E06, E09, E28, E20, E10, E22, E23, E14. E30, the registry of the base images, as soon as possible, and E31 after E08. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
-| 3 Could | First the backend on Azure (E13). Then clearer code, two agents on one policy, sorted lists, quote numbers and search, names that look empty, undoing a scheduled endorsement, repeated code, scanning and metrics, load test, approval of large changes, the label of development | E13, S38, S11, S19, S32, S17, S12, S27, E07, S10, S30, E26 |
+| 2 Should | OAuth 2.0 (E18, E19, E04), the version of the API in one place, errors and amounts that are easy to read, security headers, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure, and the backend there | E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S36, S40, S29, S39, S31, S09, S42, S43, S45. Beside them E25, E05, E08, E13, E14, E06, E09, E28, E20, E10, E22, E23. E30, the registry of the base images, as soon as possible, and E31 after E08. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
+| 3 Could | Clearer code, two agents on one policy, sorted lists, quote numbers and search, names that look empty, undoing a scheduled endorsement, repeated code, scanning and metrics, load test, approval of large changes, the label of development | S38, S11, S19, S32, S17, S12, S27, E07, S10, S30, E26 |
 | 4 Last | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended` | E11, E24, S33, S34, S35. Only after everything else, and the first to leave out |
 
 Decided by the person who delivers on 2026-12-26, four days before the delivery: level 2 is what is delivered. Level 3 is built only if there is time, and level 4 most likely not. The README names what is missing.
+Changed by the same person on 2026-12-27: E13, the backend on Azure, goes from level 3 to level 2 and is built right after E08. It is finished without Azure. That it runs there is confirmed by a person, and nothing says so before.
 
 ### Until the delivery
 
@@ -280,9 +281,31 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 
 **E30 now, E31 after E08,** since 2026-12-27. A run on GitHub failed because `public.ecr.aws` refused an image. E30 changes the registry in two Dockerfiles. Its first complete check then failed on Ubuntu because builds of Terraform changed the network of the browser, so it also takes the network from those builds. It shares no file with E08, so neither waits for the other. S44 changes `infra/Dockerfile` too, and comes later. E31 makes a refusal end a run at once. It changes `verify.sh`, as E08 and E28 do.
 
-**Order of the merges:** E04, E05, S39, S36, **E29**, S40, **E30**, E08, E06, E31, E09, S31, E21, E28, S09, E22, E23, S44, E27, E14, S42, S43. Who is ready goes first, if its `depends_on` are merged. E04 is always the first. The board would offer E14 earlier: write its tests only after E22, because it changes the same `verify.yaml` as E08, E28 and E22, and would hold them back.
+**What is on `main` on 2026-12-27, 07:40:** E04, E05, S39, S36, E29, S40, S31, E30. S09 passed its review and is merged after E08. The complete checks of E06 and E08 run.
 
-**State on 2026-12-27, 05:20.** On `main`: E04, E05, S39, S36, E29, S40, S31. Being built: E06, E08, E30, S09.
+**What runs beside what,** decided on 2026-12-27. At most three complete checks run at the same time, of them one with a cluster on each of the two Docker machines of the Mac. Who is ready goes first, in this order:
+
+| Story | Starts when these are on `main` | Never together with, because of |
+|---|---|---|
+| E08, then S09 | | |
+| E06 | | E09, E21: `deploy/` |
+| S42 | Now | S45: the page |
+| E31 | E08 | E28: `verify.sh` |
+| E13 | E08 | S44: `infra/README.md`, `infra/aks/README.md`. S45: `core/login/` |
+| E14 | E08, only while E09 is open | E28, E22: `verify.yaml`. S43: `prueba/tests/pom.xml` |
+| S44 | E08, S09, E06 | E13, as above. S45: `shared/`. S09: `run.sh` |
+| E09 | E06 | E21, E22, E23: `deploy/` |
+| S43, Java | S09, E14 | E14. S09: `ProblemAdviceTest` |
+| E28 | E08, E09, and E31 and E14 if they have started | E31, E14, E22 |
+| E21 | E09. Beside E28, each on its own Docker machine | E27: `deploy/README.md` |
+| E23, E22 | E28. Beside each other | E22: E14, E28 |
+| S45, the page | S42 and S44, if they stay in the plan | S42, S44, E13 |
+| E27 | E21, E22, E23 | Every story with `README.md` |
+
+- **The board does not see the files of the verifier.** `ci/workflows.ts` and `ci/publish.ts` are changed by S44, E14 and E28, and what E28 expects of `verify.sh cluster` by E31: the pairs are in [E28](stories/E28.md), "Joined with other stories". `script.spec.ts` and the false programs of `kubernetes/` are changed by E09 and E21. The second one joins them by hand and runs its tests again before the seal.
+- **E31 and E14 must be merged before E09 is, or they wait until after E28 and E22.** Nothing holds back the critical path.
+- **E13 and S44:** the one whose tests are sealed first goes first.
+- **What E13 pushes back.** Nothing of the critical path: it leaves `verify.yaml`, `verify.sh` and `deploy/` alone. It takes one of the six developers and complete checks without a cluster, for which S42, E31, E14, S44, S43, S45 and E27 also wait. If it goes before S44, S44 waits for it, and S45 for S44. S45 also waits for E13 itself, which changes the login of the page. So **S45 is the first one that may not be ready by 2026-12-30**, then S43. It also needs hours of a person in Azure, but not the afternoon of the steps on GitHub: its image does not come from there. What it can leave out is in [E13](stories/E13.md), "If time is short".
 
 **The critical path** is E06, E09, E28, E22, E27. Each one waits for the one before, and only the Mac can check the first four. E21 and E23 run beside them. From `.harness/log.jsonl`: 7 of the last 10 enablers failed their first review, and one failed review with a cluster costs 3 to 4.5 hours.
 
@@ -290,10 +313,10 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 |---|---|
 | E06: 2026-12-28, 13:00 | Ask the person who delivers again: E22 and E23 stay by decision, the list below has no story of this path, and so it does not make it shorter |
 | E09: 2026-12-28, 18:00 | The same |
-| S42: 2026-12-28, 20:00. After it come S43, and E14 after S43 and E22 | The person who delivers decides with the list below |
+| S42, S44 and E14: 2026-12-28, 20:00. After them comes S45, and S43 after E14 | The person who delivers decides with the list below |
 | Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub (E08, E28, E22, E23): about three runs of 85 minutes, one after another |
 
-- **One complete check at a time on the Mac and one on the second computer.** The Mac takes the ones with a cluster, one after another: E06, E09, E21, E28, E22. The second computer takes the others. It can do so only for a commit that has E05, so E05 comes right after E04.
+- **Three complete checks at a time,** since 2026-12-27: the two Docker machines of the Mac and the second computer. The Mac takes the ones with a cluster, one on each Docker machine: E06, E09, then E21 and E28, then E22. The second computer takes only checks without a cluster.
 - A merge makes every other story that is being verified repeat its complete check. So merge what is approved before the next complete check starts.
 - **A draft of tests** is written in a copy, before the story before is merged. It is not sealed. When the last story of "Sealed after" is merged, the verifier prepares the story as usual, takes over the draft and compares the last column:
 
@@ -304,15 +327,19 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E08 | `story/E05`: E08_AC5 and the steps of `publish`. The rest when E05 is specified again | E05 | `ci/workflows.ts`, the version of Compose, the steps of `verify` |
 | E09 | `story/E06`: the tests without a cluster, and the Git server and registry | E06 | The functions of `cluster.sh`, `cluster.ts`, `script.spec.ts`. E06 changed them on 2026-12-27: the table in "Tests" of E09 says what changes in the draft |
 | E21 | Written on 2026-12-27, from `story/E06` and the draft of E09 | E09 | "Changes in the draft" of E21 |
-| E28 | Written on 2026-12-27, from `story/E08`, `story/E06` and the draft of E09. E28_AC2 did not run in a cluster yet. The story changed after it: the refusals, 3 tries, the limit of 5 minutes, no `jq` | E09, and `harness.json` with E28 | `ci/workflows.ts` (E08), the functions that skip a test with a cluster (E06, E09), `verify.sh` if E31 came first |
+| E28 | Second draft on 2026-12-27, from `story/E08`, `story/E06` and the second draft of E09. E28_AC2 did not run in a cluster yet. The story changed after it: the name of each image in step 0 | E09 | "Joined with other stories" of E28, the functions that skip a test with a cluster (E06, E09), `verify.sh` if E31 came first |
 | E23 | `main`: E23_AC1 to E23_AC3 | E28 | The file of the images (E09), the version of `actions/checkout` (E05), the job `deploy` for E23_AC4 |
 | E22 | The drafts of E09 and E28: E22_AC1, E22_AC3 and E22_AC4 without a cluster, and E22_AC2 after the draft of E28 | E28 | `overlays/prod`, `argocd/prod.yaml` and `environment.sh` (E09), the job `deploy` (E28) |
 | S42 | - | - | - |
-| S44 | `story/E08`: all but `kubernetes/manifests.ts` | E06 and E08 | The lines of its table in `manifests.ts` (E06) and `ci/` (E08) |
+| S44 | Written on 2026-12-27, from `story/E08`: all but `kubernetes/manifests.ts` | E06, E08 and S09 | The lines of its table in `manifests.ts` (E06) and `ci/` (E08), and the conditions of `run.sh` (S09) |
+| E31 | `story/E08` | E08 | `verify.sh`, if the check of E08 changes it |
+| E14 | Written on 2026-12-27, from `story/E08` | E08 | The table in "Tests" of E14 |
+| S43 | `story/S09`, now: S43_AC1, S43_AC2 and S43_AC4 | S09 and E14 | `prueba/tests/pom.xml` (E14) and `ProblemAdviceTest` (S09) |
+| E13 | `story/E08`, now | E08 | `ONE_FILE_AT_A_TIME` in `playwright.config.ts`. If S44 came first, both READMEs of `infra/` |
 | S31 | `story/E04`: the API and the pages | S36 and S39 | The folder of the acceptance tests, and the form, hint and message of the amount (S39) |
 
-  First E28, then E23, then E22. No draft for S43, E14 and E27: they need the final files.
-- **Only if the time is not enough,** the person who delivers decides on the evening of 2026-12-28 what leaves the plan, in this order: E22 and E23 stay. **Nothing has left the plan today.** What leaves is named in the README, and is taken out of the `depends_on` of the others.
+  The next drafts: E13, E14, S43, then E22. No draft for S45 and E27: they need the final files.
+- **Only if the time is not enough,** the person who delivers decides on the evening of 2026-12-28 what leaves the plan, in this order: E31, S42, then E14 without E14_AC1, then S45_AC5 (S43_AC5 until 2026-12-27), S43_AC6 and S45_AC6. E22 and E23 stay. **Nothing has left the plan today.** What leaves is named in the README, and is taken out of the `depends_on` of the others.
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. Until S40 the README says what is not in `v1.0`. From then on it says how to see what is done, and names what has left the plan. A later story changes it only if it makes one of its sentences
 false (`stories/S08.md`).
@@ -330,7 +357,7 @@ false (`stories/S08.md`).
 The login comes before the changes of the pages. Its tests are written or planned for the pages of today, and each later story is then built and tested once, with two real agents (S31_AC4). The price: S31 takes one screenshot again and changes the steps of the README that E04 writes.
 E05, E08, E14, E06 and E09 were of type `story`, and E10 of level 3, until E19 failed three reviews on 2026-12-26: the harness builds no story while an enabler of its level is open, so they waited for a login that they do not need. They are now enablers of level 2, with E20, the part of E13 that needs no login, and are built beside it. E21 then adds the login to the cluster. Since the same day a story waits only for what is in its `depends_on`, not for every enabler of its level: S29 for the login, and S31, S11 and S09 also for S36, so that the later pages start with the new folders and version. A person confirms the first run of E05 and E14, and everything in Azure, afterwards.
 
-S09, S11, S12, S17, S19, S30, S31, S32, S33, S34, S35, S36, S38, S39, S40, S42, S43, S44 and E26 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
+S09, S11, S12, S17, S19, S30, S31, S32, S33, S34, S35, S36, S38, S39, S40, S42, S43, S44, S45 and E26 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
 
 Concurrency tests are part of S02, S03, S04 and S07. S13 adds ten agents at once and a save that gets stuck. S11 only helps the agent: the data is already safe without it. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
 in the README.

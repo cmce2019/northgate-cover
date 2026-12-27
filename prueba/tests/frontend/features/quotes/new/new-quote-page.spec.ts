@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { apiErrorInterceptor } from '../../../../../src/frontend/src/app/core/errors/api-error';
 import { NewQuotePage } from '../../../../../src/frontend/src/app/features/quotes/new/new-quote-page';
-import { aboveTheWindow, restoreTheWindow } from '../../../testing/in-sight';
+import { aboveTheWindow, restoreTheWindow } from '../../../../../src/frontend/src/app/shared/in-sight';
 
 const REFERENCE = {
   businessTypes: [{ code: 'RETAIL_SHOP', name: 'Retail shop' }],
