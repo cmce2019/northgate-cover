@@ -51,14 +51,14 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 |---|---|---|
 | RISK-1 | Stories cannot be built in parallel or checked without a running base | E01 |
 | RISK-2 | The author of a movement is not proven | E18, E19, E04, S33, S34, S35 |
-| RISK-3 | Checks pass only on one machine | E05 |
+| RISK-3 | Checks pass only on one machine | E05, E29 |
 | RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E20, E21, E22, E23, E24, E26, E27, E28 |
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured in S10 |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | S14, S15, E07 |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
 | RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27 |
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12, E14, S21, S27, S36, S37, S38, S40, S41, S42, S43, S44 |
-| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, S07, S14 |
+| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, E29, S07, S14 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
 | RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18, S22, S23, S25, S26, S28, S29, S31, S32, S39 |
 
@@ -308,7 +308,7 @@ To review as another agent, log in as the other demo agent. Before E04 the agent
 - The issuer is the address of the browser, `http://localhost:<port>/auth/realms/northgate`. The API gets the public keys inside Docker, so it uses two addresses.
 - An agent is the `sub` of the token, a fixed UUID in the realm. Rows with an ID that is not a UUID are from before the login (A28).
 - Nginx lets through only the exact addresses of Keycloak that a login needs, and the clients that Keycloak adds itself are off (E18). The API checks the audience as a second line (E04).
-- The API reads the keys again only for a token that names an unknown one. If Keycloak does not answer then, it is `503` and not `401`: a `401` would end a session that may be good. Known tokens never wait for Keycloak (E04).
+- The API reads the keys again only for a token that names an unknown one. If Keycloak does not answer then, it is `503` and not `401`: a `401` would end a session that may be good. Known tokens never wait for Keycloak (E04). A reading of the keys ends after 3 s in total, also when nobody finds the address of Keycloak, so an API without keys answers `503` within 5 s (E29).
 - `Log out` is a request of the page, which reads the answer, so an agent knows when it did not work. Then the browser goes to the logout address of Keycloak without a token, and Keycloak gives the last answer: its login page, or its question if this browser has a session. The page never opens the application by itself after `Log out`, because only Keycloak knows if there is a session (E19). It needs the login server on our own address.
 - The passwords of the demo agents are random for each copy, in the same file as the ones of the database. `./run.sh agents` shows them.
 - Java tests sign their own tokens and start no Keycloak. Browser tests use the one of their copy.
@@ -347,6 +347,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `deploy/check-release.sh`, from E23 | Whether the last commit of `main` may enter `release`, and what it brings. Reads only the local copy of the branches |
 | `deploy/cluster.sh agents northgate`, `deploy/environment.sh agents prod`, from E21 | The passwords of the two demo agents of that cluster |
 | `NORTHGATE_IMAGES=<folder> ./verify.sh`, from E08 | Also leaves the three images that the browser tests used, if every check passed. For CI |
+| `./verify.sh cluster`, from E28 | Only the tests with a cluster, as the job `verify-cluster` of CI runs them |
 | `infra/check.sh`, from E20 | Format, `validate` and tests of Terraform with simulated providers, in Docker |
 
 The checks of the workflow (E05), the manifests (E06) and Terraform (E20) are Playwright files in `prueba/tests/e2e/tests/ci/`, `kubernetes/` and `terraform/`, so `./verify.sh` runs them without a change. Their tools run in containers with a fixed version: a reviewer needs only Docker, JDK 25 and Node 24.
@@ -616,7 +617,7 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | `deploy/environment.sh delete prod` deletes the data of production without a question | It is a demo with invented data. The version comes back from Git, the data does not (E23) |
 | After a version that failed, Argo CD corrects no manual change in the cluster until another version arrives or `create` is repeated | The old version goes on, and a rollback or `create` ends it (E09) |
 | Whoever may write in the repository can write in `deployed/prod` | One person can. The history shows it (ADR-007) |
-| Nobody runs the tests with a cluster in CI until E28 | `./verify.sh` shows them as skipped. The harness runs them for each story that changes `deploy/` |
+| Nobody runs the tests with a cluster in CI until E28 | `./verify.sh` shows them as skipped. The harness runs them for each story that changes `deploy/`. From E28 on the job `verify-cluster` runs them beside `verify`, because both together do not fit in 120 minutes |
 | With a wide font of the system, such as DejaVu Sans on Linux, a premium such as €2,000,000.00 breaks into two lines on a phone, and part of the state of a version is outside the table until it is scrolled | Nothing is lost. Phones have narrower fonts: Roboto and San Francisco are fine. An own font would end it, for about 100 kB more (E05) |
 | Nginx holds about 4,000 connections at once. With 4,000 new ones it drops about 1 in 10, without an answer. 2,000 were all answered (S14) | A browser opens about 6. The limit of requests does not count connections. A limit per address would also affect an office behind one address |
 | With Colima, all copies together share about 1,000 connections, and more are dropped | Only tests open so many. S14 makes them use 50 |
