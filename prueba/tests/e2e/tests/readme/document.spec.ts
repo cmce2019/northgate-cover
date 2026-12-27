@@ -163,6 +163,20 @@ test('S08_AC3 NFR1_AC3 it says how long a copied access token works after a logo
   expect(about(/\buntil E04\b/i), 'what is only true until E04').toEqual([]);
 });
 
+test('S31_AC6 S08_AC2 the steps to review a quote are the ones of the page: the creator has no comment to write', () => {
+  const steps = (readme().split(/^### Review a quote as another agent$/m)[1] ?? '').split(/^#{2,3} /m)[0].split(/\n(?=\d+\. )/).slice(1)
+    .map((step) => step.replace(/\s+/g, ' ').trim());
+  const logout = steps.findIndex((step) => step.includes('`Log out`') && step.includes('`agent-b`'));
+  expect(logout, 'the step where another agent logs in').toBeGreaterThan(0);
+  const [creator, reviewer] = [steps.slice(0, logout).join(' '), steps.slice(logout).join(' ')];
+  expect(creator).toContain('`agent-a`');
+  expect(creator).toContain('`600000.00`');
+  expect(creator).toContain('`You created this quote, so another agent must review it.`');
+  expect(creator).not.toMatch(/comment|approve|reject/i);
+  expect(reviewer).toMatch(/comment.*`Approve`/);
+  expect(readme()).not.toContain('Another agent must review a quote that you created.');
+});
+
 test('S08_AC3 it says that one internet address shares the request limit, with the limit of Nginx', () => {
   const found = about(/request/i, /limit/i, /(internet|IP) address/i);
   expect(found.length).toBeGreaterThan(0);
