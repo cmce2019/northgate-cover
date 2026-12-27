@@ -43,8 +43,6 @@ spec:
                 secretKeyRef: {name: northgate-passwords, key: DB_APP_PASSWORD}
             - {name: SPRING_FLYWAY_ENABLED, value: "false"}
             - {name: NORTHGATE_TIME_ZONE, value: Europe/Madrid}
-            - {name: NORTHGATE_AGENT_ID, value: agent-a}
-            - {name: NORTHGATE_AGENT_NAME, value: Agent A}
             - name: OIDC_ISSUER_URI
               valueFrom:
                 configMapKeyRef: {name: northgate-address, key: OIDC_ISSUER_URI}
