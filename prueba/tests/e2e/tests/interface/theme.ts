@@ -16,7 +16,7 @@ export const LABELS: Record<string, LabelLook> = {
   Ready: {background: '#dff3e6', text: '#0b3d22', border: '#86bf9b'},
   'Waiting for review': {background: '#ffdf9b', text: '#4a3500', border: '#d9ae4e'},
   Rejected: {background: '#ffdad6', text: '#8c0009', border: '#e9a59e'},
-  Cancelled: GREY, 'Not in force': GREY, Reversed: GREY,
+  'Start date passed': GREY, Cancelled: GREY, 'Not in force': GREY, Reversed: GREY,
   Expired: PLAIN, Scheduled: PLAIN,
 };
 

@@ -2,12 +2,12 @@ import {expect, type Page} from '@playwright/test';
 import {test} from '../login/login';
 import {issueButton, ISSUED_QUOTE, POLICY_ID} from '../policies/policies';
 import {summary} from '../policies/summary';
-import {detail, json, QUOTE, QUOTE_ID, REFERENCE_DATA, titleName, titleStatus} from '../quotes/quotes';
+import {detail, json, QUOTE, QUOTE_ID, REFERENCE_DATA, titleName, titleStatus, withStatus} from '../quotes/quotes';
 import {APPROVED as APPROVED_QUOTE, PENDING, REVIEW, ReviewForm, reviewHeading, WAITING_SENTENCE} from '../quotes/review';
 import {COMPUTER, PHONE, settled} from './pages';
 import {cardOf, COLOUR, expectLook, look, markCards} from './theme';
 
-const REJECTED = {...PENDING, status: 'REJECTED', review: {...REVIEW, decision: 'REJECTED'}};
+const REJECTED = {...withStatus(PENDING, 'REJECTED'), review: {...REVIEW, decision: 'REJECTED'}};
 
 async function openQuote(page: Page, quote: object): Promise<void> {
   await page.route('**/api/v1/reference-data', (route) => route.fulfill(json(REFERENCE_DATA)));
@@ -129,8 +129,8 @@ test('S22_AC4 the panel of an issued quote leads to its policy', async ({page}) 
 
 for (const [name, quote, decision] of [
   ['approved and ready', APPROVED_QUOTE, 'Approved'],
-  ['approved and issued', {...APPROVED_QUOTE, status: 'ISSUED', policy: ISSUED_QUOTE.policy}, 'Approved'],
-  ['approved and expired', {...APPROVED_QUOTE, status: 'EXPIRED'}, 'Approved'],
+  ['approved and issued', {...withStatus(APPROVED_QUOTE, 'ISSUED'), policy: ISSUED_QUOTE.policy}, 'Approved'],
+  ['approved and expired', withStatus(APPROVED_QUOTE, 'EXPIRED'), 'Approved'],
   ['rejected', REJECTED, 'Rejected'],
 ] as const) {
   test(`S22_AC4 a quote that is ${name} keeps the decision in a card`, async ({page}) => {

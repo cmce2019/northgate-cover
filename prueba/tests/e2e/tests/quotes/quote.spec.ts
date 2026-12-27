@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 import {test} from '../login/login';
-import {day, detail, expectDetails, json, loading, problem, QUOTE, QUOTE_ID, shown} from './quotes';
+import {day, detail, expectDetails, json, loading, problem, QUOTE, QUOTE_ID, shown, withStatus} from './quotes';
 
 const QUOTE_API = `**/api/v1/quotes/${QUOTE_ID}`;
 
@@ -30,10 +30,11 @@ test('R01_AC6 a quote opened by its address shows its data', async ({page, reque
 });
 
 for (const [status, text] of Object.entries({
-  READY: 'Ready', PENDING_REVIEW: 'Waiting for review', REJECTED: 'Rejected', EXPIRED: 'Expired', ISSUED: 'Issued',
+  READY: 'Ready', PENDING_REVIEW: 'Waiting for review', REJECTED: 'Rejected', EXPIRED: 'Expired', START_DATE_PASSED: 'Start date passed',
+  ISSUED: 'Issued',
 })) {
   test(`R01_AC6 the status ${status} is shown as ${text}`, async ({page}) => {
-    await page.route(QUOTE_API, (route) => route.fulfill(json({...QUOTE, status})));
+    await page.route(QUOTE_API, (route) => route.fulfill(json(withStatus(QUOTE, status))));
     await page.goto(`/quotes/${QUOTE_ID}`);
 
     await expectDetails(page, {Status: text, 'Valid until': '22 Jan 2027', 'Start date': '5 Jan 2027'});

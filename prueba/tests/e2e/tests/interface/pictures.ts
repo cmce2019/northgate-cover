@@ -2,7 +2,7 @@ import {expect, type Locator, type Page} from '@playwright/test';
 import {CANCEL_PREVIEW_API, CancelForm} from '../policies/cancellations';
 import {ENDORSE_PREVIEW_API, withETag} from '../policies/endorsements';
 import {POLICY, POLICY_ID} from '../policies/policies';
-import {json, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA} from '../quotes/quotes';
+import {json, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA, withStatus} from '../quotes/quotes';
 import {settled, type View} from './pages';
 import {markCards} from './theme';
 
@@ -53,9 +53,11 @@ const POLICY_12 = {
   ],
 };
 
-const ALDER = {...QUOTE, ...QUOTE_ROWS[0], id: QUOTE_ID, reviewReasons: [{code: 'HIGH_VALUE', threshold: '1000000.00'}]};
-const TILDA = {...QUOTE, ...QUOTE_ROWS[3], id: QUOTE_ID};
-const HARBOUR = {...QUOTE, ...QUOTE_ROWS[6], id: QUOTE_ID, policy: {id: POLICY_ID, number: 'NC-000012'}};
+const ALDER = {
+  ...QUOTE, ...QUOTE_ROWS[0], id: QUOTE_ID, reviewReasons: [{code: 'HIGH_VALUE', threshold: '1000000.00'}], issueBy: '2027-01-04', canReview: true,
+};
+const TILDA = {...QUOTE, ...QUOTE_ROWS[3], id: QUOTE_ID, issueBy: '2027-01-02'};
+const HARBOUR = {...withStatus(QUOTE, 'ISSUED'), ...QUOTE_ROWS[6], id: QUOTE_ID, policy: {id: POLICY_ID, number: 'NC-000012'}};
 
 async function visit(page: Page, path: string, answers: Record<string, ReturnType<typeof json>>): Promise<void> {
   await page.route('**/api/v1/reference-data', (route) => route.fulfill(json(REFERENCE_DATA)));
