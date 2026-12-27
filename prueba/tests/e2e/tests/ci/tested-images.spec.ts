@@ -1,8 +1,8 @@
 import {expect, test} from '@playwright/test';
-import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {Checkout, dockerLines, ownSlot, type Result} from '../checkout';
-import {RecordedDocker, REGISTRY_IMAGE, savedImage} from './images';
+import {Checkout, dockerLines, ownSlot, type Result, type Running} from '../checkout';
+import {Moment, RecordedDocker, REGISTRY_IMAGE, savedImage} from './images';
 import {filesIn, NAMES, TARS} from './publish';
 
 /*
@@ -49,7 +49,7 @@ test('E08_AC5 the folder has the images of the containers that the browser tests
   writeFileSync(other, 'of a person');
   const passed = await verify();
   expect(passed.code, passed.output).toBe(0);
-  expect(filesIn(folder)).toEqual([...TARS, 'notes.txt'].sort());
+  expect(contents()).toEqual([...TARS, 'notes.txt'].sort());
   expect(readFileSync(join(checkout.path, 'too-early.txt'), 'utf8'), 'the images before the last check ended').not.toContain('.tar');
   for (const name of NAMES) {
     const saved = await savedImage(join(folder, `northgate-${name}.tar`));
@@ -79,7 +79,7 @@ test('E08_AC5 the folder has the images of the containers that the browser tests
       fails();
       const failed = await verify();
       expect.soft(failed.code, `${name}\n${failed.output}`).not.toBe(0);
-      expect.soft(TARS.filter((tar) => existsSync(join(folder, tar))), name).toEqual([]);
+      expect.soft(contents(), name).toEqual(['notes.txt']);
       expect.soft(readFileSync(other, 'utf8'), name).toBe('of a person');
       recorded.refuseNothing();
       answer({});
@@ -97,6 +97,7 @@ test('E08_AC5 a folder that cannot be created fails before the first check', asy
   expect((await verify()).code).not.toBe(0);
   expect(existsSync(join(checkout.path, 'maven.txt')), 'Maven was called').toBe(true);
   expect(existsSync(folder)).toBe(true);
+  expect(contents()).toEqual([]);
 });
 
 test('E08_AC5 without the variable, or for one part, verify.sh passes as before and does not touch the folder', async () => {
@@ -117,6 +118,7 @@ test('E08_AC5 without the variable, or for one part, verify.sh passes as before 
     answer(fails);
     expect((await verify([part])).code, part).toBe(Object.keys(fails).length);
     expect(TARS.map((tar) => readFileSync(join(folder, tar), 'utf8')), part).toEqual(TARS.map(() => 'of the run before'));
+    expect(contents(), part).toEqual([...TARS].sort());
   }
   answer({});
   rmSync(folder, {recursive: true});
@@ -127,15 +129,95 @@ test('E08_AC5 without the variable, or for one part, verify.sh passes as before 
   expect(filesIn(folder)).toEqual([...TARS].sort());
 });
 
+/*
+ * A signal when there is something to clean up. The test knows the moment, because a false tool waits there. `interrupt` gets to every
+ * program, also to `docker compose down`, which then leaves its containers. `terminate` gets only to `verify.sh`.
+ */
+for (const [name, signal] of [['INT', 'interrupt'], ['TERM', 'terminate']] as const) {
+  test(`E08_AC5 ${name} while the copy is removed after the last check leaves no image and no container`, async () => {
+    leaveNote();
+    // The first one is before the start.
+    const removing = recorded.pause('compose * down', 2);
+    const run = start();
+    await removing.reached(run.ended);
+    expect(await containers(), 'containers before the signal').toHaveLength(4);
+    run[signal]();
+    removing.pass();
+    await expectNothingOf(await run.ended);
+  });
+
+  test(`E08_AC5 ${name} while the images get their final names leaves all three and success, or none`, async () => {
+    leaveNote();
+    const moving = new Moment(join(checkout.path, '..'));
+    // After the first one that is really moved.
+    checkout.replaceTool('mv', `PATH=/usr/bin:/bin mv "$@" || exit
+case "$*" in *.tar*) if mkdir "${checkout.path}/moved" 2>/dev/null; then ${moving.wait}; fi ;; esac`);
+    const run = start();
+    await moving.reached(run.ended);
+    expect(TARS.filter((tar) => existsSync(join(folder, tar))), 'images with a final name before the signal').not.toEqual([]);
+    run[signal]();
+    moving.pass();
+    const result = await run.ended;
+    // Too late to stop is right too, but then everything is there.
+    if (result.code === 0) {
+      expect(contents(), result.output).toEqual([...TARS, 'notes.txt'].sort());
+    } else {
+      await expectNothingOf(result);
+    }
+  });
+}
+
+test('E08_AC5 Ctrl-C while the last image is saved, and again during the clean-up, leaves no image and no container', async () => {
+  leaveNote();
+  const saving = recorded.pause('?(image )save', 3);
+  const run = start();
+  await saving.reached(run.ended);
+  expect(await containers(), 'containers before the signal').toHaveLength(4);
+  const removing = recorded.pause('compose * down', 2);
+  run.interrupt();
+  saving.pass();
+  await removing.reached(run.ended);
+  run.interrupt();
+  removing.pass();
+  await expectNothingOf(await run.ended);
+});
+
+/** Each one, so that a failure shows everything that stays. */
+async function expectNothingOf({code, output}: Result): Promise<void> {
+  expect.soft(code, output).not.toBe(0);
+  expect.soft(contents(), 'the folder').toEqual(['notes.txt']);
+  expect.soft(await containers(), 'containers that stay').toEqual([]);
+}
+
+/** Also a folder that is empty. */
+function contents(): string[] {
+  return readdirSync(folder).sort();
+}
+
+function containers(): Promise<string[]> {
+  return dockerLines('ps', '--all', '--quiet', '--filter', `label=${recorded.label}`);
+}
+
+function leaveNote(): void {
+  mkdirSync(folder, {recursive: true});
+  writeFileSync(join(folder, 'notes.txt'), 'of a person');
+}
+
 function leaveFilesOfBefore(): void {
   mkdirSync(folder, {recursive: true});
   TARS.forEach((tar) => writeFileSync(join(folder, tar), 'of the run before'));
 }
 
 function verify(args: string[] = [], env: NodeJS.ProcessEnv = {}): Promise<Result> {
-  return checkout.run('verify.sh', args, {
-    PATH: `${recorded.tools}:${checkout.tools}:${process.env.PATH}`, HARNESS_SLOT: String(SLOT), NORTHGATE_IMAGES: folder, ...env,
-  });
+  return checkout.run('verify.sh', args, {...environment(), ...env});
+}
+
+function start(): Running {
+  return checkout.start('verify.sh', [], environment());
+}
+
+function environment(): NodeJS.ProcessEnv {
+  return {PATH: `${recorded.tools}:${checkout.tools}:${process.env.PATH}`, HARNESS_SLOT: String(SLOT), NORTHGATE_IMAGES: folder};
 }
 
 /** Each tool ends well, and fails for a call that has the given text. */

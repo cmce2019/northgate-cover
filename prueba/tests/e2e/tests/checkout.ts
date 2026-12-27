@@ -1,6 +1,6 @@
-import {execFile} from 'node:child_process';
+import {execFile, spawn} from 'node:child_process';
 import {accessSync, chmodSync, constants, cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {constants as system, tmpdir} from 'node:os';
 import {basename, delimiter, join, resolve} from 'node:path';
 
 const ROOT = resolve(__dirname, '../../../..');
@@ -9,6 +9,8 @@ const NOT_IN_A_CLEAN_CHECKOUT = new Set([
 ]);
 
 export type Result = {code: number; stdout: string; output: string};
+/** `interrupt` is Ctrl-C: the terminal sends it to every program that the command started. `terminate` is `kill`: only the command gets it. */
+export type Running = {ended: Promise<Result>; interrupt: () => void; terminate: () => void};
 
 /** A clean copy of the checkout in a temporary folder. Its path is new, so its Compose projects are too. */
 export class Checkout {
@@ -46,6 +48,27 @@ export class Checkout {
 
   run(command: string, args: string[], env: NodeJS.ProcessEnv): Promise<Result> {
     return execute(join(this.path, command), args, {cwd: this.path, env: {...process.env, BASE_URL: undefined, ...env}});
+  }
+
+  /** Like a command that a person starts in a terminal, so that the test can send it a signal. */
+  start(command: string, args: string[], env: NodeJS.ProcessEnv): Running {
+    const program = spawn(join(this.path, command), args, {
+      cwd: this.path, env: {...process.env, BASE_URL: undefined, ...env}, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const texts = {stdout: '', output: ''};
+    program.stdout.setEncoding('utf8').on('data', (text: string) => {
+      texts.stdout += text;
+      texts.output += text;
+    });
+    program.stderr.setEncoding('utf8').on('data', (text: string) => {
+      texts.output += text;
+    });
+    const ended = new Promise<Result>((done, fail) => {
+      program.once('error', fail);
+      // A shell shows the end by a signal as 128 and its number.
+      program.once('close', (code, signal) => done({code: code ?? 128 + system.signals[signal!], ...texts}));
+    });
+    return {ended, interrupt: () => process.kill(-program.pid!, 'SIGINT'), terminate: () => process.kill(program.pid!, 'SIGTERM')};
   }
 
   delete(): void {

@@ -1,26 +1,69 @@
 import {randomBytes} from 'node:crypto';
-import {chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createServer, type AddressInfo} from 'node:net';
 import {join} from 'node:path';
-import {docker, dockerLines, execute} from '../checkout';
+import {docker, dockerLines, execute, type Result} from '../checkout';
 
 /** Small, and it has a shell. The tests use it as a registry, and to have containers that only wait. */
 export const REGISTRY_IMAGE = 'registry:3@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586';
 const LABEL = 'northgate.test';
 
 /**
- * The real Docker, behind a script that writes down each call and can refuse one. Each test has names of its own for the images
- * `northgate-<name>:tested`: another checkout on this machine can have them at the same time.
+ * A place in a script of the test where it says that it is there, and waits for the test. A signal ends the script there, also when its
+ * parent ignores signals: `docker compose down` does the same, and leaves its containers (tried with Compose 5.8.1).
+ */
+export class Moment {
+  private readonly reachedFile: string;
+  private readonly passedFile: string;
+  /** Bash for the script. */
+  readonly wait: string;
+
+  constructor(folder: string) {
+    const path = join(folder, `moment-${randomBytes(6).toString('hex')}`);
+    this.reachedFile = `${path}-reached`;
+    this.passedFile = `${path}-passed`;
+    // Node gives each signal its usual effect again when it starts, and Bash cannot. Without the folder the test has ended.
+    writeFileSync(`${path}.js`, `const {existsSync, writeFileSync} = require('node:fs');
+writeFileSync(${JSON.stringify(this.reachedFile)}, '');
+setInterval(() => {
+  if (existsSync(${JSON.stringify(this.passedFile)})) process.exit(0);
+  if (!existsSync(__filename)) process.exit(1);
+}, 20);
+`);
+    this.wait = `"${process.execPath}" "${path}.js" || exit 130`;
+  }
+
+  /** Fails if the program ends without getting here. */
+  async reached(ended: Promise<Result>): Promise<void> {
+    let result: Result | undefined;
+    void ended.then((value) => (result = value), () => undefined);
+    while (!existsSync(this.reachedFile)) {
+      expectRight(result === undefined, `it ended with ${result?.code} before the moment of the test\n${result?.output}`);
+      await new Promise((done) => setTimeout(done, 20));
+    }
+  }
+
+  /** Whoever still waits goes on. */
+  pass(): void {
+    writeFileSync(this.passedFile, '');
+  }
+}
+
+/**
+ * The real Docker, behind a script that writes down each call and can refuse one, or wait before it. Each test has names of its own
+ * for the images `northgate-<name>:tested`: another checkout on this machine can have them at the same time.
  */
 export class RecordedDocker {
   readonly id = randomBytes(6).toString('hex');
   readonly label = `${LABEL}=${this.id}`;
   private readonly calls: string;
   private readonly refused: string;
+  private readonly paused: string;
 
   private constructor(readonly folder: string, readonly tools: string, readonly real: string) {
     this.calls = join(folder, 'docker-calls.txt');
     this.refused = join(folder, 'docker-refused.txt');
+    this.paused = join(folder, 'docker-paused.txt');
     this.forgetCalls();
   }
 
@@ -31,16 +74,17 @@ export class RecordedDocker {
     const script = join(tools, 'docker');
     writeFileSync(script, `#!/bin/bash
 echo "docker $*" >>"${recorded.calls}"
-if [ -f "${recorded.refused}" ]; then
-  read -r number call <"${recorded.refused}"
-  if [[ "$* " == $call" "* ]]; then
-    while read -r _ line; do if [[ "$line " == $call" "* ]]; then number=$((number - 1)); fi; done <"${recorded.calls}"
-    if [ "$number" -le 0 ]; then
-      echo "docker $call: refused by the test" >&2
-      exit 1
-    fi
-  fi
+this="$* "
+# If this call is like the one in the file: how many are missing until its number.
+missing() {
+  [ -f "$1" ] && read -r number call <"$1" && [[ "$this" == $call" "* ]] || return 1
+  while read -r _ line; do if [[ "$line " == $call" "* ]]; then number=$((number - 1)); fi; done <"${recorded.calls}"
+}
+if missing "${recorded.refused}" && [ "$number" -le 0 ]; then
+  echo "docker $call: refused by the test" >&2
+  exit 1
 fi
+if missing "${recorded.paused}" && [ "$number" -eq 0 ]; then . "${recorded.paused}.sh"; fi
 words=()
 for word in "$@"; do
   if [[ $word =~ ^northgate-(api|web|keycloak):tested$ ]]; then word=$word-${recorded.id}; fi
@@ -55,6 +99,14 @@ exec "${recorded.real}" "\${words[@]}"
   /** From this call on, each one that starts like this pattern of Bash fails. The first is 1. Counted from the last `forgetCalls`. */
   refuse(call: string, from = 1): void {
     writeFileSync(this.refused, `${from} ${call}\n`);
+  }
+
+  /** The call with this number that starts like this pattern of Bash waits before Docker gets it. Only one call at a time can wait. */
+  pause(call: string, number: number): Moment {
+    const moment = new Moment(this.folder);
+    writeFileSync(`${this.paused}.sh`, `${moment.wait}\n`);
+    writeFileSync(this.paused, `${number} ${call}\n`);
+    return moment;
   }
 
   refuseNothing(): void {
