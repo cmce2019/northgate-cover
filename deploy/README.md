@@ -314,6 +314,21 @@ first release.
 `deploy/environment.sh delete dev`, which deletes the data of development, after which production still answers with its data.
 Cancel a run while its job `deploy` works ("A person does this" in [E28](../prueba/especificacion/stories/E28.md), step 5).
 
+## A release
+
+For every release after the first one:
+
+1. Development runs the version, and somebody has looked at it.
+2. `git fetch origin` and `deploy/check-release.sh`. It lists the commits and the new migrations. A rollback does not undo a
+   migration.
+3. A pull request from `main` into `release`. Only merge one whose source is `main`, or a branch at an older commit of it
+   ("Release an older commit" in [E23](../prueba/especificacion/stories/E23.md)). A pull request brings its own workflows.
+4. "Create a merge commit", never "Squash": after a squash the next release can have conflicts. The way out is "Correct
+   `release`" in [E23](../prueba/especificacion/stories/E23.md).
+5. The job `deploy` writes the version in `deployed/prod`, and Argo CD does the rest.
+
+[E23](../prueba/especificacion/stories/E23.md) also says which of these rules GitHub enforces, and which are only agreed.
+
 ## Roll back
 
 Puts an earlier version into `deployed/prod`. Nothing is built, and the data stays: a migration is never undone, and each one
