@@ -5,8 +5,9 @@ import {expect, test} from '@playwright/test';
 import {parse} from 'yaml';
 
 /*
- * Where the images come from that we build on. It only reads files: no container and no network, so a registry that refuses a download
- * cannot make it fail. Each check is also proven with the real files and one thing broken in them.
+ * Where the images come from that we build on, and which steps of a build have a network. It only reads files: no container and no
+ * network, so a registry that refuses a download cannot make it fail. Each check is also proven with the real files and one thing broken
+ * in them.
  */
 const ROOT = resolve(__dirname, '../../../../..');
 const COMPOSE = 'compose.yaml';
@@ -14,6 +15,10 @@ const BACKEND = 'prueba/src/backend/Dockerfile';
 const FRONTEND = 'prueba/src/frontend/Dockerfile';
 const KEYCLOAK = 'prueba/src/keycloak/Dockerfile';
 const INFRA = 'infra/Dockerfile';
+const TESTS = 'prueba/tests/';
+const BROWSER_TESTS = `${TESTS}e2e/tests/`;
+/** This file: its examples are wrong on purpose. */
+const EXAMPLES = `${BROWSER_TESTS}quality/${basename(__filename)}`;
 
 const MAVEN = 'docker.io/library/maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976';
 const JAVA = 'docker.io/library/eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89';
@@ -32,18 +37,23 @@ type Files = Record<string, string>;
 const isDockerfile = (path: string) => /^(Docker|Container)file(\..+)?$|\.(Docker|Container)file$/i.test(basename(path));
 const isCompose = (path: string) => /^(docker-)?compose.*\.ya?ml$/i.test(basename(path));
 
-/** Every Dockerfile and Compose file of the repository, also a new one that is not committed. */
-function filesOfTheRepository(): Files {
+/** Every Dockerfile and Compose file of the repository, or the files that are asked for. Also a new one that is not committed. */
+function filesOfTheRepository(wanted = (path: string) => isDockerfile(path) || isCompose(path)): Files {
   const paths = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {cwd: ROOT, encoding: 'utf8'}).split('\0');
-  return Object.fromEntries(paths.filter((path) => (isDockerfile(path) || isCompose(path)) && existsSync(join(ROOT, path)))
+  return Object.fromEntries(paths.filter((path) => wanted(path) && existsSync(join(ROOT, path)))
     .map((path) => [path, readFileSync(join(ROOT, path), 'utf8')]));
+}
+
+/** Each instruction in one line, without comments. Docker also ignores an empty line inside an instruction. */
+function instructionsOf(dockerfile: string): string[] {
+  return dockerfile.split(/\r?\n/).filter((line) => !/^\s*(#|$)/.test(line)).join('\n').replace(/\\[ \t]*\n/g, ' ').split('\n')
+    .map((line) => line.trim().replace(/\s+/g, ' '));
 }
 
 /** What each `FROM` downloads, in its order. The name of a stage above it in the same file is not an image. */
 function imagesOf(dockerfile: string): string[] {
   const stages = new Set<string>();
-  const instructions = dockerfile.split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).join('\n').replace(/\\[ \t]*\n/g, ' ').split('\n');
-  return instructions.map((line) => line.trim().split(/\s+/)).filter(([instruction]) => instruction.toUpperCase() === 'FROM').flatMap((words) => {
+  return instructionsOf(dockerfile).map((line) => line.split(' ')).filter(([instruction]) => instruction.toUpperCase() === 'FROM').flatMap((words) => {
     const [image = '', , stage] = words.slice(1).filter((word) => !word.startsWith('--'));
     const isStage = stages.has(image.toLowerCase());
     if (stage) {
@@ -99,6 +109,44 @@ function originProblems(files: Files): string[] {
     return problems.map((problem) => `${path}: ${image} ${problem}`);
   });
 }
+
+const isRun = (instruction: string) => /^RUN\s/i.test(instruction);
+
+/** The options of Docker are before the command: `RUN echo --network=none` has a network. */
+function hasNetwork(run: string): boolean {
+  const words = run.split(' ').slice(1);
+  const command = words.findIndex((word) => !word.startsWith('--'));
+  return !words.slice(0, command < 0 ? words.length : command).includes('--network=none');
+}
+
+/** Only `terraform init`, once or for some folders. Any other command, sign of the shell or option of Docker makes it false. */
+const onlyInit = (run: string) => run.replace(/^RUN /i, '').split(' && ')
+  .every((command) => /^terraform( -chdir=[\w-]+)? init( -[\w-]+(=[\w-]+)?)*$/.test(command));
+
+/** The `RUN` in the texts of a test that writes a Dockerfile: at the start of a text or of a line in it. */
+function runsInTexts(code: string): string[] {
+  const text = code.replace(/\\(\r?\n|.)/g, (_, sign: string) => (sign === 'n' ? '\n' : sign.trim())).replace(/['"`](?=\s*(FROM|RUN)\s)/gi, '\n');
+  const instructions = instructionsOf(text);
+  // In small letters, "run" is also a word of a test, so there it needs a FROM in the same file.
+  const hasFrom = instructions.some((line) => /^FROM\s/i.test(line));
+  return instructions.filter((line) => (hasFrom ? isRun(line) : /^RUN\s/.test(line)));
+}
+
+/** E30_AC3 */
+function networkProblems(files: Files): string[] {
+  const problems = Object.entries(files).flatMap(([path, text]) => {
+    const isTest = path.startsWith(BROWSER_TESTS) && path.endsWith('.ts') && path !== EXAMPLES;
+    if (path !== INFRA && !isTest && !(path.startsWith(TESTS) && isDockerfile(path))) {
+      return [];
+    }
+    const runs = isTest ? runsInTexts(text) : instructionsOf(text).filter(isRun);
+    return runs.filter((run) => hasNetwork(run) && !(path === INFRA && onlyInit(run))).map((run) => `${path}: "${run}" has a network. ${ADVICE}`);
+  });
+  const downloads = instructionsOf(files[INFRA]).filter((line) => isRun(line) && hasNetwork(line) && onlyInit(line));
+  return downloads.length === 1 ? problems : [...problems, `${INFRA}: ${downloads.length} steps download the providers with terraform init, not 1`];
+}
+
+const ADVICE = 'Write RUN --network=none and then the command: on Linux a step with a network can leave a page empty that a browser loads (E30)';
 
 /** The same files with one text changed. A text that is not there would prove nothing. */
 function changed(files: Files, path: string, from: string, to: string): Files {
@@ -194,4 +242,87 @@ test('E30_AC2 in a new Dockerfile or service only a stage of the same file and a
   expect(service('    image: new:local\n    build: prueba/src/new\n')).toEqual([]);
   expect(service('    image: new:local\n')).toEqual([`${COMPOSE}: new:local has no version`, `${COMPOSE}: new:local has no digest`]);
   expect(service(`    image: ghcr.io/a/b:1@${DIGEST}\n`)).toEqual([`${COMPOSE}: ghcr.io/a/b:1@${DIGEST} comes from ghcr.io`]);
+});
+
+const filesOfTheBuilds = () => filesOfTheRepository((path) => isDockerfile(path) || (path.startsWith(BROWSER_TESTS) && path.endsWith('.ts')));
+
+test('E30_AC3 in infra/Dockerfile only the step that downloads the providers has a network', () => {
+  const files = filesOfTheBuilds();
+  expect(networkProblems(files)).toEqual([]);
+
+  const network = (run: string) => `${INFRA}: "${run}" has a network. Write RUN --network=none and then the command: `
+    + 'on Linux a step with a network can leave a page empty that a browser loads (E30)';
+  // The option removed from each step, or with another value.
+  for (const command of ['mkdir /plugins', 'terraform fmt -check -diff -recursive',
+    ...['bootstrap', 'container-apps', 'aks'].map((folder) => `terraform -chdir=${folder} validate && terraform -chdir=${folder} test`)]) {
+    for (const wrong of [`RUN ${command}`, `RUN --network=default ${command}`]) {
+      expect(networkProblems(changed(files, INFRA, `RUN --network=none ${command}\n`, `${wrong}\n`))).toEqual([network(wrong)]);
+    }
+  }
+
+  const added = (text: string) => networkProblems({...files, [INFRA]: `${files[INFRA]}\n${text}\n`});
+  for (const right of ['RUN --network=none ls', 'run --network=none ls', 'RUN --mount=type=tmpfs,target=/a --network=none ls',
+    'RUN \\\n  # Why.\n\n  --network=none \\\n  ls', '# RUN ls']) {
+    expect(added(right), right).toEqual([]);
+  }
+  for (const [wrong, run] of [
+    ['RUN ls', 'RUN ls'],
+    ['run ls', 'run ls'],
+    ['RUN \\\n  ls', 'RUN ls'],
+    ['RUN ls \\\n  --network=none', 'RUN ls --network=none'],
+    ['# RUN --network=none ls\nRUN ls', 'RUN ls'],
+    ['RUN --mount=type=tmpfs,target=/a ls', 'RUN --mount=type=tmpfs,target=/a ls'],
+    ['RUN --network=host ls', 'RUN --network=host ls'],
+    ['RUN <<EOF\nls\nEOF', 'RUN <<EOF'],
+    // More than init.
+    ['RUN terraform init && terraform fmt', 'RUN terraform init && terraform fmt'],
+    ['RUN terraform init \\\n\n && terraform fmt', 'RUN terraform init && terraform fmt'],
+    ['RUN terraform init; ls', 'RUN terraform init; ls'],
+    ['RUN echo terraform init', 'RUN echo terraform init'],
+  ]) {
+    expect(added(wrong), wrong).toEqual([network(run)]);
+  }
+
+  // The step of init itself: with another command, twice, and without the network that it needs.
+  const init = instructionsOf(files[INFRA]).find((line) => isRun(line) && onlyInit(line))!;
+  const last = 'terraform -chdir=aks init -backend=false -input=false -lockfile=readonly\n';
+  expect(networkProblems(changed(files, INFRA, last, `${last.trim()} && terraform fmt\n`)))
+    .toEqual([network(`${init} && terraform fmt`), `${INFRA}: 0 steps download the providers with terraform init, not 1`]);
+  expect(added('RUN terraform -chdir=aks init')).toEqual([`${INFRA}: 2 steps download the providers with terraform init, not 1`]);
+  expect(networkProblems(changed(files, INFRA, 'RUN terraform -chdir=bootstrap init', 'RUN --network=none terraform -chdir=bootstrap init')))
+    .toEqual([`${INFRA}: 0 steps download the providers with terraform init, not 1`]);
+});
+
+test('E30_AC3 no step has a network in a Dockerfile of the tests or in one that a browser test writes', () => {
+  const files = filesOfTheBuilds();
+  const inTests = (problems: string[]) => problems.filter((problem) => problem.startsWith(TESTS))
+    .map((problem) => problem.split(' has a network. ')[0]);
+  expect(inTests(networkProblems(files))).toEqual([]);
+
+  const terraform = `${BROWSER_TESTS}terraform/`;
+  for (const path of ['steps.Dockerfile', 'aks-steps.Dockerfile'].map((file) => terraform + file)) {
+    expect(inTests(networkProblems(changed(files, path, 'RUN --network=none sh', 'RUN sh')))).toEqual([`${path}: "RUN sh /work/cases.sh "$CASE""`]);
+  }
+  const written = networkProblems(changed(files, `${terraform}files.spec.ts`, 'RUN --network=none echo', 'RUN echo'));
+  expect(inTests(written)).toEqual([expect.stringContaining(`${terraform}files.spec.ts: "RUN echo $`)]);
+
+  // Here init has no exception.
+  for (const path of [`${TESTS}new/Dockerfile`, `${TESTS}e2e/new.Dockerfile`]) {
+    const problems = (text: string) => inTests(networkProblems({...files, [path]: text}));
+    expect(problems('FROM a\nRUN --network=none ls\n')).toEqual([]);
+    expect(problems('FROM a\nrun ls\nRUN terraform init\n')).toEqual([`${path}: "run ls"`, `${path}: "RUN terraform init"`]);
+  }
+
+  const path = `${BROWSER_TESTS}new/new.spec.ts`;
+  const problems = (code: string) => inTests(networkProblems({...files, [path]: code}));
+  // The code of a test, where \\n is the sign for a new line.
+  for (const right of [String.raw`write('FROM a\nRUN --network=none ls\n')`, String.raw`write('FROM a\nRUN \\\n --network=none ls\n')`,
+    "import {run} from 'a';\nrun ('ls');\n// RUN ls\nexpect('run ls');"]) {
+    expect(problems(right), right).toEqual([]);
+  }
+  for (const wrong of [String.raw`write('FROM a\nRUN ls\n')`, String.raw`write("FROM a\nRUN \\\n ls\n")`, 'write(`\n  FROM a\n  RUN ls\n`)',
+    "['FROM a', 'RUN ls'].join(end)", String.raw`add('RUN ls\n')`]) {
+    expect(problems(wrong), wrong).toEqual([expect.stringMatching(/^prueba\/tests\/e2e\/tests\/new\/new\.spec\.ts: "RUN ls/)]);
+  }
+  expect(problems(String.raw`write('from a\nrun ls\n')`)).toEqual([`${path}: "run ls"`]);
 });
