@@ -208,10 +208,38 @@ is_unfinished() {
   case " $node_mounts " in *" /northgate-try-$try "*) ;; *) return 1 ;; esac
 }
 
-# Before kind starts, the file says `unfinished <try>`, and kind gives the node the same try. The ID of the node replaces it when
-# the cluster answers, before anything makes data. In every other case than the same try in both, create keeps the node.
+# Each kind create gets a new try. Before it starts, the file says `unfinished <try>`, and kind gives the node the same try.
+new_cluster() {
+  local owner try made until=''
+  owner=$(checkout_hash)
+  while true; do
+    try=$(random_password)
+    printf 'unfinished %s\n' "$try" >"$id_file"
+    if sed -e "s/HOST_PORT/$port/" -e "s/CHECKOUT/$owner/" -e "s/TRY/$try/" "$deploy/overlays/local/kind.yaml" |
+      kind create cluster --name "$name" --kubeconfig "$access" --config -; then
+      return
+    fi
+    # The file stays while a node is there, or while Docker cannot say.
+    if ! made=$(node_id) || [ -n "$made" ]; then break; fi
+    # Just after a removal Docker may show no node and still refuse its name. That was read in the source of Docker 28.5.2 and
+    # never seen. So only after a stopped command, kind is tried again, for 30 s from its first failure.
+    if [ -n "$was_stopped" ]; then
+      [ -n "$until" ] || until=$((SECONDS + 30))
+      if [ "$SECONDS" -lt "$until" ]; then
+        sleep 5
+        continue
+      fi
+    fi
+    rm -f "$id_file"
+    break
+  done
+  fail "kind could not create the cluster $name."
+}
+
+# The ID of the node replaces the try in the file when the cluster answers, before anything makes data. create deletes a node only
+# when the file and the node have the same try. In every other case it keeps it.
 create_cluster() {
-  local owner try until
+  local until
   mkdir -p "$root/.local"
   if [ -n "$node_found" ] && is_unfinished; then
     echo "An earlier create was stopped before the cluster $name was complete. It has no data, so it is deleted and created again."
@@ -219,15 +247,7 @@ create_cluster() {
     node_found=''
   fi
   if [ -z "$node_found" ]; then
-    try=$(random_password)
-    printf 'unfinished %s\n' "$try" >"$id_file"
-    owner=$(checkout_hash)
-    if ! sed -e "s/HOST_PORT/$port/" -e "s/CHECKOUT/$owner/" -e "s/TRY/$try/" "$deploy/overlays/local/kind.yaml" |
-      kind create cluster --name "$name" --kubeconfig "$access" --config -; then
-      # The file stays while a node is there, or while Docker cannot say.
-      if node_found=$(node_id) && [ -z "$node_found" ]; then rm -f "$id_file"; fi
-      fail "kind could not create the cluster $name."
-    fi
+    new_cluster
   elif ! answers "$port"; then
     # It is stopped, or its port was taken by a program that is gone now.
     docker restart "$node" >/dev/null
