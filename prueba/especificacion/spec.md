@@ -257,6 +257,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A27 | Policies, quotes and movements are kept, and nothing in the application deletes them. Removing the name of a customer is a documented manual process, not a feature | Medium: a legal retention period needs a decision of the client | HLD, Data protection |
 | A28 | Rows from before the login keep the ID and name of the configured agent, which nobody proved. Any agent who logs in counts as another person, so they can review a quote that `agent-a` created | Medium: for up to 30 days, somebody could approve a quote that they created before | `Quote.review`, or let those quotes expire |
 | A29 | An agent logs in again after 30 minutes without use, after 10 hours, and when Keycloak restarts. After a logout, an access token that somebody copied works up to 6 minutes more: its 5 minutes, and 1 because clocks can differ | Medium: daily use | `northgate-realm.json` |
+| A30 | Kubernetes is not in the requirements. So a local cluster promises that only `delete` deletes data, and that `delete` always leads back to a clean start. It does not promise that `create` finishes a node that was half-made because `kind` itself was killed or Docker stopped | Low: that cluster has no data yet. `create` fails and says `delete`, then `create` | `create_cluster` in `deploy/cluster.sh`, and the table "What is promised less" of E06 |
 
 ## Priorities
 
@@ -291,7 +292,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S37 | `story/E04` | E04 | Its new files, `ARC-15.patch`, and the numbers of tests, mutations and classes |
 | S36 | `story/E04` | S37 | Packages and folders, `ArchitectureRules`, `ProjectLayoutTest`, the test of E04_AC4 |
 | E08 | `story/E05`: E08_AC5 and the steps of `publish`. The rest when E05 is specified again | E05 | `ci/workflows.ts`, the version of Compose, the steps of `verify` |
-| E09 | `story/E06`: the tests without a cluster, and the Git server and registry | E06 | The functions of `cluster.sh`, `cluster.ts`, `script.spec.ts` |
+| E09 | `story/E06`: the tests without a cluster, and the Git server and registry | E06 | The functions of `cluster.sh`, `cluster.ts`, `script.spec.ts`. E06 changed them on 2026-12-27: the table in "Tests" of E09 says what changes in the draft |
 | E23 | `main`: E23_AC1 to E23_AC3 | E28 | The file of the images (E09), the version of `actions/checkout` (E05), the job `deploy` for E23_AC4 |
 | S31 | `story/E04`: the API and the pages | S36 and S39 | The folder of the acceptance tests (S37), and the form, hint and message of the amount (S39) |
 | S41 | `main` with `story/S40` and `story/S31`. Written on 2026-12-27 | S31 | It uses no new file of S31. Run it again on the merged `main` |
