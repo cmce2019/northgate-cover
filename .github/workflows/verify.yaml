@@ -182,11 +182,13 @@ jobs:
           images=deploy/overlays/prod/images/kustomization.yaml
           repository=repos/$GITHUB_REPOSITORY
           way_out='Put back a version that worked, with "Roll back" in deploy/README.md, and then run this job again with "Re-run failed jobs".'
-          # What a message may say about the branch. An answer of the last call can get lost, so after one that failed nothing is sure.
+          # Every failure ends with what it may say about the branch, also one that no message here expects. An answer of GitHub can get
+          # lost, so after the first last call, even a refused one, the job cannot say that nothing changed.
           state="This job did not change $branch."
+          trap 'status=$?; if [ "$status" -ne 0 ]; then echo "$state" >&2; fi; exit "$status"' EXIT
 
           stop() {
-            printf '%s\n' "$@" "$state" >&2
+            printf '%s\n' "$@" >&2
             exit 1
           }
           failed() {
@@ -252,15 +254,18 @@ jobs:
               esac
             fi
 
-            # Only the folder deploy/ of the commit, with the file of the images replaced.
-            folder=$(gh api "$repository/git/trees/$GITHUB_SHA" --jq '.tree[] | select(.path == "deploy" and .type == "tree") | .sha') ||
+            # Only the folder deploy/ of the commit, with the file of the images replaced. Each call only does what the documentation of
+            # GitHub promises.
+            files=$(gh api "$repository/git/commits/$GITHUB_SHA" --jq .tree.sha) || failed "GitHub did not give the commit $GITHUB_SHA."
+            folder=$(gh api "$repository/git/trees/$files" --jq '.tree[] | select(.path == "deploy" and .type == "tree") | .sha') ||
               failed "GitHub did not give the files of $GITHUB_SHA."
             [ -n "$folder" ] || stop "The commit $GITHUB_SHA has no folder deploy/. Correct that in main, and release again."
+            replaced=$(gh api "$repository/git/trees" --raw-field "base_tree=$folder" \
+              --raw-field "tree[][path]=${images#deploy/}" --raw-field 'tree[][mode]=100644' --raw-field 'tree[][type]=blob' \
+              --raw-field "tree[][content]=$content" --jq .sha) || failed "GitHub did not make the folder deploy/ of the new version."
             tree=$(gh api "$repository/git/trees" \
               --raw-field 'tree[][path]=deploy' --raw-field 'tree[][mode]=040000' --raw-field 'tree[][type]=tree' \
-              --raw-field "tree[][sha]=$folder" \
-              --raw-field "tree[][path]=$images" --raw-field 'tree[][mode]=100644' --raw-field 'tree[][type]=blob' \
-              --raw-field "tree[][content]=$content" --jq .sha) || failed "GitHub did not make the files of the new version."
+              --raw-field "tree[][sha]=$replaced" --jq .sha) || failed "GitHub did not make the files of the new version."
 
             # Without the branch the commit has no parent.
             if [ -n "$tip" ]; then set -- --raw-field "parents[]=$tip"; else set --; fi
@@ -273,19 +278,18 @@ jobs:
             else
               set -- "$repository/git/refs" --raw-field "ref=refs/heads/$branch"
             fi
+            # Before the call: the job can be stopped while it runs.
+            state="This job may have changed $branch, because an answer of GitHub can get lost. \"git fetch origin\" and \"git log origin/$branch\" show it."
             if gh api "$@" --raw-field "sha=$commit" --silent; then
               say "$branch now has the version of $GITHUB_SHA."
               exit 0
             fi
-            state="$branch is as before, or has this version already if only an answer got lost."
             echo "GitHub did not take the version, try $try of 3."
             if [ "$try" -lt 3 ]; then sleep 5; fi
           done
 
-          printf '%s\n' "GitHub did not take the version in 3 tries. Its answers are above." \
-            "$state" \
-            "Correct what the answers say, for example a rule for $branch, and run this job again with \"Re-run failed jobs\"." >&2
-          exit 1
+          stop "GitHub did not take the version in 3 tries. Its answers are above." \
+            "Correct what the answers say, for example a rule for $branch, and run this job again with \"Re-run failed jobs\"."
 
   # A job of its own: only this one may ask for the identity that Sonar takes, and it runs no code of the repository.
   # Red when Sonar fails, and the workflow stays green: publish does not wait for it. It is never a required check.
