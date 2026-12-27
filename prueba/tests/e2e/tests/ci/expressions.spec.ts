@@ -7,7 +7,7 @@ import {evaluate} from './workflows';
  */
 const GITHUB = {
   ref: 'refs/heads/main', ref_name: 'main', head_ref: '', sha: 'abc', event_name: 'push', run_number: 7, 'made-up': 'dash',
-  event: {number: 12, repository: {private: false, 'default-branch': 'main'}, pull_request: {draft: true}, commits: [{id: 'a'}], note: 'v{1}'},
+  event: {number: 12, repository: {private: false, 'default-branch': 'main'}, pull_request: {draft: true}, commits: [{id: 'a'}], milestone: null, note: 'v{1}'},
 };
 const CONTEXTS = {runner: {temp: '/temp', os: 'Linux'}, steps: {join: {outputs: {api: 'sha256:1', 'web-2': 'sha256:2'}}}};
 
@@ -29,7 +29,7 @@ const VALUES: Record<string, [expression: string, value: string][]> = {
     ['github.event.repository.default-branch', 'main'], ['github.made-up', 'dash'], ['github.run_number', '7'], ['runner.temp', '/temp'],
     ['github.event.nothing', ''], ['github.event.nothing.below.it', ''], ['steps.other.outputs.api', ''], ['github.ref.length', ''],
     ['github.event.constructor', ''], [`github.event.nothing || 'b'`, 'b'],
-    [`github.event.nothing == ''`, 'true'], [`'' != github.event.nothing`, 'false'], ['github.event.nothing == steps.other.outputs.api', 'true'],
+    ['github.event.milestone', ''], [`github.event.milestone == ''`, 'true'], [`github.event.nothing == ''`, 'true'], [`'' != github.event.nothing`, 'false'], ['github.event.nothing == steps.other.outputs.api', 'true'],
     ['github.event.nothing != github.event.other', 'false'], [`github.head_ref == github.event.nothing`, 'true'],
   ],
   '! and the comparisons': [
@@ -93,6 +93,7 @@ const UNKNOWN: Record<string, [expression: string, named: string][]> = {
     [`true == 'true'`, '=='], [`github.event.repository.private == ''`, '=='], [`github.event.number != '12'`, '!='], [`!'a' == 'a'`, '=='],
     ['github.event.nothing == false', '=='], [`github.event.nothing == '0'`, '=='], [`'a' != github.event.nothing`, '!='],
     ['github.event.number == github.event.nothing', '=='], [`github.event.pull_request != ''`, '!='], ['github.event == github.event', '=='],
+    ['github.event.milestone == github.event.pull_request', '=='],
   ],
   // For GitHub they are equal.
   'a comparison of two texts where only the capitals decide': [
