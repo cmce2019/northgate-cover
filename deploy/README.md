@@ -108,7 +108,7 @@ loses the data. With an environment, do that only if nobody needs its data.
 A step that creates, starts or removes the node runs to its end, also after Ctrl-C, a closed terminal or a kill of the script.
 The next command waits for it, at most 30 s.
 
-Both scripts:
+Both scripts. With an environment, `delete` loses its data too, so first make sure that nobody needs it:
 
 | What happened | What to do |
 |---|---|
