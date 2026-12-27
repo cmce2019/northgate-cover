@@ -18,7 +18,7 @@ There is a local copy for the developer, a development and a production-like env
 
 1. A person merges a pull request from `main` into `release`. That is the approval, and the only one.
 2. CI runs all checks for that commit of `release` and publishes the same images that it tested (E08).
-3. CI writes their digests in `deployed/prod`, with the folder `deploy/` of that commit (E09). Argo CD does the rest.
+3. CI writes their digests in `deployed/prod`, with the folder `deploy/` of that commit (E28). Argo CD does the rest (E09).
 4. To roll back, a person puts an earlier version back in `deployed/prod`. Nothing is built. `release` is not reverted.
 
 `release` is one branch that stays. It only receives commits of `main`, so a correction also goes to `main` first. Each release gets a Git tag. `deployed/dev` and `deployed/prod` have only what runs, one commit for each version, and only CI and a rollback write there. GitHub Actions never connects to a cluster.

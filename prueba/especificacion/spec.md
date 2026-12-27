@@ -263,7 +263,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S20-S26, S28 |
-| 2 Should | OAuth 2.0 (E18, E19, E04), folders without the layer twice and one project for the Java tests, the version of the API in one place, errors and amounts that are easy to read, security headers, one pattern for the folders of the page, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure | In this order: E18, E19, E04, S37, S36, S40, S29, S31, S39, S43, S09, S41, S42. Beside them E25, E05, E08, E06, E09, E20, E10, E22, E23, E14. S44, the findings of Sonar, after E04, E06 and E10. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
+| 2 Should | OAuth 2.0 (E18, E19, E04), folders without the layer twice and one project for the Java tests, the version of the API in one place, errors and amounts that are easy to read, security headers, one pattern for the folders of the page, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure | In this order: E18, E19, E04, S37, S36, S40, S29, S31, S39, S43, S09, S41, S42. Beside them E25, E05, E08, E06, E09, E28, E20, E10, E22, E23, E14. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
 | 3 Could | First the backend on Azure (E13). Then clearer code, two agents on one policy, sorted lists, quote numbers and search, names that look empty, undoing a scheduled endorsement, repeated code, scanning and metrics, load test, approval of large changes, the label of development | E13, S38, S11, S19, S32, S17, S12, S27, E07, S10, S30, E26 |
 | 4 Last | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended` | E11, E24, S33, S34, S35. Only after everything else, and the first to leave out |
 
@@ -276,7 +276,7 @@ false (`stories/S08.md`).
 |---|---|---|
 | `v1.0` | The complete application with Compose | Level 1 |
 | `v2.0` | Login, CI, published images | E18, E19, E04, E25, E05, E08, E14 |
-| `v3.0` | Local development and production environments with Argo CD, production only from the branch `release` | E06, E09, E21, E22, E23, E27 |
+| `v3.0` | Local development and production environments with Argo CD, production only from the branch `release` | E06, E09, E28, E21, E22, E23, E27 |
 | `v4.0` | The backend runs on Azure Container Apps, created with Terraform | E20, E13 |
 | `v5.0` | Terraform creates AKS | E10 |
 | `v6.0` | The application runs on AKS | E11 |
