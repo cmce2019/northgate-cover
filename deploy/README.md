@@ -17,6 +17,7 @@ downloads images and charts.
 |---|---|
 | `deploy/cluster.sh create <name>` | Creates the cluster if there is none, builds the images, runs the migrations and starts everything. A second time it keeps the data, the passwords and the port |
 | `deploy/cluster.sh delete <name>` | Deletes the cluster, our images of it and its files in `.local/`. It needs only Docker, `git` and `perl`. Without a cluster it only removes what is left |
+| `deploy/cluster.sh agents <name>` | Prints the passwords of the two agents, one line each. It only reads. It needs only Docker, `kubectl` and `git` |
 
 The port is 28080, plus `HARNESS_SLOT` if it is set. The access to the cluster is in `.local/kind-<name>.kubeconfig`, never in
 `~/.kube/config`.
@@ -36,10 +37,10 @@ k logs job/migrations
 ```
 
 The demo agents `agent-a` and `agent-b` have passwords that the first `create` makes at random
-([ADR-006](../prueba/especificacion/adr/006-secrets.md)). To see one:
+([ADR-006](../prueba/especificacion/adr/006-secrets.md)). To see them, and then log in at the address that `create` printed:
 
 ```sh
-k get secret northgate-passwords --output 'jsonpath={.data.AGENT_A_PASSWORD}' | base64 -d
+deploy/cluster.sh agents northgate
 ```
 
 ## Environments
@@ -51,6 +52,7 @@ In an environment the cluster runs what Git says, not what is in your checkout. 
 |---|---|
 | `deploy/environment.sh create prod` | Creates the cluster `northgate-prod` with the gateway and Argo CD, waits until the version works and prints its address. A second time it keeps the data, the passwords and the port |
 | `deploy/environment.sh delete prod` | Deletes the cluster and its files in `.local/`. **The data ends with it** |
+| `deploy/environment.sh agents prod` | Prints the passwords of the two agents, one line each. It only reads |
 
 - The port is 28280, plus `HARNESS_SLOT` if it is set.
 - Until there is a release, `create prod` says so and creates nothing.
@@ -60,7 +62,8 @@ In an environment the cluster runs what Git says, not what is in your checkout. 
 - After a change of `deploy/argocd/`, run `create` again. A version cannot change that folder.
 - Never use `cluster.sh` with `northgate-prod`: the script and Argo CD would change the same objects.
 
-Passwords and the access to the cluster are as above, with `northgate-prod` in place of `northgate`.
+`deploy/environment.sh agents prod` shows the passwords of the two agents. The access to the cluster is as above, with
+`northgate-prod` in place of `northgate`.
 
 ### The page of Argo CD
 
@@ -196,10 +199,6 @@ error, a limit or an address of the login changes both.
 
 ## Known differences with Compose
 
-- **The login in a browser may fail in the cluster, and always fails in Safari. Use `./run.sh` to work with the pages.**
-  Requests with a token work.
-- **A new login just after an update can get `401` from the API once,** and works some seconds later: Keycloak makes new keys
-  at each start.
 - **Errors with HTML,** from the default server of the gateway, which answers before it knows the `Host`. Compose gives `400`
   `MALFORMED_REQUEST`, except in the last row. No browser sends these, except an address that is too long.
 
@@ -218,3 +217,11 @@ error, a limit or an address of the login changes both.
 - The limit is counted by the one pod of the gateway. With several, each one would have its own count.
 - It is not high availability: one node and one database.
 - The page writes no log of its requests. The gateway writes them.
+
+## Known limits
+
+- Each release, rollback or new start ends all sessions. For about 3 s a login can fail.
+- Two copies at `localhost`, such as development and production, share the cookies of the browser: a login in one ends the one
+  in the other. Use two profiles of the browser.
+- Only `http://localhost`, only on this machine.
+- All agents share the limit of requests of one address.
