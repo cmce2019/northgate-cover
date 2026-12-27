@@ -1,12 +1,12 @@
-# What Argo CD follows in the environment prod. environment.sh writes the address of the repository in place of REPOSITORY and
-# applies this file. No version does: the project allows nothing in the namespace argocd.
+# What Argo CD follows in the environment prod. environment.sh applies it, with the address of the repository in place of the word in
+# capitals. No version does: the project allows nothing in the namespace argocd.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
   name: northgate
   namespace: argocd
 spec:
-  sourceRepos: [REPOSITORY]
+  sourceRepos: ["REPOSITORY"]
   destinations:
     - {server: "https://kubernetes.default.svc", namespace: northgate}
   clusterResourceWhitelist:
@@ -33,7 +33,7 @@ metadata:
 spec:
   project: northgate
   source:
-    repoURL: REPOSITORY
+    repoURL: "REPOSITORY"
     targetRevision: deployed/prod
     path: deploy/overlays/prod
   destination: {server: "https://kubernetes.default.svc", namespace: northgate}
