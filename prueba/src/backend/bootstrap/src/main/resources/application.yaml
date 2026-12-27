@@ -74,6 +74,8 @@ logging:
   level:
     # It logs the address with its query, or the header that it cannot read.
     org.apache.coyote.http11.Http11Processor: warn
+    # It logs the Cookie header that it cannot read, which can have a token.
+    org.apache.tomcat.util.http.parser.Cookie: warn
     # It logs the path of each 404 in a second line.
     org.springframework.web.servlet.PageNotFound: error
   structured:
