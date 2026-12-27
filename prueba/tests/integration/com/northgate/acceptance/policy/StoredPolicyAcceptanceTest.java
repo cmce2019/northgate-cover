@@ -26,6 +26,8 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -93,6 +95,23 @@ class StoredPolicyAcceptanceTest {
                 movement(1, MovementType.ISSUE, "2027-01-12", "630.01"),
                 movement(2, MovementType.ENDORSEMENT, "2027-06-26", "376.96"),
                 movement(3, MovementType.CANCELLATION, "2027-09-14", "-172.60"));
+    }
+
+    /** Only a new change needs a reason (S40_AC1). {@code number} makes the number of the policy another one. */
+    @ParameterizedTest
+    @CsvSource({"NC-900003, ''", "NC-900004, '  '"})
+    void S40_AC1_a_stored_movement_with_an_empty_reason_is_read_as_it_was_saved(String number, String reason) {
+        PremiumMovement endorsement = movements().get(1);
+        var withoutReason = new PremiumMovement(endorsement.id(), endorsement.type(), endorsement.effectiveDate(), endorsement.amount(),
+                reason, endorsement.recordedBy(), endorsement.recordedAt());
+        Policy policy = Policy.restore(header(number), null, versions(false, false, false).subList(0, 2),
+                List.of(movements().getFirst(), withoutReason), 0);
+
+        save(policy);
+
+        assertStored(policy);
+        Policy read = transaction.execute(status -> policies.findById(policy.id()).orElseThrow());
+        assertThat(read.movements()).extracting(PremiumMovement::reason).containsExactly("Reason 1", reason);
     }
 
     private void save(Policy policy) {

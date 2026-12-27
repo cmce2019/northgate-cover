@@ -25,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -345,6 +346,22 @@ class EndorsePolicyAcceptanceTest {
         assertInvalid(id, empty, field + " REQUIRED");
         assertInvalid(id, fields().put(field, ""), field + " REQUIRED");
         assertInvalid(id, fields().put(field, "   "), field + " REQUIRED");
+    }
+
+    /** Without the field ({@code null}) or with an empty one. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void S40_AC1_an_endorsement_without_a_reason_stores_nothing(String reason) {
+        String id = id(policyP("No Reason Shop"));
+        ObjectNode request = fields().put("reason", reason);
+        if (reason == null) {
+            request.remove("reason");
+        }
+
+        assertInvalid(id, request, "reason REQUIRED");
+
+        assertVersion(endorsed(api.endorse(id, 0, FIRST)), 2, "600000.00", "1386.00", "2027-06-24");
     }
 
     @Test

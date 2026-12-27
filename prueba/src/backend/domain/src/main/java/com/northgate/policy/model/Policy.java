@@ -9,6 +9,7 @@ import com.northgate.quoting.contract.ConvertedQuote;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.rating.contract.PremiumRating;
 import com.northgate.rating.contract.RatedPremium;
+import com.northgate.shared.Explanation;
 import com.northgate.shared.Money;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -92,6 +93,7 @@ public final class Policy {
             LocalDate today,
             Supplier<MovementId> movementIds,
             PremiumRating rating) {
+        Explanation.require(reason);
         requireActive(today);
         PolicyVersion newest = versions.getLast();
         requireDateInTerm(effectiveDate, today);
@@ -126,6 +128,7 @@ public final class Policy {
             Instant now,
             LocalDate today,
             Supplier<MovementId> movementIds) {
+        Explanation.require(reason);
         requireActive(today);
         requireDateInTerm(effectiveDate, today);
         // Before the reversals and the date of the cancellation: both change which version is in force.

@@ -12,6 +12,7 @@ import com.northgate.quoting.error.StartDateOutOfRange;
 import com.northgate.quoting.review.ReviewRule;
 import com.northgate.rating.contract.PremiumRating;
 import com.northgate.rating.contract.RatedPremium;
+import com.northgate.shared.Explanation;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -99,6 +100,7 @@ public final class Quote {
      *     {@code REVIEW_NOT_REQUIRED}, {@code QUOTE_EXPIRED} or {@code REVIEWER_IS_CREATOR}, checked in this order
      */
     public void review(ReviewDecision decision, String comment, Agent reviewer, Instant now, LocalDate today) {
+        Explanation.require(comment);
         if (policy != null) {
             throw new QuoteAlreadyIssued();
         }

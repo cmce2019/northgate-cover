@@ -27,6 +27,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -126,5 +128,19 @@ class StoredQuoteAcceptanceTest {
         save(changed);
 
         assertStored(changed, "APPROVED", 1);
+    }
+
+    /** Only a new review needs a comment. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  "})
+    void S40_AC1_a_stored_review_with_an_empty_comment_is_read_as_it_was_saved(String comment) {
+        var review = new Review(ReviewDecision.APPROVED, comment, new Agent("agent-b", "Agent B"), Instant.parse("2026-12-24T10:16:31.654321Z"));
+        Quote quote = quote(newId(), true, false, review, null);
+
+        save(quote);
+
+        assertStored(quote, "APPROVED", 0);
+        Quote read = transaction.execute(status -> quotes.findById(quote.id()).orElseThrow());
+        assertThat(read.review()).contains(review);
     }
 }

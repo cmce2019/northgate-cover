@@ -54,12 +54,14 @@ class NginxErrorsTest {
                 .withCopyToContainer(Transferable.of(FAKE_API), "/etc/nginx/conf.d/default.conf")
                 .withExposedPorts(8080);
         api.start();
-        nginx = new GenericContainer<>(image())
-                .withNetwork(network)
-                .withCopyFileToContainer(
-                        MountableFile.forHostPath(FRONTEND.resolve("nginx/default.conf")),
-                        "/etc/nginx/conf.d/default.conf")
-                .withExposedPorts(8080);
+        nginx = new GenericContainer<>(image()).withNetwork(network).withExposedPorts(8080);
+        // Each file of the configuration in the place that the Dockerfile gives it: one can include another.
+        for (String line : dockerfile()) {
+            if (line.startsWith("COPY nginx/")) {
+                String[] copy = line.split(" ");
+                nginx.withCopyFileToContainer(MountableFile.forHostPath(FRONTEND.resolve(copy[1])), copy[2]);
+            }
+        }
         nginx.start();
     }
 
@@ -71,12 +73,16 @@ class NginxErrorsTest {
     }
 
     private static DockerImageName image() {
+        String from = dockerfile().stream()
+                .filter(line -> line.startsWith("FROM ") && line.contains("nginx"))
+                .findFirst()
+                .orElseThrow();
+        return DockerImageName.parse(from.split(" ")[1]);
+    }
+
+    private static List<String> dockerfile() {
         try {
-            String from = Files.readAllLines(FRONTEND.resolve("Dockerfile")).stream()
-                    .filter(line -> line.startsWith("FROM ") && line.contains("nginx"))
-                    .findFirst()
-                    .orElseThrow();
-            return DockerImageName.parse(from.split(" ")[1]);
+            return Files.readAllLines(FRONTEND.resolve("Dockerfile"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

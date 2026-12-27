@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -250,6 +251,26 @@ class CancelPolicyAcceptanceTest {
         assertInvalid(id, empty, field + " REQUIRED");
         assertInvalid(id, fields().put(field, ""), field + " REQUIRED");
         assertInvalid(id, fields().put(field, "   "), field + " REQUIRED");
+    }
+
+    /** Without the field ({@code null}) or with an empty one. The date is before the endorsement of 24 June, which a cancellation reverses. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void S40_AC1_a_cancellation_without_a_reason_reverses_no_endorsement(String reason) {
+        String id = policyP2("No Reason Shop");
+        ObjectNode request = fields().put("effectiveDate", "2027-03-01").put("reason", reason);
+        if (reason == null) {
+            request.remove("reason");
+        }
+
+        JsonNode problem = assertRejected(
+                id, () -> api.cancel(id, newKey(), etag(1), JSON.writeValueAsString(request)), 400, "VALIDATION_FAILED");
+
+        assertThat(fieldsAndCodes(problem)).containsExactly("reason REQUIRED");
+        JsonNode after = cancelled(api.cancel(id, 1, CLOSED.on("2027-03-01")));
+        assertThat(after.path("versions").valueStream().map(version -> version.path("state").asString())).contains("REVERSED");
+        assertThat(after.path("movements")).hasSize(4);
     }
 
     @Test

@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {join, posix} from 'node:path';
 import {
-  anchors, commandBlocks, git, headings, images, inlineCode, readme, relativeTargets, ROOT, section, statements,
+  anchors, commandBlocks, git, headings, images, inlineCode, prose, readme, relativeTargets, ROOT, section, statements,
 } from './readme';
 
 /** The sections of the template that had `(your answer)`, with the texts that the template itself has there. */
@@ -30,15 +30,6 @@ const TEMPLATE = [
   ...Object.keys(ANSWERS).map((title) => `## ${title}`),
 ];
 const SPECIFICATION = 'prueba/especificacion';
-
-/**
- * Levels 2 and 3 of spec.md. This is about the content of `v1.0`, which is level 1 and never changes: a story that is merged
- * later is still not in it, so this list stays as it is.
- */
-const NOT_IN_LEVEL_1 = [
-  'S09', 'S10', 'S11', 'S12', 'S17', 'S19',
-  'E04', 'E05', 'E06', 'E07', 'E08', 'E09', 'E10', 'E11', 'E13', 'E14', 'E18', 'E19',
-];
 
 let files: Set<string>;
 
@@ -150,14 +141,6 @@ for (const name of ['quote', 'policy']) {
   });
 }
 
-test('S08_AC3 it names every story of levels 2 and 3 as not in v1.0', () => {
-  // Only what follows these words counts: an ID in another part does not say that the story is not in v1.0.
-  const [, ...after] = readme().split(/\bnot (?:in|part of) `?v1\.0\b/i);
-  expect(after.length, 'a part "Not in v1.0"').toBeGreaterThan(0);
-  const part = after.join(' ');
-  expect(NOT_IN_LEVEL_1.filter((story) => !new RegExp(`\\b${story}\\b`).test(part)), 'stories that the README does not name').toEqual([]);
-});
-
 /** Statements that have all these texts. */
 const about = (...patterns: RegExp[]) => statements(readme()).filter((text) => patterns.every((pattern) => pattern.test(text)));
 
@@ -176,7 +159,7 @@ test('E19_AC1 the commands that start it also show the passwords of the two agen
 });
 
 test('S08_AC3 NFR1_AC3 it says how long a copied access token works after a logout, and not that the author is not verified', () => {
-  expect(about(/\baccess token\b/i, /\b(?:5|five) minutes\b/i, /\blog(?:s|ged)?[ -]?out\b/i).length).toBeGreaterThan(0);
+  expect(about(/\baccess token\b/i, /\b(?:6|six) minutes\b/i, /\blog(?:s|ged)?[ -]?out\b/i).length).toBeGreaterThan(0);
   expect(about(/\buntil E04\b/i), 'what is only true until E04').toEqual([]);
 });
 
@@ -187,4 +170,61 @@ test('S08_AC3 it says that one internet address shares the request limit, with t
   const [, rate] = /limit_req_zone \$binary_remote_addr .*rate=(\d+)r\/s;/.exec(nginx) ?? [];
   expect(rate, 'the limit of Nginx for one address').toMatch(/^\d+$/);
   expect(found.join(' '), 'the number of requests per second').toMatch(new RegExp(`\\b${rate}\\b`));
+});
+
+/** The files that may name the class that S40 deleted: the story, the log of what happened, and this test. */
+const MAY_NAME_THE_REFERENCE = [`${SPECIFICATION}/stories/S40.md`, `${SPECIFICATION}/ai-log.md`, 'prueba/tests/e2e/tests/readme/document.spec.ts'];
+
+test('S40_AC3 there is no second calculation of the premium, and no file names it', async () => {
+  expect(files.has('README.md'), 'the list of the files of Git').toBe(true);
+  expect.soft([...files].filter((file) => file.startsWith('reference/')), 'files below reference/').toEqual([]);
+  // The story has the word, so an answer without it would mean that the search does not work.
+  const found = (await git('grep', '--files-with-matches', '-z', '--fixed-strings', 'DomainReference')).split('\0').filter(Boolean);
+  expect(found).toContain(MAY_NAME_THE_REFERENCE[0]);
+  expect(found.filter((file) => !MAY_NAME_THE_REFERENCE.includes(file)), 'files that name it').toEqual([]);
+});
+
+test('S40_AC4 one paragraph says how to see what is done, and where the rest is', () => {
+  expect.soft(headings(readme()).map(({text}) => text).filter((text) => /\bnot in `?v1\.0\b/i.test(text)), 'headings').toEqual([]);
+  expect(about(/\bmain\b/, /\bcommits?\b/i, /\]\(prueba\/especificacion\/spec\.md#priorities\)/).length,
+    'paragraphs with main, commit and the link to the priorities').toBeGreaterThan(0);
+});
+
+test('S40_AC4 no table lists stories', () => {
+  const tables = prose(readme()).split(/\n(?!\s*\|)/).map((text) => text.split('\n').filter((line) => /^\s*\|/.test(line)));
+  expect(tables.filter((rows) => rows.length > 0).length, 'tables of the README').toBeGreaterThan(1);
+  // An ID inside a text is allowed, and so is one row.
+  const isStory = (cell: string) => /^[SE]\d{2}$/.test(cell.replace(/\]\([^)]*\)/, '').replace(/[`*[\]\s]/g, ''));
+  const stories = tables.map((rows) => rows.filter((row) => row.split('|').some(isStory)));
+  expect(stories.filter((rows) => rows.length > 1), 'tables with a story in each row').toEqual([]);
+});
+
+test('S40_AC4 it starts with a path of 10 minutes to the application and three files', () => {
+  const [before] = readme().split(/^## Before you start$/m);
+  const start = before.search(/^## /m);
+  expect(start, 'a section of its own before "Before you start"').toBeGreaterThan(-1);
+  const path = before.slice(start);
+  expect(path).toMatch(/\b10 minutes\b/i);
+  // As text: commands.spec.ts runs every block, and the same one is below.
+  expect(commandBlocks(path), 'blocks of commands').toEqual([]);
+  const commands = inlineCode(path);
+  expect(commands).toContain('./run.sh agents');
+  expect(commands.filter((command) => ['./run.sh', './run.sh demo'].includes(command)), 'the command that starts it').not.toEqual([]);
+  const names = relativeTargets(path).map((target) => target.split('#')[0]).filter(isInRepository).map((target) => posix.basename(target));
+  expect(names).toEqual(expect.arrayContaining(['spec.md', 'Policy.java', 'ai-log.md']));
+});
+
+test('S40_AC4 it does not say that there is no CI, and links to its workflow', () => {
+  expect.soft(statements(readme()).filter((text) => /\bthere is no CI\b/i.test(text))).toEqual([]);
+  expect(relativeTargets(readme()).map((target) => posix.normalize(target))).toContain('.github/workflows/verify.yaml');
+});
+
+test('S40_AC4 the table of the tests names the folders that Git has', () => {
+  const rows = section(readme(), 'How to run the tests').split('\n').filter((line) => /^\|\s*`prueba\//.test(line)).map(inlineCode);
+  expect.soft(rows.map(([folder]) => folder).filter((folder) => folder.startsWith('prueba/src/backend')), 'it has no tests any more').toEqual([]);
+  // In rows of their own, or in the text of one row: `prueba/tests/unit/` or `unit/`.
+  const named = rows.filter(([folder]) => folder.startsWith('prueba/tests/')).flat()
+    .map((code) => /^([\w-]+)\//.exec(code.replace(/^prueba\/tests\//, ''))?.[1]).filter(Boolean);
+  const inGit = [...files].map((file) => /^prueba\/tests\/([^/]+)\//.exec(file)?.[1]).filter(Boolean);
+  expect([...new Set(named)].sort(), 'folders below prueba/tests/').toEqual([...new Set(inGit)].sort());
 });
