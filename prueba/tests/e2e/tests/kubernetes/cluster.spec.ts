@@ -98,7 +98,7 @@ async function answer(path: string, seconds = 10, request: Partial<HttpRequest> 
   return (await Promise.race([answersOf(URL_OF_CLUSTER, [{method: 'GET', path, ...request}]), time]))[0];
 }
 
-/** The API may not check tokens yet. With one, these tests are the same before and after it does. */
+/** Every address of the API needs a token, except the health. */
 async function asAgent(): Promise<Record<string, string>> {
   const {access} = await login(URL_OF_CLUSTER, 'agent-a', (await passwords())['AGENT_A_PASSWORD']);
   return {Authorization: `Bearer ${access}`};
@@ -166,6 +166,7 @@ clusterTest('E06_AC1 create ends when everything works: the page, the API, a new
   expect((JSON.parse(discovery.body) as {issuer: string}).issuer).toBe(`${URL_OF_CLUSTER}/auth/realms/northgate`);
 
   const body = {businessName: 'Cluster Shop', businessType: 'RETAIL_SHOP', insuredValue: '500000.00', startDate: day(1)};
+  expectProblem(await send('POST', '/api/v1/quotes', {}, body), 401, 'UNAUTHENTICATED');
   const created = await send('POST', '/api/v1/quotes', await asAgent(), body);
   expect(created.status, created.body).toBe(201);
   quote = JSON.parse(created.body) as typeof quote;

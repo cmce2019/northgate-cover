@@ -127,11 +127,11 @@ test('E06_AC1 each workload has the program, the variables and the writable fold
   }
 });
 
-// compose.yaml has them only after E04, so the test above cannot ask for them.
-test('E06_AC1 the API has the two addresses with which it will check the tokens', async () => {
+test('E06_AC1 the API has the two addresses with which it checks the tokens, and no agent of its own', async () => {
   const api = await container('api');
   expectFromConfigMap(api, 'OIDC_ISSUER_URI');
   expect(api.env?.find(({name}) => name === 'OIDC_JWK_SET_URI')?.value).toBe(JWK_SET_URI);
+  expect(api.env?.map(({name}) => name).filter((name) => name.startsWith('NORTHGATE_AGENT_')), 'variables that nothing reads').toEqual([]);
 });
 
 // The Service called db would give the API DB_PORT=tcp://..., which it reads as the port of the database.
