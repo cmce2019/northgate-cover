@@ -275,7 +275,9 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 
 **First: E29,** since 2026-12-27. The first run on GitHub is red, and nothing more is published until E29 is on `main`. Only S36, which is already being verified and changes the same file, comes before it. The others go on being built.
 
-**Order of the merges:** E04, E05, S37, S39, S36, **E29**, E06, E08, E09, S40, S31, E21, E28, S09, E22, E23, S41, S44, E27, E14, S42, S43. Who is ready goes first, if its `depends_on` are merged. E04 is always the first. The board would offer E14 earlier: write its tests only after E22, because it changes the same `verify.yaml` as E08, E28 and E22, and would hold them back.
+**Then E08, before E06 is published on GitHub:** it raises the limit of a run from 90 to 120 minutes, and with E06 a slow machine needs about 95. The run of E29 does not wait for it. The repository is public before E28 is published ([E08](stories/E08.md), "How long a run takes").
+
+**Order of the merges:** E04, E05, S37, S39, S36, **E29**, E08, E06, E09, S40, S31, E21, E28, S09, E22, E23, S41, S44, E27, E14, S42, S43. Who is ready goes first, if its `depends_on` are merged. E04 is always the first. The board would offer E14 earlier: write its tests only after E22, because it changes the same `verify.yaml` as E08, E28 and E22, and would hold them back.
 
 - **One complete check at a time on the Mac and one on the second computer.** The Mac takes the ones with a cluster, one after another: E06, E09, E21, E28, E22. The second computer takes the others. It can do so only for a commit that has E05, so E05 comes right after E04.
 - A merge makes every other story that is being verified repeat its complete check. So merge what is approved before the next complete check starts.
