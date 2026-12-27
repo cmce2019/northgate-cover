@@ -89,9 +89,11 @@ you want in place of `<commit>`, both times:
 ```bash
 git fetch origin
 git log --format='%h %ad %s' origin/deployed/prod
-git push origin "$(git commit-tree '<commit>^{tree}' -p origin/deployed/prod -m 'Roll back to <commit>'):refs/heads/deployed/prod"
+commit=$(git commit-tree '<commit>^{tree}' -p origin/deployed/prod -m 'Roll back to <commit>') && git push origin "${commit}:refs/heads/deployed/prod"
 ```
 
+- Paste the last command exactly as it is. A push with nothing before the `:` deletes the branch, and the list of versions with
+  it. With `&&`, nothing is pushed when the first part fails. zsh needs the braces of `${commit}`.
 - If the push is refused, a version arrived meanwhile: run the first two commands again, look at the list, and repeat the last one.
 - The cluster runs the earlier version within some minutes.
 - **Do not revert `release`.** Git takes the commits of a reverted merge as already merged, so the next release would leave them
