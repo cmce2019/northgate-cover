@@ -2,6 +2,7 @@ import { HttpClient, type HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, type Observable } from 'rxjs';
 import type { components } from '../../api/schema';
+import { API } from '../../core/api-address';
 import type { CancellationPreview, EndorsementPreview } from './change/change-texts';
 
 export type Policy = components['schemas']['Policy'];
@@ -36,7 +37,7 @@ export class PoliciesApi {
     page: string | null,
   ): Observable<PolicySearchResult> {
     const params = { ...(q && { q }), ...(status && { status }), ...(page && { page }) };
-    return this.http.get<PolicySearchResult>('/api/v1/policies', { params });
+    return this.http.get<PolicySearchResult>(`${API}/policies`, { params });
   }
 
   get(id: string): Observable<VersionedPolicy> {
@@ -99,7 +100,7 @@ export class PoliciesApi {
 }
 
 function url(id: string): string {
-  return `/api/v1/policies/${encodeURIComponent(id)}`;
+  return `${API}/policies/${encodeURIComponent(id)}`;
 }
 
 function versioned(answer: HttpResponse<Policy>): VersionedPolicy {

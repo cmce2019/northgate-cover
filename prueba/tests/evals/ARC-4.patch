@@ -14,14 +14,16 @@ diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolat
 new file mode 100644
 --- /dev/null
 +++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/controller/EvalController.java
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,20 @@
 +package com.northgate.evalviolation.controller;
 +
 +import com.northgate.evalviolation.repository.EvalRepository;
 +import org.springframework.beans.factory.ObjectProvider;
++import org.springframework.web.bind.annotation.RequestMapping;
 +import org.springframework.web.bind.annotation.RestController;
 +
 +@RestController
++@RequestMapping(path = "/eval", version = "1")
 +class EvalController {
 +    private final ObjectProvider<EvalRepository> repositories;
 +

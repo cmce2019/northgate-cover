@@ -1,13 +1,14 @@
 import { HttpErrorResponse, type HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, from, switchMap, throwError } from 'rxjs';
+import { API } from '../api-address';
 import { Session } from './session';
 
 /** The API of the application, except the health check, which needs no login. */
 function needsToken(url: string): boolean {
   const { origin, pathname } = new URL(url, location.origin);
   return (
-    origin === location.origin && pathname.startsWith('/api/v1/') && pathname !== '/api/v1/health'
+    origin === location.origin && pathname.startsWith(`${API}/`) && pathname !== `${API}/health`
   );
 }
 

@@ -35,6 +35,30 @@ const zones = [
   { target: inBoth('core'), from: inBoth('features'), message: 'core never imports a feature.' },
 ];
 
+// The version of the API is written once. The whole text is searched, so comments and templates are no special case.
+const apiAddress = {
+  meta: {
+    type: /** @type {const} */ ('problem'),
+    messages: { written: 'Use API of core/api-address, also in a comment or a template.' },
+    schema: [],
+  },
+  /** @param {import('eslint').Rule.RuleContext} context */
+  create: (context) => ({
+    Program() {
+      const { sourceCode } = context;
+      for (const { index, 0: found } of sourceCode.text.matchAll(/\/api\/v/g)) {
+        context.report({
+          loc: {
+            start: sourceCode.getLocFromIndex(index),
+            end: sourceCode.getLocFromIndex(index + found.length),
+          },
+          messageId: 'written',
+        });
+      }
+    },
+  }),
+};
+
 module.exports = tseslint.config(
   {
     files: ['**/*.ts'],
@@ -61,6 +85,27 @@ module.exports = tseslint.config(
     // A describe block holds all its tests.
     files: ['**/*.spec.ts'],
     rules: { 'max-lines-per-function': 'off' },
+  },
+  {
+    files: ['**/*.ts', '**/*.html'],
+    // The last one: the inline templates of a test are files of their own below it.
+    ignores: ['src/app/core/api-address.ts', 'src/app/api/**', '**/*.spec.ts', '**/*.spec.ts/**'],
+    plugins: { northgate: { rules: { 'api-address': apiAddress } } },
+    rules: { 'northgate/api-address': 'error' },
+  },
+  {
+    // The pages and parts of a feature are in the folder of their task. A second block with this rule for the same
+    // files would replace this one in silence: add another entry here.
+    files: ['src/app/features/*/*.ts', 'features/*/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Decorator[expression.callee.name="Component"]',
+          message: 'Put the component in a folder of the feature, such as list/ or details/.',
+        },
+      ],
+    },
   },
   {
     files: ['**/*.html'],

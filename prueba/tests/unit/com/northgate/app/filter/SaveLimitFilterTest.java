@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.northgate.app.LimitsProperties;
 import com.northgate.app.error.NoPlaceForSave;
+import com.northgate.app.version.ApiVersions;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import java.io.IOException;
@@ -26,7 +27,9 @@ class SaveLimitFilterTest {
 
     private static final int SAVES = 5;
 
-    private final SaveLimitFilter filter = new SaveLimitFilter(new LimitsProperties(10, 2, 3, 5, 6, SAVES, 1));
+    private static final LimitsProperties LIMITS = new LimitsProperties(10, 2, 3, 5, 6, SAVES, 1);
+
+    private SaveLimitFilter filter = new SaveLimitFilter(LIMITS, new ApiVersions());
     private final ExecutorService threads = Executors.newCachedThreadPool();
     private final CountDownLatch end = new CountDownLatch(1);
 
@@ -76,6 +79,15 @@ class SaveLimitFilterTest {
         } catch (InterruptedException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    @Test
+    void S36_AC5_a_save_of_every_supported_version_needs_a_place_and_of_another_version_none() throws Exception {
+        filter = new SaveLimitFilter(LIMITS, new ApiVersions(List.of("1", "2")));
+        running("POST", SAVES);
+
+        assertThatThrownBy(() -> reaches("POST", "/api/v2/policies")).isInstanceOf(NoPlaceForSave.class);
+        assertThat(reaches("POST", "/api/v3/policies")).isTrue();
     }
 
     @Test
