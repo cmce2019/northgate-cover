@@ -2,6 +2,7 @@ import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {isNode, isScalar, parseDocument, visit, type Document} from 'yaml';
 import {execute, type Result} from '../checkout';
+import {valueOf} from './expressions';
 
 /*
  * What a workflow of GitHub may have. Each function answers with one text for each problem, and with none if the workflow is right.
@@ -45,7 +46,7 @@ export type Step = {
   uses?: string; run?: string; if?: unknown; with?: Record<string, unknown> | null; env?: unknown; shell?: string; 'continue-on-error'?: unknown;
   'working-directory'?: string;
 };
-type Concurrency = string | {group: string; 'cancel-in-progress'?: unknown};
+type Concurrency = string | {group: string; 'cancel-in-progress'?: boolean | string};
 type Defaults = {run?: {shell?: string}};
 export type Job = {
   outputs?: Record<string, string>;
@@ -94,12 +95,22 @@ function triggersOf({on}: Workflow): Record<string, Trigger> {
   return typeof on === 'string' || Array.isArray(on) ? Object.fromEntries(list(on).map((name) => [name, null])) : (on as Record<string, Trigger>);
 }
 
+/** The regular expression for one part of a pattern. */
+function sourceOf(part: string): string {
+  if (part === '**') {
+    return '.*';
+  }
+  if (part === '*') {
+    return '[^/]*';
+  }
+  return part.replace(/[.+?^${}()|[\]\\]/g, String.raw`\$&`);
+}
+
 /** As GitHub does: `*` stops at a slash, `**` does not, and the last pattern that matches decides. */
 function matches(patterns: string[], branch: string): boolean {
   return patterns.reduce((found, pattern) => {
     const not = pattern.startsWith('!');
-    const source = pattern.slice(not ? 1 : 0).split(/(\*\*|\*)/)
-      .map((part) => (part === '**' ? '.*' : part === '*' ? '[^/]*' : part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))).join('');
+    const source = pattern.slice(not ? 1 : 0).split(/(\*\*|\*)/).map(sourceOf).join('');
     return new RegExp(`^${source}$`).test(branch) ? !not : found;
   }, false);
 }
@@ -130,15 +141,7 @@ function runsForTag(trigger: Trigger, tag: string): boolean {
 
 /** The value of an expression for one push. An expression with something that is not here fails the test, and its message names it. */
 export function evaluate(text: string, github: Run, contexts: Record<string, unknown> = {}): string {
-  return text.replace(/\$\{\{(.*?)\}\}/gs, (_, written: string) => {
-    // As in GitHub, a name can have a `-`, and what does not exist is empty.
-    const expression = written.replace(/'[^']*'|\.([A-Za-z_][\w-]*)/g, (all, name) => (name === undefined ? all : `?.['${name}']`));
-    const format = (pattern: string, ...values: unknown[]) => pattern.replace(/\{(\d+)\}/g, (__, index) => String(values[index]));
-    const startsWith = (value: string, start: string) => value.startsWith(start);
-    const names = Object.keys(contexts);
-    return String(new Function('github', 'format', 'startsWith', ...names, `return (${expression});`)(
-      github, format, startsWith, ...names.map((name) => contexts[name])) ?? '');
-  });
+  return text.replace(/\$\{\{(.*?)\}\}/gs, (_, expression: string) => String(valueOf(expression.trim(), {...contexts, github})));
 }
 
 export type Run = Record<string, unknown>;
@@ -372,7 +375,7 @@ export function stepProblems(text: string, others = OTHER_JOBS, environment = EN
         verifications++;
         return;
       }
-      const commands = (step.run ?? '').replace(/\\\n/g, ' ').split(/\n|&&/).map((line) => line.trim().replace(/\s+/g, ' '));
+      const commands = (step.run ?? '').replaceAll(/\\\n/g, ' ').split(/\n|&&/).map((line) => line.trim().replaceAll(/\s+/g, ' '));
       for (const command of commands.filter((line) => line !== '' && !line.startsWith('#'))) {
         if (!INSTALLS.some((allowed) => allowed.test(command))) {
           problems.push(`${where} runs "${command}"`);
