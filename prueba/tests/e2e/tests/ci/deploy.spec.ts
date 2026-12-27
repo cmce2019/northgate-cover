@@ -13,7 +13,8 @@ import {readWorkflow, VERIFY} from './workflows';
  * has a repository of its own. What only GitHub can show: its rights, and that a push with the token of a run starts no other one.
  */
 const YAML_OF_IMAGES = `deploy/${IMAGES_FILE}`;
-test.describe.configure({timeout: 60_000});
+// 20 s on this Mac for some of them, and a slow machine with other work needs more.
+test.describe.configure({timeout: 2 * 60_000});
 
 /** What the files of a commit of `main` are. The third one changes only the code, so its folder `deploy/` is the one of the second. */
 function files(version: 1 | 2 | 3): Tree {
@@ -40,6 +41,8 @@ function outputsOf(commit: string, build = 'first build', registry = REGISTRY): 
 
 /** The last call, which moves the branch or makes it. Every other one only prepares it. */
 const isLast = ({method, path}: Call) => method === 'PATCH' || `${method} ${path}` === 'POST git/refs';
+/** Beside "Roll back". A version whose commit is no longer in `release` would stop the next job again. */
+const WAY_OUT = 'version of deployed/prod whose commit is still in release';
 const writesOf = ({calls}: Deployed) => calls.filter(({method}) => method !== 'GET').map(({method, path}) => `${method} ${path}`);
 
 /** Every failure says one of two things about the branch. The answer of a last call can get lost, so after one nothing is sure. */
@@ -268,6 +271,7 @@ test('E28_AC1 when somebody else writes while the job works it starts again on t
 
 test('E28_AC1 when GitHub refuses three times to move or to make the branch the job fails and nothing changes', async () => {
   const [one, two] = world.releases;
+  test.setTimeout(3 * 60_000);
   const refusals = [
     {status: 403, message: 'Resource not accessible by integration'}, {status: 422, message: 'Repository rule violations found'},
   ];
@@ -359,6 +363,7 @@ test('E28_AC1 when release was moved to a commit that does not come after the ve
   expect(said).toContain(two.slice(0, 7));
   expect(said).toContain(moved.slice(0, 7));
   expect(said).toMatch(/roll back/i);
+  expect(said).toContain(WAY_OUT);
   expect(writesOf(result)).toEqual([]);
   expect(world.tip).toBe(runs);
 
@@ -388,7 +393,6 @@ function filesByHand(one: string, two: string): [name: string, text: string | un
 }
 
 test('E28_AC1 a file of images without a readable commit stops the job before it writes, with the tags and the way out, until somebody rolls back', async () => {
-  test.setTimeout(2 * 60_000);
   const [one, two] = world.releases;
   const first = await world.release(one);
   for (const [name, text, tags] of filesByHand(one, two)) {
@@ -401,6 +405,7 @@ test('E28_AC1 a file of images without a readable commit stops the job before it
       expect.soft(writesOf(result), name).toEqual([]);
       expect.soft(world.tip, name).toBe(changed);
       expect.soft(said, name).toMatch(/roll back/i);
+      expect.soft(said, name).toContain(WAY_OUT);
       expect.soft(said, name).toContain('deploy/README.md');
       const words = said.split(/[^\w-]+/);
       expect.soft(tags.filter((tag) => !words.includes(tag)), `${name}: tags that are not in the message\n${said}`).toEqual([]);
@@ -420,6 +425,8 @@ test('E28_AC1 without the file of images, or with a commit that GitHub does not 
     const result = await world.deploy(two);
     expect(result.code, `${name}\n${result.output}`).not.toBe(0);
     expect(result.output, name).toContain('Not Found');
+    expect(result.output, name).toMatch(/roll back/i);
+    expect(result.output, name).toContain(WAY_OUT);
     expect(writesOf(result), name).toEqual([]);
     expect(world.tip, name).toBe(tip);
     world.rollBack(first);
