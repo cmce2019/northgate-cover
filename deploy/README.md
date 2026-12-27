@@ -41,6 +41,9 @@ deleting. If `create` fails again in the same way and the reason cannot be corre
 |---|---|
 | Error, Ctrl-C, closed terminal or kill, in any step of `create` or `delete` | Run the same command again |
 | `create` stopped before the cluster was complete | `create` again. It says that it deletes this cluster, which has no data, and creates it again |
+| "Docker may still be removing the old cluster" | Wait. Docker goes on with a removal after Ctrl-C or a kill, and the command waits for it, at most 60 s |
+| "Docker still shows the old container ... after 60 s" | Run the same command again. If it stays: `docker rm --force --volumes <name>-control-plane` |
+| "Docker does not describe the container" | Run the same command again. Do not remove that container by hand: it can have data |
 | Another `create` or `delete` of this checkout is still running | Wait until it has ended. After a kill of only the script, its `helm` can go on for 5 minutes |
 | Docker does not answer | Start it, or correct `DOCKER_HOST` |
 | Another program uses the port | `lsof -nP -iTCP:<port> -sTCP:LISTEN` names it. Stop it, or set another `HARNESS_SLOT` if there is no cluster yet |
@@ -52,7 +55,7 @@ deleting. If `create` fails again in the same way and the reason cannot be corre
 | Docker or the machine started again | It works by itself. If not, `create` |
 | `.local/` is gone | `create` and `delete` work. If a `create` was also killed before its cluster was complete: `delete`, then `create` |
 | Another checkout created the cluster | Run `delete` there. If that checkout was moved or deleted: `kind delete cluster --name <name>` |
-| `DOCKER_HOST` names another Docker than before | Use the Docker that created the cluster |
+| `DOCKER_HOST` names another Docker than before | The first cluster keeps its data, but the command does not see it there: use the Docker that created the cluster |
 
 While a cluster works, nothing watches its port: a program that takes it later answers at the address until `create` runs again.
 
@@ -73,6 +76,8 @@ error, a limit or an address of the login changes both.
 
 - **The login in a browser may fail in the cluster, and always fails in Safari. Use `./run.sh` to work with the pages.**
   Requests with a token work.
+- **A new login just after an update can get `401` from the API once,** and works some seconds later: Keycloak makes new keys
+  at each start.
 - **Errors with HTML,** from the default server of the gateway, which answers before it knows the `Host`. Compose gives `400`
   `MALFORMED_REQUEST`, except in the last row. No browser sends these, except an address that is too long.
 
