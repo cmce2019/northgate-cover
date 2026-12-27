@@ -11,17 +11,17 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class ReviewQuoteRequestTest {
 
+    private static final String NOT_BLANK = "{jakarta.validation.constraints.NotBlank.message}";
+    private static final String SIZE = "{jakarta.validation.constraints.Size.message}";
+    private static final String PATTERN = "{jakarta.validation.constraints.Pattern.message}";
+    private static final String KNOWN_DECISION = "Is not a decision.";
+
     private static final Validator VALIDATOR =
             Validation.buildDefaultValidatorFactory().getValidator();
 
     private static List<String> broken(String decision, String comment) {
         return VALIDATOR.validate(new ReviewQuoteRequest(decision, comment)).stream()
-                .map(violation -> violation.getPropertyPath() + " "
-                        + violation
-                                .getConstraintDescriptor()
-                                .getAnnotation()
-                                .annotationType()
-                                .getSimpleName())
+                .map(violation -> violation.getPropertyPath() + " " + violation.getMessageTemplate())
                 .sorted()
                 .toList();
     }
@@ -30,19 +30,19 @@ class ReviewQuoteRequestTest {
     @NullAndEmptySource
     @ValueSource(strings = {"   "})
     void R07_AC5_both_fields_are_required(String value) {
-        assertThat(broken(value, value)).contains("comment NotBlank", "decision NotBlank");
+        assertThat(broken(value, value)).contains("comment " + NOT_BLANK, "decision " + NOT_BLANK);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"MAYBE", "approved"})
     void R07_AC5_a_decision_is_one_of_two_words(String decision) {
-        assertThat(broken(decision, "Good")).containsExactly("decision KnownDecision");
+        assertThat(broken(decision, "Good")).containsExactly("decision " + KNOWN_DECISION);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"a\u0000b", "a\u0007b", "a\u001fb", "a\u007fb", "a\n\u001bb"})
     void R07_AC5_a_comment_has_no_control_characters(String comment) {
-        assertThat(broken("APPROVED", comment)).containsExactly("comment Pattern");
+        assertThat(broken("APPROVED", comment)).containsExactly("comment " + PATTERN);
     }
 
     @ParameterizedTest
@@ -52,7 +52,7 @@ class ReviewQuoteRequestTest {
 
         assertThat(request.comment()).hasSize(length);
         assertThat(broken(request.decision(), request.comment()))
-                .isEqualTo(length > 500 ? List.of("comment Size") : List.of());
+                .isEqualTo(length > 500 ? List.of("comment " + SIZE) : List.of());
     }
 
     @ParameterizedTest
