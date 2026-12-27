@@ -1,0 +1,74 @@
+# Values of the chart of Argo CD (argo-cd 10.20.14), which environment.sh installs by its digest. The chart writes
+# repository:tag, so the tag has the digest.
+global:
+  image:
+    tag: v3.6.7@sha256:a7a33ec4006a976e962585ba7333777e5c065ba92e7860b4d5f8a91f6e826910
+  networkPolicy:
+    # Nothing comes in, except what each part needs. What goes out: namespace.yaml.
+    defaultDenyIngress: true
+configs:
+  cm:
+    # GitHub cannot call this machine, so Argo CD asks it.
+    timeout.reconciliation: 60s
+    timeout.reconciliation.jitter: 0s
+  params:
+    # By default the pause before the next correction of the same version grows to 5 minutes.
+    controller.self.heal.backoff.cap.seconds: 30
+# One Git repository and one person: no login of others, no messages and no generated applications.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  replicas: 0
+controller:
+  # Also a liveness probe, which the chart leaves off. It asks only the program itself, and waits for long: the program does not
+  # listen before it has read the cluster, which a slow machine needs some minutes for.
+  livenessProbe:
+    enabled: true
+    timeoutSeconds: 15
+    failureThreshold: 10
+  resources:
+    requests:
+      cpu: 40m
+      memory: 192Mi
+    limits:
+      memory: 768Mi
+repoServer:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      memory: 384Mi
+server:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+redis:
+  image:
+    # Without it the chart takes Redis from the registry that refused GitHub (E30). Docker Hub has the same digest.
+    repository: docker.io/library/redis
+    tag: 8.6.4-alpine@sha256:2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763
+  # Both off in the chart. Their times are the ones of the chart.
+  readinessProbe:
+    enabled: true
+  livenessProbe:
+    enabled: true
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+# The job that makes the password of Redis, before the rest.
+redisSecretInit:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi

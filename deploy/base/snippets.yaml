@@ -4,6 +4,7 @@ kind: SnippetsPolicy
 metadata:
   name: northgate
   labels: {northgate.dev/step: application}
+  annotations: {argocd.argoproj.io/sync-wave: "3"}
 spec:
   targetRefs:
     - {group: gateway.networking.k8s.io, kind: Gateway, name: northgate}
@@ -103,6 +104,7 @@ kind: SnippetsFilter
 metadata:
   name: api
   labels: {northgate.dev/step: application}
+  annotations: {argocd.argoproj.io/sync-wave: "3"}
 spec:
   snippets:
     - context: http.server.location
@@ -127,6 +129,7 @@ kind: SnippetsFilter
 metadata:
   name: keycloak
   labels: {northgate.dev/step: application}
+  annotations: {argocd.argoproj.io/sync-wave: "3"}
 spec:
   snippets:
     - context: http.server.location
@@ -154,6 +157,7 @@ kind: SnippetsFilter
 metadata:
   name: web
   labels: {northgate.dev/step: application}
+  annotations: {argocd.argoproj.io/sync-wave: "3"}
 spec:
   snippets:
     - context: http.server.location

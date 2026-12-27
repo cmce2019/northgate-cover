@@ -3,6 +3,7 @@ kind: Service
 metadata:
   name: api
   labels: {northgate.dev/step: application}
+  annotations: {argocd.argoproj.io/sync-wave: "2"}
 spec:
   selector: {app.kubernetes.io/name: api}
   ports:
@@ -13,8 +14,11 @@ kind: Deployment
 metadata:
   name: api
   labels: {northgate.dev/step: application}
+  annotations: {argocd.argoproj.io/sync-wave: "2"}
 spec:
   replicas: 2
+  # Argo CD shows Degraded after it, not only after 10 minutes. As long as the startup probe allows, and as cluster.sh waits.
+  progressDeadlineSeconds: 300
   strategy:
     rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
   selector:

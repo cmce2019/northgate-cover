@@ -5,7 +5,7 @@ import {POLICY} from '../policies/policies';
 import {withETag} from '../policies/endorsements';
 import {QuoteForm} from '../quotes/quotes';
 import {COMPUTER, doubleText, NEW_QUOTE, openView, settled, SIZES} from './pages';
-import {different, drawn, pixels, type Area} from './pixels';
+import {different, drawn, picture, pixels, type Area} from './pixels';
 
 /** The three forms with a date. */
 const DATE_FIELDS: {name: string; open: (page: Page) => Promise<Locator>}[] = [
@@ -132,9 +132,9 @@ for (const {name, open} of DATE_FIELDS) {
     // A button that is there but cannot be seen would not help the agent.
     const area = await around(field, 0);
     await showOnly(field);
-    const before = await pixels(page, area);
+    const before = await picture(page, area);
     await change(field, HIDDEN_BUTTON);
-    expect(different(before, await pixels(page, area)), 'pixels drawn for the button').toBeGreaterThan(20);
+    expect(await different(page, before, await picture(page, area)), 'pixels drawn for the button').toBeGreaterThan(20);
   });
 }
 

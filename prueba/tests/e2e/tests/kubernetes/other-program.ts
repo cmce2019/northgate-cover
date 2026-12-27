@@ -1,5 +1,5 @@
 import {createServer, type Server} from 'node:http';
-import {createConnection, type AddressInfo} from 'node:net';
+import {createConnection, createServer as createTcpServer, type AddressInfo, type Server as TcpServer, type Socket} from 'node:net';
 
 /** Below the ports that a system gives to connections, so that none of them takes one between the search and its use. */
 const [FIRST_PORT, PORTS] = [30_100, 2_500];
@@ -46,6 +46,74 @@ export class WebServer {
 
   get port(): number {
     return (this.server.address() as AddressInfo).port;
+  }
+
+  async stop(): Promise<void> {
+    this.server.closeAllConnections();
+    await new Promise((done) => this.server.close(done));
+  }
+}
+
+/** A server that accepts every connection and never answers. */
+export class SilentServer {
+  private readonly sockets: Socket[] = [];
+  private readonly server: TcpServer = createTcpServer((socket) => {
+    this.sockets.push(socket.on('error', () => undefined).resume());
+  });
+
+  static async start(): Promise<SilentServer> {
+    const silent = new SilentServer();
+    await new Promise<void>((done, fail) => {
+      silent.server.on('error', fail);
+      silent.server.listen(0, '127.0.0.1', done);
+    });
+    return silent;
+  }
+
+  /** How many connections it got. */
+  get connections(): number { return this.sockets.length; }
+
+  get address(): string {
+    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+  }
+
+  async stop(): Promise<void> {
+    this.sockets.forEach((socket) => socket.destroy());
+    await new Promise((done) => this.server.close(done));
+  }
+}
+
+/**
+ * A server of Git with one branch, which asks for a login. It answers with the branch to any login and to any header X-Extra. As a proxy it
+ * gets the questions for every other server too.
+ */
+export class PrivateGit {
+  /** For each question, whether it came with a login or with the header. */
+  readonly questions: boolean[] = [];
+  private constructor(private readonly server: Server) {}
+
+  static async start(ref: string, sha: string): Promise<PrivateGit> {
+    const packet = (text: string) => (text.length + 4).toString(16).padStart(4, '0') + text;
+    const server = createServer((request, response) => {
+      const hasLogin = [request.headers.authorization, request.headers['x-extra']].some((value) => value !== undefined);
+      git.questions.push(hasLogin);
+      if (hasLogin) {
+        response.writeHead(200, {'Content-Type': 'application/x-git-upload-pack-advertisement'})
+          .end(`${packet('# service=git-upload-pack\n')}0000${packet(`${sha} ${ref}\0agent=git/test\n`)}0000`);
+      } else {
+        response.writeHead(401, {'WWW-Authenticate': 'Basic realm="test"'}).end();
+      }
+    });
+    const git = new PrivateGit(server);
+    await new Promise<void>((done, fail) => {
+      server.on('error', fail);
+      server.listen(0, '127.0.0.1', done);
+    });
+    return git;
+  }
+
+  get address(): string {
+    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
   }
 
   async stop(): Promise<void> {

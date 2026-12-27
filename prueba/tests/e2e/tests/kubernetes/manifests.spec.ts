@@ -3,8 +3,9 @@ import {expectProblem, type Answer} from '../errors/problem';
 import {configurationOfCompose, configurationOfGateway, withNginx} from './nginx';
 import {allows, namespaceLabels, pod, type Place} from './policies';
 import {
-  code, composeServices, containersOf, errorsIn, errorsOfCompose, expression, EXTENSIONS, filesOfDeploy, GATEWAY_TAGS, JWK_SET_URI, loginAddresses,
-  LOGIN_CLOSED, LOGIN_CLOSED_WITH_EXTENSION, LOGIN_OPEN, missingSettings, NAMESPACE, ofKind, OWN_IMAGES, read, render, workload, workloads, type Container, type KubeObject,
+  code, composeServices, containersOf, errorsIn, errorsOfCompose, expression, EXTENSIONS, filesOfDeploy, fixedPart, GATEWAY_TAGS, JWK_SET_URI, loginAddresses,
+  LOGIN_CLOSED, LOGIN_CLOSED_WITH_EXTENSION, LOGIN_OPEN, missingSettings, NAMESPACE, ofKind, OWN_IMAGES, read, render, workload, workloads,
+  type Container, type KubeObject,
 } from './manifests';
 
 // deploy/ without a cluster. They need only Docker, so they run in every ./verify.sh.
@@ -75,24 +76,7 @@ test('E06_AC2 a change of the API stops no pod before another one is ready, and 
 });
 
 test('E06_AC2 the overlay changes only configuration, replicas, resources and images', async () => {
-  // A name that Kustomize makes from the content of a ConfigMap changes with its configuration.
-  const withoutSuffix = (text: string, names: string[]): string =>
-    names.reduce((result, name) => result.replaceAll(`"${name}"`, `"${name.replace(/-[a-z0-9]{10}$/, '')}"`), text);
-  const fixed = (all: KubeObject[]): Record<string, unknown> => {
-    const maps = ofKind(all, 'ConfigMap').map(({metadata}) => metadata.name);
-    const rest = all.filter(({kind}) => kind !== 'ConfigMap')
-      .map((object) => JSON.parse(withoutSuffix(JSON.stringify(object), maps)) as KubeObject);
-    for (const {spec, pod: {containers, initContainers = []}} of workloads(rest)) {
-      delete spec.replicas;
-      for (const one of [...containers, ...initContainers] as Partial<Container>[]) {
-        delete one.resources;
-        delete one.image;
-        delete one.env;
-      }
-    }
-    return Object.fromEntries(rest.map((object) => [`${object.kind} ${object.metadata.name}`, object]));
-  };
-  expect(fixed(await objects())).toEqual(fixed(await objects('base')));
+  expect(fixedPart(await objects())).toEqual(fixedPart(await objects('base')));
 });
 
 test('E06_AC1 each workload has the program, the variables and the writable folders of compose.yaml', async () => {
@@ -196,9 +180,11 @@ test('E06_AC1 the versions are the ones that were tried, and the images of the g
 });
 
 test('E06_AC1 the script works with any Docker, and names no socket and no context', () => {
-  expect(filesOfDeploy()).toContain('deploy/cluster.sh');
-  const code = read('deploy/cluster.sh').split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
-  expect(code).not.toMatch(/docker\.sock|colima|desktop-linux|docker\s+context\s+use|docker\s+(--context|-c)\b|DOCKER_CONTEXT=/i);
+  for (const file of ['deploy/cluster.sh', 'deploy/common.sh', 'deploy/environment.sh']) {
+    expect(filesOfDeploy()).toContain(file);
+    const code = read(file).split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
+    expect(code, file).not.toMatch(/docker\.sock|colima|desktop-linux|docker\s+context\s+use|docker\s+(--context|-c)\b|DOCKER_CONTEXT=/i);
+  }
 });
 
 test('E06_AC1 E06_AC8 the node has its port only at 127.0.0.1, and the mark of its checkout', () => {
