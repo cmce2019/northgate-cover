@@ -46,14 +46,19 @@ async function verify(args: string[], cluster?: string): Promise<{result: Result
   })};
 }
 
-/** Every base image, by its complete name. `downloads.spec.ts` has the same names written by hand, and says that none is missing (E31). */
-function baseImages(): string[] {
+/**
+ * Every base image, by its complete name. `downloads.spec.ts` has the same names written by hand, and says that none is missing (E31).
+ *
+ * @param more a file with more of them. Only `verify.sh cluster` needs the one of the node
+ */
+function baseImages(...more: string[]): string[] {
   const source = join(checkout.path, 'prueba/src');
-  const files = ['compose.yaml', 'infra/Dockerfile', ...readdirSync(source).map((name) => join('prueba/src', name, 'Dockerfile'))];
+  const files = [...more, 'compose.yaml', 'infra/Dockerfile', ...readdirSync(source).map((name) => join('prueba/src', name, 'Dockerfile'))];
   const texts = files.map((name) => join(checkout.path, name)).filter((file) => existsSync(file)).map((file) => readFileSync(file, 'utf8'));
   return [...new Set(texts.flatMap((text) => text.match(/(?<=^(?:FROM|\s*image:)\s.*?)[^\s=]+@sha256:[0-9a-f]{64}/gm) ?? []))];
 }
 
+const NODE = 'deploy/overlays/local/kind.yaml';
 const testsOf = (called: Call[]) => called.filter(({tool, args}) => tool === 'npx' && args.slice(0, 2).join(' ') === 'playwright test');
 
 test('E28_AC3 verify.sh cluster only installs and calls Playwright once, for the tests with the tag, and starts no copy of the application', async () => {
@@ -63,8 +68,9 @@ test('E28_AC3 verify.sh cluster only installs and calls Playwright once, for the
     expect(result.code, result.output).toBe(0);
     const tests = testsOf(called);
     expect(tests).toEqual([{tool: 'npx', args: expect.any(Array), cluster: '1', url: ''}]);
-    const images = baseImages();
+    const images = baseImages(NODE);
     expect(images).toContainEqual(expect.stringMatching(/^postgres:/));
+    expect(images).toContainEqual(expect.stringMatching(/^kindest\/node:/));
     const names = called.map(({tool, args}) => [tool, ...args].join(' '));
     // All of them are here. First of all it asks for each one, in any order, and for nothing else of Docker.
     expect(names.slice(0, images.length).sort()).toEqual(images.map((image) => `docker image inspect ${image}`).sort());
@@ -91,7 +97,7 @@ test('E28_AC3 E31_AC3 verify.sh cluster ends before its installation when a base
   const {result, called} = await verify(['cluster']);
   expect(result.code, result.output).toBe(1);
   const [asked, ...tries] = called.map(({tool, args}) => ({tool, call: args[0], image: args.at(-1)}));
-  expect(baseImages()).toContain(asked.image);
+  expect(baseImages(NODE)).toContain(asked.image);
   expect(tries, 'three tries for the first one, and nothing after them').toEqual(Array(3).fill({tool: 'docker', call: 'pull', image: asked.image}));
   expect(result.output).toContain(asked.image);
   // With the images everything runs.
@@ -114,6 +120,8 @@ test('E28_AC3 verify.sh without an argument runs all tests once with its copy, a
     expect(result.code, result.output).toBe(0);
     expect(testsOf(called)).toEqual([{tool: 'npx', args: ['playwright', 'test'], cluster: cluster ?? '', url: expect.stringMatching(/^http:\/\/localhost:\d+$/)}]);
     expect(called.filter(({tool}) => tool === 'mvnw')).toHaveLength(2);
+    // The node of a cluster is not for this run.
+    expect(called.filter(({tool, args}) => tool === 'docker' && args[1] === 'inspect').map(({args}) => args.at(-1)).sort()).toEqual(baseImages().sort());
     // Before, the start, and after.
     expect(called.filter(({tool}) => tool === 'run.sh')).toHaveLength(3);
   }
