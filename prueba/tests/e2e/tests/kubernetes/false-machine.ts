@@ -68,6 +68,8 @@ export type ArgoStatus = {
 };
 /** What Argo CD says from so many milliseconds after the start. */
 export type Steps = {after: number; status: ArgoStatus}[];
+/** It needs `refreshSeconds` to look at Git, or 1. With `answerSeconds` each question for the application needs that time, so minutes pass soon. */
+export type Argocd = {afterCreate?: Steps; afterRefresh?: Steps; afterOperation?: Steps; refreshSeconds?: number; answerSeconds?: number};
 export type Cluster = {
   objects: Record<string, string>; releases: Release[]; namespaces?: string[];
   application?: {name: string; since: number; status?: ArgoStatus; steps?: Steps};
@@ -219,7 +221,7 @@ export class FalseMachine {
   /** What the server of Git has, by the complete name. */
   set remote(remote: {refs: Record<string, string>; isGone?: boolean; isPrivate?: boolean}) { this.write('remote.json', remote); }
   /** What Argo CD does with a new application, when somebody asks it to look at Git again, and with an operation that somebody starts. */
-  set argocd(steps: {afterCreate?: Steps; afterRefresh?: Steps; afterOperation?: Steps}) { this.write('argocd.json', steps); }
+  set argocd(argocd: Argocd) { this.write('argocd.json', argocd); }
 
   set origin(address: string | undefined) {
     const git = (...args: string[]) => execFileSync('git', ['-C', this.checkout.path, 'remote', ...args], {encoding: 'utf8'});

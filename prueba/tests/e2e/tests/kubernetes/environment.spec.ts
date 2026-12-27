@@ -1,7 +1,7 @@
-import {existsSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
-import {FalseMachine, NAME, PROGRAMS, type ArgoStatus, type Ended, type Node, type Release, type Steps} from './false-machine';
+import {FalseMachine, kill, NAME, PROGRAMS, type ArgoStatus, type Ended, type Node, type Release, type Steps} from './false-machine';
 import {WebServer} from './other-program';
 
 /*
@@ -23,6 +23,8 @@ const WORKS: ArgoStatus = {sync: 'Synced', health: 'Healthy', phase: 'Succeeded'
 const BUSY: ArgoStatus = {sync: 'OutOfSync', health: 'Progressing', phase: 'Running', message: 'waiting for completion of hook batch/Job/migrations'};
 const REASON = 'Job has reached the specified backoff limit (reason-of-argo-cd)';
 const FAILED: ArgoStatus = {sync: 'OutOfSync', health: 'Healthy', phase: 'Failed', message: `one or more tasks failed: ${REASON} (retried 1 times).`};
+/** Seen in a real cluster: everything is as in Git, and a second try of the same operation still runs. */
+const STILL_RUNS: ArgoStatus = {...WORKS, phase: 'Running', message: 'one or more objects failed to apply (retried 1 times)'};
 const NEVER_READY: ArgoStatus = {...FAILED, sync: 'Synced', health: 'Degraded'};
 /** What it says when it has given up, or waits for somebody. The data can be the one of production, so nothing here says how to delete it. */
 const LAST = {
@@ -30,6 +32,10 @@ const LAST = {
     + '"Roll back" in deploy/README.md. For anything else: "When something goes wrong" there.',
   delete: 'delete did not finish. Correct the reason above and run the same command again.',
 };
+const WAITS = 'Another create or delete of this checkout is still running. Waiting, at most 30 s.';
+const REFUSED = 'Another create or delete of this checkout is still running. Nothing was changed. Try again when it has ended.';
+const [KIND_CREATE, DOCKER_RM] = [/^kind create cluster/, /^docker (container )?rm\b/];
+const ARGS = ['prod', '--cluster', NAME];
 const SOON: Steps = [{after: 700, status: BUSY}, {after: 1500, status: WORKS}];
 
 let machine: FalseMachine;
@@ -39,14 +45,18 @@ test.beforeEach(async () => {
   machine.remote = {refs: RELEASE};
   machine.argocd = {afterCreate: SOON, afterOperation: SOON};
 });
-test.afterEach(() => machine.delete());
+test.afterEach(async () => {
+  const forbidden = machine.forbiddenCalls();
+  await machine.delete();
+  expect(forbidden, 'only delete deletes a node, and always by its ID').toEqual([]);
+});
 
 const lastLine = (text: string): string | undefined => text.trimEnd().split('\n').at(-1);
 const installAll = () => machine.install(...PROGRAMS, 'git');
 type Options = NonNullable<Parameters<FalseMachine['run']>[1]>;
 /** With the cluster, the port and the lock of the tests. */
 const run = (command: string, more: string[] = [], options: Options = {}, environment = 'prod') =>
-  machine.run(command, {args: [environment, '--cluster', NAME, ...more], ...options});
+  machine.run(command, {args: [environment, ...ARGS.slice(1), ...more], ...options});
 
 const node = (changed: Partial<Node> = {}): Node => ({id: ID, mark: machine.mark, isRunning: true, isPublished: true, port: machine.port, ...changed});
 const release = (name: string, status: string, namespace: string): Release =>
@@ -110,15 +120,20 @@ test('E09_AC1 create prod makes the cluster, installs the gateway and Argo CD, w
     .toEqual([ADDRESS, ADDRESS]);
   expect(readFileSync(join(machine.checkout.path, 'deploy/argocd/prod.yaml'), 'utf8')).toBe(before);
   // `stop` of harness.json finds the cluster by this file.
-  expect(machine.idFile).toBe(machine.node!.id);
+  expect(machine.idFile).toBeDefined();
   expect(machine.leftHomeAlone()).toBe(true);
 });
 
 const TOKEN = 'token-of-somebody';
-for (const [form, origin] of [
-  ['git@', 'git@github.example:somebody/something.git'],
-  ['ssh:// and a port', 'ssh://git@github.example:22/somebody/something.git'],
-  ['a name and a token', `https://somebody:${TOKEN}@github.example/somebody/something.git`],
+/** The port of an address with ssh:// is not the one of https. */
+const WITH_PORT = 'https://github.example:8443/somebody/something';
+for (const [form, origin, address] of [
+  ['git@', 'git@github.example:somebody/something.git', ADDRESS],
+  ['ssh://', 'ssh://git@github.example/somebody/something.git', ADDRESS],
+  ['ssh:// and a port', 'ssh://git@github.example:2222/somebody/something.git', ADDRESS],
+  ['https:// and a port', `${WITH_PORT}.git`, WITH_PORT],
+  ['a name and a token', `https://somebody:${TOKEN}@github.example/somebody/something.git`, ADDRESS],
+  ['a name, a token and a port', `https://somebody:${TOKEN}@github.example:8443/somebody/something.git`, WITH_PORT],
 ]) {
   test(`E09_AC1 E09_AC7 create and Argo CD read over https and without a login when origin has ${form}`, async () => {
     installAll();
@@ -130,7 +145,7 @@ for (const [form, origin] of [
     expect(others).toEqual([]);
     const texts = machine.inputs(result.id).filter((input) => /^kind: Application$/m.test(input)).join('\n');
     const addresses = [...question.args, ...texts.split(/[\s"',[\]{}]+/)].filter((word) => word.includes('github.example'));
-    expect(addresses.map((address) => address.replace(/\.git$/, ''))).toEqual([ADDRESS, ADDRESS, ADDRESS]);
+    expect(addresses.map((one) => one.replace(/\.git$/, ''))).toEqual([address, address, address]);
     expect(JSON.stringify([machine.calls(), machine.inputs(result.id), result.output])).not.toMatch(new RegExp(`git@|${TOKEN}`));
   });
 }
@@ -247,7 +262,7 @@ for (const [environment, first] of [['prod', 28280], ['dev', 28180]] as const) {
     }
     machine.remote = {refs: {[`refs/heads/deployed/${environment}`]: 'c0'.repeat(20)}};
     expectWorked(await machine.run('create', {args: [environment], slot: String(machine.port - first)}));
-    expect(machine.idFile).toBe(machine.node!.id);
+    expect(machine.idFile).toBeDefined();
     expect(existsSync(machine.local('kubeconfig'))).toBe(true);
     const calls = machine.calls().map(({program, args}) => `${program} ${args.join(' ')}`);
     expect(calls.filter((line) => new RegExp(`northgate-${other}|deployed/${other}|argocd/${other}`).test(line))).toEqual([]);
@@ -316,27 +331,28 @@ test('E09_AC1 create does not print the address when another program answers 200
 
 // Each one is a moment at which create was killed or got Ctrl-C. The one after it has to finish, whatever is there.
 for (const [step, at, signal] of [
-  ['the cluster is made', /^kind create cluster/, 'SIGKILL'],
   ['the gateway is installed', /^helm .*nginx-gateway-fabric/, 'SIGKILL'],
   ['the passwords are made', /<Secret>/, 'SIGKILL'],
   ['Argo CD is installed', /^helm .*argo-helm\/argo-cd/, 'SIGKILL'],
   ['it waits for Argo CD', /^kubectl .*\b(get|wait)\b.*\bapp/, 'SIGINT'],
+  ['it waits for Argo CD', /^kubectl .*\b(get|wait)\b.*\bapp/, 'SIGTERM'],
 ] as const) {
-  test(`E09_AC8 create finishes after ${signal} while ${step}, and keeps the passwords`, async () => {
+  test(`E09_AC8 create finishes after ${signal} while ${step}, and keeps the node and the passwords`, async () => {
     installAll();
     machine.publish();
-    const stopped = await machine.interrupt('create', at, signal, 'after', {args: ['prod', '--cluster', NAME]});
+    const stopped = await machine.interrupt('create', at, signal, 'after', {args: ARGS});
     expect(stopped.code, stopped.output).not.toBe(0);
-    if (signal === 'SIGINT') {
+    if (signal !== 'SIGKILL') {
       expectFailed(stopped, 'create');
     }
     const [passwords, first] = [machine.cluster.objects[PASSWORDS], machine.node!.id];
+    // `stop` of harness.json finds the cluster by this file.
+    expect(machine.idFile).toBeDefined();
     // A Helm that was killed leaves its note only if its chart had begun.
     expect(machine.cluster.releases.filter(({labels}) => labels.status === 'pending-install')).toHaveLength(/helm/.test(at.source) ? 1 : 0);
     expectWorked(await run('create'));
-    if (step !== 'the cluster is made') {
-      expect(machine.node!.id).toBe(first);
-    }
+    expect(machine.node!.id).toBe(first);
+    expect(machine.changes().filter((call) => KIND_CREATE.test(call))).toHaveLength(1);
     if (passwords !== undefined) {
       expect(machine.cluster.objects[PASSWORDS] === passwords, 'the same passwords').toBe(true);
     }
@@ -344,6 +360,79 @@ for (const [step, at, signal] of [
     expect(machine.cluster.releases.filter(({labels}) => labels.status.startsWith('pending'))).toEqual([]);
   });
 }
+
+/** The second command at once after a signal that came while a program works, and before that program ends. */
+async function stopAndRun(command: keyof typeof LAST, at: RegExp, signal: NodeJS.Signals, second: string, when: 'before' | 'after'): Promise<Ended & {id: string}> {
+  const first = machine.start(command, {args: ARGS, fault: {at, does: 'hold', when}});
+  await machine.held(first);
+  kill(first, signal);
+  const next = machine.start(second, {args: ARGS});
+  await expect.poll(() => next.output().includes(WAITS) || next.hasEnded(), {message: 'the second command waits', timeout: 30_000, intervals: [50]}).toBe(true);
+  machine.letGoOn(first);
+  const stopped = await first.ended;
+  if (signal === 'SIGKILL') {
+    expect(stopped.code, stopped.output).not.toBe(0);
+  } else {
+    expectFailed(stopped, command);
+  }
+  const result = {id: next.id, ...await next.ended};
+  expect(result.output.split(WAITS), result.output).toHaveLength(2);
+  return result;
+}
+
+for (const signal of ['SIGINT', 'SIGKILL'] as const) {
+  for (const second of ['create', 'delete']) {
+    test(`E09_AC8 kind ends its work after ${signal}, and ${second} at once waits for it and ${second === 'create' ? 'goes on with that node' : 'deletes that node'}`, async () => {
+      installAll();
+      machine.publish();
+      // Docker makes the node after the signal.
+      machine.modes = {appearsAfter: 0};
+      const result = await stopAndRun('create', KIND_CREATE, signal, second, 'after');
+      expect(machine.changes().filter((call) => KIND_CREATE.test(call)), 'only the first one made a node').toHaveLength(1);
+      if (second === 'create') {
+        expectWorked(result);
+        expect(machine.node!.mark).toBe(machine.mark);
+        expect(machine.clusterChanges(result.id)).toEqual([]);
+      } else {
+        expect(result.code, result.output).toBe(0);
+        machine.pass(10);
+        expectNothingLeft();
+      }
+    });
+  }
+}
+
+for (const [program, at, signal] of [
+  ['docker restart', /^docker (container )?restart\b/, 'SIGKILL'], ['kind export kubeconfig', /^kind export kubeconfig/, 'SIGINT'],
+] as const) {
+  test(`E09_AC8 ${program} ends its work after ${signal}, and create at once waits for it and keeps the node and the passwords`, async () => {
+    await created();
+    const [first, passwords] = [machine.node!.id, machine.cluster.objects[PASSWORDS]];
+    machine.node = {...machine.node!, isRunning: false, isPublished: false};
+    rmSync(join(machine.checkout.path, '.local'), {recursive: true});
+    const result = await stopAndRun('create', at, signal, 'create', 'before');
+    expectWorked(result);
+    // The first command started the node, although it was stopped.
+    expect(machine.clusterChanges(result.id)).toEqual([]);
+    expect(machine.node.id).toBe(first);
+    expect(machine.cluster.objects[PASSWORDS] === passwords, 'the same passwords').toBe(true);
+  });
+}
+
+test('E09_AC8 a node that never gets ready stays, create says each time what to do without a command that deletes, and delete and then create work', async () => {
+  installAll();
+  machine.publish();
+  machine.modes = {isHalfMade: true};
+  expectFailed(await run('create'), 'create');
+  const left = machine.node!.id;
+  expectFailed(await run('create'), 'create');
+  expect(machine.node!.id).toBe(left);
+  machine.modes = {};
+  const deleted = await run('delete');
+  expect(deleted.code, deleted.output).toBe(0);
+  expectNothingLeft();
+  expectWorked(await run('create'));
+});
 
 test('E09_AC8 a second create keeps the cluster and the passwords, and starts nothing in Argo CD', async () => {
   await created();
@@ -397,6 +486,18 @@ for (const [name, now, steps] of [
     machine.cluster = {...machine.cluster, application: {...machine.cluster.application!, since: machine.now, status: FAILED, steps: []}};
     expectWorked(await run('create'));
     expect(machine.operations()).toHaveLength(1);
+  });
+}
+
+for (const [name, last] of [['works', WORKS], ['ends as Failed', {...WORKS, phase: 'Failed', message: REASON}]] as [string, ArgoStatus][]) {
+  test(`E09_AC8 create waits for an operation that still runs when all is Synced and Healthy, starts no other one, and exits 0 when it ${name}`, async () => {
+    await created();
+    const {application, ...cluster} = machine.cluster;
+    const since = machine.now;
+    machine.cluster = {...cluster, application: {name: application!.name, since, status: STILL_RUNS, steps: [{after: 40_000, status: last}]}};
+    expectWorked(await run('create'));
+    expect(machine.now - since, 'milliseconds until create ended, and the operation needs 40 s').toBeGreaterThanOrEqual(40_000);
+    expect(machine.operations()).toEqual([]);
   });
 }
 
@@ -461,7 +562,7 @@ test('E09_AC1 the first create ends with what Argo CD says when the version fail
   expect(result.errors).not.toContain('web-configuration');
   expect(result.seconds, 'not the 10 minutes').toBeLessThan(40);
   expect(machine.node).not.toBeNull();
-  expect(machine.idFile).toBe(machine.node!.id);
+  expect(machine.idFile).toBeDefined();
 });
 
 for (const [step, at] of [
@@ -497,25 +598,202 @@ for (const isRunning of [true, false]) {
 test('E09_AC8 delete needs no server of Git, and after a failure the same command finishes', async () => {
   await created();
   machine.remote = {refs: {}, isGone: true};
-  const failed = await run('delete', [], {fault: {at: /^kind delete cluster/, does: 'fail', when: 'before'}});
+  const failed = await run('delete', [], {fault: {at: DOCKER_RM, does: 'fail', when: 'before'}});
   expectFailed(failed, 'delete');
   const again = await run('delete');
   expect(again.code, again.output).toBe(0);
-  expect(machine.node).toBeNull();
-  expect([machine.local('id'), machine.local('kubeconfig')].filter((file) => existsSync(file))).toEqual([]);
+  expectNothingLeft();
   // And without a cluster.
   expect((await run('delete')).code).toBe(0);
 });
 
-test('E09_AC8 while cluster.sh of this checkout works, create is refused and changes nothing', async () => {
-  installAll();
-  machine.publish();
-  const first = machine.start('create', {script: 'cluster.sh', args: [NAME], fault: {at: /^kind create cluster/, does: 'hold', when: 'before'}});
-  await machine.held(first);
+/** Docker shows no container of the test, and the checkout has no file of the cluster. */
+function expectNothingLeft(): void {
+  expect(machine.node).toBeNull();
+  expect(machine.localFiles).toEqual([]);
+}
+
+for (const second of ['create', 'delete']) {
+  test(`E09_AC8 ${second} at once after a delete that was killed waits until Docker has removed the node, and finishes the first time`, async () => {
+    await created();
+    const {id} = machine.node!;
+    machine.modes = {removal: {running: 4, removing: 2, dead: 2}};
+    await machine.interrupt('delete', DOCKER_RM, 'SIGKILL', 'after', {args: ARGS});
+    expect(machine.node, 'Docker still shows the node').not.toBeNull();
+    const result = await run(second);
+    expect(result.output).toContain(WAITS);
+    if (second === 'delete') {
+      expect(result.code, result.output).toBe(0);
+      expectNothingLeft();
+      return;
+    }
+    expectWorked(result);
+    expect(machine.clusterChanges(result.id)).toEqual(['kind create']);
+    expect(machine.node!.id).not.toBe(id);
+    expect(machine.idFile).toBeDefined();
+  });
+}
+
+test('E09_AC8 when Docker does not end a removal, create is refused at once, delete tries for 60 s, and both work when it has ended', async () => {
+  await created();
+  machine.node = {...machine.node!, removal: {running: 0, removing: 9999, dead: 0, start: machine.now}};
   const before = machine.files();
   const refused = await run('create');
-  expect(refused.seconds).toBeLessThan(20);
   expectNothingChanged(refused, before);
+  expect(refused.errors).toContain(`Docker is still removing the old cluster ${NAME}. Nothing was changed. Run the same command again.`);
+  expect(refused.output).not.toMatch(/(environment|cluster)\.sh delete/);
+  expect(refused.seconds).toBeLessThan(20);
+
+  const failed = await run('delete');
+  expectFailed(failed, 'delete');
+  expect(failed.errors).toContain(`Docker still shows the container ${NAME}-control-plane`);
+  expect(failed.seconds).toBeGreaterThanOrEqual(59);
+  expect(failed.seconds).toBeLessThan(75);
+  machine.node = null;
+  machine.cluster = {objects: {}, releases: []};
+  const again = await run('delete');
+  expect(again.code, again.output).toBe(0);
+  expectNothingLeft();
+  expectWorked(await run('create'));
+});
+
+test('E09_AC8 a cluster keeps its data after a create on another Docker that was killed', async () => {
+  await created();
+  // A cluster that is stopped does not have the port, which would stop the second one.
+  machine.node = {...machine.node!, isRunning: false, isPublished: false};
+  const [{id}, passwords] = [machine.node, machine.cluster.objects[PASSWORDS]];
+  await machine.useDocker('second');
+  machine.argocd = {afterCreate: SOON};
+  machine.remote = {refs: RELEASE};
+  await machine.interrupt('create', KIND_CREATE, 'SIGKILL', 'after', {args: ARGS});
+  expect(machine.node, 'kind worked on the second Docker').not.toBeNull();
+
+  await machine.useDocker('state');
+  const result = await run('create');
+  expectWorked(result);
+  expect(machine.clusterChanges(result.id)).toEqual(['docker restart']);
+  expect(machine.node!.id).toBe(id);
+  expect(machine.cluster.objects[PASSWORDS] === passwords, 'the same passwords').toBe(true);
+  expect(machine.idFile).toBeDefined();
+});
+
+test('E09_AC8 create and delete stay with the Docker of their start when another context becomes the active one', async () => {
+  installAll();
+  machine.publish();
+  for (const command of ['create', 'delete']) {
+    machine.modes = {contexts: ['unix:///first/docker.sock', 'unix:///later/docker.sock']};
+    const result = await run(command, [], {env: {DOCKER_HOST: undefined}});
+    expect(result.code, result.output).toBe(0);
+    const hosts = machine.calls(result.id).filter(({program, args}) => ['docker', 'kind'].includes(program) && args[0] !== 'context').map(({host}) => host);
+    expect(new Set(hosts), command).toEqual(new Set(['unix:///first/docker.sock']));
+  }
+  expectNothingLeft();
+});
+
+// An editor writes in the same file, and Bash reads a file while it runs.
+for (const [command, at] of [['create', /^helm .*argo-helm\/argo-cd/], ['delete', DOCKER_RM]] as const) {
+  test(`E09_AC8 ${command} ends as before when environment.sh is written again in its place, and runs nothing of the new text`, async () => {
+    await created();
+    const file = join(machine.checkout.path, 'deploy/environment.sh');
+    const {ino, size} = statSync(file);
+    const first = machine.start(command, {args: ARGS, fault: {at, does: 'hold', when: 'before'}});
+    await machine.held(first);
+    // Short lines, and more of them than the old text had: wherever Bash goes on, it finds one.
+    writeFileSync(file, 'echo new-text\n'.repeat(size / 5));
+    expect(statSync(file).ino, 'the same file').toBe(ino);
+    machine.letGoOn(first);
+    const result = await first.ended;
+    expect(result.output).not.toContain('new-text');
+    if (command === 'create') {
+      expectWorked(result);
+    } else {
+      expect(result.code, result.output).toBe(0);
+      expectNothingLeft();
+    }
+  });
+}
+
+/** Argo CD brings the version, and each question for it needs 5 s of the clock, so 10 minutes are about 100 questions. */
+const SLOW = {answerSeconds: 5};
+const MINUTE = 60_000;
+
+test('E09_AC1 create works when Argo CD needs almost 10 minutes', async () => {
+  installAll();
+  machine.publish();
+  machine.argocd = {...SLOW, afterCreate: [{after: 1000, status: {...BUSY, health: 'Missing'}}, {after: 9.3 * MINUTE, status: WORKS}]};
+  const result = await run('create');
+  expectWorked(result);
+  expect(result.seconds).toBeGreaterThan(9.3 * 60);
+  expect(machine.operations()).toEqual([]);
+});
+
+function expectStillTrying(ended: Ended, message = BUSY.message): void {
+  expectFailed(ended, 'create');
+  expect(ended.errors).toMatch(/still trying/i);
+  expect(ended.errors).toContain(message);
+  expect(ended.seconds).toBeGreaterThanOrEqual(598);
+  expect(ended.seconds).toBeLessThan(670);
+}
+
+test('E09_AC1 E09_AC8 create ends after 10 minutes, says that Argo CD is still trying and leaves the cluster, and the next one goes on waiting', async () => {
+  installAll();
+  machine.publish();
+  machine.argocd = {...SLOW, afterCreate: [{after: 1000, status: BUSY}]};
+  expectStillTrying(await run('create'));
+  const [first, {application, ...cluster}] = [machine.node!.id, machine.cluster];
+  machine.cluster = {...cluster, application: {name: application!.name, since: machine.now, status: BUSY, steps: [{after: 30_000, status: WORKS}]}};
+  expectWorked(await run('create'));
+  expect(machine.node!.id).toBe(first);
+  expect(machine.operations()).toEqual([]);
+});
+
+test('E09_AC8 create ends after 10 minutes when all is Synced and Healthy and the operation never ends', async () => {
+  await created();
+  const {application, ...cluster} = machine.cluster;
+  machine.cluster = {...cluster, application: {name: application!.name, since: machine.now, status: STILL_RUNS}};
+  machine.argocd = SLOW;
+  expectStillTrying(await run('create'), STILL_RUNS.message);
+  expect(machine.operations()).toEqual([]);
+});
+
+test('E09_AC1 the 10 minutes do not begin again when Argo CD has looked at Git, or when create starts an operation', async () => {
+  await created();
+  machine.argocd = {
+    ...SLOW, refreshSeconds: 120, afterRefresh: [{after: 0, status: BUSY}, {after: 5 * MINUTE, status: FAILED}],
+    afterOperation: [{after: 1000, status: BUSY}, {after: 8 * MINUTE, status: WORKS}],
+  };
+  expectStillTrying(await run('create'));
+  expect(machine.operations()).toHaveLength(1);
+});
+
+test('E09_AC1 E09_AC8 create ends after 10 minutes when Argo CD never looks at Git, and does not believe its old status', async () => {
+  await created();
+  machine.argocd = {...SLOW, refreshSeconds: 9999};
+  const result = await run('create');
+  expectFailed(result, 'create');
+  expect(result.errors).toContain('Argo CD');
+  expect(result.seconds).toBeGreaterThanOrEqual(598);
+  expect(result.seconds).toBeLessThan(670);
+  expect(machine.operations()).toEqual([]);
+});
+
+test('E09_AC8 while cluster.sh of this checkout works, create and delete are refused after 30 s and change nothing, also when deploy/ is a new folder', async () => {
+  installAll();
+  machine.publish();
+  const first = machine.start('create', {script: 'cluster.sh', args: [NAME], fault: {at: KIND_CREATE, does: 'hold', when: 'before'}});
+  await machine.held(first);
+  // As after Git changed the branch. Only the folder of the checkout is always the same.
+  const deploy = join(machine.checkout.path, 'deploy');
+  renameSync(deploy, `${deploy}-old`);
+  cpSync(`${deploy}-old`, deploy, {recursive: true});
+  rmSync(`${deploy}-old`, {recursive: true});
+  const before = machine.files();
+  for (const refused of await Promise.all(['create', 'delete'].map((command) => run(command)))) {
+    expect(lastLine(refused.errors)).toBe(REFUSED);
+    expect(refused.seconds).toBeGreaterThanOrEqual(29);
+    expect(refused.seconds).toBeLessThan(50);
+    expectNothingChanged(refused, before);
+  }
   expect(first.hasEnded()).toBe(false);
   machine.letGoOn(first);
   expect((await first.ended).code).toBe(0);

@@ -358,11 +358,12 @@ async function application(verb, name, namespace, output) {
   }
   // What it says until it has looked is the status from before.
   const refresh = () => {
-    const steps = load('argocd.json').afterRefresh;
-    change({refreshedAt: now(folder), ...(steps ? {status: statusNow(load1()), operation: undefined, since: now(folder), steps} : {})});
+    const {afterRefresh: steps, refreshSeconds} = load('argocd.json');
+    change({refreshedAt: now(folder), refreshSeconds, ...(steps ? {status: statusNow(load1()), operation: undefined, since: now(folder), steps} : {})});
   };
   const change = (fields) => save('cluster.json', {...load('cluster.json'), application: {...load1(), ...fields}});
   if (verb === 'get') {
+    skip(load('argocd.json').answerSeconds ?? 0);
     const one = shownApplication(found());
     const shownOne = name ? one : {apiVersion: 'v1', kind: 'List', items: [one]};
     if (output === 'json') say(JSON.stringify(shownOne));
@@ -393,6 +394,7 @@ async function application(verb, name, namespace, output) {
     };
     while (!isThere()) {
       if (now(folder) > limit) end(1, `error: timed out waiting for the condition on applications/${name}`);
+      skip(1);
       await new Promise((done) => setTimeout(done, 100));
     }
   }

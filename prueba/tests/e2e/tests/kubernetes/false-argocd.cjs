@@ -7,8 +7,6 @@ const clock = require('./false-state.cjs');
 
 /** The one of the scripts, which goes on when they sleep: see false-clock.sh. */
 const now = () => clock.now(process.env.FAKE_STATE);
-/** How long Argo CD needs to look at Git again. It takes the annotation away when its status is the new one. */
-const REFRESH = 1000;
 /** As in deploy/argocd/prod.yaml, but with one value that is not there: it shows that a script copies it. */
 const syncPolicy = {
   automated: {prune: true, selfHeal: true}, syncOptions: ['PruneLast=true', 'ServerSideApply=true'],
@@ -21,11 +19,14 @@ function statusNow({status, since, steps = []}) {
   return steps.filter(({after}) => now() - since >= after).at(-1)?.status ?? status;
 }
 
-/** The object as Kubernetes gives it, with the fields that say how it goes. */
+/**
+ * The object as Kubernetes gives it, with the fields that say how it goes. Argo CD needs `refreshSeconds` to look at Git again, and takes the
+ * annotation away when its status is the new one.
+ */
 function shownApplication(application) {
-  const {name, operation, refreshedAt = 0} = application;
+  const {name, operation, refreshedAt = 0, refreshSeconds = 1} = application;
   const status = statusNow(application);
-  const isRefreshing = now() - refreshedAt < REFRESH;
+  const isRefreshing = now() - refreshedAt < refreshSeconds * 1000;
   // An operation is in the object until its last try has ended. Before the first step, Argo CD has not seen it.
   const isThere = status?.phase === 'Running' || (operation !== undefined && status === application.status);
   const time = new Date(Math.max(application.since, refreshedAt)).toISOString();
