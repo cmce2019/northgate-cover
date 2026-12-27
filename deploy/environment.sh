@@ -16,10 +16,11 @@ command=$1
 environment=$2
 shift 2
 case $command in create | delete | agents) ;; *) usage ;; esac
-# An environment has a port here and a file in argocd/.
+# An environment has a port here and a file in argocd/. The two words are for the message when its branch is not there yet:
+# what is missing, and the branch whose green run writes it.
 case $environment in
-  prod) port_base=28280 ;;
-  dev) port_base=28180 ;;
+  prod) port_base=28280 missing=release source_branch=release ;;
+  dev) port_base=28180 missing=version source_branch=main ;;
   *) usage ;;
 esac
 name=northgate-$environment
@@ -92,7 +93,8 @@ require_release() {
     ls-remote --exit-code "$repository" "refs/heads/$branch" 2>&1) || code=$?
   case $code in
     0) ;;
-    2) fail "There is no release yet: $repository has no branch $branch. Nothing was changed." ;;
+    2) fail "There is no $missing yet: $repository has no branch $branch. The job deploy of a green run of $source_branch writes it. \
+Nothing was changed." ;;
     *) fail "$answer
 Git at $repository did not answer, or it needs a login. Argo CD has no login, proxy or certificate of this machine, so this \
 question does not use your configuration of Git. Nothing was changed." ;;
