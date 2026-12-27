@@ -3,7 +3,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: ./verify.sh [architecture|backend|frontend]" >&2
+  echo "Usage: ./verify.sh [architecture|backend|frontend|cluster]" >&2
   exit 2
 }
 
@@ -11,7 +11,7 @@ usage() {
 # "all" is not an argument: it only stands for no argument.
 part=all
 if [ $# -eq 1 ]; then
-  case $1 in architecture | backend | frontend) part=$1 ;; *) usage ;; esac
+  case $1 in architecture | backend | frontend | cluster) part=$1 ;; *) usage ;; esac
 fi
 
 root=$(cd "$(dirname "$0")" && pwd -P)
@@ -83,6 +83,17 @@ frontend() (
   # Before the tests: it finds a possibly null value, also in a file that nothing uses.
   npm run build
   npm test
+)
+
+# Only the tests with a cluster, as the job verify-cluster of CI runs them (E28). The complete run shows them as skipped, unless
+# NORTHGATE_CLUSTER=1. They start their own cluster, so there is no copy of the application and no BASE_URL.
+cluster() (
+  # They build the same images as the copy.
+  base_images
+  cd "$root/prueba/tests/e2e"
+  install
+  npx playwright install chromium
+  NORTHGATE_CLUSTER=1 npx playwright test --no-deps --project=one-file-at-a-time --grep @cluster
 )
 
 # A copy of the application of its own, without data before and gone afterwards.
