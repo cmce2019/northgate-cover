@@ -25,6 +25,8 @@ const REMOVING = 'Removing the copy of the application. If Docker does not answe
 /** For a state on a machine with much to do. */
 const WAIT = {timeout: 20_000};
 const BROWSER_TESTS = 'the false browser tests ran';
+const DOWNLOADING = 'the false download runs';
+const WAITING = 'the false wait runs';
 
 let checkout: Checkout;
 /** What the false tools write down and read. */
@@ -45,7 +47,9 @@ if [ -f "${state}/fails" ] && [[ "${name} $*" == *"$(cat "${state}/fails")"* ]];
   echo "${BROWSER_TESTS}"
   while [ -f "${state}/browser-tests-wait" ]; do /bin/sleep 0.05; done
 fi`));
-  checkout.replaceTool('sleep', `echo "sleep $*" >>"${state}/calls"`);
+  // A wait that Ctrl-C ends dies by the signal, as the real one.
+  checkout.replaceTool('sleep', `echo "sleep $*" >>"${state}/calls"
+if [ -f "${state}/sleep-waits" ]; then echo "${WAITING}"; exec /bin/sleep 20; fi`);
   checkout.replaceTool('docker', `echo "docker $*" >>"${state}/calls"
 if [ "$1" = context ]; then echo unix:///nowhere; exit; fi
 if [ -f "${state}/stopped" ]; then cat "${state}/stopped" >&2; exit 1; fi
@@ -57,6 +61,12 @@ case "$1" in
     # An image with the same tag is always here, of an earlier version. Only the digest says which one it is.
     if [[ "$name" == *@* ]] && ! grep -qxF -- "$name" "${state}/here"; then echo "Error: No such image: $name" >&2; exit 1; fi ;;
   pull)
+    if [ -f "${state}/pull-waits" ]; then
+      # The real one answers Ctrl-C with 1 and does not die by the signal, so Bash goes on after it (tried with Docker 29).
+      trap 'rm -f "${state}/pull-waits"; exit 1' INT
+      echo "${DOWNLOADING}"
+      while [ -f "${state}/pull-waits" ]; do /bin/sleep 0.05; done
+    fi
     if [ -f "${state}/refusals" ]; then
       while read -r image times; do
         if [ "$image" = "$name" ] && [ "$(grep -c "^docker .*pull .*$name\\$" "${state}/calls")" -le "$times" ]; then
@@ -155,6 +165,27 @@ for (const [times, waits] of [[1, [5]], [2, [5, 15]]] as const) {
     expect(pulled()).toEqual(IMAGES.flatMap((image) => Array<string>(times + 1).fill(image)));
     expect(sleeps()).toEqual(IMAGES.flatMap(() => waits));
     expect(atFirstCheck()).toEqual(IMAGES);
+  });
+}
+
+for (const [name, file, moment, waits] of [
+  ['a download', 'pull-waits', DOWNLOADING, []],
+  ['the wait after a refused download', 'sleep-waits', WAITING, [5]],
+] as const) {
+  test(`E31_AC2 one Ctrl-C during ${name} ends the run with 130, without another try and without a check`, async () => {
+    refuse(IMAGES, waits.length);
+    writeFileSync(join(state, file), '');
+    const run = start();
+    await expect.poll(run.text, WAIT).toContain(moment);
+    run.send('SIGINT');
+    const {code, output} = await run.ended;
+    expect(code, output).toBe(130);
+    expect(pulled()).toHaveLength(1);
+    expect(sleeps()).toEqual(waits);
+    expect(checksIn(calls())).toEqual([]);
+    expect(output).not.toMatch(/no check has run|in 3 tries/i);
+    expect(output).not.toContain('Removing the copy');
+    expect(removals()).toBe(0);
   });
 }
 
@@ -349,7 +380,7 @@ function expectLineBeforeTheRemoval({output}: Result): void {
 
 /** Another run: no call, no image, and nothing that is refused. */
 function forget(): void {
-  for (const file of ['at-first-check', 'refusals', 'fails', 'browser-tests-wait']) {
+  for (const file of ['at-first-check', 'refusals', 'fails', 'browser-tests-wait', 'pull-waits', 'sleep-waits']) {
     rmSync(join(state, file), {force: true});
   }
   writeFileSync(join(state, 'calls'), '');
