@@ -15,7 +15,7 @@ const [, IMAGE] = /^FROM (\S*nginx\S*)$/m.exec(DOCKERFILE) ?? [];
 /** The other files of the configuration, in the places that the Dockerfile gives them: `default.conf` can include them. */
 const OTHER_FILES = [...DOCKERFILE.matchAll(/^COPY (nginx\/\S+) (\S+)$/gm)].filter(([, file]) => file !== 'nginx/default.conf');
 /** Nothing listens there, so the requests that would leave Nginx get its 503. */
-const NOBODY = 'http://127.0.0.1:9';
+export const NOBODY = 'http://127.0.0.1:9';
 
 type Snippet = {context: string; value: string};
 type Rule = {matches: {path: {type: string; value: string}}[]; filters?: {extensionRef?: {name: string}}[]};
@@ -39,8 +39,8 @@ export function configurationOfGateway(objects: KubeObject[]): string {
   return `${valuesIn(policies, 'http')}\nserver {\nlisten 8080;\n${valuesIn(policies, 'http.server')}\n${locations.join('\n')}\n}\n`;
 }
 
-/** Runs one Nginx with this configuration. The requests start inside its container, so it needs no port of this machine. */
-export async function withNginx(configuration: string, body: (ask: (...paths: string[]) => Promise<Answer[]>) => Promise<void>): Promise<void> {
+/** Runs one Nginx with this configuration. The requests start inside its container, which `id` names, so it needs no port of this machine. */
+export async function withNginx(configuration: string, body: (ask: (...paths: string[]) => Promise<Answer[]>, id: string) => Promise<void>): Promise<void> {
   expect(IMAGE, 'the image of Nginx in the Dockerfile of the page').toMatch(/@sha256:/);
   const folder = mkdtempSync(join(tmpdir(), 'northgate-nginx-'));
   // On Linux a container with a network can break a page that another test loads (E05).
@@ -58,7 +58,7 @@ export async function withNginx(configuration: string, body: (ask: (...paths: st
     await expect.poll(async () => (await docker('inspect', '--format', '{{.State.Running}}', id)) === 'true'
       ? docker('exec', id, 'curl', '-s', '-o', '/dev/null', 'http://127.0.0.1:8080/api').then(() => 'answers', () => 'starts')
       : execute('docker', ['logs', id]).then(({output}) => `ended: ${output}`), {message: 'Nginx', timeout: 30_000}).toBe('answers');
-    await body((...paths) => askInside(id, paths));
+    await body((...paths) => askInside(id, paths), id);
   } finally {
     await docker('rm', '--force', '--volumes', id);
     rmSync(folder, {recursive: true, force: true});

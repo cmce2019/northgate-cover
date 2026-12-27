@@ -284,6 +284,11 @@ function kubectl() {
   if (verb === 'kustomize') return say('image: northgate-api:local');
   if (verb === 'version' && has('--client')) return say('Client Version: v1.37.0');
   needCluster();
+  if (load('modes.json').isClusterSilent) {
+    // The real one asks five times for the kinds of the API before its question, and without a limit it waits for ever.
+    skip(5 * Number(/^(\d+)s$/.exec(option('--request-timeout') ?? '')?.[1] ?? 3600));
+    end(1, 'Unable to connect to the server: net/http: request canceled (Client.Timeout exceeded while awaiting headers)');
+  }
   const cluster = load('cluster.json');
   const namespace = option('--namespace', '-n') ?? 'default';
   const [output, selector] = [option('--output', '-o') ?? '', option('--selector', '-l')];
@@ -310,6 +315,8 @@ function kubectl() {
     say('ok');
   } else if (verb === 'get' && isType('secret') && (selector || !name)) {
     cluster.releases.filter(isRelease).forEach((release) => say(output === 'name' ? `secret/${release.name}` : release.name));
+  } else if (verb === 'get' && isType('secret') && !['', 'name'].includes(output)) {
+    showSecret(cluster.secrets?.[name], name, namespace, output);
   } else if (verb === 'get' && isType('secret', 'configmap')) {
     if (cluster.objects[key]) say(output === 'name' ? key : '');
     else if (!has('--ignore-not-found')) end(1, `Error from server (NotFound): ${type}s "${name}" not found`);
@@ -325,6 +332,7 @@ function kubectl() {
   } else if (verb === 'get') {
     say(/status}$/.test(output) ? 'True' : '');
   } else if (verb === 'logs') {
+    if (load('modes.json').isLogEmpty) return;
     process.stdout.write(readFileSync(join(folder, 'gateway-log.txt'), 'utf8'));
   } else if (verb === 'delete' && isType('secret')) {
     save('cluster.json', {...cluster, releases: cluster.releases.filter((release) => !isRelease(release))});
@@ -332,11 +340,29 @@ function kubectl() {
     const made = isSecret ? `secret/${/name["']?:\s*["']?([\w-]+)/.exec(input)[1]}` : isType('secret') ? `secret/${names.at(-1)}` : isType('configmap') ? `configmap/${names.at(-1)}` : undefined;
     if (made && verb === 'create' && cluster.objects[made]) end(1, `Error from server (AlreadyExists): ${made} already exists`);
     if (made) save('cluster.json', {...cluster, objects: {...cluster.objects, [made]: createHash('sha256').update(input + args).digest('hex')}});
+    if (made && isSecret) save('cluster.json', {...load('cluster.json'), secrets: {...cluster.secrets, [made.split('/')[1]]: passwordsIn(input)}});
     const text = [input, ...options('--filename', '-f').filter((file) => /\.ya?ml$/.test(file)).map((file) => readFileSync(file, 'utf8'))].join('\n---\n');
     const namespaces = [...objectsIn(text, 'Namespace'), ...(isType('namespace', 'ns') && verb === 'create' ? [names.at(-1)] : [])];
     if (namespaces.length > 0) addNamespaces(...namespaces);
     objectsIn(text, 'Application').forEach(createApplication);
   }
+}
+
+/** The passwords that the script made, which open nothing. They are only here, so that `agents` can read them back. */
+const passwordsIn = (text) => Object.fromEntries([...text.matchAll(/^\s+["']?(\w+_PASSWORD)["']?:\s*["']?([^"'\s,]*)/gm)].map(([, key, value]) => [key, value]));
+
+/** A Secret in the forms in which kubectl shows its values, which are in Base64 as in a real one. */
+function showSecret(values, name, namespace, output) {
+  if (!values || namespace !== 'northgate') {
+    if (has('--ignore-not-found')) return;
+    end(1, `Error from server (NotFound): secrets "${name}" not found`);
+  }
+  const data = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Buffer.from(value).toString('base64')]));
+  const secret = {apiVersion: 'v1', kind: 'Secret', metadata: {name, namespace}, type: 'Opaque', data};
+  if (output === 'json') say(JSON.stringify(secret));
+  else if (output.startsWith('jsonpath=')) process.stdout.write(jsonpath(output.slice('jsonpath='.length), secret));
+  else if (output.startsWith('go-template=')) process.stdout.write(goTemplate(output.slice('go-template='.length), secret));
+  else end(64, `The false kubectl does not know the output ${output}`);
 }
 
 /** The names of the objects of this kind in a text with several of them. Rendered objects and our own files have the name after the kind. */
