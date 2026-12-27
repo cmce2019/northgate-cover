@@ -1,6 +1,6 @@
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
-import {isMap, isScalar, parseDocument, visit, type Document} from 'yaml';
+import {isNode, isScalar, parseDocument, visit, type Document} from 'yaml';
 import {execute, type Result} from '../checkout';
 
 /*
@@ -15,23 +15,35 @@ const ACTIONLINT = 'rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47e
 
 /** What a job may have in addition to reading the code, by file and by job. A story that needs more adds it here. */
 type Exceptions = Record<string, Record<string, {permissions?: Record<string, string>; secrets?: string[]}>>;
-export const EXCEPTIONS: Exceptions = {};
+export const EXCEPTIONS: Exceptions = {[VERIFY]: {publish: {permissions: {packages: 'write'}, secrets: ['github.token']}}};
 /** Jobs of `verify.yaml` that are not the verification, for example one that publishes after it. */
-export const OTHER_JOBS: string[] = [];
+export const OTHER_JOBS: string[] = ['publish'];
 /** Names that `env` may set for the job that runs `./verify.sh`. Any other one can leave out tests, for example `MAVEN_ARGS`. */
-export const ENVIRONMENT: string[] = [];
+export const ENVIRONMENT: string[] = ['NORTHGATE_IMAGES'];
+/** When CI publishes. With `github.ref`, because a tag can also be called `release`. The same text in every place that needs it (E08). */
+export const PUBLISHES = "github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release')"
+  + ' && !github.event.repository.private';
+/** The jobs that run `./verify.sh`, each one once. Only `verify` runs always: a skipped check does not block a merge. */
+export const VERIFICATIONS: Record<string, {machine: string; condition?: string}> = {
+  verify: {machine: 'ubuntu-24.04'},
+  'verify-arm64': {machine: 'ubuntu-24.04-arm', condition: PUBLISHES},
+};
+export const UPLOAD = 'actions/upload-artifact';
 
-type Step = {
+export type Step = {
+  id?: string; name?: string;
   uses?: string; run?: string; if?: unknown; with?: Record<string, unknown> | null; env?: unknown; shell?: string; 'continue-on-error'?: unknown;
+  'working-directory'?: string;
 };
 type Concurrency = string | {group: string; 'cancel-in-progress'?: unknown};
 type Defaults = {run?: {shell?: string}};
-type Job = {
+export type Job = {
+  outputs?: Record<string, string>;
   name?: string; if?: unknown; uses?: string; 'runs-on'?: unknown; container?: unknown; strategy?: unknown; steps?: Step[]; permissions?: unknown;
   'continue-on-error'?: unknown; concurrency?: Concurrency; defaults?: Defaults; env?: unknown; needs?: unknown; 'timeout-minutes'?: unknown;
 };
 type Trigger = Record<string, string[] | string | undefined> | null;
-type Workflow = {
+export type Workflow = {
   name?: string; on: unknown; permissions?: unknown; jobs: Record<string, Job>; concurrency?: Concurrency; defaults?: Defaults; env?: unknown;
 };
 
@@ -48,6 +60,13 @@ export function parsed(text: string): Document {
   if (document.errors.length > 0) {
     throw document.errors[0];
   }
+  // GitHub reads anchors, and two jobs can share their steps with one. Each place gets a copy, so a test can break only one of them.
+  visit(document, {
+    Alias(_, alias) {
+      const node = alias.resolve(document);
+      return isNode(node) ? (node.clone() as typeof node) : undefined;
+    },
+  });
   return document;
 }
 
@@ -100,28 +119,34 @@ function runsForTag(trigger: Trigger, tag: string): boolean {
 }
 
 /** The value of an expression for one push. An expression with something that is not here fails the test, and its message names it. */
-function evaluate(text: string, github: Record<string, unknown>): string {
-  return text.replace(/\$\{\{(.*?)\}\}/gs, (_, expression: string) => {
+export function evaluate(text: string, github: Run, contexts: Record<string, unknown> = {}): string {
+  return text.replace(/\$\{\{(.*?)\}\}/gs, (_, written: string) => {
+    // As in GitHub, a name can have a `-`, and what does not exist is empty.
+    const expression = written.replace(/'[^']*'|\.([A-Za-z_][\w-]*)/g, (all, name) => (name === undefined ? all : `?.['${name}']`));
     const format = (pattern: string, ...values: unknown[]) => pattern.replace(/\{(\d+)\}/g, (__, index) => String(values[index]));
     const startsWith = (value: string, start: string) => value.startsWith(start);
-    return String(new Function('github', 'format', 'startsWith', `return (${expression});`)(github, format, startsWith) ?? '');
+    const names = Object.keys(contexts);
+    return String(new Function('github', 'format', 'startsWith', ...names, `return (${expression});`)(
+      github, format, startsWith, ...names.map((name) => contexts[name])) ?? '');
   });
 }
 
-type Run = Record<string, unknown>;
+export type Run = Record<string, unknown>;
 
-function push(branch: string, commit: number): Run {
+export function push(branch: string, commit: number): Run {
   return {
-    workflow: 'verify', event_name: 'push', ref: `refs/heads/${branch}`, ref_name: branch, head_ref: '', base_ref: '', event: {},
+    workflow: 'verify', event_name: 'push', ref: `refs/heads/${branch}`, ref_name: branch, head_ref: '', base_ref: '',
+    event: {repository: {private: false}},
     sha: String(commit).repeat(40), run_id: String(1000 + commit), run_number: String(commit), run_attempt: '1',
   };
 }
 
 /** Its commit is the one that GitHub makes to try the merge. */
-function pullRequest(number: number, commit: number, from = 'feature', into = 'main'): Run {
+export function pullRequest(number: number, commit: number, from = 'feature', into = 'main'): Run {
   return {
     ...push('', commit), event_name: 'pull_request', ref: `refs/pull/${number}/merge`, ref_name: `${number}/merge`,
-    head_ref: from, base_ref: into, event: {number, pull_request: {number}},
+    head_ref: from, base_ref: into,
+    event: {number, pull_request: {number}, repository: {private: false}},
   };
 }
 
@@ -202,19 +227,20 @@ export function triggerProblems(text: string): string[] {
   }
 
   const verifying = Object.entries(workflow.jobs).filter(([, {steps}]) => steps?.some(({run}) => run?.trim() === './verify.sh'));
-  if (verifying.length !== 1) {
-    problems.push(`${verifying.length} jobs run ./verify.sh without an argument, not 1`);
+  for (const id of Object.keys(VERIFICATIONS).filter((name) => !verifying.some(([one]) => one === name))) {
+    problems.push(`no job ${id} runs ./verify.sh without an argument`);
   }
   for (const [id, job] of verifying) {
-    if (String(job['runs-on']) !== 'ubuntu-24.04' || job.container !== undefined) {
-      problems.push(`the job ${id} does not run on ubuntu-24.04 itself`);
+    const {machine} = VERIFICATIONS[id] ?? VERIFICATIONS.verify;
+    if (String(job['runs-on']) !== machine || job.container !== undefined) {
+      problems.push(`the job ${id} does not run on ${machine} itself`);
     }
     // A person makes this check required by its name. GitHub takes it from the job, and adds the values of a matrix.
-    if (id !== 'verify') {
-      problems.push(`the job is called ${id}, not verify`);
+    if (!(id in VERIFICATIONS)) {
+      problems.push(`the job is called ${id}, not ${Object.keys(VERIFICATIONS).join(' or ')}`);
     }
-    if ((job.name ?? id) !== 'verify') {
-      problems.push(`the check is called ${job.name ?? id}, not verify`);
+    if ((job.name ?? id) !== id) {
+      problems.push(`the check is called ${job.name}, not ${id}`);
     }
     if (job.strategy !== undefined) {
       problems.push(`the job ${id} has a strategy, which changes the name of the check`);
@@ -283,13 +309,21 @@ function otherRunProblems(workflow: Workflow, id: string, job: Job, environment:
   return [...problems, ...versionProblems(id, steps)];
 }
 
+/** A condition without what GitHub ignores: the spaces, and the signs that an `if` does not need. */
+export function plain(condition: unknown): string {
+  return String(condition).trim().replace(/^\$\{\{(.*)\}\}$/s, '$1').replace(/\s+/g, ' ').trim();
+}
+
 /** E05_AC2 */
 export function stepProblems(text: string, others = OTHER_JOBS, environment = ENVIRONMENT): string[] {
   const workflow = parsed(text).toJS() as Workflow;
   const problems: string[] = [];
-  const hides = (where: string, {if: condition, 'continue-on-error': goesOn}: Step | Job) => {
-    if (condition !== undefined) {
-      problems.push(`${where} has an if`);
+  const hides = (where: string, {if: condition, 'continue-on-error': goesOn}: Step | Job, only?: string) => {
+    if (condition === undefined && only !== undefined) {
+      problems.push(`${where} has no if, and may only run when CI publishes`);
+    }
+    if (condition !== undefined && plain(condition) !== only) {
+      problems.push(`${where} has an if that is not allowed: ${plain(condition)}`);
     }
     if (goesOn !== undefined && goesOn !== false) {
       problems.push(`${where} has continue-on-error`);
@@ -301,22 +335,26 @@ export function stepProblems(text: string, others = OTHER_JOBS, environment = EN
       problems.push(`${where} has the shell ${name}`);
     }
   };
-  let verifications = 0;
   shell('the workflow', workflow.defaults?.run?.shell);
   for (const [id, job] of Object.entries(workflow.jobs).filter(([name]) => !others.includes(name))) {
-    hides(`the job ${id}`, job);
+    let verifications = 0;
+    let uploads = 0;
+    hides(`the job ${id}`, job, VERIFICATIONS[id]?.condition);
     shell(`the job ${id}`, job.defaults?.run?.shell);
     if (job.uses !== undefined) {
       problems.push(`the job ${id} runs another workflow`);
     }
-    if (job.steps?.some(({run}) => run?.trim() === './verify.sh')) {
+    if (id in VERIFICATIONS || job.steps?.some(({run}) => run?.trim() === './verify.sh')) {
       problems.push(...otherRunProblems(workflow, id, job, environment));
     }
     (job.steps ?? []).forEach((step, index) => {
       const where = `step ${index + 1} of ${id}`;
-      hides(where, step);
+      const action = step.uses?.split('@')[0];
+      // What a failed check leaves must never be published, so only after it, and once.
+      const upload = action === UPLOAD && id in VERIFICATIONS && verifications === 1 && ++uploads === 1;
+      hides(where, step, upload ? PUBLISHES : undefined);
       shell(where, step.shell);
-      if (step.uses !== undefined && !GETS_OR_INSTALLS.includes(step.uses.split('@')[0])) {
+      if (action !== undefined && !upload && !GETS_OR_INSTALLS.includes(action)) {
         problems.push(`${where} uses ${step.uses}`);
       }
       if (step.run?.trim() === './verify.sh') {
@@ -330,10 +368,12 @@ export function stepProblems(text: string, others = OTHER_JOBS, environment = EN
         }
       }
     });
+    const expected = id in VERIFICATIONS ? 1 : 0;
+    if (verifications !== expected) {
+      problems.push(`./verify.sh runs ${verifications} times alone in its step of ${id}, not ${expected}`);
+    }
   }
-  if (verifications !== 1) {
-    problems.push(`./verify.sh runs ${verifications} times alone in its step, not 1`);
-  }
+  problems.push(...Object.keys(VERIFICATIONS).filter((id) => !(id in workflow.jobs)).map((id) => `there is no job ${id}`));
   return problems;
 }
 
@@ -424,15 +464,12 @@ export function changed(text: string, change: (document: Document) => void): str
   return document.toString({lineWidth: 0});
 }
 
-/** The path of the step that runs `./verify.sh`, to break something in it or next to it. */
-export function verifyStep(document: Document): [string, string, string, number] {
-  const jobs = document.get('jobs');
-  for (const {key, value} of isMap(jobs) ? jobs.items : []) {
-    const steps = (value as {toJSON(): Job}).toJSON().steps ?? [];
-    const index = steps.findIndex(({run}) => run?.trim() === './verify.sh');
-    if (index >= 0) {
-      return ['jobs', String(key), 'steps', index];
-    }
+/** The path of the step of a job that runs `./verify.sh`, to break something in it or next to it. */
+export function verifyStep(document: Document, id = 'verify'): [string, string, string, number] {
+  const {steps} = (document.toJS() as Workflow).jobs[id] ?? {};
+  const index = (steps ?? []).findIndex(({run}) => run?.trim() === './verify.sh');
+  if (index < 0) {
+    throw new Error(`no step of the job ${id} runs ./verify.sh`);
   }
-  throw new Error('no step runs ./verify.sh');
+  return ['jobs', id, 'steps', index];
 }
