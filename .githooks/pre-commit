@@ -4,6 +4,7 @@
 set -euo pipefail
 
 backend=prueba/src/backend
+tests=prueba/tests
 frontend=prueba/src/frontend
 
 java=()
@@ -11,7 +12,8 @@ angular=()
 lintable=()
 while IFS= read -r -d '' file; do
   case $file in
-    "$backend"/*/src/main/java/*.java | "$backend"/*/src/test/java/*.java) java[${#java[@]}]=$file ;;
+    "$tests"/integration/com/northgate/acceptance/*) ;; # Their format is the one of the verifier.
+    "$backend"/*/src/main/java/*.java | "$tests"/unit/*.java | "$tests"/integration/*.java) java[${#java[@]}]=$file ;;
     "$frontend"/src/app/api/*) ;; # Generated from the contract.
     "$frontend"/src/*.ts | "$frontend"/src/*.html)
       angular[${#angular[@]}]=${file#"$frontend"/}
@@ -36,7 +38,7 @@ failed=0
 
 if [ ${#java[@]} -gt 0 ]; then
   # Maven does not start without the pom.xml of every project.
-  git ls-files -z -- "$backend/*pom.xml" | git checkout-index -z --stdin --prefix="$copy/"
+  git ls-files -z -- "$backend/*pom.xml" "$tests/pom.xml" | git checkout-index -z --stdin --prefix="$copy/"
   git checkout-index --prefix="$copy/" -- "$backend/mvnw" "$backend/.mvn/wrapper/maven-wrapper.properties" "${java[@]}"
 fi
 if [ ${#angular[@]} -gt 0 ]; then

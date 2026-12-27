@@ -1,9 +1,9 @@
-diff --git a/prueba/src/backend/presentation/src/main/java/com/northgate/app/web/filter/EvalOpenApi.java b/prueba/src/backend/presentation/src/main/java/com/northgate/app/web/filter/EvalOpenApi.java
+diff --git a/prueba/src/backend/presentation/src/main/java/com/northgate/app/filter/EvalOpenApi.java b/prueba/src/backend/presentation/src/main/java/com/northgate/app/filter/EvalOpenApi.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/presentation/src/main/java/com/northgate/app/web/filter/EvalOpenApi.java
++++ b/prueba/src/backend/presentation/src/main/java/com/northgate/app/filter/EvalOpenApi.java
 @@ -0,0 +1,22 @@
-+package com.northgate.app.web.filter;
++package com.northgate.app.filter;
 +
 +import org.springframework.context.annotation.Bean;
 +import org.springframework.context.annotation.Configuration;

@@ -8,7 +8,7 @@
   {"id": "ARC-7", "type": "auto", "command": "./verify.sh architecture", "violation": "prueba/tests/evals/ARC-7.patch", "expect": "ARC-7 violated"},
   {"id": "ARC-8", "type": "auto", "command": "./verify.sh architecture", "violation": "prueba/tests/evals/ARC-8.patch", "expect": "ARC-8 violated"},
   {"id": "ARC-9", "type": "auto", "command": "./verify.sh architecture", "violation": "prueba/tests/evals/ARC-9.patch", "expect": "ARC-9 violated"},
-  {"id": "ARC-10", "type": "judge", "question": "Is every business rule (rating, limits, dates, validity, status, review, proportional amounts) decided in a domain package, so that no use case, controller, mapper, SQL statement or Angular component decides one? A search filter that only translates a status into dates passes if a test proves that it agrees with the domain.", "note": "Always a judge."},
+  {"id": "ARC-10", "type": "judge", "question": "Is every business rule (rating, limits, dates, validity, status, review, proportional amounts) decided in the project `domain`, so that no use case, controller, mapper, SQL statement or Angular component decides one? A search filter that only translates a status into dates passes if a test proves that it agrees with the domain.", "note": "Always a judge."},
   {"id": "ARC-11", "type": "auto", "command": "./verify.sh architecture", "violation": "prueba/tests/evals/ARC-11.patch", "expect": "ARC-11 violated"},
   {"id": "ARC-12", "type": "auto", "command": "./verify.sh architecture", "violation": "prueba/tests/evals/ARC-12.patch", "expect": "ARC-12 violated"},
   {"id": "ARC-13", "type": "auto", "command": "./verify.sh architecture", "violation": "prueba/tests/evals/ARC-13.patch", "expect": "ARC-13 violated"},
