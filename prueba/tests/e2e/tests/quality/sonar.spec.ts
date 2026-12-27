@@ -112,7 +112,7 @@ test('S44_AC3 the image of Keycloak names its user, which is 1000', () => {
 /** The conditions of a script with `[` or `test` in the place of `[[`, with their lines. */
 function oldConditions(script: string): string[] {
   const start = String.raw`(?:^|[;|&(){}!\x60]|\b(?:if|elif|then|else|while|until|do)\b)[^\S\n]*`;
-  return places({line: script.replace(/^\s*#.*$/gm, '')}, new RegExp(String.raw`(?<=${start})(?:\[|test)(?=\s)`, 'gm'));
+  return places({line: script.replace(/^[^\S\n]*#.*$/gm, '')}, new RegExp(String.raw`(?<=${start})(?:\[|test)(?=\s)`, 'gm'));
 }
 
 /** The lines of a function that use its first parameter, except the one that gives it a name. */
@@ -137,8 +137,11 @@ if ! [ -f "$a" ]; then
   while test -f "$a"; do b; done
 fi
 case $a in b) [ -f "$b" ] ;; esac
+
+# An empty line before a comment keeps its number.
+[ -f "$a" ]
 `;
-  expect(oldConditions(wrong)).toEqual([1, 2, 3, 4, 5, 7].map((line) => `line:${line}`));
+  expect(oldConditions(wrong)).toEqual([1, 2, 3, 4, 5, 7, 10].map((line) => `line:${line}`));
   const right = `# [ -f "$a" ] is not used here
 [[ $# -le 1 ]] || usage
 if ! grep -q '^[a-z]=' "$a" || [[ -z $b ]]; then
