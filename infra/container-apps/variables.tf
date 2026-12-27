@@ -17,6 +17,12 @@ variable "image" {
 variable "login_issuer" {
   description = "Issuer of the tokens of the login. With Entra ID: https://login.microsoftonline.com/<tenant ID>/v2.0."
   type        = string
+
+  # The backend compares the issuer letter by letter.
+  validation {
+    condition     = can(regex("^https://[^[:space:]]*[^/[:space:]]$", var.login_issuer))
+    error_message = "login_issuer must start with https://, and must not end with / or a space."
+  }
 }
 
 variable "login_audience" {
