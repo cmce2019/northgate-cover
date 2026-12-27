@@ -12,18 +12,23 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Publishes the public key of {@link Tokens} as the login server does. It can also be stopped, freeze, fail, or never finish. */
+/** Publishes the public key of {@link Tokens} as the login server does. It can also be stopped, freeze, fail, be slow, or never finish. */
 public final class KeyServer implements AutoCloseable {
 
     /**
      * What it does with a request. {@code DRIPS} answers 200 and then sends a space, which JSON allows, each 500 ms without end: no
      * single read is slow. An answer that has begun goes on so after another mode, until the API closes its connection or this is closed.
+     *
+     * <p>{@code SLOW} gives the correct keys after 1.5 s, which is slow and not broken: the API waits 2 s for each byte and 3 s for
+     * everything. It begins its answer after 1 s, so that a busy machine may be a whole second late and the API still gets the keys.
+     * {@code HAS_OLD_KEY} answers at once with the key from before a change, and without the one of {@link Tokens#sign}.
      */
-    public enum Mode { ANSWERS, FREEZES, FAILS, DRIPS }
+    public enum Mode { ANSWERS, FREEZES, FAILS, DRIPS, SLOW, HAS_OLD_KEY }
 
     private final InetSocketAddress address;
     private final CountDownLatch closed = new CountDownLatch(1);
     private final AtomicInteger dripping = new AtomicInteger();
+    private final AtomicInteger readings = new AtomicInteger();
     private HttpServer server;
     private volatile Mode mode = Mode.ANSWERS;
 
@@ -44,6 +49,11 @@ public final class KeyServer implements AutoCloseable {
     /** The answers of {@code DRIPS} that somebody is reading now. After a reader has gone, it takes about a second to notice. */
     public int dripping() {
         return dripping.get();
+    }
+
+    /** How often somebody asked for the keys since this was created, whatever the answer was. */
+    public int readings() {
+        return readings.get();
     }
 
     /** From now on nothing listens on its port. */
@@ -75,6 +85,7 @@ public final class KeyServer implements AutoCloseable {
     }
 
     private void answer(HttpExchange exchange) throws IOException {
+        readings.incrementAndGet();
         try (exchange) {
             if (mode == Mode.FREEZES) {
                 closed.await();
@@ -84,13 +95,33 @@ public final class KeyServer implements AutoCloseable {
                 drip(exchange);
                 return;
             }
-            byte[] body = (mode == Mode.FAILS ? "{\"error\":\"unknown_error\"}" : Tokens.publicKeys())
-                    .getBytes(StandardCharsets.UTF_8);
+            if (mode == Mode.SLOW) {
+                answerSlowly(exchange);
+                return;
+            }
+            byte[] body = (switch (mode) {
+                case FAILS -> "{\"error\":\"unknown_error\"}";
+                case HAS_OLD_KEY -> Tokens.oldPublicKeys();
+                default -> Tokens.publicKeys();
+            }).getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(mode == Mode.FAILS ? 500 : 200, body.length);
             exchange.getResponseBody().write(body);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private void answerSlowly(HttpExchange exchange) throws IOException, InterruptedException {
+        if (closed.await(1_000, TimeUnit.MILLISECONDS)) {
+            return;
+        }
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(200, 0);
+        exchange.getResponseBody().write(' ');
+        exchange.getResponseBody().flush();
+        if (!closed.await(500, TimeUnit.MILLISECONDS)) {
+            exchange.getResponseBody().write(Tokens.publicKeys().getBytes(StandardCharsets.UTF_8));
         }
     }
 
