@@ -745,6 +745,35 @@ test('E13_AC12 "Risks" says that only Azure shows if its administrator may creat
   expect(points.filter((point) => point.includes('`public`') && point.includes('northgate_app')), 'who else may create there').toHaveLength(1);
 });
 
+test('E13_AC12 the README of the page starts it after ./run.sh stop, stops it, and names the four settings', () => {
+  const readme = readFileSync(join(ROOT, 'infra/page/README.md'), 'utf8');
+  const words = ['API_HOST', 'LOGIN_TENANT', 'WEB_CLIENT_ID', 'API_CLIENT_ID', 'infra/page/.env', 'api_url', 'http://localhost:8080/'];
+  expect(words.filter((word) => !readme.includes(word)), 'not in infra/page/README.md').toEqual([]);
+  // From the root or from the folder: the command says which file, or a cd says where.
+  const lines = codeBlocks(readme).flatMap(({text}) => text.replace(/\\\n/g, ' ').split('\n')).map((line) => line.trim());
+  const at = (pattern: RegExp) => lines.findIndex((line) => pattern.test(line));
+  const steps = [at(/^\.\/run\.sh stop$/), at(/^docker compose\b.* up\b/), at(/^docker compose\b.* down\b/)];
+  expect(steps, './run.sh stop, up and down').not.toContain(-1);
+  expect(steps).toEqual([...steps].sort((one, other) => one - other));
+  // A new version of the page needs a new image.
+  expect(lines[steps[1]]).toMatch(/ --build\b/);
+  // Compose mounts the template from there. With Colima, Docker sees only the home folder.
+  const sentences = readme.replace(/\s+/g, ' ').split(/(?<=[.:]) /);
+  expect(sentences.filter((text) => /\bDocker\b/.test(text) && /\bsees?\b/.test(text) && /\bfolder\b/.test(text)), 'that Docker has to see the folder').not.toEqual([]);
+  // The two answers of the backend that the log of Nginx tells apart. The command that names the reason is tried in remote.spec.ts.
+  expect(['upstreamStatus', '502', '504'].filter((word) => !readme.includes(word)), 'not in infra/page/README.md').toEqual([]);
+  // The page does not need it: only the tests do.
+  expect(readme).not.toMatch(/openssl/i);
+  expect(readFileSync(README, 'utf8'), 'a link from infra/README.md').toMatch(/\]\((\.\/)?page\/(README\.md)?\)/);
+});
+
+test('E13_AC12 the main README names openssl as a program of ./verify.sh, and not of ./run.sh', () => {
+  const rows = section(readFileSync(join(ROOT, 'README.md'), 'utf8'), /required programs/i).split('\n').filter((line) => line.startsWith('|'));
+  const having = rows.filter((row) => /\bopenssl\b/i.test(row));
+  expect(having, 'rows of "Required programs" with openssl').toHaveLength(1);
+  expect(having[0].split('|')[1]).toContain('./verify.sh');
+});
+
 type Command = {text: string; at: number};
 
 /**
