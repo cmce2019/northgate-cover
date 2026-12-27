@@ -98,11 +98,30 @@ keep_images() {
   done
 }
 
+# Ctrl-C goes to every program of the terminal, and docker compose stops on it even when it was told to ignore it, and
+# leaves its containers. So the removal runs in a process group of its own (set -m), which Ctrl-C does not reach. That
+# group is in the background, where a terminal with "stty tostop" halts whoever writes to it: cat writes instead. The
+# second cat reads on when Ctrl-C ended the reader of the output, as in "./verify.sh 2>&1 | tee log".
+reset_out_of_reach() (
+  trap '' INT TERM PIPE
+  {
+    set -m
+    copy reset </dev/null 2>&1 &
+    wait $!
+  } | { cat >&2 || cat >/dev/null; }
+)
+
 remove_copy() {
   status=$?
-  if ! copy reset && [ "$status" -eq 0 ]; then
+  # The clean-up must run to its end, so from here on INT and TERM do not exit: they only make the run fail. Bash does
+  # not run a trap while the same one is running, but then the status already says that a signal came.
+  trap 'status=130' INT
+  trap 'status=143' TERM
+  if ! reset_out_of_reach && [ "$status" -eq 0 ]; then
     status=1
   fi
+  # What is left takes no time. mv, rm and rmdir inherit this and are not stopped, so no image stays half done.
+  trap '' INT TERM
   if [ -n "$unfinished" ]; then
     # Only now: until the copy is gone, this script can still fail.
     if [ "$status" -eq 0 ]; then keep_images || status=1; fi
