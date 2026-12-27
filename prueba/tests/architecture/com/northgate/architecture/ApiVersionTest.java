@@ -47,6 +47,10 @@ class ApiVersionTest {
     /** The example of an error in the contract is the answer of one request, so it has a complete address. */
     private static final Pattern EXAMPLE = Pattern.compile("\\s*instance: /api/v\\d+/\\w+");
 
+    /** They have the address of the health check in many forms, so only the number counts. {@code deploy} comes with E06. */
+    private static final List<String> CLOUD = List.of("infra", "deploy");
+    private static final Pattern CLOUD_FILE = Pattern.compile("(?!(.*/)?\\.).*\\.(tf|yaml|sh|md)");
+
     private static final Pattern VERSION = Pattern.compile("/api/v(\\d+)");
     private static final String MAPPING = "org.springframework.web.bind.annotation.RequestMapping";
     private static final String CONTROLLER = "org.springframework.stereotype.Controller";
@@ -119,10 +123,23 @@ class ApiVersionTest {
         write(root, "compose.yaml", "      test: [\"CMD\", \"wget\", \"http://127.0.0.1:8080/api/v1/health\"]\n");
         write(root, CONTRACT, "servers:\n  - url: /api/v1\n        instance: /api/v1/quotes\n");
         write(root, PAGE, "export const API = '/api/v1';\n");
+        write(root, "infra/README.md", "None.\n");
+        assertThat(wrongPlaces(root)).containsExactly("infra: no file has the address of the health check");
+        write(root, "infra/container-apps/main.tf", "path = \"/api/v1/health/liveness\"\n");
         String controller = BACKEND + "presentation/src/main/java/com/northgate/policy/controller/PolicyController.java";
         write(root, controller, "@RequestMapping(path = \"/policies\", version = \"1\")\n");
         assertThat(wrongPlaces(root)).isEmpty();
 
+        write(root, "infra/aks/.terraform/modules/README.md", "/api/v3/health\n");
+        write(root, "infra/lock.json", "/api/v3/health\n");
+        assertThat(wrongPlaces(root)).as("without deploy, and files that nobody wrote here").isEmpty();
+        write(root, "deploy/base/api.yaml", "path: /api/v1/health/liveness\n");
+        assertThat(wrongPlaces(root)).isEmpty();
+
+        write(root, "infra/README.md", "curl /api/v1/health /api/v2/health\n");
+        write(root, "infra/container-apps/main.tf", "# None.\n");
+        write(root, "deploy/base/api.yaml", "\npath: /api/v2/health/liveness\n");
+        write(root, "deploy/cluster.sh", "curl /api/v3/health\n");
         write(root, controller, "\n// Below /api/v1.\nString PATH = \"/api/v2/policies\";\n");
         write(root, SETTINGS, "web:\n  base-path: /api/v1\n# See /api/v1.\n");
         write(root, NGINX, "\"~^200 /api/v1/health(/|$)\" 0;\nlocation /api/v1/ {}\n");
@@ -131,6 +148,9 @@ class ApiVersionTest {
 
         assertThat(wrongPlaces(root)).containsExactly(
                 "compose.yaml: the version is not where it must be",
+                "deploy/base/api.yaml:2: version 2, and the application has 1",
+                "deploy/cluster.sh:1: version 3, and the application has 1",
+                "infra/README.md:1 (2): version 2, and the application has 1",
                 CONTRACT + ":2: version 2, and the application has 1",
                 SETTINGS + ":3: # See /api/v1.",
                 controller + ":2: // Below /api/v1.",
@@ -177,7 +197,7 @@ class ApiVersionTest {
                 .map(Object::toString);
     }
 
-    /** The main files of the backend, and the four files outside it that must have the same number. */
+    /** The main files of the backend, the four files outside it that must have the same number, and the folders of {@link #CLOUD}. */
     private static List<String> wrongPlaces(Path root) throws IOException {
         List<String> files = new ArrayList<>(ProjectLayoutTest.files(root.resolve(BACKEND), "").stream()
                 .filter(file -> file.contains("src/main/")).map(BACKEND::concat).toList());
@@ -204,6 +224,23 @@ class ApiVersionTest {
             if (PLACES.containsKey(file) && !found) {
                 wrong.add(file + ": the version is not where it must be");
             }
+        }
+        for (String folder : CLOUD) {
+            boolean exists = Files.isDirectory(root.resolve(folder));
+            Map<String, String> found = new TreeMap<>();
+            for (String file : exists ? ProjectLayoutTest.files(root.resolve(folder), "") : List.<String>of()) {
+                List<String> lines = CLOUD_FILE.matcher(file).matches() ? Files.readAllLines(root.resolve(folder).resolve(file)) : List.of();
+                for (int i = 0; i < lines.size(); i++) {
+                    Matcher version = VERSION.matcher(lines.get(i));
+                    for (int n = 1; version.find(); n++) {
+                        found.put(folder + "/" + file + ":" + (i + 1) + (n > 1 ? " (" + n + ")" : ""), version.group(1));
+                    }
+                }
+            }
+            if (found.isEmpty() && (exists || folder.equals("infra"))) {
+                wrong.add(folder + ": no file has the address of the health check");
+            }
+            numbers.putAll(found);
         }
         // The one that the running application has.
         String expected = numbers.entrySet().stream().filter(entry -> entry.getKey().startsWith(SETTINGS + ":"))
