@@ -156,27 +156,54 @@ export const routes: Routes = [];
 });
 
 test('S36_AC6 the address of the API written by hand fails, and in the one file for it, the client and the tests it does not', async () => {
-  const forbidden = {
-    'features/alpha/written-address.ts': `export const address = '/api/v1/quotes';\n`,
-    'features/alpha/written-template.ts': `export const address = (id: string) => \`/api/v1/quotes/\${id}\`;\n`,
-    'features/alpha/written-end.ts': `export const address = (host: string) => \`\${host}/api/v1/quotes\`;\n`,
-    'features/alpha/later-version.ts': `export const address = '/api/v2/quotes';\n`,
-    'shared/written-address.ts': `export const address = '/api/v1/quotes';\n`,
-    'core/written-address.ts': `export const address = '/api/v1/health';\n`,
+  // The lines with a problem. The line of a template inside a .ts file is reported twice: for the file and for the template.
+  const forbidden: Record<string, {text: string; lines: number[]}> = {
+    'features/alpha/written-text.ts': {text: `export const address = '/api/v1/quotes';\n`, lines: [1]},
+    'features/alpha/written-template.ts': {text: `export const address = (id: string) => \`/api/v1/quotes/\${id}\`;\n`, lines: [1]},
+    'features/alpha/written-end.ts': {text: `export const address = (host: string) => \`\${host}/api/v2/quotes\`;\n`, lines: [1]},
+    'features/alpha/written-comment.ts': {
+      text: `// Below /api/v1.\n/**\n * As /api/v1/quotes.\n */\nexport const address = 'quotes';\n`,
+      lines: [1, 3],
+    },
+    'shared/written-text.ts': {text: `export const address = '/api/v1/quotes';\n`, lines: [1]},
+    'core/written-text.ts': {text: `export const address = '/api/v1/health';\n`, lines: [1]},
+    'shared/written-page.html': {
+      text: `<p>Quotes</p>\n<a href="/api/v1/quotes">Quotes</a>\n<!-- Below /api/v1. -->\n<p>Policies</p>\n`,
+      lines: [2, 3],
+    },
+    'shared/written-inline.ts': {
+      text: `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'app-written-inline',
+  template: \`
+    <p>Quotes</p>
+    <a href="/api/v1/quotes">Quotes</a>
+  \`,
+})
+export class WrittenInline {}
+`,
+      lines: [7, 7],
+    },
   };
   const allowed = {
     'features/alpha/used-address.ts': `import { API } from '../../core/api-address';\n\nexport const address = \`\${API}/quotes\`;\n`,
-    'features/alpha/written-address.spec.ts': `export const address = '/api/v1/quotes';\n`,
-    'api/written-address.ts': `export const address = '/api/v1/quotes';\n`,
+    'features/alpha/written-text.spec.ts': `// Below /api/v1.\nexport const address = '/api/v1/quotes';\n`,
+    'api/written-text.ts': `export const address = '/api/v1/quotes';\n`,
+    'shared/other-page.html': `<a href="/api">Quotes</a>\n`,
   };
-  for (const [file, text] of Object.entries({...forbidden, ...allowed})) {
+  for (const [file, {text}] of Object.entries(forbidden)) {
+    add(file, text);
+  }
+  for (const [file, text] of Object.entries(allowed)) {
     add(file, text);
   }
   const result = await project.verify('frontend');
-  for (const [file, text] of Object.entries(forbidden)) {
-    expect.soft(problems(result, file), `${file}\n${result.output}`).toEqual([
-      {line: lineOf(text, '/api/v'), rule: 'no-restricted-syntax'},
-    ]);
+  for (const [file, {lines}] of Object.entries(forbidden)) {
+    // The inline template of Angular has a name of its own below the file.
+    const found = [file, `${file}/1_inline-template-${file.split('/').pop()!.replace('.ts', '')}.component.html`]
+      .flatMap((name) => problems(result, name));
+    expect.soft(found, `${file}\n${result.output}`).toEqual(lines.map((line) => ({line, rule: 'northgate/api-address'})));
   }
   for (const file of [...Object.keys(allowed), 'core/api-address.ts']) {
     expect.soft(problems(result, file), file).toEqual([]);
