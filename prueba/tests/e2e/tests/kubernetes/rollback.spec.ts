@@ -7,17 +7,22 @@ import {DEPLOY, passwordCommand} from './manifests';
 
 /*
  * The commands of "Roll back" in deploy/README.md, as a person pastes them, in repositories of the test. A false git takes only the push:
- * it changes the folder that is the server here, and refuses what GitHub refuses.
+ * it changes the folder that is the server here, refuses what GitHub refuses, and deletes the branch when nothing is before the `:`.
  */
 const REAL_GIT = ['/usr/bin/git', '/bin/git'].find((file) => existsSync(file));
 const FALSE_PUSH = `[ "$1" = push ] || exec ${REAL_GIT} "$@"
 echo "$*" >>"$PUSHES"
 [ $# -eq 3 ] && [ "$2" = origin ] || { echo "The false push does not know: $*" >&2; exit 64; }
+case $3 in *:refs/heads/?*) ;; *) echo "error: src refspec $3 does not match any" >&2; exit 1 ;; esac
 new=\${3%%:*} branch=\${3#*:}
+[ -n "$new" ] || { git --git-dir="$SERVER" update-ref -d "$branch"; echo " - [deleted] $branch" >&2; exit; }
 git --git-dir="$SERVER" fetch --quiet "$PWD" "$new" || exit 1
 old=$(git --git-dir="$SERVER" rev-parse --verify --quiet "$branch")
 git --git-dir="$SERVER" merge-base --is-ancestor "$old" "$new" || { echo "! [rejected] $new -> $branch (non-fast-forward)" >&2; exit 1; }
 git --git-dir="$SERVER" update-ref "$branch" "$new" "$old"`;
+
+/** The shells of a person: the one of a new Mac is zsh. */
+const SHELLS = ['/bin/bash', ...['/bin/zsh', '/usr/bin/zsh'].filter((file) => existsSync(file)).slice(0, 1)];
 
 let folder: string;
 let [work, server, pushes] = ['', '', ''];
@@ -33,11 +38,12 @@ test.beforeEach(async () => {
 });
 test.afterEach(() => rmSync(folder, {recursive: true, force: true}));
 
-function sh(command: string): Promise<Result> {
-  return execute('/bin/bash', ['-c', command], {cwd: work, env: {
+function sh(command: string, shell = '/bin/bash', env: NodeJS.ProcessEnv = {}): Promise<Result> {
+  // zsh without the configuration of the person.
+  return execute(shell, [...(shell.endsWith('zsh') ? ['-f'] : []), '-c', command], {cwd: work, env: {
     ...process.env, PATH: [join(folder, 'tools'), process.env.PATH].join(delimiter), SERVER: server, PUSHES: pushes,
     GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_PAGER: 'cat',
-    GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com',
+    GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com', ...env,
   }});
 }
 
@@ -101,55 +107,95 @@ function commands(): [string, string, string] {
 
 const refs = (...names: string[]) => Promise.all(names.map((name) => onServer('rev-parse', name)));
 
-test('E09_AC3 the commands of "Roll back" put the version before back into deployed/prod, and the next release has all of main', async () => {
-  const [first, second] = await twoVersions();
-  const [ask, show, back] = commands();
-  const [main, release] = await refs('main', 'release');
-  expect((await sh(ask)).code).toBe(0);
-  // One line for each version, the newest first. A person copies its first word.
-  const versions = await sh(show);
-  expect(versions.code, versions.output).toBe(0);
-  const lines = versions.stdout.trim().split('\n');
-  expect(lines.map((line) => /Version \d/.exec(line)?.[0])).toEqual(['Version 2', 'Version 1']);
-  const before = lines[1].split(' ')[0];
-  expect(first.startsWith(before)).toBe(true);
-  const result = await sh(back.replaceAll('<commit>', before));
-  expect(result.code, result.output).toBe(0);
+/** Every branch of the server with its commit. */
+const branches = () => onServer('for-each-ref', '--format=%(refname) %(objectname)');
 
-  expect(await onServer('show', 'deployed/prod:deploy/images.yaml')).toBe('images: 1');
-  expect(await onServer('ls-tree', '--name-only', 'deployed/prod')).toBe('deploy');
-  // It is one more version, so the branch only moves forward.
-  expect(await onServer('rev-parse', 'deployed/prod^')).toBe(second);
-  expect(readFileSync(pushes, 'utf8')).not.toMatch(/force|\+/);
-  expect(await refs('main', 'release')).toEqual([main, release]);
-  expect(await git('status', '--porcelain')).toBe('');
+for (const shell of SHELLS) {
+  test(`E09_AC3 the commands of "Roll back" put the version before back into deployed/prod in ${shell}, and the next release has all of main`, async () => {
+    const [first, second] = await twoVersions();
+    const [ask, show, back] = commands();
+    const [main, release] = await refs('main', 'release');
+    expect((await sh(ask, shell)).code).toBe(0);
+    // One line for each version, the newest first. A person copies its first word.
+    const versions = await sh(show, shell);
+    expect(versions.code, versions.output).toBe(0);
+    const lines = versions.stdout.trim().split('\n');
+    expect(lines.map((line) => /Version \d/.exec(line)?.[0])).toEqual(['Version 2', 'Version 1']);
+    const before = lines[1].split(' ')[0];
+    expect(first.startsWith(before)).toBe(true);
+    const result = await sh(back.replaceAll('<commit>', before), shell);
+    expect(result.code, result.output).toBe(0);
 
-  // What was taken back has not left main or release. With a revert in release, this merge would leave it out and say nothing.
-  await commit('Correction', {'correction.txt': 'corrected\n'});
-  await git('checkout', '--quiet', 'release');
-  await git('merge', '--quiet', '--no-ff', '--message', 'Release 3', 'main');
-  expect(await git('ls-tree', '-r', '--name-only', 'release')).toBe(['app.txt', 'correction.txt', 'deploy/images.yaml', 'migration.sql'].join('\n'));
-  expect(await git('rev-parse', 'release^{tree}')).toBe(await git('rev-parse', 'main^{tree}'));
-});
+    expect(await onServer('show', 'deployed/prod:deploy/images.yaml')).toBe('images: 1');
+    expect(await onServer('ls-tree', '--name-only', 'deployed/prod')).toBe('deploy');
+    // It is one more version, so the branch only moves forward.
+    expect(await onServer('rev-parse', 'deployed/prod^')).toBe(second);
+    expect(readFileSync(pushes, 'utf8')).not.toMatch(/force|\+/);
+    expect(await refs('main', 'release')).toEqual([main, release]);
+    expect(await git('status', '--porcelain')).toBe('');
 
-test('E09_AC3 a rollback that comes after a newer version is refused and changes nothing, and the same commands work after that', async () => {
-  const [first] = await twoVersions();
-  const [ask, , back] = commands();
-  const rollback = back.replaceAll('<commit>', first.slice(0, 7));
-  expect((await sh(ask)).code).toBe(0);
-  const third = await onServer('commit-tree', 'deployed/prod^{tree}', '-p', 'deployed/prod', '-m', 'Version 3');
-  await onServer('update-ref', 'refs/heads/deployed/prod', third);
-  const before = await refs('main', 'release', 'deployed/prod');
-  const refused = await sh(rollback);
-  expect(refused.code).not.toBe(0);
-  expect(refused.output).toContain('rejected');
-  expect(await refs('main', 'release', 'deployed/prod')).toEqual(before);
+    // What was taken back has not left main or release. With a revert in release, this merge would leave it out and say nothing.
+    await commit('Correction', {'correction.txt': 'corrected\n'});
+    await git('checkout', '--quiet', 'release');
+    await git('merge', '--quiet', '--no-ff', '--message', 'Release 3', 'main');
+    expect(await git('ls-tree', '-r', '--name-only', 'release')).toBe(['app.txt', 'correction.txt', 'deploy/images.yaml', 'migration.sql'].join('\n'));
+    expect(await git('rev-parse', 'release^{tree}')).toBe(await git('rev-parse', 'main^{tree}'));
+  });
 
-  expect((await sh(ask)).code).toBe(0);
-  const result = await sh(rollback);
-  expect(result.code, result.output).toBe(0);
-  expect(await onServer('rev-parse', 'deployed/prod^')).toBe(third);
-  expect(await onServer('show', 'deployed/prod:deploy/images.yaml')).toBe('images: 1');
+  test(`E09_AC3 a rollback in ${shell} that comes after a newer version is refused and changes nothing, and the same commands work after that`, async () => {
+    const [first] = await twoVersions();
+    const [ask, , back] = commands();
+    const rollback = back.replaceAll('<commit>', first.slice(0, 7));
+    expect((await sh(ask, shell)).code).toBe(0);
+    const third = await onServer('commit-tree', 'deployed/prod^{tree}', '-p', 'deployed/prod', '-m', 'Version 3');
+    await onServer('update-ref', 'refs/heads/deployed/prod', third);
+    const before = await refs('main', 'release', 'deployed/prod');
+    const refused = await sh(rollback, shell);
+    expect(refused.code).not.toBe(0);
+    expect(refused.output).toContain('rejected');
+    expect(await refs('main', 'release', 'deployed/prod')).toEqual(before);
+
+    expect((await sh(ask, shell)).code).toBe(0);
+    const result = await sh(rollback, shell);
+    expect(result.code, result.output).toBe(0);
+    expect(await onServer('rev-parse', 'deployed/prod^')).toBe(third);
+    expect(await onServer('show', 'deployed/prod:deploy/images.yaml')).toBe('images: 1');
+  });
+
+  // A push with nothing before the `:` deletes the branch, and the list of versions with it.
+  for (const [name, version, env] of [
+    ['a commit that nobody knows', 'deadbee', {}],
+    ['<commit> left in place', '<commit>', {}],
+    ['a Git without a name and an email', undefined, {
+      GIT_AUTHOR_NAME: undefined, GIT_AUTHOR_EMAIL: undefined, GIT_COMMITTER_NAME: undefined, GIT_COMMITTER_EMAIL: undefined, EMAIL: undefined,
+      GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'user.useConfigOnly', GIT_CONFIG_VALUE_0: 'true',
+    }],
+  ] as [string, string | undefined, NodeJS.ProcessEnv][]) {
+    test(`E09_AC3 a rollback in ${shell} with ${name} ends with an error, pushes nothing and leaves every branch of the server`, async () => {
+      const [first, second] = await twoVersions();
+      const [ask, , back] = commands();
+      expect((await sh(ask, shell)).code).toBe(0);
+      const before = await branches();
+      expect(before).toContain(`refs/heads/deployed/prod ${second}`);
+      // The shell can still have the value of an earlier rollback.
+      const failed = await sh(back.replaceAll('<commit>', version ?? first), shell, {...env, commit: first});
+      expect(failed.output).toMatch(/fatal:/);
+      expect(await branches(), 'the branches of the server').toBe(before);
+      expect(readFileSync(pushes, 'utf8'), 'what was pushed').toBe('');
+      expect(failed.code, failed.output).not.toBe(0);
+
+      // With the reason gone, the same command works.
+      const result = await sh(back.replaceAll('<commit>', first), shell);
+      expect(result.code, result.output).toBe(0);
+      expect(await onServer('rev-parse', 'deployed/prod^')).toBe(second);
+      expect(await onServer('show', 'deployed/prod:deploy/images.yaml')).toBe('images: 1');
+    });
+  }
+}
+
+test('E09_AC3 the text of the push begins with "${commit}:", because zsh reads the :r of $commit:refs as an order', () => {
+  // Also seen where there is no zsh.
+  expect(commands()[2]).toMatch(/ git push origin "\$\{commit\}:refs\/heads\/deployed\/prod"$/);
 });
 
 test('E09_AC3 "Roll back" says first to cancel a run of release and to wait until it has ended, and only then come the commands', () => {
