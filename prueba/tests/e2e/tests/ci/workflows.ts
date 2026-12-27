@@ -7,7 +7,8 @@ import {execute, type Result} from '../checkout';
  * What a workflow of GitHub may have. Each function answers with one text for each problem, and with none if the workflow is right.
  * They read the YAML and not the text, so a comment is never a problem and another way to write the same thing is found too.
  */
-const FOLDER = resolve(__dirname, '../../../../../.github/workflows');
+const ROOT = resolve(__dirname, '../../../../..');
+const FOLDER = join(ROOT, '.github/workflows');
 export const VERIFY = 'verify.yaml';
 
 const ACTIONLINT = 'rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667';
@@ -17,16 +18,20 @@ type Exceptions = Record<string, Record<string, {permissions?: Record<string, st
 export const EXCEPTIONS: Exceptions = {};
 /** Jobs of `verify.yaml` that are not the verification, for example one that publishes after it. */
 export const OTHER_JOBS: string[] = [];
+/** Names that `env` may set for the job that runs `./verify.sh`. Any other one can leave out tests, for example `MAVEN_ARGS`. */
+export const ENVIRONMENT: string[] = [];
 
-type Step = {uses?: string; run?: string; if?: unknown; with?: Record<string, unknown>; shell?: string; 'continue-on-error'?: unknown};
+type Step = {
+  uses?: string; run?: string; if?: unknown; with?: Record<string, unknown> | null; env?: unknown; shell?: string; 'continue-on-error'?: unknown;
+};
 type Concurrency = string | {group: string; 'cancel-in-progress'?: unknown};
 type Defaults = {run?: {shell?: string}};
 type Job = {
   name?: string; if?: unknown; uses?: string; 'runs-on'?: unknown; container?: unknown; strategy?: unknown; steps?: Step[]; permissions?: unknown;
-  'continue-on-error'?: unknown; concurrency?: Concurrency; defaults?: Defaults;
+  'continue-on-error'?: unknown; concurrency?: Concurrency; defaults?: Defaults; env?: unknown; needs?: unknown; 'timeout-minutes'?: unknown;
 };
 type Trigger = Record<string, string[] | string | undefined> | null;
-type Workflow = {name?: string; on: unknown; permissions?: unknown; jobs: Record<string, Job>; concurrency?: Concurrency; defaults?: Defaults};
+type Workflow = {name?: string; on: unknown; permissions?: unknown; jobs: Record<string, Job>; concurrency?: Concurrency; defaults?: Defaults; env?: unknown};
 
 export function workflowFiles(): string[] {
   return existsSync(FOLDER) ? readdirSync(FOLDER) : [];
@@ -141,8 +146,10 @@ function concurrencyProblems(concurrencies: Concurrency[]): string[] {
     }
   }
   // The same commit can be in several places, for example when `release` is created from `main`, and each one has its own check.
+  // A branch may also be called like the group of a commit, if the group joins its parts with something that Git allows in a name.
   const places: [name: string, run: Run][] = [
-    ...['main', 'release', 'feature', 'other'].map((branch): [string, Run] => [branch, push(branch, 1)]),
+    ...['main', 'release', 'feature', 'other', ...['main', 'release'].map((branch) => `${branch}-${'1'.repeat(40)}`)]
+      .map((branch): [string, Run] => [branch, push(branch, 1)]),
     ['pull request 1', pullRequest(1, 1)], ['pull request 2', pullRequest(2, 1)],
     ['pull request 3 from main into release', pullRequest(3, 1, 'main', 'release')],
   ];
@@ -153,6 +160,12 @@ function concurrencyProblems(concurrencies: Concurrency[]): string[] {
       }
     }
   });
+  // GitHub shares the groups between all workflows of a repository.
+  for (const [name, run] of places) {
+    if (all.some(({group}) => !evaluate(group, run).startsWith('verify-'))) {
+      problems.push(`the concurrency group does not start with verify-: ${name}`);
+    }
+  }
   return problems;
 }
 
@@ -204,6 +217,11 @@ export function triggerProblems(text: string): string[] {
     if (job.strategy !== undefined) {
       problems.push(`the job ${id} has a strategy, which changes the name of the check`);
     }
+    // Without a limit GitHub waits 6 hours. A complete run took up to 43 min, and one with a cluster needs more.
+    const limit = job['timeout-minutes'];
+    if (typeof limit !== 'number' || limit < 60 || limit > 120) {
+      problems.push(`the job ${id} has timeout-minutes ${limit}, not a number from 60 to 120`);
+    }
     problems.push(...concurrencyProblems([workflow.concurrency, job.concurrency].flatMap((one) => one ?? [])));
   }
   return problems;
@@ -218,8 +236,53 @@ const INSTALLS = [
   /^npx (--prefix [\w./-]+ )?playwright install(-deps| --with-deps)? chromium$/,
 ];
 
+/** The one value of a file of the project, for example the version of Java in `pom.xml`. */
+function valueIn(file: string, pattern: RegExp): string {
+  const found = [...new Set(Array.from(readFileSync(join(ROOT, file), 'utf8').matchAll(pattern), ([, value]) => value))];
+  if (found.length !== 1) {
+    throw new Error(`${file} has ${found.length} values for ${pattern}, not 1`);
+  }
+  return found[0];
+}
+
+/** With the versions of the images, what fails in CI also fails locally. */
+function versionProblems(id: string, steps: Step[]): string[] {
+  const versions = [
+    ['actions/setup-java', 'java-version', valueIn('prueba/src/backend/pom.xml', /<java\.version>([^<]+)<\/java\.version>/g)],
+    ['actions/setup-node', 'node-version', valueIn('prueba/src/frontend/Dockerfile', /^FROM (?:\S*\/)?node:(\d+)/gm)],
+  ];
+  return versions.flatMap(([action, key, version]) => {
+    const all = steps.filter(({uses}) => uses?.split('@')[0] === action).map((step) => String(step.with?.[key]));
+    return (all.length === 0 ? ['undefined'] : all).filter((one) => one !== version)
+      .map((one) => `the job ${id} has ${key} ${one}, not ${version}`);
+  });
+}
+
+/** What makes a green check of something else: other settings, other code, other programs, or a job that GitHub skips. */
+function otherRunProblems(workflow: Workflow, id: string, job: Job, environment: string[]): string[] {
+  const problems: string[] = [];
+  const steps = job.steps ?? [];
+  const places: [where: string, env: unknown][] = [
+    ['the workflow', workflow.env], [`the job ${id}`, job.env],
+    ...steps.map(({env}, index): [string, unknown] => [`step ${index + 1} of ${id}`, env]),
+  ];
+  for (const [where, env] of places) {
+    // The value of an expression is not known here.
+    const names = typeof env === 'string' ? [env] : Object.keys(env ?? {});
+    problems.push(...names.filter((name) => !environment.includes(name)).map((name) => `${where} sets ${name}`));
+  }
+  for (const step of steps.filter(({uses}) => uses?.split('@')[0] === 'actions/checkout')) {
+    problems.push(...Object.keys(step.with ?? {}).filter((name) => name !== 'persist-credentials')
+      .map((name) => `the checkout of ${id} has ${name}`));
+  }
+  if (job.needs !== undefined) {
+    problems.push(`the job ${id} needs another job, and GitHub skips it when that one fails`);
+  }
+  return [...problems, ...versionProblems(id, steps)];
+}
+
 /** E05_AC2 */
-export function stepProblems(text: string, others = OTHER_JOBS): string[] {
+export function stepProblems(text: string, others = OTHER_JOBS, environment = ENVIRONMENT): string[] {
   const workflow = parsed(text).toJS() as Workflow;
   const problems: string[] = [];
   const hides = (where: string, {if: condition, 'continue-on-error': goesOn}: Step | Job) => {
@@ -243,6 +306,9 @@ export function stepProblems(text: string, others = OTHER_JOBS): string[] {
     shell(`the job ${id}`, job.defaults?.run?.shell);
     if (job.uses !== undefined) {
       problems.push(`the job ${id} runs another workflow`);
+    }
+    if (job.steps?.some(({run}) => run?.trim() === './verify.sh')) {
+      problems.push(...otherRunProblems(workflow, id, job, environment));
     }
     (job.steps ?? []).forEach((step, index) => {
       const where = `step ${index + 1} of ${id}`;

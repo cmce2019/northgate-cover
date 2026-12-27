@@ -14,7 +14,7 @@ const DOWNLOAD = 3 * 60_000;
 
 /** `main` and `release`, where the newest commit of each push keeps its own run. */
 const KEEPS_EACH = "(github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release')";
-const BRANCH_AND_COMMIT = "format('{0}-{1}', github.ref, github.sha)";
+const BRANCH_AND_COMMIT = "format('{0}:{1}', github.ref, github.sha)";
 const STORY_GROUP = `verify-\${{ ${KEEPS_EACH} && ${BRANCH_AND_COMMIT} || github.ref }}`;
 
 type Broken = [name: string, change: (document: Document) => void, problem: string];
@@ -33,6 +33,14 @@ const setInJob = (key: string, value: unknown) => (document: Document) => docume
 const setConcurrency = (value: unknown) => (document: Document) => {
   document.deleteIn([...jobOf(document), 'concurrency']);
   document.set('concurrency', document.createNode(value));
+};
+/** In the step that uses this action. */
+const setInAction = (action: string, key: string, value: unknown) => (document: Document) => {
+  const steps = [...jobOf(document), 'steps'];
+  const index = (parsed(document.toString()).getIn(steps) as {toJSON(): {uses?: string}[]}).toJSON()
+    .findIndex(({uses}) => uses?.startsWith(`${action}@`));
+  expect(index, `a step that uses ${action}`).toBeGreaterThanOrEqual(0);
+  document.setIn([...steps, index, key], document.createNode(value));
 };
 const setInStep = (key: string, value: unknown) => (document: Document) => document.setIn([...verifyStep(document), key], document.createNode(value));
 
@@ -106,6 +114,18 @@ test('E05_AC1 a workflow that leaves out a change is found', () => {
     ['one group for every branch',
       setConcurrency({group: `\${{ ${KEEPS_EACH} && ${BRANCH_AND_COMMIT} || 'branch' }}`, 'cancel-in-progress': true}),
       'in the same concurrency group: feature and other'],
+    ['a group that is also the name of a branch',
+      setConcurrency({group: STORY_GROUP.replace('{0}:{1}', '{0}-{1}'), 'cancel-in-progress': true}),
+      `in the same concurrency group: main and main-${'1'.repeat(40)}`],
+    ['a group that another workflow can have', setConcurrency({group: STORY_GROUP.replace('verify-', ''), 'cancel-in-progress': true}),
+      'does not start with verify-: main'],
+    ['a group that another workflow can have, only for pull requests',
+      setConcurrency({group: `\${{ github.event_name == 'pull_request' && github.ref || format('verify-{0}', github.ref) }}`, 'cancel-in-progress': true}),
+      'does not start with verify-: pull request 1'],
+    ['no limit of time', (document) => document.deleteIn([...jobOf(document), 'timeout-minutes']), 'has timeout-minutes undefined'],
+    ['a limit that is too short', setInJob('timeout-minutes', 59), 'has timeout-minutes 59'],
+    ['a limit that is too long', setInJob('timeout-minutes', 121), 'has timeout-minutes 121'],
+    ['a limit that is not known', setInJob('timeout-minutes', '${{ fromJSON(vars.LIMIT) }}'), 'has timeout-minutes ${{'],
   ], triggerProblems);
 });
 
@@ -113,6 +133,8 @@ test('E05_AC1 other ways to write the same are right', () => {
   const right: [name: string, change: (document: Document) => void][] = [
     ['the group of the story', setConcurrency({group: STORY_GROUP, 'cancel-in-progress': true})],
     ['pull requests into every branch, written', set(['on', 'pull_request'], {branches: ['**']})],
+    ['the shortest limit of time', setInJob('timeout-minutes', 60)],
+    ['the longest limit of time', setInJob('timeout-minutes', 120)],
     ['no tag, written', set(['on', 'push'], {branches: ['**'], 'tags-ignore': ['**']})],
   ];
   for (const [name, change] of right) {
@@ -142,6 +164,36 @@ test('E05_AC2 a check that is only in the workflow, or a failure that is hidden,
     ['a shell that goes on', setInStep('shell', 'bash {0} || true'), 'has the shell'],
     ['another job', (document) => document.setIn(['jobs', 'lint'], document.createNode({steps: [{run: 'npm run lint'}]})), 'step 1 of lint runs'],
   ], stepProblems);
+});
+
+test('E05_AC2 a run with other settings, other code or other programs, or one that GitHub can skip, is found', () => {
+  const noTests = {MAVEN_ARGS: '-DskipTests'};
+  const checkout = (more: object) => setInAction('actions/checkout', 'with', {'persist-credentials': false, ...more});
+  expectFound([
+    ['settings of the workflow', set(['env'], noTests), 'the workflow sets MAVEN_ARGS'],
+    ['settings of the job', setInJob('env', noTests), 'the job verify sets MAVEN_ARGS'],
+    ['settings of the step', setInStep('env', noTests), 'of verify sets MAVEN_ARGS'],
+    ['settings of an installation', setInAction('actions/setup-java', 'env', noTests), 'step 2 of verify sets MAVEN_ARGS'],
+    ['settings that are not known', setInJob('env', '${{ fromJSON(vars.ALL) }}'), 'the job verify sets ${{'],
+    ['another commit', checkout({ref: 'main'}), 'the checkout of verify has ref'],
+    ['another repository', checkout({repository: 'a/b'}), 'the checkout of verify has repository'],
+    ['another folder', checkout({path: 'app'}), 'the checkout of verify has path'],
+    ['a job that waits for another one', (document) => {
+      document.setIn(['jobs', 'before'], document.createNode({'runs-on': 'ubuntu-24.04', steps: [{run: 'npm ci'}]}));
+      setInJob('needs', 'before')(document);
+    }, 'the job verify needs another job'],
+    ['another Java', setInAction('actions/setup-java', 'with', {distribution: 'temurin', 'java-version': 21}), 'has java-version 21, not 25'],
+    ['another Node', setInAction('actions/setup-node', 'with', {'node-version': 22}), 'has node-version 22, not 24'],
+    ['the Java of the machine', (document) => {
+      const [jobs, job, steps] = verifyStep(document);
+      document.deleteIn([jobs, job, steps, 1]);
+    }, 'has java-version undefined, not 25'],
+  ], stepProblems);
+});
+
+test('E05_AC2 only a name of the list may be set for ./verify.sh', () => {
+  const both = changed(readWorkflow(VERIFY), setInStep('env', {NORTHGATE_EXAMPLE: '1', MAVEN_ARGS: '-DskipTests'}));
+  expect(stepProblems(both, OTHER_JOBS, ['NORTHGATE_EXAMPLE'])).toEqual([expect.stringContaining('sets MAVEN_ARGS')]);
 });
 
 test('E05_AC3 every workflow can only read the code, uses no secret and has actions with a full commit SHA', () => {
