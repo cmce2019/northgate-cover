@@ -430,6 +430,8 @@ test('E23_AC1 development has the commit only if its three images have exactly t
     ['an old image of the API', images(old, right, right), [old]],
     ['an old image of Keycloak', images(right, old, right), [old]],
     ['an old image of Nginx', images(right, right, old), [old]],
+    ['only one image', images(right).split('  - name: northgate-keycloak')[0], [right]],
+    ['only two images', images(right).split('  - name: northgate-web')[0], [right]],
   ];
   for (const [name, text, there] of wrong) {
     await repository.deploy(name, text);
@@ -475,23 +477,35 @@ test('E23_AC1 an empty argument is refused, and does not mean the last commit of
   expectRefused(await repository.check(''), {main: true, advice: null});
 });
 
-for (const command of ['merge-tree', 'merge-base']) {
-  test(`E23_AC1 an error of git ${command} is refused as an error, not as an answer`, async () => {
+/** Each command, and others that a script can use in its place. At least one of them has to run. */
+const COMMANDS = [['merge-tree'], ['merge-base'], ['ls-tree', 'diff', 'diff-tree'], ['cat-file', 'show']];
+for (const commands of COMMANDS) {
+  test(`E23_AC1 an error of git ${commands[0]} is refused as an error, not as an answer`, async () => {
     repository = await new Repository().create();
     expectPassed(await repository.check(repository.last));
     // As a Git older than 2.38 does for the options of `merge-tree`.
     const tools = realpathSync(mkdtempSync(join(tmpdir(), 'northgate-release-git-')));
     try {
       const git = (await execute('/bin/sh', ['-c', 'command -v git'], {env: ENV})).stdout.trim();
-      writeFileSync(join(tools, 'git'), `#!/bin/bash
+      const used: string[] = [];
+      for (const command of commands) {
+        writeFileSync(join(tools, 'git'), `#!/bin/bash
 for word in "$@"; do
-  if [ "$word" = ${command} ]; then echo 'usage: a false git' >&2; exit 129; fi
+  if [ "$word" = ${command} ]; then echo ${command} >> '${tools}/used.txt'; echo 'usage: a false git' >&2; exit 129; fi
 done
 exec ${git} "$@"
 `);
-      chmodSync(join(tools, 'git'), 0o755);
-      const result = await repository.checkWith({...ENV, PATH: `${tools}:${ENV.PATH}`}, repository.last);
-      expectRefused(result, {names: ['usage: a false git']});
+        chmodSync(join(tools, 'git'), 0o755);
+        const result = await repository.checkWith({...ENV, PATH: `${tools}:${ENV.PATH}`}, repository.last);
+        if (existsSync(join(tools, 'used.txt'))) {
+          used.push(command);
+          rmSync(join(tools, 'used.txt'));
+          expectRefused(result, {names: ['usage: a false git'], advice: null});
+        } else {
+          expectPassed(result);
+        }
+      }
+      expect(used, `the script uses one of ${commands.join(', ')}`).not.toEqual([]);
     } finally {
       rmSync(tools, {recursive: true, force: true});
     }
@@ -608,7 +622,8 @@ test('E23_AC3 a migration that was a file in another folder is listed, and befor
   await repository.git('commit', '--quiet', '-m', 'S04: The draft is gone');
   await repository.move('main', await repository.git('rev-parse', 'HEAD'));
   await repository.deploy(await repository.merge('S05: The draft is a migration', {
-    [`${MIGRATIONS}/V3__third.sql`]: text, [`${MIGRATIONS}/beforeMigrate.sql`]: 'select 1;\n',
+    // The last two are not new migrations: one is changed, and one is no migration.
+    [`${MIGRATIONS}/V3__third.sql`]: text, [`${MIGRATIONS}/V1__first.sql`]: 'create table changed (id int);\n', [`${MIGRATIONS}/beforeMigrate.sql`]: 'select 1;\n',
   }));
   const result = await repository.check();
   expectPassed(result);
