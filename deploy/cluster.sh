@@ -169,16 +169,27 @@ undisturbed() {
   perl -e 'use POSIX "setsid"; setsid() != -1 or die "setsid: $!\n"; exec @ARGV or die "$ARGV[0]: $!\n"' "$@" >"$log" 2>&1
 }
 
-# The line makes the next command wait for Docker, if this one is stopped. It is added, so what the file said stays.
-delete_cluster() {
-  mkdir -p "$root/.local"
-  echo deleting >>"$id_file"
-  run_kind delete cluster --name "$name" --kubeconfig "$access"
+# Docker can go on creating or removing a node after the program that asked for it is gone. So this repeats until Docker has shown no
+# node of ours for 5 s. It removes a container only by the ID whose mark it has just read. The 60 s only count while Docker shows one.
+delete_node() {
+  local until quiet=0
+  until=$((SECONDS + 60))
+  while [ "$quiet" -le 5 ]; do
+    quiet=$((quiet + 1))
+    if [ -n "$node_found" ] && is_ours; then
+      [ "$SECONDS" -lt "$until" ] || fail "Docker still shows the container $node after 60 s: $(cat "$log")"
+      quiet=0
+      undisturbed docker rm --force --volumes "$node_found" || true
+    fi
+    sleep 1
+    look_at_node
+  done
 }
 
 delete() {
   local images dangling
-  if [ -n "$node_found" ]; then delete_cluster; fi
+  mkdir -p "$root/.local"
+  delete_node
   images=$(docker images --filter "label=northgate.cluster=$name" --format '{{.Repository}}:{{.Tag}}')
   images=$(printf '%s\n' "$images" | grep -v '<none>' || true)
   if [ -n "$images" ]; then
@@ -191,7 +202,7 @@ delete() {
     # shellcheck disable=SC2086
     docker image rm --force $dangling >/dev/null
   fi
-  rm -f "$access" "$access.lock" "$id_file" "$id_file.new"
+  rm -f "$access" "$access.lock" "$id_file" "$log"
 }
 
 # Whether the node is the one of a kind that never ended: the file and the node have the same try. Such a node has no data.
