@@ -26,6 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -257,6 +258,19 @@ class QuoteReviewAcceptanceTest {
         }
 
         assertInvalid(quote, request, field + " " + code);
+    }
+
+    /** Without the field ({@code null}) or with an empty one. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void S40_AC1_a_review_without_a_comment_stores_nothing(String comment) {
+        String quote = creator.quoteP("No Comment Bar");
+
+        assertInvalid(quote, comment == null ? Map.of("decision", "APPROVED") : Map.of("decision", "APPROVED", "comment", comment),
+                "comment REQUIRED");
+
+        assertThat(ok(reviewer.review(quote, "APPROVED", "Seen on site")).path("status").asString()).isEqualTo("READY");
     }
 
     @Test
