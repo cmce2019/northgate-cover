@@ -1,9 +1,9 @@
 import { Component, computed, ElementRef, input, viewChild } from '@angular/core';
-import type { ReferenceData } from '../../core/reference-data/reference-data';
-import { AmountPipe } from '../../shared/amount.pipe';
-import { DateTimePipe } from '../../shared/date-time.pipe';
-import { focusInPlace } from '../../shared/in-sight';
-import type { Quote } from './quotes-api';
+import type { ReferenceData } from '../../../core/reference-data/reference-data';
+import { AmountPipe } from '../../../shared/amount.pipe';
+import { DateTimePipe } from '../../../shared/date-time.pipe';
+import { focusInPlace } from '../../../shared/in-sight';
+import type { Quote } from '../quotes-api';
 
 const DECISION_TEXTS: Record<NonNullable<Quote['review']>['decision'], string> = {
   APPROVED: 'Approved',

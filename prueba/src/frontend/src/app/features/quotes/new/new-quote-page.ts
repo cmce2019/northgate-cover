@@ -12,14 +12,17 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { Router } from '@angular/router';
 import { startWith, Subject, switchMap, timeout } from 'rxjs';
-import { toApiError, type ApiError } from '../../core/errors/api-error';
-import { ErrorAlert } from '../../core/errors/error-alert';
-import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
-import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
-import { bringIntoSight } from '../../shared/in-sight';
+import { toApiError, type ApiError } from '../../../core/errors/api-error';
+import { ErrorAlert } from '../../../core/errors/error-alert';
+import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../../core/loading/loaded';
+import {
+  ReferenceDataService,
+  type ReferenceData,
+} from '../../../core/reference-data/reference-data';
+import { bringIntoSight } from '../../../shared/in-sight';
 import { ErrorBox } from './error-box';
 import { FIELDS, QuoteForm } from './quote-form';
-import { QuotesApi, type QuoteInput } from './quotes-api';
+import { QuotesApi, type QuoteInput } from '../quotes-api';
 
 @Component({
   selector: 'app-new-quote-page',

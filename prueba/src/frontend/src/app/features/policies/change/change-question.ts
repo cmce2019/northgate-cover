@@ -9,8 +9,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import type { ApiError } from '../../core/errors/api-error';
-import { ErrorAlert } from '../../core/errors/error-alert';
+import type { ApiError } from '../../../core/errors/api-error';
+import { ErrorAlert } from '../../../core/errors/error-alert';
 import type { QuestionContent } from './change-texts';
 import { keepPlace } from './page-place';
 

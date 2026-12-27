@@ -1,14 +1,14 @@
 import { Component, computed, input, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AmountPipe } from '../../shared/amount.pipe';
-import { DateTimePipe } from '../../shared/date-time.pipe';
-import { DayPipe } from '../../shared/day.pipe';
-import { HyphenBreaks } from '../../shared/hyphen-breaks';
-import { NarrowRuler } from '../../shared/narrow';
-import { ScrollShadow } from '../../shared/scroll-shadow';
-import { StatusLabel } from '../../shared/status-label';
-import type { Policy } from './policies-api';
-import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS, VERSION_STATE_TONES } from './policy-texts';
+import { AmountPipe } from '../../../shared/amount.pipe';
+import { DateTimePipe } from '../../../shared/date-time.pipe';
+import { DayPipe } from '../../../shared/day.pipe';
+import { HyphenBreaks } from '../../../shared/hyphen-breaks';
+import { NarrowRuler } from '../../../shared/narrow';
+import { ScrollShadow } from '../../../shared/scroll-shadow';
+import { StatusLabel } from '../../../shared/status-label';
+import type { Policy } from '../policies-api';
+import { MOVEMENT_TEXTS, VERSION_STATE_TEXTS, VERSION_STATE_TONES } from '../policy-texts';
 
 type VersionColumn = 'version' | 'from' | 'insuredValue' | 'annualPremium' | 'state';
 

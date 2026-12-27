@@ -13,10 +13,10 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatFormField } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
-import type { ApiError } from '../../core/errors/api-error';
-import { applyFieldErrors } from '../../core/errors/field-errors';
-import { focusInPlace } from '../../shared/in-sight';
-import type { ReviewInput } from './quotes-api';
+import type { ApiError } from '../../../core/errors/api-error';
+import { applyFieldErrors } from '../../../core/errors/field-errors';
+import { focusInPlace } from '../../../shared/in-sight';
+import type { ReviewInput } from '../quotes-api';
 
 /** Has no rules of its own: the API checks the comment. */
 @Component({

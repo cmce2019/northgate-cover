@@ -26,19 +26,22 @@ import {
   throwError,
   timeout,
 } from 'rxjs';
-import { apiError, toApiError, type ApiError } from '../../core/errors/api-error';
-import { ErrorAlert } from '../../core/errors/error-alert';
-import { messageFor } from '../../core/errors/error-messages';
-import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
-import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
-import { bringIntoSight } from '../../shared/in-sight';
-import { StatusLabel } from '../../shared/status-label';
+import { apiError, toApiError, type ApiError } from '../../../core/errors/api-error';
+import { ErrorAlert } from '../../../core/errors/error-alert';
+import { messageFor } from '../../../core/errors/error-messages';
+import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../../core/loading/loaded';
+import {
+  ReferenceDataService,
+  type ReferenceData,
+} from '../../../core/reference-data/reference-data';
+import { bringIntoSight } from '../../../shared/in-sight';
+import { StatusLabel } from '../../../shared/status-label';
 import { IssuePanel } from './issue-panel';
 import { QuoteDetails } from './quote-details';
 import { QuoteReview } from './quote-review';
-import { QuotesApi, type Quote, type ReviewInput } from './quotes-api';
+import { QuotesApi, type Quote, type ReviewInput } from '../quotes-api';
 import { ReviewForm } from './review-form';
-import { STATUS_TEXTS, STATUS_TONES } from './status-texts';
+import { STATUS_TEXTS, STATUS_TONES } from '../status-texts';
 
 interface Data {
   quote: Quote;

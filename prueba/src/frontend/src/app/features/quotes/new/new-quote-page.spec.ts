@@ -2,7 +2,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { apiErrorInterceptor } from '../../core/errors/api-error';
+import { apiErrorInterceptor } from '../../../core/errors/api-error';
 import { NewQuotePage } from './new-quote-page';
 
 const REFERENCE = {

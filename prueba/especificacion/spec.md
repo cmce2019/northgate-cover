@@ -305,7 +305,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E08 | `story/E05`: E08_AC5 and the steps of `publish`. The rest when E05 is specified again | E05 | `ci/workflows.ts`, the version of Compose, the steps of `verify` |
 | E09 | `story/E06`: the tests without a cluster, and the Git server and registry | E06 | The functions of `cluster.sh`, `cluster.ts`, `script.spec.ts`. E06 changed them on 2026-12-27: the table in "Tests" of E09 says what changes in the draft |
 | E21 | Written on 2026-12-27, from `story/E06` and the draft of E09 | E09 | "Changes in the draft" of E21 |
-| E28 | `story/E08` and the draft of E09: E28_AC1 and E28_AC3. Of E28_AC2 the steps, without running them | E09, and `harness.json` with E28 | `ci/workflows.ts` (E08), the functions that skip a test with a cluster (E06, E09), `verify.sh` if E31 came first |
+| E28 | Written on 2026-12-27, from `story/E08`, `story/E06` and the draft of E09. E28_AC2 did not run in a cluster yet. The story changed after it: the refusals, 3 tries, the limit of 5 minutes, no `jq` | E09, and `harness.json` with E28 | `ci/workflows.ts` (E08), the functions that skip a test with a cluster (E06, E09), `verify.sh` if E31 came first |
 | E23 | `main`: E23_AC1 to E23_AC3 | E28 | The file of the images (E09), the version of `actions/checkout` (E05), the job `deploy` for E23_AC4 |
 | E22 | The drafts of E09 and E28: E22_AC1, E22_AC3 and E22_AC4 without a cluster, and E22_AC2 after the draft of E28 | E28 | `overlays/prod`, `argocd/prod.yaml` and `environment.sh` (E09), the job `deploy` (E28) |
 | S42 | `story/S41`: the few tests of the verifier | S41 | The folders of S41 |
