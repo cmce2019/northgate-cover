@@ -138,6 +138,20 @@ test('E09_AC7 Argo CD has only its four parts, with digests and limits, and no w
   expect([values.server?.ingress?.enabled, values.server?.httproute?.enabled, values.server?.ingressGrpc?.enabled].filter(Boolean)).toEqual([]);
 });
 
+test('E09_AC7 every part of Argo CD has both probes, and the one that ends the controller waits long enough for a slow machine', async () => {
+  const values = await valuesIn('argocd/values.yaml');
+  // The chart has these two off for Redis, and the liveness of the controller. What nobody sets has the value of the chart.
+  const controller = {httpPath: '/healthz', initialDelaySeconds: 10, periodSeconds: 30, successThreshold: 1};
+  expect({...controller, ...values.controller?.livenessProbe}).toEqual({...controller, enabled: true, timeoutSeconds: 15, failureThreshold: 10});
+  const redis = {initialDelaySeconds: 30, periodSeconds: 15, timeoutSeconds: 15, successThreshold: 1, failureThreshold: 5};
+  for (const probe of ['livenessProbe', 'readinessProbe']) {
+    expect({...redis, ...values.redis?.[probe]}, `Redis: ${probe}`).toEqual({...redis, enabled: true});
+  }
+  // The others have them from the chart.
+  const off = ['controller', 'server', 'repoServer'].flatMap((part) => ['livenessProbe', 'readinessProbe'].filter((probe) => values[part]?.[probe]?.enabled === false));
+  expect(off).toEqual([]);
+});
+
 test('E09_AC2 E09_AC5 Argo CD asks Git each minute, and never waits longer than 30 s before it corrects a change', async () => {
   const {configs} = await valuesIn('argocd/values.yaml');
   expect(configs?.cm).toMatchObject({'timeout.reconciliation': '60s', 'timeout.reconciliation.jitter': '0s'});
