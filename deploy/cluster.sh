@@ -65,6 +65,15 @@ node_id() {
 
 # lock, look_at_node, is_ours, ask, answers and check, and later forget_unfinished_releases, are the steps that the environments of E09 need too.
 
+# The Docker of now for every step, also when another context becomes the active one meanwhile: delete would look there, find no
+# node and end with 0. An address with certificates is left alone, because it needs more than the address.
+keep_docker() {
+  local address
+  [ -z "${DOCKER_HOST:-}${DOCKER_CONTEXT:-}" ] || return 0
+  address=$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null) || return 0
+  case $address in unix://* | ssh://*) export DOCKER_HOST="$address" ;; esac
+}
+
 # One command at a time in this checkout. The lock is on the folder of the checkout, which neither Git nor an editor replaces, as
 # they do with a file. Every program that the script starts inherits it, so it lasts until the last one ends, and the system leaves
 # none behind after a kill.
@@ -349,14 +358,16 @@ start_application() {
 }
 
 # The gateway says that it is ready some seconds before it answers. Another program at this address can answer 200 too, so a
-# request with a random address has to arrive in the log of our gateway.
+# request with a random address has to arrive in the log of our gateway. The login needs longer than the health: after a start,
+# Kubernetes can say for some seconds that Keycloak is ready, which is its state from before.
 wait_for_answer() {
-  local mark log status until others=0
+  local mark log status login until others=0
   mark=cluster-check-$(random_password)
-  until=$((SECONDS + 60))
+  until=$((SECONDS + 180))
   while [ "$SECONDS" -lt "$until" ]; do
     status=$(ask --write-out '%{http_code}' "$url/api/v1/health" || true)
-    if [ "$status" = 200 ]; then
+    login=$(ask --write-out '%{http_code}' "$url/auth/realms/northgate/.well-known/openid-configuration" || true)
+    if [ "$status $login" = '200 200' ]; then
       ask "$url/api/v1/$mark" || true
       if log=$(ours logs --selector gateway.networking.k8s.io/gateway-name=northgate --container nginx --tail=-1 --since=2m); then
         case $log in *"$mark"*) return ;; esac
@@ -402,6 +413,7 @@ again in the same way: deploy/cluster.sh delete $name, and then create. That del
     unfinished="delete did not finish. Correct the reason above and run it again: deploy/cluster.sh delete $name"
     ;;
 esac
+keep_docker
 lock
 check
 nothing=''
@@ -409,5 +421,9 @@ nothing=''
 trap '[ -z "$unfinished" ] || echo "$unfinished" >&2' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-"$command"
-unfinished=''
+# In one block, which Bash reads completely before it starts: it reads a file while it runs, and an editor can write this one anew.
+{
+  "$command"
+  unfinished=''
+  exit 0
+}
