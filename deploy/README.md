@@ -485,6 +485,13 @@ kd -n northgate logs job/migrations
 
 After Argo CD gave up with a version it corrects no change by hand either, until another version arrives or `create` runs again.
 
+### A migration that fails
+
+The old version goes on. Nobody changes a migration that is in `main`, and a correction with a later number does not help,
+because Flyway runs the failed one first. Do not release that commit: `deploy/check-release.sh` does not see that it failed.
+For development: `deploy/environment.sh delete dev` and then `deploy/environment.sh create dev`, which starts empty and with
+new passwords.
+
 ### The folder that created the cluster is gone
 
 Only the folder that created a cluster may use and delete it. When that folder was moved or deleted, no command of these scripts
