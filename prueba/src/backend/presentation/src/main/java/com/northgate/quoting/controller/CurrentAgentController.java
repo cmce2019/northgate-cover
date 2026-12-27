@@ -5,9 +5,11 @@ import com.northgate.quoting.service.GetCurrentAgent;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@RequestMapping(path = "/agent", version = "1")
 class CurrentAgentController {
 
     private final GetCurrentAgent currentAgent;
@@ -17,7 +19,7 @@ class CurrentAgentController {
     }
 
     /** Never kept by a browser: another request can come from another agent. */
-    @GetMapping("/api/v1/agent")
+    @GetMapping
     ResponseEntity<AgentResponse> get() {
         var agent = currentAgent.get();
         return ResponseEntity.ok()

@@ -33,6 +33,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
+import org.springframework.web.accept.InvalidApiVersionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.ServletRequestBindingException;
@@ -160,6 +161,15 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
         return malformed(request);
     }
 
+    /**
+     * A version that cannot be read, such as {@code /api/%761}, or one that the endpoint does not have: there is nothing
+     * there, like at every other unknown address. Spring would say 400.
+     */
+    @ExceptionHandler
+    ResponseEntity<Object> unknownVersion(InvalidApiVersionException failure, WebRequest request) {
+        return notFound(request);
+    }
+
     @ExceptionHandler
     ResponseEntity<Object> unexpected(Exception failure, WebRequest request) {
         LOG.error("Unexpected error", failure);
@@ -223,7 +233,7 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception exception, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         ResponseEntity<Object> answer = switch (status.value()) {
-            case 404 -> answer(HttpStatus.NOT_FOUND, "NOT_FOUND", "There is nothing at this address.", request);
+            case 404 -> notFound(request);
             case 405 ->
                 answer(
                         HttpStatus.METHOD_NOT_ALLOWED,
@@ -243,6 +253,10 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
                 .headers(headers)
                 .headers(answer.getHeaders())
                 .body(answer.getBody());
+    }
+
+    private static ResponseEntity<Object> notFound(WebRequest request) {
+        return answer(HttpStatus.NOT_FOUND, "NOT_FOUND", "There is nothing at this address.", request);
     }
 
     private static ResponseEntity<Object> malformed(WebRequest request) {

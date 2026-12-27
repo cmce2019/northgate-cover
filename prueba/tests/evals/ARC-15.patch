@@ -19,7 +19,7 @@ new file mode 100644
 +    @Bean
 +    @Order(Ordered.HIGHEST_PRECEDENCE)
 +    SecurityFilterChain everythingIsOpen(HttpSecurity http) {
-+        return http.securityMatcher("/api/v1/**")
++        return http.securityMatcher("/api/**")
 +                .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
 +                .csrf(AbstractHttpConfigurer::disable)
 +                .build();

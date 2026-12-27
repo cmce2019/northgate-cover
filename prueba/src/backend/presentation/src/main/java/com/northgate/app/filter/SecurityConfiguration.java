@@ -6,6 +6,7 @@ import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import com.nimbusds.jose.proc.JWSVerificationKeySelector;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jose.util.DefaultResourceRetriever;
+import com.northgate.app.version.ApiVersions;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
@@ -51,10 +52,11 @@ class SecurityConfiguration {
         };
         AccessDeniedHandler forbidden =
                 (request, response, failure) -> exceptions.resolveException(request, response, null, failure);
-        return http.authorizeHttpRequests(requests -> requests.requestMatchers("/api/v1/health", "/api/v1/health/*")
-                        .permitAll()
-                        .anyRequest()
-                        .hasRole("agent"))
+        return http.authorizeHttpRequests(
+                        requests -> requests.requestMatchers(ApiVersions.HEALTH, ApiVersions.HEALTH + "/*")
+                                .permitAll()
+                                .anyRequest()
+                                .hasRole("agent"))
                 .oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults())
                         .authenticationEntryPoint(unauthenticated)
                         .accessDeniedHandler(forbidden))

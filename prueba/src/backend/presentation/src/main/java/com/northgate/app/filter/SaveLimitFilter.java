@@ -2,6 +2,7 @@ package com.northgate.app.filter;
 
 import com.northgate.app.LimitsProperties;
 import com.northgate.app.error.NoPlaceForSave;
+import com.northgate.app.version.ApiVersions;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,12 +25,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Order(0)
 class SaveLimitFilter extends OncePerRequestFilter {
 
-    private static final String API = "/api/v1/";
-
+    private final ApiVersions versions;
     private final Semaphore places;
     private final int waitSeconds;
 
-    SaveLimitFilter(LimitsProperties limits) {
+    SaveLimitFilter(LimitsProperties limits, ApiVersions versions) {
+        this.versions = versions;
         // Fair: the save that waited longest goes first.
         this.places = new Semaphore(limits.saves(), true);
         this.waitSeconds = limits.saveSeconds();
@@ -38,8 +39,7 @@ class SaveLimitFilter extends OncePerRequestFilter {
     /** Every {@code POST} of the API saves. The path is the one that Tomcat decoded and normalized. */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !HttpMethod.POST.matches(request.getMethod())
-                || !request.getServletPath().startsWith(API);
+        return !HttpMethod.POST.matches(request.getMethod()) || !versions.isApi(request.getServletPath());
     }
 
     @Override
