@@ -11,7 +11,7 @@ The backend must be shown running in Azure. The page stays local for now. The su
 | Need | Azure service |
 |---|---|
 | Run the image of the backend | Container Apps |
-| Keep that image, private | Container Registry, Basic. A person pushes, the backend reads with its identity |
+| Keep that image | None: the public one that CI published in `ghcr.io`, read without a login |
 | Database | Azure Database for PostgreSQL, in a private network |
 | Database password | Key Vault, read with the managed identity of the backend |
 | Login | Microsoft Entra ID, with the same OAuth 2.0 flow as Keycloak |
@@ -19,7 +19,7 @@ The backend must be shown running in Azure. The page stays local for now. The su
 
 The local Nginx sends `/api` to Azure, so the browser sees one origin and CORS is not needed. Only allowed addresses can reach the backend.
 
-Changed on 2026-12-27 (E13): the image was the one that CI published. CI publishes nothing while the repository is private, so a person builds it from the same commit and pushes it to a registry in Azure. When it is public, `image` can name the one of CI, and the registry is not needed.
+Changed twice on 2026-12-27 (E13). First to a registry in Azure, because CI publishes nothing while the repository is private. Then back to the image of CI: another session of the person who delivers reported that the registry of GitHub stays. So nothing runs in Azure before a person makes the images public.
 
 ## Rejected
 
@@ -29,6 +29,7 @@ Changed on 2026-12-27 (E13): the image was the one that CI published. CI publish
 | AKS first | A whole cluster to operate for one container |
 | Keycloak on the Mac | The backend in Azure cannot reach it to check the tokens |
 | A token of a person, to read a private package of GitHub | A secret with a long life in Azure |
+| Azure Container Registry | One more thing to pay, fill and delete, with an image that CI did not test. It would only avoid the wait for public images |
 | Keycloak in Azure | One more service and database to operate, when Azure already has an identity service |
 
 ## Consequences

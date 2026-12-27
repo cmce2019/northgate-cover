@@ -310,6 +310,7 @@ To review as another agent, log in as the other demo agent. Before E04 the agent
 - Nginx lets through only the exact addresses of Keycloak that a login needs, and the clients that Keycloak adds itself are off (E18). The API checks the audience as a second line (E04).
 - The API reads the keys again only for a token that names an unknown one. If Keycloak does not answer then, it is `503` and not `401`: a `401` would end a session that may be good. Known tokens never wait for Keycloak (E04). A reading of the keys ends after 3 s in total, also when nobody finds the address of Keycloak, so an API without keys answers `503` within 5 s (E29).
 - `Log out` is a request of the page, which reads the answer, so an agent knows when it did not work. Then the browser goes to the logout address of Keycloak without a token, and Keycloak gives the last answer: its login page, or its question if this browser has a session. The page never opens the application by itself after `Log out`, because only Keycloak knows if there is a session (E19). It needs the login server on our own address.
+- **Keycloak and Entra ID are two strategies in the page only** (`LoginProvider`, from E13), because two things differ there: whether the endpoints start with the issuer, and whether the page can read the answer to a logout. The API has none: it reads the same `sub`, `name` and `roles` from both, only the three `OIDC_*` settings differ, so two classes there would be equal.
 - The passwords of the demo agents are random for each copy, in the same file as the ones of the database. `./run.sh agents` shows them.
 - Java tests sign their own tokens and start no Keycloak. Browser tests use the one of their copy.
 
@@ -581,11 +582,11 @@ flowchart LR
     C -.->|JSON logs| L[Log Analytics]
   end
   N -->|HTTPS, only allowed addresses| C
-  R[Container Registry<br/>filled by a person] -.->|image| C
+  R[ghcr.io<br/>public image of CI] -.->|image| C
   E[Microsoft Entra ID] -.->|login| B
 ```
 
-The database user and the tables must exist before the backend starts, so a person creates it in three steps: what the migrations need, the migrations, the backend. The budget counts both resource groups, ours and the one where Azure puts the load balancer and its address (E20). The registry has a group of its own, outside the budget and outside Terraform, because it is needed before the first plan. A folder of its own, `infra/page/`, starts the local page with the login of Entra ID, so `./run.sh` does not change (E13).
+The database user and the tables must exist before the backend starts, so a person creates it in three steps: what the migrations need, the migrations, the backend. The budget counts both resource groups, ours and the one where Azure puts the load balancer and its address (E20). The image is the public one of CI, so a person first makes the images public (E13). A folder of its own, `infra/page/`, starts the local page with the login of Entra ID, so `./run.sh` does not change (E13).
 
 AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/aks/` creates the cluster, and Argo CD fills it from
 `deploy/overlays/aks`. They never manage the same thing. A person creates and deletes it with the commands of `infra/aks/README.md` (E10). Both Azure environments keep their state in the group `northgate-state`, so it is deleted only when both are gone.
@@ -605,7 +606,7 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | From E19 the cookies of Keycloak have no `Secure` at `http://localhost` | Safari does not keep them otherwise, and there is no network to protect. At any other address the mark stays |
 | When a change of a policy may not have been saved, the question opens again with the error. After it is closed, the same error on the page can be above the window (S28) | The agent has just read it in the question, and the page must stay at its place (S23) |
 | With Entra ID, after `Log out` or without the role, a token that was copied works up to 91 minutes and not 6. A tab that was already open can renew its token for up to 24 hours | Only a policy of the tenant makes a token shorter. It is a demonstration with invented data, open to a few addresses. In production it is the first thing to decide (E13) |
-| The image in Azure is built by a person from the same commit, and is not the one that CI tested | CI publishes nothing while the repository is private. Afterwards its image can be copied there (E13) |
+| Nothing can run in Azure while the images of CI are private | Azure reads them without a password. A token of a person or a registry in Azure would avoid the wait, and neither is used (E13) |
 | Endorsements above the review thresholds are not reviewed | R07 covers quotes. Declared in the README |
 | Nobody proved the author of rows from before E04 | They keep the configured agent, and any agent who logs in can review such a quote (A28) |
 | Criteria that need another date, such as an expired quote, are tested through the API and in component tests, not in the browser | `testing.md` asks for the browser. A way to change the date of the running application would be a bigger risk |
