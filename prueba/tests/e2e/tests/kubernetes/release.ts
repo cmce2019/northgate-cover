@@ -4,6 +4,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {expect} from '@playwright/test';
 import {docker, dockerLines, execute} from '../checkout';
+import {FalseGitHub, forbiddenIn, type Outputs} from '../ci/deploy';
+import {RecordedDocker, savedImage} from '../ci/images';
+import {NAMES, runPublish, type Arch} from '../ci/publish';
+import {push, readWorkflow, VERIFY} from '../ci/workflows';
 import {NODE} from './cluster';
 import {IMAGES_FILE, imagesFile, type Image, type Version} from './deployed';
 import {DEPLOY, ROOT} from './manifests';
@@ -50,6 +54,9 @@ function imageOfMaven(): string {
 }
 
 const PARTS = {'northgate-api': 'backend', 'northgate-keycloak': 'keycloak', 'northgate-web': 'frontend'} as const;
+
+/** What the job `publish` made of a commit of `release`, with the image ID that each image had before. */
+export type Published = {commit: string; outputs: Outputs; version: Version; imageIds: Record<string, string>};
 
 /** A version whose API is another one: a layer on top of the real image. */
 type Layer = {settings?: Record<string, string>; migration: {file: string; sql: string}};
@@ -115,10 +122,10 @@ export class ReleaseServers {
     return this.push(this.tagOf(name, tag));
   }
 
-  private async build(tag: string, files: Record<string, string>): Promise<void> {
+  private async build(tag: string, files: Record<string, string>, ...options: string[]): Promise<void> {
     const context = mkdtempSync(join(this.folder, 'image-'));
     write(context, files);
-    await docker('build', '--quiet', '--label', this.label, '--tag', tag, context);
+    await docker('build', '--quiet', '--label', this.label, ...options, '--tag', tag, context);
   }
 
   private async push(tag: string): Promise<Image> {
@@ -138,6 +145,56 @@ export class ReleaseServers {
       write(join(tree, 'deploy'), {[IMAGES_FILE]: imagesFile(version) + more});
       change?.(join(tree, 'deploy'));
     });
+  }
+
+  /**
+   * The images of this version as CI publishes them, with the steps of `publish` as they are in `verify.yaml`. The other machine left images
+   * without a program, so a node that took the wrong one would start nothing.
+   */
+  async publishAsCI(version: Version): Promise<Published> {
+    const commit = await this.approve('Release 2');
+    const folder = mkdtempSync(join(this.folder, 'publish-'));
+    const recorded = await RecordedDocker.in(folder);
+    const own = await docker('version', '--format', '{{.Server.Arch}}') as Arch;
+    const images = {} as Record<Arch, string>;
+    const imageIds: Record<string, string> = {};
+    for (const arch of ['amd64', 'arm64'] as const) {
+      images[arch] = join(folder, arch);
+      mkdirSync(images[arch]);
+      for (const name of NAMES) {
+        const [tested, tar] = [recorded.tested(name), join(images[arch], `northgate-${name}.tar`)];
+        if (arch === own) {
+          const {newName, newTag} = version[`northgate-${name}`];
+          await docker('tag', `${newName}:${newTag}`, tested);
+        } else {
+          await this.build(tested, {Dockerfile: 'FROM scratch\nCOPY what /what\n', what: `${name} for ${arch}`}, '--platform', `linux/${arch}`);
+        }
+        await docker('save', '--output', tar, tested);
+        if (arch === own) {
+          imageIds[`northgate-${name}`] = (await savedImage(tar)).config;
+        }
+        await docker('image', 'rm', tested);
+      }
+    }
+    const env = {...await recorded.withoutLogin(), PATH: `${recorded.tools}:${process.env.PATH}`};
+    const {code, output, outputs} = await runPublish(readWorkflow(VERIFY),
+      {run: {...push('release', 1), sha: commit}, images, registry: this.place, env, temp: folder});
+    expect(code, output).toBe(0);
+    const parts = NAMES.map((name): [string, Image] => {
+      const [, newName, newTag, digest] = /^(.+):([^:@]+)@(sha256:[0-9a-f]{64})$/.exec(outputs[name]) ?? [];
+      return [`northgate-${name}`, {newName, newTag, digest}];
+    });
+    return {commit, outputs: outputs as Outputs, version: Object.fromEntries(parts) as Version, imageIds};
+  }
+
+  /** The commit that the step of `deploy` writes, which arrives at the Git server without a change. */
+  async deployAsCI({commit, outputs}: Published): Promise<string> {
+    const github = new FalseGitHub(mkdtempSync(join(this.folder, 'deploy-')), this.bare);
+    const result = await github.deploy(readWorkflow(VERIFY), commit, outputs);
+    expect(result.code, result.output).toBe(0);
+    expect(forbiddenIn(result)).toEqual([]);
+    await this.serve();
+    return this.command(`--git-dir=${this.bare}`, 'rev-parse', '--verify', 'refs/heads/deployed/prod');
   }
 
   /** A commit with these files, in any branch. */
@@ -172,9 +229,13 @@ export class ReleaseServers {
     const parent = (await git('for-each-ref', '--format=%(objectname)', `refs/heads/${branch}`));
     const commit = await git('commit-tree', tree, ...(parent === '' ? [] : ['-p', parent]), '-m', message);
     await git('update-ref', `refs/heads/${branch}`, commit);
-    // Never a push. The objects arrive before the branch names them.
-    await docker('cp', '--quiet', `${this.bare}/.`, `${this.git}:/srv/repository.git`);
+    await this.serve();
     return commit;
+  }
+
+  /** Never a push. The objects arrive before the branch names them. */
+  private async serve(): Promise<void> {
+    await docker('cp', '--quiet', `${this.bare}/.`, `${this.git}:/srv/repository.git`);
   }
 
   private async command(...args: string[]): Promise<string> {
