@@ -71,7 +71,7 @@ test('E06_AC2 a change of the API stops no pod before another one is ready, and 
   const {spec} = await named('api');
   expect(spec.replicas).toBe(2);
   expect(String(spec.strategy?.rollingUpdate?.maxUnavailable)).toMatch(/^0%?$/);
-  expect((await container('api')).lifecycle?.preStop, 'preStop').toBeDefined();
+  expect((await container('api')).lifecycle?.preStop).toEqual({sleep: {seconds: 5}});
 });
 
 test('E06_AC2 the overlay changes only configuration, replicas, resources and images', async () => {
@@ -199,6 +199,24 @@ test('E06_AC1 the script works with any Docker, and names no socket and no conte
   expect(filesOfDeploy()).toContain('deploy/cluster.sh');
   const code = read('deploy/cluster.sh').split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
   expect(code).not.toMatch(/docker\.sock|colima|desktop-linux|docker\s+context\s+use|docker\s+(--context|-c)\b|DOCKER_CONTEXT=/i);
+});
+
+test('E06_AC1 E06_AC8 the node has its port only at 127.0.0.1, and the mark of its checkout', () => {
+  const file = 'deploy/overlays/local/kind.yaml';
+  const lines = read(file).split('\n').filter((line) => line.trim() !== '' && !/^\s*#/.test(line));
+  const depth = (line: string): number => line.search(/\S/);
+  /** The entries of a list, as text: nothing here reads YAML. */
+  const entries = (list: string): string[][] => {
+    const start = lines.findIndex((line) => line.trim() === `${list}:`);
+    expect(start, `${list} in ${file}`).toBeGreaterThan(-1);
+    const rest = lines.slice(start + 1);
+    const end = rest.findIndex((line) => depth(line) < depth(lines[start]) || (depth(line) === depth(lines[start]) && !line.trim().startsWith('- ')));
+    return rest.slice(0, end === -1 ? undefined : end).join('\n').split(/^ *- /m).slice(1)
+      .map((entry) => entry.replaceAll(/["']/g, '').split('\n').map((line) => line.trim()).filter(Boolean).sort());
+  };
+  expect(lines.filter((line) => /\brole:/.test(line)), 'nodes').toHaveLength(1);
+  expect(entries('extraPortMappings')).toEqual([['containerPort: 30080', 'hostPort: HOST_PORT', 'listenAddress: 127.0.0.1']]);
+  expect(entries('extraMounts')).toEqual([['containerPath: /northgate-checkout-CHECKOUT', 'hostPath: /dev/null', 'readOnly: true']]);
 });
 
 test('E06_AC3 the policies deny everything in and out except the allowed traffic', async () => {
