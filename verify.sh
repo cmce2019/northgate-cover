@@ -15,6 +15,10 @@ if [ $# -eq 1 ]; then
 fi
 
 root=$(cd "$(dirname "$0")" && pwd -P)
+# The folder where a complete run leaves the images that it tested (E08). Empty: nothing is saved.
+images=${NORTHGATE_IMAGES:-}
+# The folder inside it where the images are saved first.
+unfinished=
 
 # The Java tests do not read the context of the Docker CLI, so with Colima or Docker Desktop they may not find Docker.
 find_docker() {
@@ -64,10 +68,46 @@ copy() {
   NORTHGATE_VERIFY=1 "$root/run.sh" "$@"
 }
 
+# The three files of the images and nothing else: a person can give any folder.
+delete_images() {
+  rm -f -- "$1/northgate-api.tar" "$1/northgate-web.tar" "$1/northgate-keycloak.tar"
+}
+
+# The image of each running container of the copy, so it is the one that the browser tests used.
+save_images() {
+  unfinished=$(mktemp -d "$images/unfinished.XXXXXX")
+  web=$(docker ps --quiet --filter "publish=$1")
+  project=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$web")
+  for name in api web keycloak; do
+    container=$(docker ps --quiet --filter "label=com.docker.compose.project=$project" \
+      --filter "label=com.docker.compose.service=$name" | head -n 1)
+    image=$(docker inspect --format '{{.Image}}' "$container")
+    # The same tag for every copy, because CI needs a name that it knows. run.sh reset removes it.
+    docker tag "$image" "northgate-$name:tested"
+    docker save --output "$unfinished/northgate-$name.tar" "northgate-$name:tested"
+  done
+}
+
+# All three get their final name, or none of them is there.
+keep_images() {
+  for name in api web keycloak; do
+    mv -- "$unfinished/northgate-$name.tar" "$images/northgate-$name.tar" || {
+      delete_images "$images"
+      return 1
+    }
+  done
+}
+
 remove_copy() {
   status=$?
   if ! copy reset && [ "$status" -eq 0 ]; then
     status=1
+  fi
+  if [ -n "$unfinished" ]; then
+    # Only now: until the copy is gone, this script can still fail.
+    if [ "$status" -eq 0 ]; then keep_images || status=1; fi
+    delete_images "$unfinished"
+    rmdir -- "$unfinished" || status=1
   fi
   exit "$status"
 }
@@ -79,11 +119,18 @@ browser() {
   trap 'exit 143' TERM
   copy reset
   copy
-  (cd "$root/prueba/tests/e2e" && BASE_URL="http://localhost:$((18080 + ${HARNESS_SLOT:-0}))" npx playwright test)
+  port=$((18080 + ${HARNESS_SLOT:-0}))
+  (cd "$root/prueba/tests/e2e" && BASE_URL="http://localhost:$port" npx playwright test)
+  if [ -n "$images" ]; then save_images "$port"; fi
 }
 
 find_docker
 if [ "$part" = all ]; then
+  # Before the first check: a failed run leaves no image of an earlier one, and a wrong folder fails now.
+  if [ -n "$images" ]; then
+    mkdir -p -- "$images"
+    delete_images "$images"
+  fi
   architecture
   backend
   frontend
