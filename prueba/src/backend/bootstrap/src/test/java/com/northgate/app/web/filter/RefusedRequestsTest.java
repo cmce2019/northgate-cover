@@ -3,9 +3,11 @@ package com.northgate.app.web.filter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.northgate.acceptance.Postgres;
+import com.northgate.acceptance.RawApi;
 import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import com.northgate.app.RawHttp;
+import java.util.Map;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,8 +17,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * Requests that the firewall of Spring Security refuses before it looks at the token. A 401 would tell the page that the
- * session ended, although the token is good.
+ * Requests that are refused. Before the firewall of Spring Security looks at the token, a 401 would tell the page that
+ * the session ended, although the token is good.
  */
 @SpringBootTest(classes = NorthgateApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class RefusedRequestsTest {
@@ -52,6 +54,22 @@ class RefusedRequestsTest {
         assertThat(answer.header("Content-Type")).startsWith("application/problem+json");
         assertThat(answer.json().path("code").asString()).isEqualTo("MALFORMED_REQUEST");
         assertThat(answer.json().path("correlationId").asString()).isEqualTo(answer.header("X-Correlation-Id"));
+    }
+
+    /** PostgreSQL cannot store such a text, so a change with this author would fail. */
+    @ParameterizedTest
+    @ValueSource(strings = {"sub", "name"})
+    void E04_AC2_a_token_with_a_zero_byte_in_its_agent_is_not_accepted(String claim) {
+        var api = new RawApi(port);
+        Map<String, Object> claims = Tokens.claims("agent-a", "Agent A");
+        assertThat(api.get("/api/v1/agent", "Authorization", Tokens.bearer(Tokens.sign(claims)))
+                        .statusCode())
+                .isEqualTo(200);
+        claims.put(claim, "Agent\0A");
+
+        var answer = api.get("/api/v1/agent", "Authorization", Tokens.bearer(Tokens.sign(claims)));
+
+        RawApi.problem(answer, 401, "UNAUTHENTICATED");
     }
 
     private RawHttp.Answer send(String line) {

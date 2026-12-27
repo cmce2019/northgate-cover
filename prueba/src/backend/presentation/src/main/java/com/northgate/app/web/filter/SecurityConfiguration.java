@@ -93,8 +93,12 @@ class SecurityConfiguration {
                 new JwtClaimValidator<Object>("name", SecurityConfiguration::canBeStored)));
     }
 
+    /** PostgreSQL cannot store a zero byte. */
     private static boolean canBeStored(Object value) {
-        return value instanceof String text && !text.isBlank() && text.length() <= LONGEST_AGENT_VALUE;
+        return value instanceof String text
+                && !text.isBlank()
+                && text.length() <= LONGEST_AGENT_VALUE
+                && text.indexOf('\0') < 0;
     }
 
     /**
