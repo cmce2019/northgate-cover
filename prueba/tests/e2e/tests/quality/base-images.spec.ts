@@ -123,13 +123,18 @@ function hasNetwork(run: string): boolean {
 const onlyInit = (run: string) => run.replace(/^RUN /i, '').split(' && ')
   .every((command) => /^terraform( -chdir=[\w-]+)? init( -[\w-]+(=[\w-]+)?)*$/.test(command));
 
-/** The `RUN` in the texts of a test that writes a Dockerfile: at the start of a text or of a line in it. */
+/**
+ * The `RUN` in the texts of a test that writes a Dockerfile: at the start of a text or of a line in it. In small letters, "run" is also a
+ * word, as in `npm run lint`. So there it is only a step if the same statement of the test, up to a `;` at the end of a line, has a `FROM`.
+ */
 function runsInTexts(code: string): string[] {
-  const text = code.replace(/\\(\r?\n|.)/g, (_, sign: string) => (sign === 'n' ? '\n' : sign.trim())).replace(/['"`](?=\s*(FROM|RUN)\s)/gi, '\n');
-  const instructions = instructionsOf(text);
-  // In small letters, "run" is also a word of a test, so there it needs a FROM in the same file.
-  const hasFrom = instructions.some((line) => /^FROM\s/i.test(line));
-  return instructions.filter((line) => (hasFrom ? isRun(line) : /^RUN\s/.test(line)));
+  return code.split(/;[ \t]*(?:\/\/.*)?\r?$/m).flatMap((statement) => {
+    const text = statement.replace(/\\(\r?\n|.)/g, (_, sign: string) => (sign === 'n' ? '\n' : sign.trim()))
+      .replace(/['"`](?=\s*(FROM|RUN)\s)/gi, '\n');
+    const instructions = instructionsOf(text);
+    const hasFrom = instructions.some((line) => /^FROM\s/i.test(line));
+    return instructions.filter((line) => (hasFrom ? isRun(line) : /^RUN\s/.test(line)));
+  });
 }
 
 /** E30_AC3 */
@@ -324,5 +329,14 @@ test('E30_AC3 no step has a network in a Dockerfile of the tests or in one that 
     "['FROM a', 'RUN ls'].join(end)", String.raw`add('RUN ls\n')`]) {
     expect(problems(wrong), wrong).toEqual([expect.stringMatching(/^prueba\/tests\/e2e\/tests\/new\/new\.spec\.ts: "RUN ls/)]);
   }
-  expect(problems(String.raw`write('from a\nrun ls\n')`)).toEqual([`${path}: "run ls"`]);
+  for (const wrong of [String.raw`write('from a\nrun ls\n')`, 'write(`\n  FROM a\n  run ls\n`);', "[\n  'from a',\n  'run ls',\n].join(end);"]) {
+    expect(problems(wrong), wrong).toEqual([expect.stringMatching(/^prueba\/tests\/e2e\/tests\/new\/new\.spec\.ts: "run ls/)]);
+  }
+  // A call of npm in a test that also writes a Dockerfile, before and after it (E08).
+  const npm = "answer({npm: 'run lint'});";
+  const dockerfile = (run: string) => String.raw`write('FROM a\n${run} ls\n'); // Why.`;
+  expect(problems(`${npm}\n${dockerfile('RUN --network=none')}\n${npm}\n`)).toEqual([]);
+  for (const run of ['RUN', 'run']) {
+    expect(problems(`${npm}\n${dockerfile(run)}\n${npm}\n`)).toEqual([`${path}: "${run} ls"`]);
+  }
 });
