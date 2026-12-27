@@ -44,3 +44,9 @@ docker compose --file infra/page/compose.yaml down
 - `up` ends with `unhealthy`: the page runs, and the backend did not answer. Check `API_HOST`, your address in `allowed_addresses`, and the backend ("See" in [`../README.md`](../README.md)). The page answers `503` as long as it cannot reach it, also for a certificate that is not the one of `API_HOST`.
 - The log of Nginx: `docker compose --file infra/page/compose.yaml logs web`. It has no address of a client, no query and no token.
 - Compose says that a variable is missing: it is missing or empty in `infra/page/.env`.
+- In that log, `upstreamStatus` `502` means that nobody answers or that the certificate is refused, and `504` that the answer took too long. This command names the reason, with the same authorities as Nginx and without a token. It prints nothing when the backend can be reached:
+
+  ```sh
+  docker compose --file infra/page/compose.yaml exec web \
+    sh -c 'curl --silent --show-error --max-time 15 --output /dev/null "https://$API_HOST/api/v1/health"'
+  ```
