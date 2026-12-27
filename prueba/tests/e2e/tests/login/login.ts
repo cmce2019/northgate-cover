@@ -1,4 +1,4 @@
-import {expect, test as base, type BrowserContext, type Page} from '@playwright/test';
+import {expect, test as base, type Browser, type BrowserContext, type Page} from '@playwright/test';
 import {createHash, createPublicKey, randomBytes, verify, type JsonWebKey} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -310,13 +310,47 @@ export async function takeTurn(): Promise<void> {
   }
 }
 
+/** What the security policy of a page blocked in this process, for the test that runs. */
+const blockedNow: string[] = [];
+type Violation = {directive: string; blocked: string; page: string};
+
+/**
+ * Every page of every context tells what its security policy blocked, also a page that a test opens itself. Addresses without their query:
+ * it can have the code of a login.
+ */
+async function listenToPolicy(browser: Browser, use: (browser: Browser) => Promise<void>): Promise<void> {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...options) => {
+    const context = await newContext(...options);
+    await context.exposeBinding('tellWhatWasBlocked', (_source, {directive, blocked, page}: Violation) => {
+      const [what, where] = [blocked, page].map((address) => address.split(/[?#]/)[0]);
+      blockedNow.push(`${directive} blocked ${what} at ${where}`);
+    });
+    await context.addInitScript(() => addEventListener('securitypolicyviolation', (event) => {
+      (window as unknown as {tellWhatWasBlocked(violation: object): void}).tellWhatWasBlocked(
+        {directive: event.effectiveDirective, blocked: event.blockedURI, page: event.documentURI});
+    }, {capture: true}));
+    return context;
+  };
+  await use(browser);
+  browser.newContext = newContext;
+}
+
 /**
  * For every test that opens a page of the application or sends requests to its API with `request`: Alba Marsh is logged in, once for each
  * process of Playwright. A test that
  * renews, logs out or ends a session has its own with `testWithOwnSession`, or the ones after it would lose theirs.
+ * It fails when the security policy of a page blocked something (S40_AC6). A test that wants that takes it out of `blocked`.
  * Without a trace, which would have the cookies and the tokens of each request.
  */
-export const test = base.extend<object, {sharedSession: Session}>({
+export const test = base.extend<{blocked: string[]}, {sharedSession: Session}>({
+  browser: [async ({browser}, use) => listenToPolicy(browser, use), {scope: 'worker'}],
+  // Automatic, so it starts before the pages and ends after they were closed: nothing arrives later.
+  blocked: [async ({}, use) => {
+    blockedNow.length = 0;
+    await use(blockedNow);
+    expect(blockedNow, 'what the security policy of the pages blocked').toEqual([]);
+  }, {auto: true}],
   sharedSession: [async ({}, use) => use(await sessionOf(process.env['BASE_URL']!)), {scope: 'worker'}],
   storageState: ({sharedSession}, use) => use(sharedSession),
   // The option `extraHTTPHeaders` would also give the token to every request of the page.
