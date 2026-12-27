@@ -1,4 +1,4 @@
-import {cpSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {appendFileSync, cpSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {FalseMachine, kill, NAME, PROGRAMS, type ArgoStatus, type Ended, type Node, type Release, type Steps} from './false-machine';
@@ -178,6 +178,43 @@ for (const isThere of [false, true]) {
       expectNothingChanged(gone, before);
     }
     expect(machine.node === null).toBe(!isThere);
+  });
+}
+
+const HEADER = `[http "https://github.example/"]\n  extraHeader = "Authorization: Basic ${TOKEN}"\n`;
+const AS_SSH = '[url "git@github.example:"]\n  insteadOf = https://github.example/\n';
+for (const [name, text, place] of [
+  ['a token in a header, in the configuration of the person', HEADER, 'home'],
+  ['a token in a header, in the file of GIT_CONFIG_GLOBAL', HEADER, 'GIT_CONFIG_GLOBAL'],
+  ['a token in a header, in the configuration of the system', HEADER, 'GIT_CONFIG_SYSTEM'],
+  ['a token in a header, in the configuration of the checkout', HEADER, 'checkout'],
+  ['an insteadOf that makes SSH of the address', AS_SSH, 'home'],
+  ['a program in GIT_ASKPASS', `#!/bin/sh\necho ${TOKEN}\n`, 'GIT_ASKPASS'],
+] as const) {
+  test(`E09_AC1 create asks Git as Argo CD does, without ${name}`, async () => {
+    installAll();
+    machine.publish();
+    // An editor or a job of CI can have set them for this test.
+    const env: NodeJS.ProcessEnv = {GIT_CONFIG_GLOBAL: undefined, GIT_CONFIG_SYSTEM: undefined, GIT_CONFIG_NOSYSTEM: undefined, GIT_ASKPASS: undefined, SSH_ASKPASS: undefined};
+    if (place === 'checkout') {
+      appendFileSync(join(machine.checkout.path, '.git/config'), text);
+    } else {
+      const file = join(machine.home, place === 'home' ? '.gitconfig' : 'a-file');
+      writeFileSync(file, text, {mode: 0o700});
+      env[place] = place === 'home' ? undefined : file;
+    }
+    const before = machine.files();
+    // This machine could read it, and Argo CD could not.
+    machine.remote = {refs: RELEASE, isPrivate: true};
+    const refused = await run('create', [], {env});
+    expect(refused.output).toMatch(/\bGit\b.*login/i);
+    expect(refused.output).not.toMatch(/no release/i);
+    expectNothingChanged(refused, before);
+
+    machine.remote = {refs: RELEASE};
+    const result = await run('create', [], {env});
+    expectWorked(result);
+    expect(JSON.stringify([machine.calls(), machine.inputs(result.id), refused.output, result.output])).not.toContain(TOKEN);
   });
 }
 

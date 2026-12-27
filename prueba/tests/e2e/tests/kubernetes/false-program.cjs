@@ -400,11 +400,18 @@ async function application(verb, name, namespace, output) {
   }
 }
 
+/** The real git says what it would use for this address, with the same folder, variables and settings. It asks no server for that. */
+function hasOtherLogin(address) {
+  const real = (...question) => spawnSync(FAKE_GIT, [...args.slice(0, args.indexOf('ls-remote')), ...question], {encoding: 'utf8'}).stdout.trim();
+  const {GIT_ASKPASS = real('config', '--get', 'core.askPass') || process.env.SSH_ASKPASS} = process.env;
+  return Boolean(GIT_ASKPASS) || real('config', '--get-urlmatch', 'http.extraHeader', address) !== '' || real('ls-remote', '--get-url', address) !== address;
+}
+
 /** Git itself also finds a branch by the end of its name, and a tag with the same one. */
 function git() {
   const {refs, isGone, isPrivate} = load('remote.json');
   // This machine has a login for it, which a pod does not have.
-  const isAnonymous = process.env.GIT_TERMINAL_PROMPT === '0' && options('-c').some((setting) => /^credential\.helper=?$/.test(setting));
+  const isAnonymous = process.env.GIT_TERMINAL_PROMPT === '0' && options('-c').some((setting) => /^credential\.helper=?$/.test(setting)) && !hasOtherLogin(words[1]);
   if (isPrivate && isAnonymous) end(128, "fatal: could not read Username for 'https://github.example': terminal prompts disabled");
   const [, , ...patterns] = words;
   if (isGone) end(128, `fatal: unable to access '${words[1]}/': Could not resolve host: github.example`);
