@@ -12,7 +12,7 @@ const {join} = require('node:path');
 const {loadJq} = require('jq-wasm');
 
 const [, , folder, command, ...rest] = process.argv;
-const {git: program, bare, repository, token} = JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8'));
+const {git: program, bare, repository, token, test} = JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8'));
 const CALLS = join(folder, 'calls.jsonl');
 const PLAN = join(folder, 'plan.json');
 const SHA = /^[0-9a-f]{40}$/;
@@ -326,11 +326,22 @@ const call = {
 };
 appendFileSync(CALLS, `${JSON.stringify({...call, args: process.argv.slice(3)})}\n`);
 
+/** The Bash of the step: the program that the test started. This one can also run in a shell of its own, as in `$(gh api …)`. */
+function bashOfStep() {
+  const parentOf = (pid) => Number(execFileSync('ps', ['-o', 'ppid=', '-p', String(pid)], {encoding: 'utf8'}));
+  let pid = process.ppid;
+  for (let parent = parentOf(pid); parent !== test; parent = parentOf(pid)) {
+    if (parent <= 1) stop('false gh: the test did not start this step');
+    pid = parent;
+  }
+  return pid;
+}
+
 /* What goes wrong, by the number of the call. */
 const all = readFileSync(CALLS, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
 let answer;
 let isLost = false;
-for (const {method: one = '.*', path: where = '', nth = 1, last = nth, what, ref, commit, status, message} of existsSync(PLAN) ? JSON.parse(readFileSync(PLAN, 'utf8')) : []) {
+for (const {method: one = '.*', path: where = '', nth = 1, last = nth, what, ref, commit, status, message, signal} of existsSync(PLAN) ? JSON.parse(readFileSync(PLAN, 'utf8')) : []) {
   const isLike = (other) => new RegExp(`^(${one})$`).test(other.method) && new RegExp(where).test(other.path);
   const number = isLike(call) ? all.filter(isLike).length : 0;
   if (number < nth || number > (last ?? Infinity)) continue;
@@ -339,6 +350,8 @@ for (const {method: one = '.*', path: where = '', nth = 1, last = nth, what, ref
   if (what === 'network') stop('error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com');
   if (what === 'refuse') answer = {status, body: {message, documentation_url: 'https://docs.github.com/rest', status: String(status)}};
   if (what === 'lost') isLost = true;
+  // Only that Bash gets it, and always while this call runs. Then GitHub answers as usual.
+  if (what === 'signal') process.kill(bashOfStep(), signal);
 }
 answer ??= answerOf(call);
 if (isLost) stop('Patch "https://api.github.com": read tcp: connection reset by peer');

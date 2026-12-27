@@ -114,7 +114,9 @@ type Trouble = {method?: string; path?: string; nth?: number; last?: number | nu
   | {what: 'network' | 'lost'}
   | {what: 'refuse'; status: number; message: string}
   /** Somebody else moves a branch just before the call: the first time to the first commit, and so on. */
-  | {what: 'move'; ref: string; commit: string[]});
+  | {what: 'move'; ref: string; commit: string[]}
+  /** The Bash of the step gets it while the call runs, as from a person who cancels the job. GitHub still does the call. */
+  | {what: 'signal'; signal: 'SIGINT' | 'SIGTERM'});
 export type Call = {method: string; path: string; body: Record<string, unknown>; args: string[]};
 export type Outputs = Record<'api' | 'web' | 'keycloak', string>;
 /** A pause of the job, after this number of calls. */
@@ -135,7 +137,7 @@ export class FalseGitHub {
   constructor(private readonly folder: string, readonly bare: string) {
     this.tools = join(folder, 'tools');
     mkdirSync(this.tools);
-    writeFileSync(join(folder, 'settings.json'), JSON.stringify({git: this.git, bare, repository: REPOSITORY, token: TOKEN}));
+    writeFileSync(join(folder, 'settings.json'), JSON.stringify({git: this.git, bare, repository: REPOSITORY, token: TOKEN, test: process.pid}));
     this.tool('gh', `exec "${process.execPath}" "${join(__dirname, 'false-gh.cjs')}" "${folder}" "$@"`);
     // Nobody waits. It only writes down when and how long the job wanted to.
     this.tool('sleep', `echo "$(grep -c '' "${folder}/calls.jsonl") $*" >>"${folder}/pauses.txt"`);

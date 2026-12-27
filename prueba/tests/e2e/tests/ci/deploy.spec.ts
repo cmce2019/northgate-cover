@@ -487,6 +487,28 @@ for (const [state, isNew] of [['the branch does not exist', true], ['the branch 
   });
 }
 
+test('E28_AC1 a job that is stopped with INT or TERM during compare or PATCH fails, calls nothing more, and says what is sure about the branch', async () => {
+  const [one, two] = world.releases;
+  const start = await world.release(one);
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    for (const [method, path, sentence] of [
+      ['GET', '^compare/', 'did not change deployed/prod'], ['PATCH', '^git/refs/', 'may have changed deployed/prod'],
+    ] as const) {
+      const where = `${signal} during ${method} ${path}`;
+      world.repository.move(DEPLOYED, start);
+      const stopped = await world.deploy(two, undefined, [{method, path, what: 'signal', signal}]);
+      expect.soft(stopped.code, `${where}\n${stopped.output}`).not.toBe(0);
+      expect.soft(stopped.output, where).toContain(sentence);
+      const last = stopped.calls.at(-1)!;
+      expect.soft(last.method, `${where}: the last call`).toBe(method);
+      expect.soft(last.path, `${where}: the last call`).toMatch(new RegExp(path));
+      expect.soft(stopped.calls.filter((call) => call.method === method && new RegExp(path).test(call.path)), where).toHaveLength(1);
+      // The same job again finishes, whatever the stopped one left.
+      await world.release(two);
+    }
+  }
+});
+
 test('E28_AC1 without the three images of this commit, each one under its own name and with a digest, the job names the wrong one and fails before its first call', async () => {
   const [one, two] = world.releases;
   const start = await world.release(one);

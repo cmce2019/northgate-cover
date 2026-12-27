@@ -76,10 +76,16 @@ export class Checkout {
   }
 }
 
-export function execute(file: string, args: string[], {input, ...options}: {cwd?: string; env?: NodeJS.ProcessEnv; input?: string} = {}): Promise<Result> {
+/** @param canBeStopped the end by a signal is a result, as 128 and its number like in a shell. Without it that is an error of the test */
+export function execute(file: string, args: string[], {input, canBeStopped = false, ...options}: {
+  cwd?: string; env?: NodeJS.ProcessEnv; input?: string; canBeStopped?: boolean;
+} = {}): Promise<Result> {
   return new Promise((done, fail) => {
     const program = execFile(file, args, {...options, maxBuffer: 256 * 1024 * 1024}, (error, stdout, stderr) => {
-      if (error && typeof error.code !== 'number') {
+      // A text in `code` is an error of Node, such as too much output.
+      if (canBeStopped && error?.signal && typeof error.code !== 'string') {
+        done({code: 128 + system.signals[error.signal], stdout, output: stdout + stderr});
+      } else if (error && typeof error.code !== 'number') {
         fail(error);
       } else {
         done({code: error ? Number(error.code) : 0, stdout, output: stdout + stderr});

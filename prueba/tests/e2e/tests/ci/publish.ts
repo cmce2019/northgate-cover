@@ -283,7 +283,7 @@ export async function runJob(text: string, id: string, {run, artifacts = new Map
     writeFileSync(script, value(step.run));
     const shell = step.shell ?? job.defaults?.run?.shell ?? workflow.defaults?.run?.shell;
     const result = await execute('bash', shell === undefined ? ['-e', script] : ['--noprofile', '--norc', '-eo', 'pipefail', script], {
-      cwd: resolve(work, value(step['working-directory'] ?? '.')),
+      cwd: resolve(work, value(step['working-directory'] ?? '.')), canBeStopped: true,
       env: {
         HOME: home, CI: 'true', GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: REPOSITORY, GITHUB_REPOSITORY_OWNER: github.repository_owner,
         GITHUB_ACTOR: github.actor, GITHUB_REF: String(run.ref), GITHUB_REF_NAME: String(run.ref_name), GITHUB_SHA: String(run.sha),
