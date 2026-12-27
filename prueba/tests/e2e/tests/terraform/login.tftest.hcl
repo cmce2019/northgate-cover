@@ -43,3 +43,28 @@ run "only_the_end_of_the_issuer_changes" {
     error_message = "OIDC_JWK_SET_URI loses more than the /v2.0 at the end: ${try(local.verifier_api_env.OIDC_JWK_SET_URI.value, "none")}"
   }
 }
+
+run "issuer_without_https" {
+  command = plan
+  variables {
+    login_issuer = "http://login.example.com/northgate"
+  }
+  expect_failures = [var.login_issuer]
+}
+
+# The backend compares the issuer letter by letter: everything would be created, and each request would give 401.
+run "issuer_with_a_slash_at_the_end" {
+  command = plan
+  variables {
+    login_issuer = "https://login.example.com/northgate/v2.0/"
+  }
+  expect_failures = [var.login_issuer]
+}
+
+run "issuer_with_a_space_at_the_end" {
+  command = plan
+  variables {
+    login_issuer = "https://login.example.com/northgate/v2.0 "
+  }
+  expect_failures = [var.login_issuer]
+}

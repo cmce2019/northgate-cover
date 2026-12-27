@@ -87,7 +87,7 @@ const RUNS: [string, Folder, string][] = [
   ['E20_AC6 design: the settings of container-apps, and only -replace writes new passwords', 'container-apps', 'design'],
   ['E20_AC5 every resource of container-apps that accepts tags has project=northgate', 'container-apps', 'tags'],
   ['E20_AC5 every resource of bootstrap that accepts tags has project=northgate', 'bootstrap', 'tags'],
-  ['E13_AC11 the backend gets the issuer, the audience and the address of the keys', 'container-apps', 'login'],
+  ['E13_AC11 the backend gets the issuer, the audience and the address of the keys, and an issuer that no token names is refused', 'container-apps', 'login'],
   ['E20 design: only Entra ID reads the state, which keeps its versions', 'bootstrap', 'state'],
 ];
 

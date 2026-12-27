@@ -739,6 +739,21 @@ test('E13_AC12 the README finds the reason of a failed migration in the long lin
   expect(never, 'where it does not help').toEqual([expect.stringMatching(/\bnot\b/)]);
 });
 
+/** The points of a list and the rows of a table, each in one line. */
+const pointsOf = (text: string) => text.split(/\n(?=\s*(?:- |\||\d+\. )|\s*\n)/).map((point) => point.replace(/\s+/g, ' ').trim());
+
+test('E13_AC12 the README names the two settings of northgate-api that the login needs', () => {
+  const needed = pointsOf(section(readFileSync(README, 'utf8'), /what a person needs/i));
+  // Without it Entra ID gives tokens of version 1, and the API refuses all of them.
+  expect(needed.filter((point) => /`requestedAccessTokenVersion`.{0,40}`2`/.test(point) && point.includes('northgate-api')), 'the version of the tokens').toHaveLength(1);
+  expect(needed.filter((point) => /Application ID URI.{0,60}`api:\/\/</.test(point)), 'the Application ID URI').toHaveLength(1);
+});
+
+test('E13_AC12 "Delete" names what Terraform does not know: the applications in Entra ID, and the files with the values of a person', () => {
+  const remove = section(readFileSync(README, 'utf8'), /delete/i);
+  expect(['Entra ID', 'terraform.tfvars', '.tfplan', 'infra/page/.env'].filter((word) => !remove.includes(word)), 'not in "Delete"').toEqual([]);
+});
+
 test('E13_AC12 "Risks" says that only Azure shows if its administrator may create the tables and the extension', () => {
   const points = section(readFileSync(README, 'utf8'), /risks/i).split(/\n(?=- )/).map((point) => point.replace(/\s+/g, ' '));
   expect(points.filter((point) => /administrator/i.test(point) && /extension/i.test(point) && /tables/i.test(point))).toHaveLength(1);
