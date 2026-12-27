@@ -246,7 +246,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A16 | Insured value accepts two decimals. It is typed with a point and without thousands separators, and anything else is rejected, never corrected. From S31, spaces before and after it do not count. From S39, the page also accepts `600,000.00` and shows it that way. The API does not | Low | Contract |
 | A17 | The review rule above, and a reviewer different from the creator | High: what needs a second person | `config/review.yaml` |
 | A18 | A movement is dated on its effective date. The recording time is separate. The issue is dated on the term start | Medium: reports | `Policy` |
-| A19 | Until OAuth is built (E04), the agent is one name configured in the API. To review as another agent, restart with another `NORTHGATE_AGENT_ID` | High: no real authorship at level 1 | Stories E18, E19 and E04 |
+| A19 | The agent is the one of the access token, which the API verifies (E04). Before E04 it was one name configured in the API, and those rows stay as they are (A28) | High: who made each change | Stories E18, E19 and E04 |
 | A20 | Search ignores case but not accents. Outer spaces of the text do not count, and a blank text finds all | Low | Search query |
 | A21 | Business name has 1 to 200 characters after trimming, without control characters, and is copied to the policy. Until S17, a name of only invisible characters is accepted, emoji count twice, and a broken character is stored as `?`. The three also apply to the texts of A15 | Low | Contract |
 | A22 | A changed rate applies to new quotes and to later endorsements of existing policies | High: amounts | Rate with the version stored in the policy |
@@ -256,27 +256,49 @@ None of these is in the requirements. **High** impact means a different answer c
 | A26 | New thresholds apply to new quotes only. Existing quotes keep their decision and thresholds | Medium: old quotes can be issued under the old rule | `Quote`, evaluate again in `convert` |
 | A27 | Policies, quotes and movements are kept, and nothing in the application deletes them. Removing the name of a customer is a documented manual process, not a feature | Medium: a legal retention period needs a decision of the client | HLD, Data protection |
 | A28 | Rows from before the login keep the ID and name of the configured agent, which nobody proved. Any agent who logs in counts as another person, so they can review a quote that `agent-a` created | Medium: for up to 30 days, somebody could approve a quote that they created before | `Quote.review`, or let those quotes expire |
-| A29 | An agent logs in again after 30 minutes without use, after 10 hours, and when Keycloak restarts. After a logout, an access token that somebody copied works up to 5 minutes more | Medium: daily use | `northgate-realm.json` |
+| A29 | An agent logs in again after 30 minutes without use, after 10 hours, and when Keycloak restarts. After a logout, an access token that somebody copied works up to 6 minutes more: its 5 minutes, and 1 because clocks can differ | Medium: daily use | `northgate-realm.json` |
 
 ## Priorities
 
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S22-S26, S28 |
-| 2 Should | OAuth 2.0 (E18, E19, E04), the version of the API in one place, errors and amounts that are easy to read, security headers, CI, published images, demo data, local development and production environments with Argo CD, Terraform code for Azure | In this order: E18, E19, E04, S36, S40, S29, S31, S39, S43, S09, S42. Beside them E25, E05, E08, E06, E09, E20, E10, E22, E23, E14. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
+| 2 Should | OAuth 2.0 (E18, E19, E04), the version of the API in one place, errors and amounts that are easy to read, security headers, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure | In this order: E18, E19, E04, S36, S40, S29, S39, S31, S09, S42, S43. Beside them E25, E05, E08, E06, E09, E28, E20, E10, E22, E23, E14. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
 | 3 Could | First the backend on Azure (E13). Then clearer code, two agents on one policy, sorted lists, quote numbers and search, names that look empty, undoing a scheduled endorsement, repeated code, scanning and metrics, load test, approval of large changes, the label of development | E13, S38, S11, S19, S32, S17, S12, S27, E07, S10, S30, E26 |
 | 4 Last | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended` | E11, E24, S33, S34, S35. Only after everything else, and the first to leave out |
 
 Decided by the person who delivers on 2026-12-26, four days before the delivery: level 2 is what is delivered. Level 3 is built only if there is time, and level 4 most likely not. The README names what is missing.
 
-Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. The README says what is not in `v1.0`. A later story changes it only if it makes one of its sentences
+### Until the delivery
+
+Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possible.
+
+**Order of the merges:** E04, E05, E06, S39, E08, S36, E09, S40, S31, E21, E28, S09, E22, E23, S44, E27, E14, S42, S43. Who is ready goes first, if its `depends_on` are merged. E04 is always the first. The board would offer E14 earlier: write its tests only after E22, because it changes the same `verify.yaml` as E08, E28 and E22, and would hold them back.
+
+- **One complete check at a time on the Mac and one on the second computer.** The Mac takes the ones with a cluster, one after another: E06, E09, E21, E28, E22. The second computer takes the others. It can do so only for a commit that has E05, so E05 comes right after E04.
+- A merge makes every other story that is being verified repeat its complete check. So merge what is approved before the next complete check starts.
+- **A draft of tests** is written in a copy, before the story before is merged. It is not sealed. When the last story of "Sealed after" is merged, the verifier prepares the story as usual, takes over the draft and compares the last column:
+
+| Story | Draft now, from | Sealed after | Compare then |
+|---|---|---|---|
+| S39 | `main`. No draft: it can be sealed now | | After E04: the helpers of the login |
+| S36 | `story/E04` | - | Packages and folders, `ArchitectureRules`, `ProjectLayoutTest`, the test of E04_AC4 |
+| E08 | `story/E05`: E08_AC5 and the steps of `publish`. The rest when E05 is specified again | E05 | `ci/workflows.ts`, the version of Compose, the steps of `verify` |
+| E09 | `story/E06`: the tests without a cluster, and the Git server and registry | E06 | The functions of `cluster.sh`, `cluster.ts`, `script.spec.ts` |
+| E23 | `main`: E23_AC1 to E23_AC3 | E28 | The file of the images (E09), the version of `actions/checkout` (E05), the job `deploy` for E23_AC4 |
+| S31 | `story/E04`: the API and the pages | S36 and S39 | The folder of the acceptance tests, and the form, hint and message of the amount (S39) |
+
+  On the second day: S40 as soon as it is specified, E28 from E08 and E09, E21 from E04 and E09, S09 from S31, E22 from E28. No draft for S42, S43, S44, E14 and E27: they need the final files.
+- **Only if the time is not enough,** the person who delivers decides on the evening of 2026-12-28 what leaves the plan, in this order: E22 and E23 stay. **Nothing has left the plan today.** What leaves is named in the README, and is taken out of the `depends_on` of the others.
+
+Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. Until S40 the README says what is not in `v1.0`. From then on it says how to see what is done, and names what has left the plan. A later story changes it only if it makes one of its sentences
 false (`stories/S08.md`).
 
 | Version | Content | Stories |
 |---|---|---|
 | `v1.0` | The complete application with Compose | Level 1 |
 | `v2.0` | Login, CI, published images | E18, E19, E04, E25, E05, E08, E14 |
-| `v3.0` | Local development and production environments with Argo CD, production only from the branch `release` | E06, E09, E21, E22, E23, E27 |
+| `v3.0` | Local development and production environments with Argo CD, production only from the branch `release` | E06, E09, E28, E21, E22, E23, E27 |
 | `v4.0` | The backend runs on Azure Container Apps, created with Terraform | E20, E13 |
 | `v5.0` | Terraform creates AKS | E10 |
 | `v6.0` | The application runs on AKS | E11 |
@@ -285,7 +307,7 @@ false (`stories/S08.md`).
 The login comes before the changes of the pages. Its tests are written or planned for the pages of today, and each later story is then built and tested once, with two real agents (S31_AC4). The price: S31 takes one screenshot again and changes the steps of the README that E04 writes.
 E05, E08, E14, E06 and E09 were of type `story`, and E10 of level 3, until E19 failed three reviews on 2026-12-26: the harness builds no story while an enabler of its level is open, so they waited for a login that they do not need. They are now enablers of level 2, with E20, the part of E13 that needs no login, and are built beside it. E21 then adds the login to the cluster. Since the same day a story waits only for what is in its `depends_on`, not for every enabler of its level: S29 for the login, and S31, S11 and S09 also for S36, so that the later pages start with the new folders and version. A person confirms the first run of E05 and E14, and everything in Azure, afterwards.
 
-S09, S11, S12, S17, S19, S30, S31, S32, S33, S34, S35, S36, S38, S39, S40, S42, S43 and E26 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
+S09, S11, S12, S17, S19, S30, S31, S32, S33, S34, S35, S36, S38, S39, S40, S42, S43, S44 and E26 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
 
 Concurrency tests are part of S02, S03, S04 and S07. S13 adds ten agents at once and a save that gets stuck. S11 only helps the agent: the data is already safe without it. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
 in the README.
