@@ -64,6 +64,7 @@ test.afterAll(async () => {
   test.setTimeout(LIMIT);
   try {
     await recorded?.delete();
+    await registry?.release();
   } finally {
     if (folder !== undefined) {
       rmSync(folder, {recursive: true, force: true});

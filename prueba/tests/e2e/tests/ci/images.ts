@@ -1,9 +1,9 @@
 import {randomBytes} from 'node:crypto';
 import {chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
-import {createServer, type AddressInfo} from 'node:net';
 import {join} from 'node:path';
 import {docker, dockerLines, execute, type Result} from '../checkout';
 import {byName} from '../order';
+import {ReservedPort} from '../ports';
 
 /** Small, and it has a shell. The tests use it as a registry, and to have containers that only wait. */
 export const REGISTRY_IMAGE = 'registry:3@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586';
@@ -182,16 +182,6 @@ function expectRight(right: boolean, message: string): asserts right {
   }
 }
 
-/** A port that nobody has on this machine. Docker can still have it in a machine of its own, so the caller tries again. */
-function freePort(): Promise<number> {
-  return new Promise((done, fail) => {
-    const server = createServer().once('error', fail).listen(0, '127.0.0.1', () => {
-      const {port} = server.address() as AddressInfo;
-      server.close(() => done(port));
-    });
-  });
-}
-
 type Manifest = {config?: {digest: string}; manifests?: {digest: string; platform?: {os: string; architecture: string}}[]};
 const KINDS = [
   'vnd.oci.image.index.v1', 'vnd.docker.distribution.manifest.list.v2', 'vnd.oci.image.manifest.v1', 'vnd.docker.distribution.manifest.v2',
@@ -199,22 +189,30 @@ const KINDS = [
 
 /** An empty registry without a login, only for this machine. */
 export class Registry {
-  private constructor(readonly address: string) {}
+  private constructor(readonly address: string, private readonly reserved: ReservedPort) {}
 
   static async start(label: string): Promise<Registry> {
     for (let attempt = 1; ; attempt++) {
-      const address = `127.0.0.1:${await freePort()}`;
+      // Docker can have it in a machine of its own, where nobody sees it from here. Then the next one.
+      const reserved = await ReservedPort.reserve();
+      const address = `127.0.0.1:${reserved.port}`;
       const started = await execute('docker', ['run', '--detach', '--label', label, '--env', 'OTEL_TRACES_EXPORTER=none',
         '--publish', `${address}:5000`, REGISTRY_IMAGE]);
       if (started.code === 0) {
-        const registry = new Registry(address);
+        const registry = new Registry(address, reserved);
         await registry.ready();
         return registry;
       }
+      await reserved.release();
       if (attempt === 5 || !/port is already allocated|address already in use/.test(started.output)) {
         throw new Error(started.output);
       }
     }
+  }
+
+  /** After its container is gone: see `RecordedDocker.delete`. */
+  async release(): Promise<void> {
+    await this.reserved.release();
   }
 
   private async ready(): Promise<void> {
