@@ -62,6 +62,13 @@ function withoutCluster(machine: FalseMachine, id: string, environment: Environm
     .filter((line) => !asksForAll(line) && !line.includes(`northgate-${environment}`) && !/^docker .*\b[0-9a-f]{64}\b/.test(line));
 }
 
+/**
+ * The two questions that `create` asks again until the answer is there: whether the node is ready, and the log of the gateway. How often
+ * depends on the speed of this computer, so the same one directly after itself counts once. Every other call counts each time.
+ */
+const ASKED_AGAIN = /^kubectl .*\b(wait .*=condition=Ready .*\bnode\/|logs .*\/gateway-name=)/;
+const withoutRepeats = (calls: string[]): string[] => calls.filter((call, index) => !(call === calls[index - 1] && ASKED_AGAIN.test(call)));
+
 test('E22_AC1 create dev does exactly what create prod does, with its own cluster, branch and files, and neither names the other environment', async () => {
   const done = await Promise.all((['dev', 'prod'] as const).map(async (environment) => {
     const machine = await start(environment);
@@ -77,7 +84,7 @@ test('E22_AC1 create dev does exactly what create prod does, with its own cluste
     // What is different by itself: the folder and the port of this test, and the ID of the node.
     const common = (text: string) => text.replaceAll(machine.mark, '<mark>').replaceAll(machine.checkout.path, '<checkout>').replaceAll(String(machine.port), '<port>')
       .replaceAll(machine.node!.id, '<node>').replaceAll(/(northgate-|deployed\/|overlays\/|argocd\/|environment )(dev|prod)\b/g, '$1<environment>');
-    return [...machine.changes(created.id), ...machine.inputs(created.id)].map(common);
+    return [...withoutRepeats(machine.changes(created.id)), ...machine.inputs(created.id)].map(common);
   }));
   expect(done[0].length).toBeGreaterThan(8);
   expect(done[0]).toEqual(done[1]);
