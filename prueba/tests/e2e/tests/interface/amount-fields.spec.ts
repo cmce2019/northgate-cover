@@ -358,8 +358,9 @@ for (const {name, label, open} of FORMS) {
   });
 
   test(`S39_AC5 ${name}: after Enter and an error the text stays as it was typed, until leaving`, async ({page}) => {
-    const form = await open(page);
     for (const text of ['600000', '600,000.00']) {
+      // A new page, so that the error of the text before is not taken for the one of this text.
+      const form = await open(page);
       await type(form.field, text);
       await expectSent(form, '600000.00', () => form.field.press('Enter'));
       await expect(page.getByRole('alert')).toBeVisible();
@@ -474,9 +475,10 @@ test('S39_AC5 new quote: after an error the amount has its format at once, and t
 });
 
 test('S39_AC5 endorse policy: after Enter and an error of the amount, which keeps the focus, the text stays as it was typed', async ({page}) => {
-  const form = await FORMS[1].open(page);
-  form.answer(problem(422, 'INSURED_VALUE_OUT_OF_RANGE', {min: '10000.00', max: '2000000.00'}, {insuredValue: 'OUT_OF_RANGE'}));
   for (const text of ['9999.99', '9,999.99']) {
+    // As above.
+    const form = await FORMS[1].open(page);
+    form.answer(problem(422, 'INSURED_VALUE_OUT_OF_RANGE', {min: '10000.00', max: '2000000.00'}, {insuredValue: 'OUT_OF_RANGE'}));
     await type(form.field, text);
     await expectSent(form, '9999.99', () => form.field.press('Enter'));
     await expect(form.field).toHaveAttribute('aria-invalid', 'true');
