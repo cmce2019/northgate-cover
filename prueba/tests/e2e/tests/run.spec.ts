@@ -1,5 +1,5 @@
 import {expect, test, type Page} from '@playwright/test';
-import {existsSync, rmSync} from 'node:fs';
+import {existsSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {backendUserTests} from './backend-user';
 import {Checkout, docker, dockerLines, execute, ownSlot, projectPrefix, type Result} from './checkout';
@@ -13,6 +13,8 @@ const slotB = ownSlot + 200;
 type Container = {
   Id: string;
   Name: string;
+  /** The ID of its image, also when the name of the image is now the one of another. */
+  Image: string;
   Config: {Image: string; User: string; Labels: Record<string, string>};
   HostConfig: {ReadonlyRootfs: boolean; PortBindings: Record<string, {HostPort: string}[]> | null};
   State: {StartedAt: string; Health: {Status: string}};
@@ -24,6 +26,8 @@ test.describe.configure({mode: 'serial', timeout: 20 * 60_000});
 test.use({trace: 'off'});
 
 let checkout: Checkout;
+/** The IDs of the images of `web` in copy B, before and after a change of the page. The first one has no name any more. */
+let webImages: string[] = [];
 
 test.beforeAll(() => {
   checkout = new Checkout();
@@ -191,6 +195,40 @@ test('S14_AC9 run.sh creates both removed API containers and the next request wo
   expect(after.filter((id) => before.includes(id)), 'removed containers').toEqual([]);
 });
 
+test('E05_AC5 after a change of the page, run.sh starts the new one', async () => {
+  const name = await project(slotB);
+  const ids = (all: Container[], ...names: string[]) => names.flatMap((one) => service(all, one)).map((c) => `${c.Name} ${c.Id}`).sort();
+  const first = await containers(name);
+  // Compose 2.38.2 with Bake starts each build one run too late. After only one start that does not show.
+  const again = await run(slotB);
+  expect(again.code, again.output).toBe(0);
+  const before = await containers(name);
+  // Soft, to see also below whether the new page answers.
+  const all = ['db', 'api', 'web', 'keycloak'];
+  expect.soft(ids(before, ...all), 'a run without changes replaces no container').toEqual(ids(first, ...all));
+
+  const file = join(checkout.path, 'prueba/src/frontend/src/index.html');
+  const page = readFileSync(file, 'utf8');
+  const changed = page.replace(/<title>.*<\/title>/, '<title>E05 AC5 changed page</title>');
+  expect(changed).not.toBe(page);
+  writeFileSync(file, changed);
+  try {
+    const result = await run(slotB);
+    expect(result.code, result.output).toBe(0);
+  } finally {
+    writeFileSync(file, page);
+  }
+
+  const after = await containers(name);
+  const [[old], [web]] = [service(before, 'web'), service(after, 'web')];
+  webImages = [old.Image, web.Image];
+  const served = await (await fetch(url(slotB))).text();
+  expect(served.match(/<title>.*<\/title>/)?.[0], 'the page that web serves').toBe('<title>E05 AC5 changed page</title>');
+  expect(web.Image, 'web runs the image that its tag names').toBe(await docker('image', 'inspect', '--format', '{{.Id}}', web.Config.Image));
+  expect(web.Image, 'the image of web is a new one').not.toBe(old.Image);
+  expect(ids(after, 'api'), 'the same API containers').toEqual(ids(before, 'api'));
+});
+
 test('E01_AC4 reset removes one copy and the other still answers', async () => {
   const name = await project(slotB);
   const images = await ownImages(name);
@@ -198,7 +236,8 @@ test('E01_AC4 reset removes one copy and the other still answers', async () => {
 
   const reset = await run(slotB, ['reset']);
   expect(reset.code, reset.output).toBe(0);
-  await expectNothingLeft(name, images);
+  // Also by ID: the image of before the change of the page lost its name (E05_AC5).
+  await expectNothingLeft(name, [...images, ...webImages]);
 
   await expectHealth(slotA, 200, 'UP');
   expect(await sql(await project(slotA), 'select value from e01_probe')).toBe('from A');
