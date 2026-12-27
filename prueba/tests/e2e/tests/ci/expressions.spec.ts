@@ -7,7 +7,7 @@ import {evaluate} from './workflows';
  */
 const GITHUB = {
   ref: 'refs/heads/main', ref_name: 'main', head_ref: '', sha: 'abc', event_name: 'push', run_number: 7, 'made-up': 'dash',
-  event: {number: 12, repository: {private: false, 'default-branch': 'main'}, pull_request: {draft: true}},
+  event: {number: 12, repository: {private: false, 'default-branch': 'main'}, pull_request: {draft: true}, commits: [{id: 'a'}], note: 'v{1}'},
 };
 const CONTEXTS = {runner: {temp: '/temp', os: 'Linux'}, steps: {join: {outputs: {api: 'sha256:1', 'web-2': 'sha256:2'}}}};
 
@@ -27,8 +27,10 @@ const VALUES: Record<string, [expression: string, value: string][]> = {
   'names, also with a digit, _ and -, and empty when one of them is missing': [
     ['github.event.repository.private', 'false'], ['steps.join.outputs.api', 'sha256:1'], ['steps.join.outputs.web-2', 'sha256:2'],
     ['github.event.repository.default-branch', 'main'], ['github.made-up', 'dash'], ['github.run_number', '7'], ['runner.temp', '/temp'],
-    ['github.nothing', ''], ['github.nothing.below.it', ''], ['steps.other.outputs.api', ''], ['github.ref.length', ''], ['github.constructor', ''],
-    [`github.nothing == ''`, 'true'], [`github.nothing || 'b'`, 'b'],
+    ['github.event.nothing', ''], ['github.event.nothing.below.it', ''], ['steps.other.outputs.api', ''], ['github.ref.length', ''],
+    ['github.event.constructor', ''], [`github.event.nothing || 'b'`, 'b'],
+    [`github.event.nothing == ''`, 'true'], [`'' != github.event.nothing`, 'false'], ['github.event.nothing == steps.other.outputs.api', 'true'],
+    ['github.event.nothing != github.event.other', 'false'], [`github.head_ref == github.event.nothing`, 'true'],
   ],
   '! and the comparisons': [
     ['!true', 'false'], ['!false', 'true'], ['!!true', 'true'], [`!''`, 'true'], [`!'false'`, 'false'], ['!github.event.repository.private', 'true'],
@@ -45,8 +47,12 @@ const VALUES: Record<string, [expression: string, value: string][]> = {
     [`'x' == 'x' && 'y'`, 'y'], [`'y' && 'x' == 'x'`, 'true'], [`false || 'x' != 'x'`, 'false'], [`(('a'))`, 'a'], ['true == true == false', 'false'],
   ],
   'format and startsWith': [
-    [`format('{0}:{1}', github.ref, github.sha)`, 'refs/heads/main:abc'], [`format('{1}{0}{1}', 'a', 'b')`, 'bab'], [`format('a')`, 'a'],
+    [`format('{0}:{1}', github.ref, github.sha)`, 'refs/heads/main:abc'], [`format('{1}{0}{1}', 'a', 'b')`, 'bab'],
     [`format('{0}', github.event.number)`, '12'], [`format('{0}', format('<{0}>', 'a' && 'b'))`, '<b>'],
+    [`format('<{0}>', github.event.nothing)`, '<>'], [`format('{0}', '{1}')`, '{1}'], [`format('{0}{1}', github.event.note, '{0}')`, 'v{1}{0}'],
+    [`format('{0}', 'a', 'b')`, 'a'], [`format('{10}{1}', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'x')`, 'x1'],
+    [`startsWith(github.event.nothing, 'a')`, 'false'], [`startsWith('a', github.event.nothing)`, 'true'], [`startsWith('ab', 'abc')`, 'false'],
+    [`startsWith('Main', 'Ma')`, 'true'],
     [`startsWith(github.ref, 'refs/heads/')`, 'true'], [`startsWith(github.ref, 'refs/tags/')`, 'false'], [`!startsWith('ab', 'b')`, 'true'],
   ],
 };
@@ -82,14 +88,40 @@ const UNKNOWN: Record<string, [expression: string, named: string][]> = {
   'what a condition would skip': [
     ['false && secrets.TOKEN', 'secrets'], ['true || contains()', 'contains'], [`true || 'a' == true`, '=='], [`'' && ('a' 'b')`, `'b'`],
   ],
-  // GitHub makes numbers of them, and JavaScript does not.
+  // GitHub makes numbers of them, and JavaScript does not. For GitHub a missing name is equal to '0'.
   'a comparison of two kinds of values': [
     [`true == 'true'`, '=='], [`github.event.repository.private == ''`, '=='], [`github.event.number != '12'`, '!='], [`!'a' == 'a'`, '=='],
-    ['github.nothing == false', '=='],
+    ['github.event.nothing == false', '=='], [`github.event.nothing == '0'`, '=='], [`'a' != github.event.nothing`, '!='],
+    ['github.event.number == github.event.nothing', '=='], [`github.event.pull_request != ''`, '!='], ['github.event == github.event', '=='],
   ],
   // For GitHub they are equal.
-  'a comparison of two texts that differ only in their capitals': [
-    [`'Main' == 'main'`, '=='], [`github.ref != 'refs/heads/MAIN'`, '!='],
+  'a comparison of two texts where only the capitals decide': [
+    [`'Main' == 'main'`, '=='], [`github.ref != 'refs/heads/MAIN'`, '!='], [`startsWith(github.ref, 'Refs/')`, 'startsWith'],
+    [`startsWith('MAIN', 'main')`, 'startsWith'],
+  ],
+  // GitHub finds them.
+  'a name that exists only with other capitals': [
+    [`Format('{0}', 'a')`, 'Format'], [`startswith('a', 'a')`, 'startswith'], ['GitHub.ref', 'GitHub.ref'], ['Steps.join.outputs.api', 'Steps.join.outputs.api'],
+    ['github.Ref', 'github.Ref'], ['github.event.Number', 'github.event.Number'], ['steps.join.Outputs.api', 'steps.join.Outputs.api'],
+    ['github.event.repository.PRIVATE', 'github.event.repository.PRIVATE'],
+  ],
+  'a format that GitHub refuses or reads in another way': [
+    [`format('a')`, 'format'], [`format('{0}')`, 'format'], [`format('{1}', 'a')`, 'format'], [`format('{0}{2}', 'a', 'b')`, 'format'],
+    [`format('{{', 'a')`, 'format'], [`format('}}', 'a')`, 'format'], [`format('{{0}}', 'a')`, 'format'], [`format('{0:x}', 'a')`, 'format'],
+    [`format('{', 'a')`, 'format'], [`format('{0}}', 'a')`, 'format'], [`format('{}', 'a')`, 'format'], [`format('{a}', 'a')`, 'format'],
+    [`format('{{0}0}', 'a')`, 'format'],
+  ],
+  'startsWith with one value or three': [[`startsWith('a')`, 'startsWith'], [`startsWith('a', 'a', 'a')`, 'startsWith']],
+  // They are never empty in GitHub, so the test has to give them.
+  'a first name of github or runner that the test does not give': [
+    ['github.actor', 'github.actor'], [`github.actor == ''`, 'github.actor'], ['github.nothing.below.it', 'github.nothing.below.it'],
+    ['github.constructor', 'github.constructor'], [`runner.arch || 'X64'`, 'runner.arch'], [`true || github.actor`, 'github.actor'],
+  ],
+  'an object or a list as a text, and a property of a list': [
+    ['github', 'github'], ['github.event', 'github.event'], ['github.event.commits', 'github.event.commits'],
+    [`github.event.pull_request || 'a'`, 'github.event.pull_request'], [`format('{0}', github.event)`, 'github.event'],
+    [`startsWith(github.event.commits, 'a')`, 'github.event.commits'], ['github.event.commits.length', 'github.event.commits.length'],
+    [`github.event.commits.id == ''`, 'github.event.commits.id'],
   ],
 };
 
