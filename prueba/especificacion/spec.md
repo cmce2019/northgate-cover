@@ -338,7 +338,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E31 | `story/E08` | E08 | `verify.sh`, if the check of E08 changes it |
 | E14 | Written on 2026-12-27, from `story/E08` | E08 | The table in "Tests" of E14 |
 | S43 | Written on 2026-12-27, tried on `main` with E14 and S09. It can be sealed now | | Nothing, if `main` has not changed the files of S43 |
-| E13 | Written on 2026-12-27, from `story/E08` | E08 | `ONE_FILE_AT_A_TIME` in `playwright.config.ts`. Sealed again after S44: `terraform/files.spec.ts`, and `byName` in `remote/entra.ts` |
+| E13 | Written on 2026-12-27, from `story/E08` | E08 | `ONE_FILE_AT_A_TIME` in `playwright.config.ts`. Sealed again after S44: `terraform/files.spec.ts`, and `byName` in `remote/entra.ts`. With it, the tests of the early review ("Who does what" in the story) |
 | S31 | `story/E04`: the API and the pages | S36 and S39 | The folder of the acceptance tests (S37), and the form, hint and message of the amount (S39) |
 | S41 | `main` with `story/S40` and `story/S31`. Written on 2026-12-27 | S31 | It uses no new file of S31. Run it again on the merged `main` |
 
