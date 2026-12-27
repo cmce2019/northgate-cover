@@ -188,6 +188,9 @@ jobs:
           # lost, so after the first last call, even a refused one, the job cannot say that nothing changed.
           state="This job did not change $branch."
           trap 'status=$?; if [ "$status" -ne 0 ]; then echo "$state" >&2; fi; exit "$status"' EXIT
+          # A person can cancel the run. Without these two the job would end without its sentence.
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
 
           stop() {
             printf '%s\n' "$@" >&2
