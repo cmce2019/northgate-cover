@@ -1,5 +1,6 @@
 # A clean machine runs the same ./verify.sh as a developer (E05). No check is only here: what fails here also fails locally.
 # A push to main or release of a public repository also publishes the images that both machines tested (E08).
+# A push to main and a pull request into it from this repository also send their coverage to SonarQube Cloud, which stops nothing (E14).
 # The versions of Java and Node are the ones of pom.xml and the Dockerfiles. verify.sh downloads the browser of package-lock.json.
 name: verify
 
@@ -57,6 +58,19 @@ jobs:
         with:
           name: images-${{ runner.arch }}
           path: ${{ runner.temp }}/images
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+      # For the job sonar: the two reports and the classes. Never a result of the browser tests, which can have passwords.
+      - name: Keep the coverage for sonar
+        if: vars.SONAR_PROJECT_KEY != '' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.base_ref == 'main' && format('{0}', github.event.pull_request.head.repo.full_name) == github.repository))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ runner.arch }}
+          path: |
+            prueba/tests/target/site/jacoco-aggregate/jacoco.xml
+            prueba/src/frontend/coverage/frontend/lcov.info
+            prueba/src/backend/*/target/classes
           retention-days: 1
           if-no-files-found: error
           overwrite: true
@@ -122,3 +136,38 @@ jobs:
           done
           printf '%s\n' "${versions[@]}" >>"$GITHUB_OUTPUT"
           printf -- '- %s\n' "${versions[@]#*=}" >>"$GITHUB_STEP_SUMMARY"
+
+  # A job of its own: only this one may ask for the identity that Sonar takes, and it runs no code of the repository.
+  # Red when Sonar fails, and the workflow stays green: publish does not wait for it. It is never a required check.
+  sonar:
+    needs: verify
+    if: vars.SONAR_PROJECT_KEY != '' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.base_ref == 'main' && format('{0}', github.event.pull_request.head.repo.full_name) == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # After the checkout, which empties the folder. The artifact does not have prueba/, which all its paths share.
+      - name: Get the coverage of the checks
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-X64
+          path: prueba
+      # It gives the next step a token of 30 minutes, so nothing here is stored. Without a token it fails, and nothing is sent.
+      - name: Ask Sonar for a token
+        id: identity
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+        with:
+          project-key: ${{ vars.SONAR_PROJECT_KEY }}
+      - name: Send the analysis
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        with:
+          args: >
+            -Dsonar.projectKey=${{ steps.identity.outputs.project-key }}
+            -Dsonar.organization=${{ steps.identity.outputs.organization }}

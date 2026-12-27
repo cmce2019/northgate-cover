@@ -1,7 +1,9 @@
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {execute, type Result} from '../checkout';
-import {evaluate, parsed, plain, PUBLISHES, UPLOAD, VERIFICATIONS, type Job, type Run, type Step, type Workflow} from './workflows';
+import {
+  evaluate, EXCEPTIONS, isCoverage, parsed, plain, PUBLISHES, UPLOAD, VERIFICATIONS, VERIFY, type Job, type Run, type Step, type Workflow,
+} from './workflows';
 
 /*
  * What `verify.yaml` does after the checks: the artifacts of both machines and the job `publish`. The rules answer with one text for each
@@ -40,7 +42,8 @@ function artifactOf(id: keyof typeof MACHINES, upload: Step, run: Run): string {
   return evaluate(String(upload.with?.name ?? 'artifact'), run, {runner: {temp: '/temp', arch: MACHINES[id].runner, os: 'Linux'}});
 }
 
-const uploadsOf = (job: Job | undefined) => (job?.steps ?? []).filter((step) => actionOf(step) === UPLOAD);
+/** Of the images. The reports for `sonar` are in `sonar.ts`. */
+const uploadsOf = (job: Job | undefined) => (job?.steps ?? []).filter((step) => actionOf(step) === UPLOAD && !isCoverage(step));
 
 /** E08_AC1, E08_AC2: what the two machines leave for `publish`. */
 export function artifactProblems(text: string, run: Run): string[] {
@@ -117,7 +120,9 @@ export function publishProblems(text: string): string[] {
     problems.push(`the permissions of publish are ${JSON.stringify(job.permissions)}, not only packages: write`);
   }
   for (const [id, {permissions}] of Object.entries(jobsOf(text)).filter(([name]) => name !== 'publish')) {
-    if (JSON.stringify(permissions)?.includes('write')) {
+    // What a story allows a job, for example an identity for `sonar`.
+    const allowed = Object.keys(EXCEPTIONS[VERIFY][id]?.permissions ?? {});
+    if (JSON.stringify(permissions, (name, right) => (allowed.includes(name) ? undefined : right))?.includes('write')) {
       problems.push(`the job ${id} can write: ${JSON.stringify(permissions)}`);
     }
   }
