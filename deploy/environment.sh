@@ -69,11 +69,12 @@ address_of_origin() {
 no such address. Name it with --repository <address>. Nothing was changed."
 }
 
-# Asks for the branch as Argo CD does: without any login, also not one that the configuration of this machine has.
+# Asks for the branch as Argo CD does: without any login, proxy or certificate of this machine.
 require_release() {
   local answer code=0
-  # From /, so that no configuration of a repository counts either.
-  answer=$(cd / && GIT_TERMINAL_PROMPT=0 GIT_ASKPASS='' GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+  # env -i and a list of what passes, because a list of what is taken away misses a way to bring a login. HOME, so that no
+  # .netrc is read. From /, so that no configuration of a repository counts either.
+  answer=$(cd / && env -i PATH="$PATH" HOME=/dev/null GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
     git -c credential.helper= ls-remote --exit-code "$repository" "refs/heads/$branch" 2>&1) || code=$?
   case $code in
     0) ;;
