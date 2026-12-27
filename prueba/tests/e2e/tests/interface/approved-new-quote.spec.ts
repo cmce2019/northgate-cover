@@ -111,7 +111,7 @@ for (const how of ['a click', 'the keyboard']) {
     }
     expect(new URL(page.url()).pathname).toBe('/quotes/new');
     await expect(form.name).toHaveValue('Alder Court Offices');
-    await expect(form.value).toHaveValue('5000');
+    await expect(form.value).toHaveValue('5,000.00');
     await expect(form.startDate).toHaveValue('2026-12-01');
   });
 }

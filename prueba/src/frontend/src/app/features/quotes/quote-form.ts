@@ -15,6 +15,7 @@ import { RouterLink } from '@angular/router';
 import type { ApiError } from '../../core/errors/api-error';
 import { applyFieldErrors } from '../../core/errors/field-errors';
 import type { ReferenceData } from '../../core/reference-data/reference-data';
+import { AmountField } from '../../shared/amount-field';
 import { groupThousands } from '../../shared/amount.pipe';
 import type { QuoteInput } from './quotes-api';
 
@@ -33,7 +34,15 @@ const text = () => new FormControl('', { nonNullable: true });
 /** Has no rules of its own: it sends what the agent typed and shows what the API says about it. */
 @Component({
   selector: 'app-quote-form',
-  imports: [MatButton, MatFormField, MatInput, MatPrefix, ReactiveFormsModule, RouterLink],
+  imports: [
+    AmountField,
+    MatButton,
+    MatFormField,
+    MatInput,
+    MatPrefix,
+    ReactiveFormsModule,
+    RouterLink,
+  ],
   template: `
     <form class="card roomy" [formGroup]="form" (ngSubmit)="submit()">
       <div class="split">
@@ -77,6 +86,7 @@ const text = () => new FormControl('', { nonNullable: true });
               <span class="euro" matTextPrefix aria-hidden="true">€</span>
               <input
                 matInput
+                appAmountField
                 id="insuredValue"
                 formControlName="insuredValue"
                 inputmode="decimal"
@@ -88,7 +98,7 @@ const text = () => new FormControl('', { nonNullable: true });
             }
             <span class="hint" id="insuredValue-hint">
               From {{ group(referenceData().minInsuredValue) }} to
-              {{ group(referenceData().maxInsuredValue) }} euros, without thousands separators
+              {{ group(referenceData().maxInsuredValue) }} euros
             </span>
           </div>
           <div class="field">
@@ -142,10 +152,6 @@ const text = () => new FormControl('', { nonNullable: true });
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
       }
-    }
-    .euro {
-      margin-right: 0.5rem;
-      color: var(--mat-sys-on-surface-variant);
     }
   `,
 })

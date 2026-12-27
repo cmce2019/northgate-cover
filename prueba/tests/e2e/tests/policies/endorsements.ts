@@ -156,8 +156,19 @@ export class EndorseForm {
     await this.reason.fill(reason);
   }
 
+  /**
+   * An amount is compared without its commas and with two decimals: the field shows its format only while it does not have the focus,
+   * which the tests of S39 check. Any other text must be exactly the same.
+   */
   async expectValues(value: string, date: string, reason: string): Promise<void> {
-    await expect(this.value).toHaveValue(value);
+    if (/^\d+(\.\d{1,2})?$/.test(value)) {
+      const [whole, decimals = ''] = value.split('.');
+      const plain = `${whole}.${decimals.padEnd(2, '0')}`;
+      const inGroups = plain.replace(/\B(?=(\d{3})+\.)/g, ',');
+      await expect(this.value).toHaveValue(new RegExp(`^(${plain}|${inGroups})$`.replaceAll('.', '\\.')));
+    } else {
+      await expect(this.value).toHaveValue(value);
+    }
     await expect(this.date).toHaveValue(date);
     await expect(this.reason).toHaveValue(reason);
   }
