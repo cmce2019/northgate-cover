@@ -1,0 +1,49 @@
+# A clean machine runs the same ./verify.sh as a developer (E05). No check is only here: what fails here also fails locally.
+# The versions of Java and Node are the ones of pom.xml and the Dockerfiles. verify.sh downloads the browser of package-lock.json.
+name: verify
+
+# Every branch and every pull request, and no tag: a tag names a commit that already has its run.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push cancels the run of the one before, but not in main or release: there each commit has a group of its own.
+# A colon cannot be in the name of a branch, so no branch can take the group of a commit.
+concurrency:
+  group: verify-${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release') && format('{0}:{1}', github.ref, github.sha) || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The name of this job is the name of the check that the protection of a branch requires.
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+      # No cache, here or above: a clean machine is the purpose.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # The page uses the font of the system. Roboto is nearly as wide as the one of a Mac, where its pictures were approved.
+      - name: Install the font of the browser tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-roboto
+      - name: Install what Chromium needs from the system
+        working-directory: prueba/tests/e2e
+        run: |
+          npm ci
+          npx playwright install-deps chromium
+      - name: Run all checks
+        run: ./verify.sh

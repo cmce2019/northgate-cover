@@ -9,10 +9,7 @@ export const quotesRoutes: Routes = [
     providers: [FIELD_OPTIONS],
     children: [
       // Loaded when it is opened, so that no other page gets the grid.
-      {
-        path: '',
-        loadComponent: () => import('./list/quote-list-page').then((m) => m.QuoteListPage),
-      },
+      { path: '', loadComponent: () => import('./list/quote-list-page').then((m) => m.QuoteListPage) },
       { path: 'new', component: NewQuotePage },
       { path: ':id', component: QuotePage },
     ],

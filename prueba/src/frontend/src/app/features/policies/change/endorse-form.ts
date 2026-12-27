@@ -5,7 +5,6 @@ import { MatFormField } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import type { ApiError } from '../../../core/errors/api-error';
 import type { ReferenceData } from '../../../core/reference-data/reference-data';
-import { AmountField } from '../../../shared/amount-field';
 import { groupThousands } from '../../../shared/amount.pipe';
 import { DayPipe } from '../../../shared/day.pipe';
 import { focusInPlace } from '../../../shared/in-sight';
