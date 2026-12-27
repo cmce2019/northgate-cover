@@ -295,7 +295,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E14 | E08, only while E09 is open | E28, E22: `verify.yaml`. S43: `prueba/tests/pom.xml` |
 | S44 | E08, S09, E06. Before E13 | E13, as above. S45: `shared/`. S09: `run.sh` |
 | E09 | E06 | E21, E22, E23: `deploy/` |
-| S43, Java | S09, E14 | E14. S09: `ProblemAdviceTest` |
+| S43, Java | Both are on `main` since 2026-12-27, S09 and E14: it can start. Without a cluster | Nobody |
 | E28 | E08, E09, and E31 and E14 if they have started | E31, E14, E22 |
 | E21 | E09. Beside E28, each on its own Docker machine | E27: `deploy/README.md` |
 | E23, E22 | E28. Beside each other | E22: E14, E28 |
@@ -306,7 +306,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 - **The board does not see the files of the verifier.** `ci/workflows.ts` and `ci/publish.ts` are changed by S44, E14 and E28, and what E28 expects of `verify.sh cluster` by E31: the pairs are in [E28](stories/E28.md), "Joined with other stories". `script.spec.ts` and the false programs of `kubernetes/` are changed by E09 and E21. The second one joins them by hand and runs its tests again before the seal.
 - **E31 and E14 must be merged before E09 is, or they wait until after E28 and E22.** Nothing holds back the critical path.
 - **E13 and S44:** S44 is sealed and merged first, since 2026-12-27. Before, it was E13. The login part of E13 waits for an answer of the person who delivers, and E13 joins what both change ([E13](stories/E13.md), "With other stories").
-- **What E13 pushes back.** Nothing of the critical path: it leaves `verify.yaml`, `verify.sh` and `deploy/` alone. It takes one of the six developers and complete checks without a cluster, for which S42, E31, E14, S44, S43, S45 and E27 also wait. It comes after S44, and S45 waits for both, because E13 changes the login of the page. So **S45 is the first one that may not be ready by 2026-12-30**, then S43. It also needs hours of a person in Azure, and first an image that can be read without a login: the one that CI publishes (E08, "A person does this"). The repository is public since 2026-12-27, but nothing is published yet, so E13_AC6 to E13_AC8 may not be seen before the delivery. What it can leave out is in [E13](stories/E13.md), "If time is short".
+- **What E13 pushes back.** Nothing of the critical path: it leaves `verify.yaml`, `verify.sh` and `deploy/` alone. It takes one of the six developers and complete checks without a cluster, for which S42, E31, E14, S44, S43, S45 and E27 also wait. It comes after S44, and S45 waits for both, because E13 changes the login of the page. So **S45 is the first one that may not be ready by 2026-12-30**, then S43. It also needs hours of a person in Azure, and first an image that has E13. CI publishes since 2026-12-27, and its images can be read without a login (E08). E13_AC6 to E13_AC8 may still not be seen before the delivery. What it can leave out is in [E13](stories/E13.md), "If time is short".
 
 **The critical path** is E06, E09, E28, E22, E27. Each one waits for the one before, and only the Mac can check the first four. E21 and E23 run beside them. From `.harness/log.jsonl`: 7 of the last 10 enablers failed their first review, and one failed review with a cluster costs 3 to 4.5 hours.
 
@@ -314,8 +314,8 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 |---|---|
 | E06: 2026-12-28, 13:00 | Ask the person who delivers again: E22 and E23 stay by decision, the list below has no story of this path, and so it does not make it shorter |
 | E09: 2026-12-28, 18:00 | The same |
-| S42, S44 and E14: 2026-12-28, 20:00. After them come S46 and then S45, and S43 after E14 | The person who delivers decides with the list below |
-| Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub (E08, E28, E22, E23): about three runs of 85 minutes, one after another |
+| S42, S44 and E14: 2026-12-28, 20:00. After them come S46 and then S45. S43 waits for none of them | The person who delivers decides with the list below |
+| Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub (E08, E28, E22, E23): about three runs of 70 minutes, one after another. 53 were measured on 2026-12-27 (E08), and the job with a cluster is calculated (E28) |
 
 - **Three complete checks at a time,** since 2026-12-27: the two Docker machines of the Mac and the second computer. The Mac takes the ones with a cluster, one on each Docker machine: E06, E09, then E21 and E28, then E22. The second computer takes only checks without a cluster.
 - **What Sonar found in E06** needs no new story, decided on 2026-12-27: S44 corrects one finding, the draft of E09 one more, and the others are accepted in [E06](stories/E06.md), "What Sonar found".
@@ -337,7 +337,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S44 | Written on 2026-12-27, from `story/E08`: all but `kubernetes/manifests.ts` | E06, E08 and S09 | The lines of its table in `manifests.ts` (E06) and `ci/` (E08), and the conditions of `run.sh` (S09) |
 | E31 | `story/E08` | E08 | `verify.sh`, if the check of E08 changes it |
 | E14 | Written on 2026-12-27, from `story/E08` | E08 | The table in "Tests" of E14 |
-| S43 | `story/S09`, now: S43_AC1, S43_AC2 and S43_AC4 | S09 and E14 | `prueba/tests/pom.xml` (E14) and `ProblemAdviceTest` (S09) |
+| S43 | Written on 2026-12-27, tried on `main` with E14 and S09. It can be sealed now | | Nothing, if `main` has not changed the files of S43 |
 | E13 | Written on 2026-12-27, from `story/E08` | E08 | `ONE_FILE_AT_A_TIME` in `playwright.config.ts`. Sealed again after S44: `terraform/files.spec.ts`, and `byName` in `remote/entra.ts` |
 | S31 | `story/E04`: the API and the pages | S36 and S39 | The folder of the acceptance tests (S37), and the form, hint and message of the amount (S39) |
 | S41 | `main` with `story/S40` and `story/S31`. Written on 2026-12-27 | S31 | It uses no new file of S31. Run it again on the merged `main` |

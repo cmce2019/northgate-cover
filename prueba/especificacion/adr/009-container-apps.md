@@ -19,7 +19,7 @@ The backend must be shown running in Azure. The page stays local for now. The su
 
 The local Nginx sends `/api` to Azure, so the browser sees one origin and CORS is not needed. Only allowed addresses can reach the backend.
 
-Changed twice on 2026-12-27 (E13). First to a registry in Azure, because CI published nothing while the repository was private. Then back to the image of CI: another session of the person who delivers reported that the registry of GitHub stays. The repository is public since that day. So nothing runs in Azure before CI has published the image and it can be read without a login.
+Changed twice on 2026-12-27 (E13). First to a registry in Azure, because CI published nothing while the repository was private. Then back to the image of CI: another session of the person who delivers reported that the registry of GitHub stays. The repository is public since that day. So nothing runs in Azure before CI has published the image and it can be read without a login. Both are true since the same day, for the first image. The one that Azure needs has to have E13.
 
 ## Rejected
 
