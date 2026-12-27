@@ -55,7 +55,8 @@ export type Workload = {kind: string; name: string; labels: Labels; spec: any; p
 export async function render(folder: 'base' | 'overlays/local'): Promise<KubeObject[]> {
   expect(existsSync(join(DEPLOY, folder)), `deploy/${folder} exists`).toBe(true);
   // `patch --local` with nothing to change is the way of kubectl to write JSON without a cluster.
-  const id = await docker('create', KUBECTL, 'patch', '--local', '-k', `/deploy/${folder}`, '--type=merge', '-p', '{}', '-o', 'json');
+  // On Linux a container with a network can break a page that another test loads (E05).
+  const id = await docker('create', '--network', 'none', KUBECTL, 'patch', '--local', '-k', `/deploy/${folder}`, '--type=merge', '-p', '{}', '-o', 'json');
   try {
     // A mount does not work where the evals run.
     await docker('cp', DEPLOY, `${id}:/deploy`);

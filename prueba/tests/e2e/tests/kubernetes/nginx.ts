@@ -43,7 +43,8 @@ export function configurationOfGateway(objects: KubeObject[]): string {
 export async function withNginx(configuration: string, body: (ask: (...paths: string[]) => Promise<Answer[]>) => Promise<void>): Promise<void> {
   expect(IMAGE, 'the image of Nginx in the Dockerfile of the page').toMatch(/@sha256:/);
   const folder = mkdtempSync(join(tmpdir(), 'northgate-nginx-'));
-  const id = await docker('create', IMAGE);
+  // On Linux a container with a network can break a page that another test loads (E05).
+  const id = await docker('create', '--network', 'none', IMAGE);
   try {
     writeFileSync(join(folder, 'default.conf'), configuration, {mode: 0o644});
     // A mount does not work where the evals run.
