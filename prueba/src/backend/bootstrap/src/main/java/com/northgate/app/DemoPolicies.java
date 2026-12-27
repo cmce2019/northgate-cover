@@ -36,7 +36,12 @@ final class DemoPolicies {
 
     /** A policy is issued on the day of its quote and by the same agent. The start is the first day of its term. */
     record PolicyRow(
-            String name, String type, String value, Agent agent, int quoteDay, int startDay, List<Change> changes) {}
+            String name, String type, String value, Agent agent, int quoteDay, int startDay, List<Change> changes) {
+
+        PolicyRow {
+            changes = List.copyOf(changes);
+        }
+    }
 
     /** @param value the new insured value. {@code null} for a cancellation */
     record Change(int day, int effectiveDay, String value, String reason) {}
