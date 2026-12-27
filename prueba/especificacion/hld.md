@@ -182,7 +182,7 @@ A version 2 of one endpoint is one more method, with `version = "2"`, and `"2"` 
 - `policy_version.reversed` is stored. A cancellation sets it for the versions it reverses, and so does undoing an endorsement (S12).
   `versionInForceOn` ignores reversed versions from S05, and the date of the latest endorsement from S12. A version is never reversed twice.
 - Proportional amounts start from annual premiums already rounded to two decimals. They multiply first and divide once: `amount x days remaining / days in term`, `HALF_UP`, two decimals.
-- `reference/DomainReference.java` gives the expected results. It is an example, not product code.
+- The expected amounts are in the tests of the domain: `PremiumCalculatorTest`, `TermTest`, `EndorsementTest` and `CancellationTest`.
 
 ### Issuing
 
@@ -378,6 +378,7 @@ Stories are built at the same time, each in its own worktree. The harness gives 
   does not, `run.sh` deletes nothing: it exits 1 and says that `./run.sh reset` deletes the data. Only `reset` deletes data of `run.sh`.
 - `web` must start after the API, or it keeps the failures of the time without one and answers 503. Compose does that when it replaces an API container (`restart: true`, E16). When no API is running, because both were stopped,
   killed, removed or never started, `run.sh` stops `web` before `compose up` (S14). With one still running, `web` stays.
+- `run.sh` sets `COMPOSE_BAKE=false` and `BUILDX_NO_DEFAULT_ATTESTATIONS=1` (E05). Without the first, Compose 2.37.0 to 2.38.2, which the runner of GitHub has, keeps the old containers after a change, and `reset` the images, both without an error. Without the second, 2.40.3 on Docker 29 replaces every container in each run.
 - Clean build in `architecture`: evals apply and remove files in one folder, and an old `.class` file would hide the change.
 
 ### Where tests live
@@ -515,7 +516,7 @@ flowchart LR
   S26 --> S29
   S26 --> S27
   S29 --> S31 --> S32
-  S31 --> S39
+  S29 --> S39 --> S31
   S31 --> S09
   E04 --> S31
   S19 --> S32

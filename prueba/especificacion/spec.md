@@ -263,13 +263,36 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S20-S26, S28 |
-| 2 Should | OAuth 2.0 (E18, E19, E04), folders without the layer twice and one project for the Java tests, the version of the API in one place, errors and amounts that are easy to read, security headers, one pattern for the folders of the page, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure | In this order: E18, E19, E04, S37, S36, S40, S29, S31, S39, S43, S09, S41, S42. Beside them E25, E05, E08, E06, E09, E28, E20, E10, E22, E23, E14. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
+| 2 Should | OAuth 2.0 (E18, E19, E04), folders without the layer twice and one project for the Java tests, the version of the API in one place, errors and amounts that are easy to read, security headers, one pattern for the folders of the page, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure | In this order: E18, E19, E04, S37, S36, S40, S29, S39, S31, S09, S41, S42, S43. Beside them E25, E05, E08, E06, E09, E28, E20, E10, E22, E23, E14. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
 | 3 Could | First the backend on Azure (E13). Then clearer code, two agents on one policy, sorted lists, quote numbers and search, names that look empty, undoing a scheduled endorsement, repeated code, scanning and metrics, load test, approval of large changes, the label of development | E13, S38, S11, S19, S32, S17, S12, S27, E07, S10, S30, E26 |
 | 4 Last | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended` | E11, E24, S33, S34, S35. Only after everything else, and the first to leave out |
 
 Decided by the person who delivers on 2026-12-26, four days before the delivery: level 2 is what is delivered. Level 3 is built only if there is time, and level 4 most likely not. The README names what is missing.
 
-Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. The README says what is not in `v1.0`. A later story changes it only if it makes one of its sentences
+### Until the delivery
+
+Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possible.
+
+**Order of the merges:** E04, E05, S37, E06, S39, E08, S36, E09, S40, S31, E21, E28, S09, E22, E23, S41, S44, E27, E14, S42, S43. Who is ready goes first, if its `depends_on` are merged. E04 is always the first. The board would offer E14 earlier: write its tests only after E22, because it changes the same `verify.yaml` as E08, E28 and E22, and would hold them back.
+
+- **One complete check at a time on the Mac and one on the second computer.** The Mac takes the ones with a cluster, one after another: E06, E09, E21, E28, E22. The second computer takes the others. It can do so only for a commit that has E05, so E05 comes right after E04.
+- A merge makes every other story that is being verified repeat its complete check. So merge what is approved before the next complete check starts.
+- **A draft of tests** is written in a copy, before the story before is merged. It is not sealed. When the last story of "Sealed after" is merged, the verifier prepares the story as usual, takes over the draft and compares the last column:
+
+| Story | Draft now, from | Sealed after | Compare then |
+|---|---|---|---|
+| S39 | `main`. No draft: it can be sealed now | | After E04: the helpers of the login |
+| S37 | `story/E04` | E04 | Its new files, `ARC-15.patch`, and the numbers of tests, mutations and classes |
+| S36 | `story/E04` | S37 | Packages and folders, `ArchitectureRules`, `ProjectLayoutTest`, the test of E04_AC4 |
+| E08 | `story/E05`: E08_AC5 and the steps of `publish`. The rest when E05 is specified again | E05 | `ci/workflows.ts`, the version of Compose, the steps of `verify` |
+| E09 | `story/E06`: the tests without a cluster, and the Git server and registry | E06 | The functions of `cluster.sh`, `cluster.ts`, `script.spec.ts` |
+| E23 | `main`: E23_AC1 to E23_AC3 | E28 | The file of the images (E09), the version of `actions/checkout` (E05), the job `deploy` for E23_AC4 |
+| S31 | `story/E04`: the API and the pages | S36 and S39 | The folder of the acceptance tests (S37), and the form, hint and message of the amount (S39) |
+
+  On the second day: S40 as soon as it is specified, E28 from E08 and E09, E21 from E04 and E09, S09 from S31, E22 from E28. No draft for S41, S42, S43, S44, E14 and E27: they need the final files.
+- **Only if the time is not enough,** the person who delivers decides on the evening of 2026-12-28 what leaves the plan, in this order: S42, then E14 without E14_AC1, then S43_AC5 and S43_AC6, then S41. E22 and E23 stay. **Nothing has left the plan today.** What leaves is named in the README, and is taken out of the `depends_on` of the others.
+
+Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. Until S40 the README says what is not in `v1.0`. From then on it says how to see what is done, and names what has left the plan. A later story changes it only if it makes one of its sentences
 false (`stories/S08.md`).
 
 | Version | Content | Stories |
