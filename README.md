@@ -12,7 +12,7 @@ This repository is your submission. Fill in this README, the questionnaire answe
 
 The first build takes extra time, which is not in these minutes.
 
-1. Make sure that Docker runs. In the root folder, run `./run.sh` and then `./run.sh agents`.
+1. Make sure that Docker runs. In the root folder, run `./run.sh demo` and then `./run.sh agents`.
 2. Open `http://localhost:8080` and log in as `agent-a`. Create a quote, issue it, and endorse the policy.
 3. Read three files of the design: [`spec.md`](prueba/especificacion/spec.md) for what was asked and assumed, [`Policy.java`](prueba/src/backend/domain/src/main/java/com/northgate/policy/model/Policy.java) for the rules of the money, and [`ai-log.md`](prueba/especificacion/ai-log.md) for how the AI was corrected.
 
@@ -169,6 +169,14 @@ Run every command from the root folder of the repository. The commands were trie
 3. Open `http://localhost:8080` and log in as `agent-a`, with the password that `./run.sh agents` printed. The header says `Working as Alba Marsh`.
 
 No configuration is needed. `run.sh` creates the passwords of the database and of the two demo agents in `.local/`, which Git ignores.
+
+### See it with data
+
+```sh
+./run.sh demo
+```
+
+This starts the application and adds 23 policies and 31 quotes with invented names: every status, changes, refunds, a scheduled change, and three quotes that wait for the other agent. Start with `Pebble Bay Outfitters`. It works only in a copy without quotes, and only `./run.sh reset` removes the data. The dates count from today and then stay: after a month the quotes have expired.
 
 ### Review a quote as another agent
 

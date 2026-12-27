@@ -2,13 +2,13 @@ import {expect, test, type Page} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {appendFileSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {Checkout, execute, ownSlot, type Result} from '../checkout';
+import {Checkout, dockerLines, execute, ownSlot, type Result} from '../checkout';
 import {header} from '../interface/pages';
-import {authorization, passwordsOf, typeLogin} from '../login/login';
+import {authorization, logIn, passwordsOf, typeLogin} from '../login/login';
 import {hideAgentPasswords} from '../login/own-copy-login';
-import {expectRows, movementsTable} from '../policies/history';
+import {column, expectRows, movementsTable} from '../policies/history';
 import {issueButton} from '../policies/policies';
-import {day, expectDetails, detail, QuoteForm} from '../quotes/quotes';
+import {day, expectDetails, detail, QuoteForm, shown} from '../quotes/quotes';
 import {OWN_QUOTE_SENTENCE, ReviewForm} from '../quotes/review';
 import {commandBlocks, gitEnvironment, readme, statements} from './readme';
 
@@ -23,6 +23,7 @@ const SLOT = ownSlot + 400;
 const PORT = 8080 + SLOT;
 const COPY = `http://localhost:${PORT}`;
 const NOTHING = 'NORTHGATE_README_NOTHING';
+const DEMO = './run.sh demo';
 
 test.describe.configure({mode: 'serial', timeout: 20 * 60_000});
 // Without a trace: the one of a failed test would have its tokens.
@@ -51,16 +52,26 @@ test.afterAll(async () => {
   }
 });
 
-test('S08_AC2 every command of the README works from a clean checkout', async () => {
+test('S08_AC2 S09_AC1 S09_AC5 every command of the README works from a clean checkout, and only run.sh demo adds data', async ({page}) => {
   const blocks = commandBlocks(readme());
   expect(blocks.length).toBeGreaterThan(0);
+  expect(blocks, 'the command that adds the demo data').toContain(DEMO);
   for (const block of blocks) {
     await test.step(block, async () => {
+      if (block === DEMO) {
+        // The copy that the commands before started.
+        await expectNoData(page);
+      }
+      const before = day(0);
       // A reader may run only this block: it cannot use what another one installed or built. The passwords belong to the copy that runs.
       const clean = await execute('git', ['clean', '-ffdxq', '--exclude=/.local'], {cwd: checkout.path, env: environment()});
       expect(clean.code, clean.output).toBe(0);
       const result = await terminal(block);
       expect(result.code, `${block}\n${result.output}`).toBe(0);
+      if (block === DEMO) {
+        expect(lastLine(result), result.output).toBe('Demo data added.');
+        await expectDemoData(page, before);
+      }
     });
   }
   const calls = readFileSync(join(checkout.tools, 'verify-calls'), 'utf8').split('\n');
@@ -154,6 +165,64 @@ test('S08_AC2 run.sh keeps the data, and the first agent logs in again', async (
   await expectDetails(page, {'Business name': 'Readme Office', Status: 'Ready'});
   await expect(detail(page, 'Created by')).toContainText('Alba Marsh');
 });
+
+// Last: these quotes are the ones of a person.
+test('S09_AC4 run.sh demo adds nothing to a copy with quotes, says so and ends well', async ({page}) => {
+  const result = await terminal(DEMO);
+  expect(result.code, result.output).toBe(0);
+  expect(lastLine(result), result.output).toBe('This copy already has quotes, so nothing was added.');
+  expect(result.output).not.toContain('Demo data added.');
+
+  await logIn(page, COPY);
+  await page.goto('/quotes');
+  await expect(page.getByRole('row').filter({has: page.getByRole('link')})).toHaveCount(2);
+  await expect(page.getByRole('link', {name: 'Readme Restaurant', exact: true})).toBeVisible();
+  await expect(page.getByRole('link', {name: 'Readme Office', exact: true})).toBeVisible();
+});
+
+async function expectNoData(page: Page): Promise<void> {
+  await logIn(page, COPY);
+  await page.goto('/quotes');
+  await expect(page.getByText('No quotes found.', {exact: true})).toBeVisible();
+  await page.goto('/policies');
+  await expect(page.getByText('No policies found.', {exact: true})).toBeVisible();
+}
+
+/** What a person sees first. DemoDataAcceptanceTest compares every row. The container that added the data is gone. */
+async function expectDemoData(page: Page, before: string): Promise<void> {
+  expect.soft(await dockerLines('ps', '--all', '--quiet', '--filter', 'label=com.docker.compose.oneoff=True',
+    '--filter', `label=com.docker.compose.project.working_dir=${checkout.path}`), 'containers of the command').toEqual([]);
+  await page.goto('/quotes');
+  await expect(page.getByText('Page 1 of 2', {exact: true})).toBeVisible();
+  await page.goto('/quotes?status=PENDING_REVIEW');
+  await expect(page.getByRole('row').filter({has: page.getByRole('link')})).toHaveCount(3);
+  await page.goto('/policies');
+  await expect(page.getByText('Page 1 of 2', {exact: true})).toBeVisible();
+  await page.goto('/policies?q=pebble');
+  const found = page.getByRole('row').filter({hasText: 'Pebble Bay Outfitters'}).getByRole('link');
+  // Without it a click would wait as long as the whole test.
+  await expect(found).toHaveCount(1);
+  await found.click();
+
+  // R03_AC1 and R04_AC1, or the same with 366 days.
+  const [endorsement, cancellation] = hasLeapDay(day(-183)) ? ['€378.00', '-€382.48'] : ['€376.96', '-€379.73'];
+  const table = movementsTable(page);
+  await expectRows(table, ['Type', 'Amount'], [['Issue', '€630.00'], ['Endorsement', endorsement], ['Cancellation', cancellation]]);
+  // The real clock. Midnight may have passed since the command began.
+  const effective = (await (await column(table, 'Effective date')).nth(1).innerText()).trim();
+  expect([before, day(0)].map(shown), 'the endorsement is of the day of the command').toContain(effective);
+}
+
+/** Whether a term that starts on this day has 366 days. One that starts on 29 February has 365 (A5). */
+function hasLeapDay(start: string): boolean {
+  const [year, month, date] = start.split('-').map(Number);
+  const days = (Date.UTC(year + 1, month - 1, date) - Date.UTC(year, month - 1, date)) / 86_400_000;
+  return days === 366 && !start.endsWith('-02-29');
+}
+
+function lastLine(result: Result): string | undefined {
+  return result.stdout.trimEnd().split('\n').at(-1);
+}
 
 /** As the README says: the address that run.sh prints, and the password that `./run.sh agents` shows. */
 async function logInAsReader(page: Page): Promise<void> {
