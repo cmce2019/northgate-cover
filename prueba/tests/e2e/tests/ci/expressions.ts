@@ -29,6 +29,9 @@ const FUNCTIONS: Record<string, (...values: string[]) => string | boolean | unde
   },
 };
 
+/** How a run ends, which only the test knows. So they have a value only if the contexts of the test have a function with this name. */
+const OF_THE_RUN = ['success', 'failure', 'always', 'cancelled'];
+
 /** GitHub always gives each first name of these, so one that the test does not give is not empty there. */
 const COMPLETE = ['github', 'runner'];
 
@@ -61,7 +64,8 @@ export function valueOf(expression: string, contexts: Contexts): string {
 
   const named = (name: string): unknown => {
     const [context, ...properties] = name.split('.');
-    if (!Object.hasOwn(contexts, context)) {
+    // A function is only right with brackets.
+    if (!Object.hasOwn(contexts, context) || typeof contexts[context] === 'function') {
       throw unknown(name);
     }
     const found = properties.reduce<unknown>((value, property, index) => {
@@ -80,7 +84,20 @@ export function valueOf(expression: string, contexts: Contexts): string {
     return found;
   };
 
+  const callOfTheRun = (name: string, given: () => boolean): boolean => {
+    take('(');
+    if (parts.length > 0 && parts[0] !== ')') {
+      throw unknown(`${name} with a value`);
+    }
+    take(')');
+    return given();
+  };
+
   const call = (name: string): unknown => {
+    const given = OF_THE_RUN.includes(name) && Object.hasOwn(contexts, name) ? contexts[name] : undefined;
+    if (typeof given === 'function') {
+      return callOfTheRun(name, given as () => boolean);
+    }
     if (!Object.hasOwn(FUNCTIONS, name)) {
       throw unknown(name);
     }

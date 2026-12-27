@@ -29,7 +29,8 @@ const VALUES: Record<string, [expression: string, value: string][]> = {
     ['github.event.repository.default-branch', 'main'], ['github.made-up', 'dash'], ['github.run_number', '7'], ['runner.temp', '/temp'],
     ['github.event.nothing', ''], ['github.event.nothing.below.it', ''], ['steps.other.outputs.api', ''], ['github.ref.length', ''],
     ['github.event.constructor', ''], [`github.event.nothing || 'b'`, 'b'],
-    ['github.event.milestone', ''], [`github.event.milestone == ''`, 'true'], [`github.event.nothing == ''`, 'true'], [`'' != github.event.nothing`, 'false'], ['github.event.nothing == steps.other.outputs.api', 'true'],
+    ['github.event.milestone', ''], [`github.event.milestone == ''`, 'true'], [`github.event.nothing == ''`, 'true'],
+    [`'' != github.event.nothing`, 'false'], ['github.event.nothing == steps.other.outputs.api', 'true'],
     ['github.event.nothing != github.event.other', 'false'], [`github.head_ref == github.event.nothing`, 'true'],
   ],
   '! and the comparisons': [
@@ -166,8 +167,8 @@ test('S44_AC9 a function of the state with a value, without brackets, with other
   // The same contexts give a value when the call is right.
   expect(answerTo('success()', all)).toEqual({value: 'true'});
   const rows: [expression: string, named: string][] = [
-    [`success('a')`, 'success'], [`failure('')`, 'failure'], ['always(true)', 'always'], ['cancelled(success())', 'cancelled'], [`true || success('a')`, 'success'],
-    ['success(', 'end'], ['success', 'success'], [`success == ''`, 'success'], ['!cancelled', 'cancelled'], [`format('{0}', always)`, 'always'],
+    [`success('a')`, 'success'], [`failure('')`, 'failure'], ['always(true)', 'always'], ['cancelled(success())', 'cancelled'],
+    [`true || success('a')`, 'success'], ['success(', 'end'], ['success', 'success'], [`success == ''`, 'success'], ['!cancelled', 'cancelled'], [`format('{0}', always)`, 'always'],
     ['success.name', 'success.name'], ['Always()', 'Always'], ['SUCCESS()', 'SUCCESS'],
   ];
   for (const [expression, named] of rows) {
