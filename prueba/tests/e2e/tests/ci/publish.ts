@@ -69,7 +69,7 @@ export function artifactProblems(text: string, run: Run): string[] {
   const jobs = jobsOf(text);
   const problems: string[] = [];
   const names: string[] = [];
-  for (const id of Object.keys(VERIFICATIONS) as (keyof typeof MACHINES)[]) {
+  for (const id of Object.keys(MACHINES) as (keyof typeof MACHINES)[]) {
     const verify = jobs[id]?.steps?.find((step) => step.run?.trim() === './verify.sh');
     const env = {...(jobs[id]?.env as object), ...(verify?.env as object)} as Record<string, string>;
     const folder = String(env.NORTHGATE_IMAGES ?? '').replace(/\/$/, '');
@@ -95,7 +95,7 @@ export function artifactProblems(text: string, run: Run): string[] {
 /** E08_AC3: a difference between the two jobs would be a check that only one machine has. The names of the artifacts must be different. */
 export function differentSteps(text: string): string[] {
   const jobs = jobsOf(text);
-  const [first, second] = Object.keys(VERIFICATIONS).map((id) => {
+  const [first, second] = Object.keys(MACHINES).map((id) => {
     const {'runs-on': _, if: __, name: ___, steps, ...job} = jobs[id] ?? {};
     const same = (steps ?? []).map((step) => (actionOf(step) === UPLOAD ? {...step, with: {...step.with, name: ''}} : step));
     return [...same, job].map((one) => JSON.stringify(one));
@@ -119,8 +119,8 @@ export function publishProblems(text: string): string[] {
     problems.push(`publish has another condition: ${plain(job.if)}`);
   }
   const needs = [job.needs ?? []].flat().map(String).sort(byName);
-  if (needs.join() !== 'verify,verify-arm64') {
-    problems.push(`publish needs ${needs.join(' and ') || 'nothing'}, not both machines`);
+  if (needs.join() !== Object.keys(VERIFICATIONS).sort(byName).join()) {
+    problems.push(`publish needs ${needs.join(' and ') || 'nothing'}, not every job that verifies`);
   }
   if (JSON.stringify(job.permissions) !== '{"packages":"write"}') {
     problems.push(`the permissions of publish are ${JSON.stringify(job.permissions)}, not only packages: write`);

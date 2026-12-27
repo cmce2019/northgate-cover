@@ -12,7 +12,7 @@ import {
  */
 type Broken = [name: string, change: (document: Document) => void, problem: string];
 
-const ARM = 'verify-arm64';
+const [ARM, CLUSTER] = ['verify-arm64', 'verify-cluster'];
 const set = (path: (string | number)[], value: unknown) => (document: Document) => document.setIn(path, document.createNode(value));
 const inPublish = (key: string, value: unknown) => set(['jobs', 'publish', key], value);
 const inArm = (key: string, value: unknown) => set(['jobs', ARM, key], value);
@@ -72,7 +72,7 @@ test('E08_AC2 E08_AC4 only a push to main or to release of a public repository p
   }
 });
 
-test('E08_AC1 E08_AC2 E08_AC4 publish waits for both machines, can only write packages, and runs no code of the repository', () => {
+test('E08_AC1 E08_AC2 E08_AC4 publish waits for every job that verifies, can only write packages, and runs no code of the repository', () => {
   expect(publishProblems(readWorkflow(VERIFY))).toEqual([]);
 });
 
@@ -95,14 +95,16 @@ test('E08_AC1 E08_AC2 E08_AC4 a publish that waits for less, can do more or runs
     ['a pull request', inPublish('if', PUBLISHES.replace("github.event_name == 'push' && ", '')), 'another condition'],
     ['another branch', inPublish('if', PUBLISHES.replace("'refs/heads/release'", "'refs/heads/feature'")), 'another condition'],
     ['a private repository', inPublish('if', PUBLISHES.replace(' && !github.event.repository.private', '')), 'another condition'],
-    ['only one machine', inPublish('needs', 'verify'), 'publish needs verify, not both'],
-    ['only the other machine', inPublish('needs', [ARM]), 'publish needs verify-arm64, not both'],
-    ['no machine', (document) => document.deleteIn(['jobs', 'publish', 'needs']), 'publish needs nothing, not both'],
+    ['only one machine', inPublish('needs', ['verify', CLUSTER]), 'publish needs verify and verify-cluster, not every job'],
+    ['only the other machine', inPublish('needs', [ARM, CLUSTER]), 'publish needs verify-arm64 and verify-cluster, not every job'],
+    ['without the tests with a cluster', inPublish('needs', ['verify', ARM]), 'publish needs verify and verify-arm64, not every job'],
+    ['no machine', (document) => document.deleteIn(['jobs', 'publish', 'needs']), 'publish needs nothing, not every job'],
     ['it can also read the code', inPublish('permissions', {contents: 'read', packages: 'write'}), 'not only packages: write'],
     ['it can write the code', inPublish('permissions', {contents: 'write', packages: 'write'}), 'not only packages: write'],
     ['it can sign', inPublish('permissions', {'id-token': 'write', packages: 'write'}), 'not only packages: write'],
     ['the rights of the workflow', (document) => document.deleteIn(['jobs', 'publish', 'permissions']), 'the permissions of publish are undefined'],
     ['another job can write packages', inArm('permissions', {packages: 'write'}), 'the job verify-arm64 can write'],
+    ['deploy can write packages', set(['jobs', 'deploy', 'permissions'], {contents: 'write', packages: 'write'}), 'the job deploy can write'],
     ['a checkout', first({uses: `actions/checkout@${SHA}`}), 'step 1 of publish uses actions/checkout'],
     ['the code without the action', first({run: 'git clone https://github.example/a/b .'}), 'can run other code: git'],
     ['a file of the artifact', first({run: 'cd images\n./install'}), 'can run other code: ./'],
