@@ -42,7 +42,14 @@ In `container-apps/`, the `<8>` characters are new in every creation. Azure adds
 ## What a person needs
 
 - Terraform 1.17.3, the Azure CLI, and Docker with buildx, which looks at the image.
-- In Entra ID, two applications. `northgate-api` has the scope `access` and the role `agent`, only for `Users/Groups`. `northgate-web` may ask for that scope, and has the redirect `http://localhost:8080/` of the type **SPA**. The people who use the page have the role `agent`.
+- In Entra ID, two applications. Register both in the Microsoft Entra admin center, under "App registrations".
+  - `northgate-api`, "Expose an API": set the Application ID URI to `api://<ID of northgate-api>`. "Add" proposes exactly that. No `/` at the end. Then add the scope `access`.
+  - `northgate-api`, "Manifest": inside `api`, set `requestedAccessTokenVersion` to `2`. With `null` or `1` the API answers `401` to every request.
+  - `northgate-api`, "App roles": the role `agent`, only for `Users/Groups`.
+  - `northgate-web`, "Authentication": the redirect `http://localhost:8080/` of the type **SPA** ("Single-page application").
+  - `northgate-web`, "API permissions": add the scope `access` of `northgate-api`.
+  - Give the people who use the page the role `agent`: "Enterprise applications", `northgate-api`, "Users and groups".
+  - "Overview" of each application has its ID ("Application (client) ID") and the tenant ID ("Directory (tenant) ID").
 - The role `Owner` on the subscription, or `Contributor` with `User Access Administrator`: it creates role assignments.
 - A login on the subscription of `subscription_id`:
 
@@ -99,12 +106,12 @@ The commands start at the root of the repository. A second person does all of th
 
    ```sh
    commit=$(git rev-parse HEAD)
-   repository=ghcr.io/<owner>/<repository>/api
+   repository='ghcr.io/<owner>/<repository>/api'
    docker logout ghcr.io
    docker buildx imagetools inspect "$repository:main-$commit-amd64" --format '{{.Manifest.Digest}} {{.Manifest.MediaType}}'
    ```
 
-   - `<owner>/<repository>` in lower case. `image` is then `ghcr.io/<owner>/<repository>/api@sha256:<digest>`.
+   - Before you run it, replace `<owner>/<repository>` with the one in the address of the repository on GitHub, in lower case. `image` is then `ghcr.io/<owner>/<repository>/api@sha256:<digest>`.
    - Without the logout the command can work although the package is still private, and Azure would fail.
    - The tag ends in `-amd64`, because Container Apps runs only `linux/amd64`. The digest in the summary of the run is the one of the index of both processors: do not take that one.
    - If the second word has `index` or `list`: the same command without `--format`, and the digest of the entry with `Platform: linux/amd64`.
@@ -123,6 +130,16 @@ The commands start at the root of the repository. A second person does all of th
    budget_email      = "you@example.com"
    allowed_addresses = ["192.0.2.7/32"] # your public address, followed by /32
    ```
+
+   Where the values come from:
+
+   | Value | Where it comes from |
+   |---|---|
+   | `subscription_id` | `az account show --query id --output tsv` |
+   | `image` | Step 3 |
+   | `login_issuer`, `login_audience` | The tenant ID and the ID of `northgate-api`, from "Overview" (see "What a person needs"). No `/` at the end of `login_issuer`. No `api://` in `login_audience` |
+   | `monthly_budget`, `budget_email` | You choose them |
+   | `allowed_addresses` | Your public IPv4 address. A web search for "what is my IP" shows it |
 
 5. Connect `container-apps/` to the state. On a `403`, the permission does not work yet: wait and repeat.
 
@@ -230,6 +247,12 @@ az group exists --name northgate-container-apps
 It must say `false`. If it says `true`, the state does not know the environment, which stays and costs money, although Terraform says `No objects need to be destroyed`: "Start from zero".
 
 **What stays after `terraform destroy`:** the group `northgate-state` with the storage, the registered providers, your two permissions, perhaps Azure's free group `NetworkWatcherRG`, and costs and emails up to two days later.
+
+**Terraform does not know these.** Delete them yourself when nobody needs them:
+
+- In Entra ID: the two applications and the test users. Delete an application only if nothing else uses it.
+- On this machine, in `infra/container-apps`: `terraform.tfvars` and the `*.tfplan` files. They can have your email, your address and your tenant. Delete `terraform.tfvars` only after `terraform destroy`, which needs it.
+- The page: `infra/page/.env` and the image of the page. See ["Start and stop"](page/README.md#start-and-stop).
 
 **The state too,** only when **both** environments are gone, because it has the states of both: this one and [`aks/`](aks/README.md). Look first, signed in to the subscription of the storage, while nobody creates one:
 
