@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Creates or deletes an environment: a local kind cluster in which Argo CD runs the version that the branch deployed/<environment>
-# names. Must work with Bash 3.2 and any Docker. After an error or a stop, the same command finishes the work, and only delete
+# Creates or deletes an environment, or shows the passwords of its agents: a local kind cluster in which Argo CD runs the version
+# that the branch deployed/<environment> names. Must work with Bash 3.2 and any Docker. After an error or a stop, the same command finishes the work, and only delete
 # deletes. What it shares with cluster.sh: common.sh.
 set -euo pipefail
 
 usage() {
-  echo "Usage: deploy/environment.sh create|delete <environment> [--cluster <name>] [--repository <address>]" >&2
+  echo "Usage: deploy/environment.sh create|delete|agents <environment> [--cluster <name>] [--repository <address>]" >&2
   echo "${1:-}Nothing was changed." >&2
   exit 2
 }
@@ -14,7 +14,7 @@ usage() {
 command=$1
 environment=$2
 shift 2
-case $command in create | delete) ;; *) usage ;; esac
+case $command in create | delete | agents) ;; *) usage ;; esac
 # An environment has a port here and a file in argocd/.
 case $environment in
   prod) port_base=28280 ;;
@@ -22,11 +22,16 @@ case $environment in
   *) usage ;;
 esac
 name=northgate-$environment
+# The words of this environment in a command that a message names. --repository is never one of them: only create asks Git.
+target=$environment
 repository=''
 while [ $# -gt 0 ]; do
   [ $# -ge 2 ] && [ -n "$2" ] || usage
   case $1 in
-    --cluster) name=$2 ;;
+    --cluster)
+      name=$2
+      target="$environment --cluster $name"
+      ;;
     --repository) repository=$2 ;;
     *) usage ;;
   esac
@@ -40,6 +45,7 @@ ADDRESS_FORM='^https?://[A-Za-z0-9._~:/%+-]+$'
 # The pwd of the system and not the one of Bash, which gives upper and lower case as somebody typed it, also on a Mac that ignores it.
 deploy=$(cd "$(dirname "$0")" && /bin/pwd -P)
 . "$deploy/common.sh"
+script=deploy/environment.sh
 # For a new cluster. The programs of the node need it, with Argo CD.
 memory_mib=3200
 # A cluster with another name is not the one of the environment, so it gets the port of cluster.sh.
@@ -213,7 +219,7 @@ create() {
   wait_for_argocd
   check_accepted
   wait_for_answer
-  echo "Northgate Cover: $url"
+  say_address
 }
 
 # No last line says how to delete: the data can be the one of production.
@@ -226,9 +232,14 @@ case $command in
     require docker git perl
     unfinished='delete did not finish. Correct the reason above and run the same command again.'
     ;;
+  agents)
+    require docker kubectl git
+    unfinished=''
+    ;;
 esac
 keep_docker
-lock
+# agents changes nothing, so it neither waits for a create or delete nor makes one wait.
+[ "$command" = agents ] || lock
 check
 # Before anything is changed. Only the pods can reach a repository that --repository names, so nobody asks that one from here.
 if [ "$command" = create ]; then
