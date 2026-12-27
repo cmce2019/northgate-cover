@@ -586,7 +586,7 @@ flowchart LR
   E[Microsoft Entra ID] -.->|login| B
 ```
 
-The database user and the tables must exist before the backend starts, so a person creates it in three steps: what the migrations need, the migrations, the backend. The budget counts both resource groups, ours and the one where Azure puts the load balancer and its address (E20). The image is the public one of CI, so a person first makes the images public (E13). A folder of its own, `infra/page/`, starts the local page with the login of Entra ID, so `./run.sh` does not change (E13).
+The database user and the tables must exist before the backend starts, so a person creates it in three steps: what the migrations need, the migrations, the backend. The budget counts both resource groups, ours and the one where Azure puts the load balancer and its address (E20). The image is the one of CI, so a person first checks that it can be read without a login (E13). A folder of its own, `infra/page/`, starts the local page with the login of Entra ID, so `./run.sh` does not change (E13).
 
 AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/aks/` creates the cluster, and Argo CD fills it from
 `deploy/overlays/aks`. They never manage the same thing. A person creates and deletes it with the commands of `infra/aks/README.md` (E10). Both Azure environments keep their state in the group `northgate-state`, so it is deleted only when both are gone.
@@ -606,7 +606,7 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | From E19 the cookies of Keycloak have no `Secure` at `http://localhost` | Safari does not keep them otherwise, and there is no network to protect. At any other address the mark stays |
 | When a change of a policy may not have been saved, the question opens again with the error. After it is closed, the same error on the page can be above the window (S28) | The agent has just read it in the question, and the page must stay at its place (S23) |
 | With Entra ID, after `Log out` or without the role, a token that was copied works up to 91 minutes and not 6. A tab that was already open can renew its token for up to 24 hours | Only a policy of the tenant makes a token shorter. It is a demonstration with invented data, open to a few addresses. In production it is the first thing to decide (E13) |
-| Nothing can run in Azure while the images of CI are private | Azure reads them without a password. A token of a person or a registry in Azure would avoid the wait, and neither is used (E13) |
+| Nothing can run in Azure until the image of CI is published and can be read without a login. The repository is public since 2026-12-27, the packages do not exist yet | Azure reads them without a password. A token of a person or a registry in Azure would avoid the wait, and neither is used (E13) |
 | Endorsements above the review thresholds are not reviewed | R07 covers quotes. Declared in the README |
 | Nobody proved the author of rows from before E04 | They keep the configured agent, and any agent who logs in can review such a quote (A28) |
 | Criteria that need another date, such as an expired quote, are tested through the API and in component tests, not in the browser | `testing.md` asks for the browser. A way to change the date of the running application would be a bigger risk |
@@ -630,6 +630,7 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | The check of a release proves that CI gave the version to development, not that somebody looked at it or that it worked | GitHub cannot see the Mac. The person who merges looks (E23) |
 | `deploy/environment.sh delete prod` deletes the data of production without a question | It is a demo with invented data. The version comes back from Git, the data does not (E23) |
 | After a version that failed, Argo CD corrects no manual change in the cluster until another version arrives or `create` is repeated | The old version goes on, and a rollback or `create` ends it (E09) |
+| The repository is public, so a stranger can open a pull request that changes its own checks, and perhaps cancel a run of `main` | Its run gets no secret and no right to write, and a stranger cannot merge. A cancelled run publishes nothing and can be repeated (E08) |
 | Whoever may write in the repository can write in `deployed/prod` | One person can. The history shows it (ADR-007) |
 | Nobody runs the tests with a cluster in CI until E28 | `./verify.sh` shows them as skipped. The harness runs them for each story that changes `deploy/`. From E28 on the job `verify-cluster` runs them beside `verify`, because both together do not fit in 120 minutes |
 | With a wide font of the system, such as DejaVu Sans on Linux, a premium such as €2,000,000.00 breaks into two lines on a phone, and part of the state of a version is outside the table until it is scrolled | Nothing is lost. Phones have narrower fonts: Roboto and San Francisco are fine. An own font would end it, for about 100 kB more (E05) |
