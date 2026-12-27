@@ -152,11 +152,24 @@ still_trying() {
 }After 10 minutes the version of $branch does not work, and Argo CD is still trying. The cluster stays."
 }
 
+# Each Deployment that Kubernetes has given up on, as the action "Restart" of Argo CD does. It stays Degraded until one more pod is
+# ready, which can take minutes after the reason is gone, and Argo CD ends an operation at once when it finds it so.
+restart_degraded() {
+  local deployments deployment reason
+  deployments=$(kube --namespace northgate --request-timeout=20s get deployments \
+    --output 'jsonpath={range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Progressing")].reason}{"\n"}{end}')
+  while read -r deployment reason; do
+    [ "$reason" != ProgressDeadlineExceeded ] ||
+      kube --namespace northgate --request-timeout=20s rollout restart "deployment/$deployment" >/dev/null </dev/null
+  done <<<"$deployments"
+}
+
 # One new operation, with the options of the application that is in the cluster. Without a commit it takes the tip of the branch.
 try_again() {
   local options retry
   options=$(argo get application northgate --output 'jsonpath={.spec.syncPolicy.syncOptions}')
   retry=$(argo get application northgate --output 'jsonpath={.spec.syncPolicy.retry}')
+  restart_degraded
   argo patch application northgate --type=merge \
     --patch "{\"operation\":{\"sync\":{\"prune\":true,\"syncOptions\":$options},\"retry\":$retry}}" >/dev/null
 }
