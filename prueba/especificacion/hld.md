@@ -344,7 +344,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. A second `create` finishes one that was stopped, and keeps the data: only `delete` deletes. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
 | `deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. It runs what the branch `deployed/prod` says, which CI writes from E28 on. A second `create` finishes one that was stopped. Only a person uses it. The tests use the same command with the cluster `northgate` |
 | `deploy/environment.sh create dev`, `… delete dev`, from E22 | The same for `northgate-dev`, at port 28180 + slot, with the branch `deployed/dev` |
-| `deploy/check-release.sh`, from E23 | Whether the last commit of `main` may enter `release`, and what it brings. Reads only the local copy of the branches |
+| `deploy/check-release.sh`, from E23 | Whether a commit of `main`, by default the last one, may enter `release`, and what it brings. Reads only the local copy of the branches |
 | `deploy/cluster.sh agents northgate`, `deploy/environment.sh agents prod`, from E21 | The passwords of the two demo agents of that cluster |
 | `NORTHGATE_IMAGES=<folder> ./verify.sh`, from E08 | Also leaves the three images that the browser tests used, if every check passed. For CI |
 | `./verify.sh cluster`, from E28 | Only the tests with a cluster, as the job `verify-cluster` of CI runs them |
