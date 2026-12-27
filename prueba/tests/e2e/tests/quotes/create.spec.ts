@@ -232,7 +232,7 @@ test('R01_AC7 the form starts empty and shows the types and limits of the API', 
   // Nothing is chosen for the agent.
   expect(['Office', 'Retail shop', 'Restaurant', 'Workshop'])
     .not.toContain((await form.type.locator('option:checked').allInnerTexts()).join());
-  await expect(page.getByText('From 10,000.00 to 2,000,000.00 euros, without thousands separators')).toBeVisible();
+  await expect(page.getByText('From 10,000.00 to 2,000,000.00 euros', {exact: true})).toBeVisible();
   await expect(page.getByText('Today or up to 60 days ahead (Europe/Madrid)')).toBeVisible();
 });
 
@@ -255,7 +255,7 @@ test('R01_AC7 the form shows other types and limits when the API answers with th
   const options = await form.type.locator('option').allInnerTexts();
   expect(options.slice(-2)).toEqual(['Garage', 'Consulting room']);
   expect(options).not.toContain('Restaurant');
-  await expect(page.getByText('From 25,000.00 to 1,234,567.89 euros, without thousands separators')).toBeVisible();
+  await expect(page.getByText('From 25,000.00 to 1,234,567.89 euros', {exact: true})).toBeVisible();
   await expect(page.getByText('Today or up to 45 days ahead (Atlantic/Canary)')).toBeVisible();
 
   await form.fill('Other Shop', 'Garage', '1', '2020-02-29');
