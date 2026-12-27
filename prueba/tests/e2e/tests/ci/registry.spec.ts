@@ -11,7 +11,8 @@ import {push, readWorkflow, VERIFY} from './workflows';
  * The steps of `publish` as they are in `verify.yaml`, with the real Docker, six images of a few bytes and a registry on this machine.
  * Nothing leaves it. What only GitHub can show: its rights, `ghcr.io`, and a job that is repeated there.
  */
-test.describe.configure({mode: 'serial', timeout: 5 * 60_000});
+const LIMIT = 5 * 60_000;
+test.describe.configure({mode: 'serial', timeout: LIMIT});
 
 const ARCHITECTURES: Arch[] = ['amd64', 'arm64'];
 const [ONE, TWO] = [1, 2].map((commit) => String(commit).repeat(40));
@@ -26,6 +27,8 @@ const images = {} as Record<Arch, string>;
 const tested = {} as Record<string, Record<string, string>>;
 
 test.beforeAll(async () => {
+  // The limit of the tests is not the one of this hook, nor of the last one.
+  test.setTimeout(LIMIT);
   publishJob(readWorkflow(VERIFY));
   folder = realpathSync(mkdtempSync(join(tmpdir(), 'northgate-publish-')));
   recorded = await RecordedDocker.in(folder);
@@ -58,6 +61,7 @@ test.beforeEach(() => {
 });
 
 test.afterAll(async () => {
+  test.setTimeout(LIMIT);
   try {
     await recorded?.delete();
   } finally {

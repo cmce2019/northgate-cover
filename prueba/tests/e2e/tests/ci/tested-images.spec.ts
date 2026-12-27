@@ -32,9 +32,13 @@ test.afterEach(async () => {
   try {
     const result = await checkout.run('run.sh', ['reset'], {NORTHGATE_VERIFY: '1', HARNESS_SLOT: String(SLOT)});
     expect(result.code, result.output).toBe(0);
-    await recorded.delete();
   } finally {
-    checkout.delete();
+    // Also after a reset that failed.
+    try {
+      await recorded.delete();
+    } finally {
+      checkout.delete();
+    }
   }
 });
 
@@ -177,5 +181,8 @@ function smallApplication(): string {
   keycloak:${build('keycloak')}
   web:${build('web')}
     ports: ["\${WEB_PORT}:8080"]
+networks:
+  default:
+    labels: ["${recorded.label}"]
 `;
 }

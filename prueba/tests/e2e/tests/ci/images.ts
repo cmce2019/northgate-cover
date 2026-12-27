@@ -88,14 +88,23 @@ exec "${recorded.real}" "\${words[@]}"
     return {DOCKER_CONFIG: config, DOCKER_HOST: host};
   }
 
-  /** Every image and container of this test, also the ones that lost their name. */
+  /** Every container, network and image of this test, also the ones that lost their name. No other one has its label. */
   async delete(): Promise<void> {
     const mine = ['--filter', `label=${this.label}`];
-    for (const id of await dockerLines('ps', '--all', '--quiet', ...mine)) {
-      await docker('rm', '--force', '--volumes', id);
-    }
-    for (const id of new Set(await dockerLines('image', 'ls', '--all', '--quiet', '--no-trunc', ...mine))) {
-      await docker('image', 'rm', '--force', id);
+    try {
+      const containers = await dockerLines('ps', '--all', '--quiet', ...mine);
+      if (containers.length > 0) {
+        await docker('rm', '--force', '--volumes', ...containers);
+      }
+      const networks = await dockerLines('network', 'ls', '--quiet', ...mine);
+      if (networks.length > 0) {
+        await docker('network', 'rm', ...networks);
+      }
+    } finally {
+      const images = new Set(await dockerLines('image', 'ls', '--all', '--quiet', '--no-trunc', ...mine));
+      if (images.size > 0) {
+        await docker('image', 'rm', '--force', ...images);
+      }
     }
   }
 }
