@@ -4,6 +4,7 @@ kind: Service
 metadata:
   name: web
   labels: {northgate.dev/step: application}
+  annotations: {argocd.argoproj.io/sync-wave: "3"}
 spec:
   selector: {app.kubernetes.io/name: web}
   ports:
@@ -14,6 +15,7 @@ kind: Deployment
 metadata:
   name: web
   labels: {northgate.dev/step: application}
+  annotations: {argocd.argoproj.io/sync-wave: "3"}
 spec:
   replicas: 1
   selector:

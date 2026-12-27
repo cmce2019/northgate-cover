@@ -4,6 +4,11 @@ kind: Job
 metadata:
   name: migrations
   labels: {northgate.dev/step: migrations}
+  # For Argo CD: a hook, because a normal Job cannot change its image. It is made again for each version.
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 300
