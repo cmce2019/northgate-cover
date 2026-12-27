@@ -1,5 +1,6 @@
+import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
-import {type Folder, FOLDERS, Infra} from './infra';
+import {type Folder, FOLDERS, Infra, ROOT, source} from './infra';
 
 /*
  * infra/check.sh in a copy of the checkout, with the runs of the verifier (*.tftest.hcl) beside the ones of the project.
@@ -38,17 +39,21 @@ test('E20_AC1 check.sh fails when the Docker of DOCKER_HOST does not answer', as
 });
 
 for (const folder of FOLDERS) {
-  test(`E20_AC1 a wrong format in ${folder} is an error with the name of the file`, async () => {
+  const criterion = folder === 'aks' ? 'E10_AC1' : 'E20_AC1';
+
+  test(`${criterion} a wrong format in ${folder} is an error with the name of the file`, async () => {
+    // terraform fmt also finds example.tf in a folder that has nothing else.
+    expect(source(join(ROOT, 'infra', folder)), `the files .tf of infra/${folder}`).not.toBe('');
     infra.write(`${folder}/example.tf`, 'locals {\n    example = 1\n}\n');
     await expectFailed('example.tf');
   });
 
-  test(`E20_AC1 an unknown argument in ${folder} is an error with the name of the file`, async () => {
+  test(`${criterion} an unknown argument in ${folder} is an error with the name of the file`, async () => {
     infra.write(`${folder}/example.tf`, 'resource "azurerm_resource_group" "example" {\n  name     = "example"\n  location = "spaincentral"\n  unknown  = "example"\n}\n');
     await expectFailed('example.tf', 'unknown');
   });
 
-  test(`E20_AC1 a test that fails in ${folder} is an error with the name of the test`, async () => {
+  test(`${criterion} a test that fails in ${folder} is an error with the name of the test`, async () => {
     infra.addRuns(folder, 'failing');
     await expectFailed('the_verifier_waits_for_this_failure');
   });

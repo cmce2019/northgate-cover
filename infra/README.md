@@ -1,8 +1,8 @@
 # Azure environment of the backend
 
-- Terraform for [ADR-009](../prueba/especificacion/adr/009-container-apps.md): `bootstrap/` keeps the state, `container-apps/` runs the backend. **Nothing here has been applied to Azure yet.**
+- Terraform for [ADR-009](../prueba/especificacion/adr/009-container-apps.md): `bootstrap/` keeps the state, `container-apps/` runs the backend. `aks/`, a temporary cluster of [ADR-008](../prueba/especificacion/adr/008-aks-terraform.md), has its own [README](aks/README.md) and uses the same storage for its state. **Nothing here has been applied to Azure yet.**
 - It costs money while it exists, and the migrations of today do not run there: see "Risks".
-- `./infra/check.sh` checks both folders with only Docker (with buildx), without an Azure account. `./verify.sh` runs it.
+- `./infra/check.sh` checks the three folders with only Docker (with buildx), without an Azure account. `./verify.sh` runs it.
 
 ## Resources
 
@@ -10,7 +10,7 @@
 |---|---|
 | `bootstrap/`: group `northgate-state` | Stays when the rest is deleted |
 | Storage account `stnorthgate<8>` | No anonymous access or shared key, only Entra ID, keeps file versions |
-| Container `tfstate` | The state of `container-apps/` |
+| Container `tfstate` | The states of `container-apps/` and `aks/` |
 | `container-apps/`: group `northgate-container-apps` | Holds all below, except the budget |
 | Budget `northgate-container-apps` | On the subscription. Warns at 50%, 80% and 100% of the month's real spend |
 | Virtual network, two subnets | Container Apps (`/27`) and database (`/28`) |
@@ -80,7 +80,7 @@ The commands start at the root of the repository. A second person does all of th
    terraform apply -var 'subscription_id=<subscription ID>'
    ```
 
-   After an error or a stop, apply again. If it says `already exists` or `cannot be destroyed` and the group `northgate-container-apps` exists, the storage is there: go on. Without that group: `az group delete --name northgate-state`, delete `terraform.tfstate` here, start again.
+   After an error or a stop, apply again. If it says `already exists` or `cannot be destroyed`, and the group `northgate-container-apps` or `northgate-aks` exists, the storage is there: go on. Without both groups: delete the state as in "The state too", in "Delete", and start again.
 
 2. Two permissions for you, which can take 10 minutes to work. "Already exists" is fine here.
 
@@ -163,7 +163,7 @@ Four notes:
 - `Error acquiring the state lock`: somebody is working, so wait. If nobody is, a run was cut off: `terraform force-unlock <ID>`, with the ID of the error, then repeat what was cut off: the three steps, or `terraform destroy`. If you were deleting, do not create.
 - If the budget is the only error of step 1 or 3, go on: see "Cost".
 - `location`: first "Delete" with the old value, then change it, then create.
-- `subscription_id`: first "Delete" **with the state too**, still signed in to the old subscription. Then change it, and start from "What a person needs".
+- `subscription_id`: first delete **both environments** ("Delete" here and in [`aks/README.md`](aks/README.md)) **and the state too**, still signed in to the old subscription. Then change it, and start from "What a person needs".
 
 ## See
 
@@ -176,11 +176,24 @@ az containerapp logs show --name northgate-api --resource-group northgate-contai
 
 ## Delete
 
-`terraform destroy`, in `infra/container-apps`. After an error, repeat it. If the error comes back: "Start from zero".
+`terraform destroy`, in `infra/container-apps`. After an error, repeat it. If the error comes back: "Start from zero". Then, always:
+
+```sh
+az group exists --name northgate-container-apps
+```
+
+It must say `false`. If it says `true`, the state does not know the environment, which stays and costs money, although Terraform says `No objects need to be destroyed`: "Start from zero".
 
 **What stays after `terraform destroy`:** the group `northgate-state` with the storage, the registered providers, your two permissions, perhaps Azure's free group `NetworkWatcherRG`, and costs and emails up to two days later.
 
-**The state too,** only when the environment is gone: `az group delete --name northgate-state`, and delete `infra/bootstrap/terraform.tfstate` if it is there. Creating again then starts with "Prepare".
+**The state too,** only when **both** environments are gone, because it has the states of both: this one and [`aks/`](aks/README.md). Look first, signed in to the subscription of the storage, while nobody creates one:
+
+```sh
+az group exists --name northgate-container-apps
+az group exists --name northgate-aks
+```
+
+Both must say `false`. If one says `true`, delete that environment first. Then `az group delete --name northgate-state`, and delete `infra/bootstrap/terraform.tfstate` if it is there. Creating again then starts with "Prepare".
 
 ## Start from zero
 

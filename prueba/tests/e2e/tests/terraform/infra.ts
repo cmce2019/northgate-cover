@@ -3,7 +3,7 @@ import {dirname, join, resolve} from 'node:path';
 import {Checkout, execute, type Result} from '../checkout';
 
 export const ROOT = resolve(__dirname, '../../../../..');
-export const FOLDERS = ['bootstrap', 'container-apps'] as const;
+export const FOLDERS = ['bootstrap', 'container-apps', 'aks'] as const;
 export type Folder = (typeof FOLDERS)[number];
 export type Block = {kind: string; labels: string[]; body: string};
 
@@ -77,9 +77,12 @@ exec "${docker}" "$@"`);
       const outputs = name === 'design' ? `\n${this.withAddresses(folder, fixture('design.tf'))}` : '';
       this.write(`${folder}/verifier.tf`, fixture('container-apps.tf') + outputs);
     }
-    const head = folder === 'bootstrap' ? this.bootstrapHead() : this.subnets();
+    if (folder === 'aks') {
+      parts.unshift('mocks-aks', ...(options.variables === false ? [] : ['variables-aks']));
+    }
+    const head = {bootstrap: () => this.bootstrapHead(), 'container-apps': () => this.subnets(), aks: () => ''}[folder]();
     this.write(`${folder}/verifier_resources.tf`, resourcesAsLocals(join(this.path, 'infra', folder)));
-    this.write(`${folder}/verifier.tftest.hcl`, [head, ...parts.map((part) => this.withAddresses(folder, fixture(`${part}.tftest.hcl`)))].filter((part) => part !== '').join('\n'));
+    this.write(`${folder}/verifier.tftest.hcl`, [head, ...parts.map((part) => this.withAddresses(folder, runs(part)))].filter((part) => part !== '').join('\n'));
   }
 
   removeRuns(): void {
@@ -125,6 +128,26 @@ exec "${docker}" "$@"`);
 }
 `).join('\n');
   }
+}
+
+function runs(name: string): string {
+  return (name === 'limits-aks' ? limitsForAks() : '') + fixture(`${name}.tftest.hcl`);
+}
+
+/** The runs of limits.tftest.hcl for the budget, the email and the addresses, with the names of aks. */
+function limitsForAks(): string {
+  const replace = (text: string, from: string | RegExp, to: string) => {
+    const result = text.replace(from, to);
+    if (result === text) {
+      throw new Error(`limits.tftest.hcl does not have ${from}`);
+    }
+    return result;
+  };
+  let text = replace(fixture('limits.tftest.hcl'), /^run "only_the_allowed_addresses_over_https" \{\n[\s\S]*?^\}\n\n/m, '');
+  text = replace(text, /northgate-container-apps/g, 'northgate-aks');
+  text = replace(text, 'azurerm_resource_group.main.name', 'azurerm_resource_group.aks.name');
+  text = replace(text, 'local.verifier.azurerm_container_app_environment[0].infrastructure_resource_group_name', 'azurerm_kubernetes_cluster.aks.node_resource_group');
+  return `${text}\n`;
 }
 
 export function fixture(name: string): string {

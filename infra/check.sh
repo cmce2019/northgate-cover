@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Format, terraform validate and terraform test of both folders, with simulated providers. Needs only Docker: no
+# Format, terraform validate and terraform test of the three folders, with simulated providers. Needs only Docker: no
 # Terraform and no Azure account. Docker is the one of DOCKER_HOST or of the current context. Must work with Bash 3.2.
 set -euo pipefail
 

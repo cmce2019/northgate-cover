@@ -1,12 +1,16 @@
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {expect, test} from '@playwright/test';
+import {execute} from '../checkout';
 import {type Block, blocks, FOLDERS, Infra, ROOT, source} from './infra';
 import {filesInGit, forbiddenNames, forbiddenValues, git} from './repository';
 
 /* What the text of infra/ and Git say, without Docker. terraform test does not show a write-only value. */
 const APPS = join(ROOT, 'infra/container-apps');
 const README = join(ROOT, 'infra/README.md');
+const AKS = join(ROOT, 'infra/aks');
+const AKS_README = join(AKS, 'README.md');
 const LOCK = '.terraform.lock.hcl';
 
 // The hashes of the registry for Linux and macOS (arm64 and amd64) and Windows (amd64), from terraform providers lock.
@@ -36,6 +40,7 @@ type Provider = keyof typeof HASHES;
 const PROVIDERS: Record<(typeof FOLDERS)[number], Provider[]> = {
   bootstrap: ['hashicorp/azurerm'],
   'container-apps': ['hashicorp/azurerm', 'hashicorp/random'],
+  aks: ['hashicorp/azurerm'],
 };
 
 test('E20_AC3 the password of PostgreSQL comes from Key Vault, and never from the random value', () => {
@@ -125,7 +130,7 @@ test('E20_AC4 a bad file that somebody adds with --force is found', async () => 
 });
 
 for (const folder of FOLDERS) {
-  test(`E20_AC5 ${folder} has exact versions, and its lock file in Git has the hashes for the five systems`, async () => {
+  test(`${folder === 'aks' ? 'E10_AC5' : 'E20_AC5'} ${folder} has exact versions, and its lock file in Git has the hashes for the five systems`, async () => {
     const text = source(join(ROOT, 'infra', folder));
     expect(text).toMatch(/^\s*required_version\s*=\s*"(= ?)?1\.17\.3"/m);
     const versions = [...text.matchAll(/\bsource\s*=\s*"(?:registry\.terraform\.io\/)?(hashicorp\/\w+)"\s*\n\s*version\s*=\s*"([^"]+)"/g)]
@@ -251,7 +256,7 @@ test('E20_AC6 the README prepares the state and the permissions, also for a seco
 });
 
 test('E20_AC6 "Start from zero" of the README deletes the environment without Terraform', () => {
-  expect(wrongInStartFromZero(readFileSync(README, 'utf8'))).toEqual([]);
+  expect(wrongInStartFromZero(readFileSync(README, 'utf8'), ZERO)).toEqual([]);
 });
 
 const ZERO = [
@@ -274,7 +279,7 @@ const ZERO_CASES: [string, string[], boolean][] = [
 
 for (const [name, lines, good] of ZERO_CASES) {
   test(`E20_AC6 the check of "Start from zero" ${good ? 'accepts' : 'refuses'} ${name}`, () => {
-    const wrong = wrongInStartFromZero(['## Start from zero', '', '```sh', ...lines, '```', '', 'The last one says `false`.', '', '## Cost', ''].join('\n'));
+    const wrong = wrongInStartFromZero(['## Start from zero', '', '```sh', ...lines, '```', '', 'The last one says `false`.', '', '## Cost', ''].join('\n'), ZERO);
     expect(wrong.length === 0, wrong.join('\n')).toBe(good);
   });
 }
@@ -316,6 +321,248 @@ for (const [name, steps, good] of STEPS) {
   test(`E20_AC6 the check of the steps ${good ? 'accepts' : 'refuses'} ${name}`, () => {
     const text = ['```sh', 'terraform init -backend-config=key=example', ...steps, '```', ''].join('\n');
     const wrong = wrongInTheSteps(text);
+    expect(wrong.length === 0, wrong.join('\n')).toBe(good);
+  });
+}
+
+test('E10_AC5 aks is only its group, the cluster and the budget, without a role, an address, another pool or a script', async () => {
+  const all = blocks(AKS);
+  expect(all.filter(({kind}) => kind === 'resource' || kind === 'module' || kind === 'ephemeral').map(({labels}) => labels.join('.')).sort()).toEqual([
+    'azurerm_consumption_budget_subscription.monthly', 'azurerm_kubernetes_cluster.aks', 'azurerm_resource_group.aks',
+  ]);
+  expect(all.filter(({kind}) => kind === 'variable').map(({labels}) => labels[0]).sort())
+    .toEqual(['allowed_addresses', 'budget_email', 'kubernetes_version', 'location', 'machine_type', 'monthly_budget', 'subscription_id']);
+  expect((await filesInGit(ROOT, 'infra')).filter((file) => file.endsWith('.sh')), 'scripts of infra/').toEqual(['infra/check.sh']);
+});
+
+test('E10_AC3 no output and no local file of Terraform has an access file of the cluster', () => {
+  const text = source(AKS);
+  expect(text, 'the cluster in infra/aks').toContain('resource "azurerm_kubernetes_cluster" "aks"');
+  // kube_config, kube_config_raw, kube_admin_config and kube_admin_config_raw of the resource, or of its data.
+  expect(text).not.toMatch(/\bkube_(admin_)?config/);
+  const outputs = blocks(AKS).filter(({kind}) => kind === 'output');
+  expect(outputs.filter(({body}) => /\bazurerm_kubernetes_cluster\.\w+(?!\w|\.\w)/.test(body)).map(({labels}) => labels[0]), 'outputs with the whole cluster').toEqual([]);
+});
+
+test('E10_AC5 aks gets the settings of its state from init, can be deleted, and keeps the start of the budget', () => {
+  const text = source(AKS);
+  // Without settings: they name the storage of a person.
+  expect(text).toMatch(/^\s*backend "azurerm" \{\s*\}/m);
+  expect(text).not.toMatch(/prevent_destroy\s*=\s*true/);
+  // The provider refuses to delete a group that has something in it, so a lost cluster is an error and not a surprise.
+  expect(text).not.toMatch(/prevent_deletion_if_contains_resources\s*=\s*false/);
+  const budget = blocks(AKS).find(({kind, labels}) => kind === 'resource' && labels.join('.') === 'azurerm_consumption_budget_subscription.monthly');
+  expect(budget?.body, 'the budget: a plan of the next month says No changes').toMatch(/ignore_changes\s*=\s*\[[^\]]*\btime_period\b/);
+});
+
+test('E10_AC5 the image of check.sh gets no state, plan, value of a person or .terraform of the three folders', async () => {
+  test.setTimeout(5 * 60_000);
+  const infra = new Infra();
+  const own = mkdtempSync(join(tmpdir(), 'northgate-context-'));
+  try {
+    const never = ['terraform.tfstate', 'terraform.tfstate.backup', 'terraform.tfstate.1700000000.backup', 'aks.tfplan', 'terraform.tfvars', 'example.auto.tfvars', 'example.tfvars.json', '.terraform/environment'];
+    for (const file of FOLDERS.flatMap((folder) => never.map((name) => `${folder}/${name}`))) {
+      infra.write(file, 'example\n');
+    }
+    const image = readFileSync(join(ROOT, 'infra/Dockerfile'), 'utf8').match(/^FROM (\S+)/m)?.[1];
+    // The time, so that Docker does not answer with a result that it kept, which has no text.
+    writeFileSync(join(own, 'Dockerfile'), `FROM ${image}\nWORKDIR /context\nCOPY . .\nRUN echo ${Date.now()} && find . -type f | sed 's/^/FOUND /'\n`);
+    const result = await execute('docker', ['build', '--progress=plain', '--output', 'type=cacheonly', '--file', join(own, 'Dockerfile'), join(infra.path, 'infra')]);
+    expect(result.code, result.output).toBe(0);
+    const found = [...result.output.matchAll(/ FOUND \.\/(\S+)/g)].map(([, file]) => file);
+    expect(found, 'the files of Git are there').toEqual(expect.arrayContaining(FOLDERS.flatMap((folder) => [`${folder}/versions.tf`, `${folder}/${LOCK}`])));
+    expect(found.filter((file) => never.some((name) => file.endsWith(`/${name}`)))).toEqual([]);
+  } finally {
+    rmSync(own, {recursive: true, force: true});
+    infra.delete();
+  }
+});
+
+test('E10_AC6 the README of aks registers the services, and looks at the machine, the CPUs and the version before creating', () => {
+  const readme = readFileSync(AKS_README, 'utf8');
+  const services = codeBlocks(readme).filter(({text}) => /\baz provider register --namespace\b.* --wait\b/.test(text));
+  expect(services, 'blocks that register the services').toHaveLength(1);
+  expect([...services[0].text.matchAll(/\bMicrosoft\.\w+/g)].map(([name]) => name).sort())
+    .toEqual(['Microsoft.Compute', 'Microsoft.Consumption', 'Microsoft.ContainerService', 'Microsoft.Network', 'Microsoft.Storage']);
+
+  const all = commands(readme);
+  const before = all.slice(0, all.findIndex(({text}) => terraform('init').test(text))).map(({text}) => option(text));
+  for (const command of [
+    'az vm list-skus --location spaincentral --resource-type virtualMachines --size Standard_D4s_v5 --output table',
+    'az vm list-usage --location spaincentral --output table',
+    'az aks get-versions --location spaincentral --output table',
+  ]) {
+    expect(before, 'commands before terraform init').toContainEqual(option(command));
+  }
+  const words = ['Standard_D4as_v5', 'machine_type', 'kubernetes_version', 'location', '1.37', 'Restrictions', 'Total Regional vCPUs'];
+  expect(words.filter((word) => !readme.includes(word)), 'not in infra/aks/README.md').toEqual([]);
+});
+
+test('E10_AC6 the README of aks has one plan and the apply of that plan, after an init with the state of aks', () => {
+  expect(wrongInTheTwoCommands(readFileSync(AKS_README, 'utf8'))).toEqual([]);
+});
+
+const INIT = `cd "$(git rev-parse --show-toplevel)/infra/aks"
+account=$(az storage account list --resource-group northgate-state --query '[0].name' --output tsv)
+terraform init -reconfigure \\
+  -backend-config=resource_group_name=northgate-state \\
+  -backend-config="storage_account_name=$account" \\
+  -backend-config=container_name=tfstate \\
+  -backend-config=key=aks.tfstate \\
+  -backend-config=use_azuread_auth=true`;
+const TWO = 'terraform plan -out aks.tfplan\nterraform apply aks.tfplan';
+const TWO_CASES: [string, string, string, string, boolean][] = [
+  ['the two commands', INIT, TWO, '', true],
+  ['the two commands, written in another way', INIT.replace('=container_name', ' container_name'), TWO.replace('-out ', '-out='), 'Read `terraform plan` before.', true],
+  ['no init', '', TWO, '', false],
+  ['the init after the plan', TWO, INIT, '', false],
+  ['an init without -reconfigure', INIT.replace(' -reconfigure', ''), TWO, '', false],
+  ['the state of container-apps', INIT.replace('aks.tfstate', 'container-apps.tfstate'), TWO, '', false],
+  ['a storage that somebody writes', INIT.replace('$account"', 'example"'), TWO, '', false],
+  ['a storage that is not from Azure', INIT.replace(/^account=.*$/m, 'account=example'), TWO, '', false],
+  ['an init in another folder', INIT.replace('infra/aks', 'infra/container-apps'), TWO, '', false],
+  ['a plan with a target', INIT, TWO.replace(' -out', ' -target=azurerm_kubernetes_cluster.aks -out'), '', false],
+  ['a plan that does not read Azure', INIT, TWO.replace(' -out', ' -refresh=false -out'), '', false],
+  ['a plan that is not applied', INIT, TWO.split('\n')[0], '', false],
+  ['an apply without its plan', INIT, TWO.replace(' aks.tfplan\nterraform apply aks.tfplan', ' aks.tfplan\nterraform apply'), '', false],
+  ['the apply of another plan', INIT, TWO.replace('apply aks', 'apply old'), '', false],
+  ['the apply before the plan', INIT, TWO.split('\n').reverse().join('\n'), '', false],
+  ['the two commands twice', INIT, `${TWO}\n${TWO}`, '', false],
+  ['a shorter way in a sentence', INIT, TWO, 'Or `terraform apply -auto-approve`.', false],
+];
+
+for (const [name, init, steps, sentence, good] of TWO_CASES) {
+  test(`E10_AC6 the check of the two commands ${good ? 'accepts' : 'refuses'} ${name}`, () => {
+    const wrong = wrongInTheTwoCommands(['```sh', init, '```', '', '```sh', steps, '```', '', sentence, ''].join('\n'));
+    expect(wrong.length === 0, wrong.join('\n')).toBe(good);
+  });
+}
+
+test('E10_AC6 the README of aks deletes with a question, and then a person sees that both groups are gone', () => {
+  expect(wrongInDeleteOfAks(readFileSync(AKS_README, 'utf8'))).toEqual([]);
+});
+
+const SEEN = ['az group exists --name northgate-aks', 'az group exists --name northgate-aks-nodes'];
+const DELETE_CASES: [string, string[], string[], string, boolean][] = [
+  ['terraform destroy and then both groups', ['terraform destroy'], SEEN, '`false`', true],
+  ['the groups in the other order and written in another way', ['terraform destroy'], [SEEN[1].replace('--name', '-n'), SEEN[0]], 'false', true],
+  ['no terraform destroy', [], SEEN, '`false`', false],
+  ['terraform destroy without its question', ['terraform destroy -auto-approve'], SEEN, '`false`', false],
+  ['a question that swallows the next command', ['terraform destroy', SEEN[0]], SEEN, '`false`', false],
+  ['only the first group', ['terraform destroy'], SEEN.slice(0, 1), '`false`', false],
+  ['only the second group', ['terraform destroy'], SEEN.slice(1), '`false`', false],
+  ['the groups before terraform destroy', SEEN, ['terraform destroy'], '`false`', false],
+  ['nobody says which answer is good', ['terraform destroy'], SEEN, 'Look at both.', false],
+];
+
+for (const [name, first, second, text, good] of DELETE_CASES) {
+  test(`E10_AC6 the check of "Delete" ${good ? 'accepts' : 'refuses'} ${name}`, () => {
+    const wrong = wrongInDeleteOfAks(['## Delete', '', '```sh', ...first, '```', '', 'Then:', '', '```sh', ...second, '```', '', text, '', '## Cost', ''].join('\n'));
+    expect(wrong.length === 0, wrong.join('\n')).toBe(good);
+  });
+}
+
+const AKS_ZERO = [
+  'az group delete --name northgate-aks',
+  'az consumption budget delete --budget-name northgate-aks',
+  'az storage blob delete --account-name "$account" --container-name tfstate --name aks.tfstate --auth-mode login',
+  'az group exists --name northgate-aks-nodes',
+];
+
+test('E10_AC6 "Start from zero" of aks deletes only its own group, budget and state, without Terraform', () => {
+  const readme = readFileSync(AKS_README, 'utf8');
+  expect(wrongInStartFromZero(readme, AKS_ZERO)).toEqual([]);
+  // From any folder and in a new terminal: the account comes from Azure in the same block.
+  const block = codeBlocks(readme).find(({text}) => text.includes('az storage blob delete'));
+  expect(accountIn(block?.text ?? '')).toEqual(option(ACCOUNT));
+  // The state that a run holds which was cut off.
+  expect(commandsAnywhere(readme)).toContainEqual(option('az storage blob lease break --account-name "$account" --container-name tfstate --blob-name aks.tfstate --auth-mode login'));
+  const deletes = commandsAnywhere(readme).filter(({name}) => /\b(delete|break)$/.test(name));
+  expect(deletes.filter((command) => JSON.stringify(command).includes('container-apps')), 'commands that delete the other environment').toEqual([]);
+});
+
+test('E10_AC6 the README of aks says what to do after an error, also if only the budget is refused', () => {
+  const readme = readFileSync(AKS_README, 'utf8');
+  const words = ['already exists', 'terraform force-unlock', 'terraform destroy', 'terraform.tfvars', '403'];
+  expect(words.filter((word) => !readme.includes(word)), 'not in infra/aks/README.md').toEqual([]);
+  const budget = option('az consumption budget delete --budget-name northgate-aks');
+  const zero = section(readme, /start from zero/i);
+  expect(commandsAnywhere(readme.replace(zero, '')), 'outside of "Start from zero"').toContainEqual(budget);
+});
+
+test('E10_AC6 the README of aks says what a day and a month cost, and what stays', () => {
+  const readme = readFileSync(AKS_README, 'utf8');
+  const words = ['USD', 'NetworkWatcherRG', 'northgate-state', 'Standard_D4s_v5'];
+  expect(words.filter((word) => !readme.includes(word)), 'not in infra/aks/README.md').toEqual([]);
+  expect(readme, 'the cost of a day').toMatch(/\b6\b[^\n.]{0,10}\b8\b/);
+  expect(readme, 'the cost of a month').toMatch(/\b190\b[^\n.]{0,10}\b225\b/);
+});
+
+test('E10_AC5 the access file of a person is only in a folder that Git ignores, and has the login of Entra ID', async () => {
+  const lines = codeBlocks(readFileSync(AKS_README, 'utf8')).flatMap(({text}) => text.replace(/\\\n/g, ' ').split('\n')).map((line) => line.trim().replace(/["']/g, '').replace(/\s+/g, ' '));
+  const file = lines.map((line) => line.match(/^file=\$\(git rev-parse --show-toplevel\)\/(\S+)$/)?.[1]).find((name) => name !== undefined);
+  expect(file, 'file=… in infra/aks/README.md').toBeDefined();
+  expect((await git(ROOT, 'check-ignore', '--no-index', file!)).code, `Git ignores ${file}`).toBe(0);
+
+  const at = (pattern: RegExp) => lines.findIndex((line) => pattern.test(line));
+  const steps = [
+    at(/^az role assignment create .*--role Azure Kubernetes Service RBAC Cluster Admin .*--scope \$\(az aks show /),
+    lines.findIndex((line) => JSON.stringify(option(line)) === JSON.stringify(option('az aks get-credentials --resource-group northgate-aks --name northgate --file $file --overwrite-existing'))),
+    at(/^kubelogin convert-kubeconfig (?=.*--login azurecli\b)(?=.*--kubeconfig \$file\b)/),
+    at(/^kubectl --kubeconfig[ =]\$file get nodes$/),
+  ];
+  expect(steps, 'the role, the file, its login and the machine').not.toContain(-1);
+  expect(steps).toEqual([...steps].sort((a, b) => a - b));
+});
+
+test('E10_AC7 the README of infra/ deletes the group of the state in one place, after both environments are gone', () => {
+  expect(wrongInTheStateToo(readFileSync(README, 'utf8'))).toEqual([]);
+});
+
+test('E10_AC7 the README of infra/ names both environments before the storage or the subscription changes, and looks after terraform destroy', () => {
+  const readme = readFileSync(README, 'utf8');
+  expect(readme, 'a link to the README of aks').toMatch(/\]\((\.\/)?aks\/README\.md\)/);
+  const prepare = section(readme, /prepare/i).split(/\n\s*\n/).filter((paragraph) => paragraph.includes('cannot be destroyed'));
+  expect(prepare, 'the paragraph of "Prepare" about an error of bootstrap').toHaveLength(1);
+  expect(prepare[0]).toMatch(/northgate-container-apps\b[\s\S]*northgate-aks\b/);
+  const note = readme.split('\n').filter((line) => /^\s*- `subscription_id`/.test(line));
+  expect(note, 'the note about subscription_id').toHaveLength(1);
+  expect(note[0]).toMatch(/\bboth\b|northgate-aks|`aks/);
+  // The state can be lost, and then terraform destroy says that there is nothing.
+  const remove = section(readme, /delete/i);
+  const between = remove.slice(remove.indexOf('terraform destroy'), Math.max(0, ...codeBlocks(remove).filter(({text}) => looksAt(text, BOTH)).map(({at}) => at)));
+  expect(commandsAnywhere(between), 'after terraform destroy, before the state').toContainEqual(option('az group exists --name northgate-container-apps'));
+  expect(between).toMatch(/\bfalse\b/);
+});
+
+test('E10_AC7 the README of aks never deletes the group of the state', () => {
+  const readme = readFileSync(AKS_README, 'utf8');
+  expect(readme).toContain('northgate-state');
+  expect(deletesOfTheState(readme)).toEqual([]);
+});
+
+const BOTH = ['northgate-container-apps', 'northgate-aks'];
+const LOOK = BOTH.map((group) => `az group exists --name ${group}`);
+const REMOVE = 'az group delete --name northgate-state';
+const block = (...lines: string[]) => ['```sh', ...lines, '```'].join('\n');
+const STATE_CASES: [string, string, string, boolean][] = [
+  ['one place after both groups', 'Delete the state as in "The state too".', `${block(...LOOK)}\n\nBoth must say \`false\`. Then \`${REMOVE}\`.`, true],
+  ['the answer before the block, and the command in a block of its own', '', `Both must say \`false\`:\n\n${block(...LOOK)}\n\nThen:\n\n${block(REMOVE.replace('--name', '-n'))}`, true],
+  ['the text of before aks', `Without that group: \`${REMOVE}\`, delete \`terraform.tfstate\` here, start again.`, `**The state too,** only when the environment is gone: \`${REMOVE}\`, and delete \`infra/bootstrap/terraform.tfstate\` if it is there.`, false],
+  ['a second place in a sentence', `Or \`${REMOVE}\`.`, `${block(...LOOK)}\n\nBoth must say \`false\`. Then \`${REMOVE}\`.`, false],
+  ['a second place in a block, with --yes', block(`${REMOVE} --yes`), `${block(...LOOK)}\n\nBoth must say \`false\`. Then \`${REMOVE}\`.`, false],
+  ['one place that is not in "Delete"', `${block(...LOOK)}\n\nBoth must say \`false\`. Then \`${REMOVE}\`.`, '', false],
+  ['no place', '', `${block(...LOOK)}\n\nBoth must say \`false\`.`, false],
+  ['only one environment', '', `${block(LOOK[0])}\n\nIt must say \`false\`. Then \`${REMOVE}\`.`, false],
+  ['the machines of aks and not its group', '', `${block(LOOK[0], `${LOOK[1]}-nodes`)}\n\nBoth must say \`false\`. Then \`${REMOVE}\`.`, false],
+  ['both groups after deleting', '', `\`${REMOVE}\`. Then:\n\n${block(...LOOK)}\n\nBoth must say \`false\`.`, false],
+  ['all in one block, so nobody reads the answers', '', `Both must say \`false\`:\n\n${block(...LOOK, REMOVE)}`, false],
+  ['nobody says which answer is good', '', `${block(...LOOK)}\n\nThen \`${REMOVE}\`.`, false],
+];
+
+for (const [name, prepare, remove, good] of STATE_CASES) {
+  test(`E10_AC7 the check of the group of the state ${good ? 'accepts' : 'refuses'} ${name}`, () => {
+    const wrong = wrongInTheStateToo(`## Prepare\n\n${prepare}\n\n## Delete\n\n${remove}\n\n## Cost\n`);
     expect(wrong.length === 0, wrong.join('\n')).toBe(good);
   });
 }
@@ -380,6 +627,126 @@ function wrongInTheSteps(readme: string): string[] {
   return wrong;
 }
 
+/** What is wrong in the only way to create aks, to change it and to go on after an error: one plan and the apply of its file. */
+function wrongInTheTwoCommands(readme: string): string[] {
+  const all = commands(readme);
+  const inits = all.filter(({text}) => terraform('init').test(text));
+  if (inits.length !== 1) {
+    return [`${inits.length} terraform init, and not one`];
+  }
+  const wrong: string[] = [];
+  const settings = inits[0].text.replace(/ -backend-config /g, ' -backend-config=').split(' ').slice(2).sort();
+  const expected = [
+    '-backend-config=container_name=tfstate', '-backend-config=key=aks.tfstate', '-backend-config=resource_group_name=northgate-state',
+    '-backend-config=storage_account_name=$account', '-backend-config=use_azuread_auth=true', '-reconfigure',
+  ];
+  if (settings.join(' ') !== expected.join(' ')) {
+    wrong.push(`Not the init of the state of aks: ${settings.join(' ')}`);
+  }
+  const around = codeBlocks(readme).find(({at, text}) => at <= inits[0].at && inits[0].at < at + text.length)?.text ?? '';
+  if (JSON.stringify(accountIn(around)) !== JSON.stringify(option(ACCOUNT))) {
+    wrong.push('The block of the init does not ask Azure for the name of the storage');
+  }
+  if (!/^ *cd .*\/infra\/aks"?$/m.test(around)) {
+    wrong.push('The block of the init does not go to infra/aks');
+  }
+  const way = (text: string) => text.replace(' -out=', ' -out ');
+  const changes = all.filter(({text}) => terraform('(plan|apply)').test(text));
+  if (changes.map(({text}) => way(text)).join('\n') !== TWO) {
+    wrong.push(`Not one plan with only -out aks.tfplan and then its apply: ${changes.map(({text}) => text).join('\n')}`);
+  }
+  if (changes.some(({at}) => at < inits[0].at)) {
+    wrong.push('A plan or an apply before the init');
+  }
+  // Only the name of the command, or one of the two, is no other way.
+  const sentences = [...withoutBlocks(readme).matchAll(/`(terraform (?:plan|apply)[^`]*)`/g)].map(([, text]) => way(text.replace(/\s+/g, ' ')));
+  for (const text of sentences.filter((text) => !['terraform plan', 'terraform apply', ...TWO.split('\n')].includes(text))) {
+    wrong.push(`Another way in a sentence: ${text}`);
+  }
+  return wrong;
+}
+
+/** What is wrong in the section "Delete" of aks: a lost state makes terraform destroy say that there is nothing. */
+function wrongInDeleteOfAks(readme: string): string[] {
+  const text = section(readme, /delete/i);
+  const all = commands(text).map((command) => command.text);
+  const wrong: string[] = [];
+  const destroy = all.indexOf('terraform destroy');
+  if (destroy < 0 || all.filter((command) => terraform('destroy').test(command)).length !== 1) {
+    wrong.push('Not one terraform destroy, without options');
+  }
+  if (codeBlocks(text).some((block) => /^ *terraform destroy\b/m.test(block.text) && block.text.trim().split('\n').length > 1)) {
+    wrong.push('terraform destroy asks a question, and is not in a block of its own');
+  }
+  const seen = all.slice(destroy + 1).map(option).filter(({name}) => name === 'az group exists').map(({options}) => options.name).sort();
+  if (seen.join(' ') !== 'northgate-aks northgate-aks-nodes') {
+    wrong.push(`After terraform destroy nobody looks at exactly both groups: ${seen.join(' ')}`);
+  }
+  if (!/\bfalse\b/.test(text)) {
+    wrong.push('It does not say that both must answer false');
+  }
+  return wrong;
+}
+
+/** What is wrong in how the README of infra/ deletes the group with the states of both environments. */
+function wrongInTheStateToo(readme: string): string[] {
+  const all = deletesOfTheState(readme);
+  if (all.length !== 1) {
+    return [`${all.length} places that delete northgate-state, and not one`];
+  }
+  const text = section(readme, /delete/i);
+  const [remove] = deletesOfTheState(text);
+  if (remove === undefined) {
+    return ['The place that deletes northgate-state is not in the section "Delete"'];
+  }
+  const look = codeBlocks(text).filter(({at, text: code}) => at < remove && looksAt(code, BOTH)).pop();
+  if (look === undefined) {
+    return ['No block before it looks at both environments'];
+  }
+  if (look.at + look.text.length > remove) {
+    return ['It is in the block that looks at both environments, so nobody reads the answers before'];
+  }
+  // The sentence before the block or the one after it.
+  const start = text.lastIndexOf('\n\n', text.lastIndexOf('```', look.at) - 3);
+  return /\bfalse\b/.test(text.slice(Math.max(0, start), remove)) ? [] : ['Nobody says that both must answer false'];
+}
+
+/** Where a text deletes the group northgate-state, in a block of code or in a sentence. */
+function deletesOfTheState(text: string): number[] {
+  return [...text.matchAll(/\baz group delete\b(?:\\\n|[^`\n])*/g)].filter(([command]) => option(command.replace(/\\\n/g, ' ')).options.name === 'northgate-state').map(({index}) => index);
+}
+
+function looksAt(code: string, groups: string[]): boolean {
+  const seen = commands(`\`\`\`sh\n${code}\`\`\`\n`).map(({text}) => option(text)).filter(({name}) => name === 'az group exists').map(({options}) => options.name);
+  return groups.every((group) => seen.includes(group));
+}
+
+const ACCOUNT = 'az storage account list --resource-group northgate-state --query [0].name --output tsv';
+
+/** The command that gives $account in a block of code. */
+function accountIn(code: string): ReturnType<typeof option> {
+  return option(code.replace(/\\\n/g, ' ').match(/^ *account=["']?\$\(([^\n)]*)\)/m)?.[1] ?? 'no account=$(…)');
+}
+
+/** The text of each block of code, and where it starts. */
+function codeBlocks(text: string): Command[] {
+  return [...text.matchAll(/^ *```\w*\n([\s\S]*?)^ *```/gm)].map((match) => ({text: match[1], at: match.index + match[0].indexOf('\n') + 1}));
+}
+
+function withoutBlocks(text: string): string {
+  return text.replace(/^ *```[\s\S]*?^ *```/gm, '');
+}
+
+/** The only section whose heading starts with these words. A comment in a block of code is no heading. */
+function section(readme: string, name: RegExp): string {
+  // The same length, so that the places in the text stay.
+  const headings = [...readme.replace(/^ *```[\s\S]*?^ *```/gm, (code) => code.replace(/#/g, ' ')).matchAll(/^#{1,6} (.*)$/gm)];
+  const found = headings.map(({index}, at) => ({index, end: headings[at + 1]?.index ?? readme.length, title: headings[at][1]}))
+    .filter(({title}) => title.search(name) === 0);
+  expect(found.map(({title}) => title), `sections with the name ${name}`).toHaveLength(1);
+  return readme.slice(found[0].index, found[0].end);
+}
+
 function terraform(command: string): RegExp {
   return new RegExp(`^terraform (-chdir=\\S+ )?${command}\\b`);
 }
@@ -408,7 +775,7 @@ function commandsAnywhere(readme: string): ReturnType<typeof option>[] {
 }
 
 /** What is wrong in the section "Start from zero", which must work without Terraform and without its state. */
-function wrongInStartFromZero(readme: string): string[] {
+function wrongInStartFromZero(readme: string, commandsOfZero: string[]): string[] {
   // A heading, and not a comment in a block of code.
   const parts = readme.replace(/^ *```[\s\S]*?^ *```/gm, (block) => block.replace(/^#/gm, ' #')).split(/^(?=#{1,6} )/m);
   const section = parts.filter((part) => /^#+ .*start from zero/i.test(part));
@@ -420,7 +787,7 @@ function wrongInStartFromZero(readme: string): string[] {
     const {yes, ...others} = options;
     return JSON.stringify([name, Object.entries(others).sort()]);
   });
-  const expected = ZERO.map(option).map(({name, options}) => JSON.stringify([name, Object.entries(options).sort()]));
+  const expected = commandsOfZero.map(option).map(({name, options}) => JSON.stringify([name, Object.entries(options).sort()]));
   const wrong = JSON.stringify(found) === JSON.stringify(expected) ? [] : [`Not the four commands in their order: ${found.join('\n')}`];
   if (!/\bfalse\b/.test(section[0])) {
     wrong.push('It does not say that the last command must answer false');
