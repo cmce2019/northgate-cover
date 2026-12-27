@@ -156,6 +156,137 @@ jobs:
           printf '%s\n' "${versions[@]}" >>"$GITHUB_OUTPUT"
           printf -- '- %s\n' "${versions[@]#*=}" >>"$GITHUB_STEP_SUMMARY"
 
+  # Writes the version of production in deployed/prod, which Argo CD follows (E28, ADR-007). It never connects to a cluster. It has a
+  # token that can write, so it has no checkout and runs no code of the repository: it only calls the API of GitHub with gh.
+  deploy:
+    name: deploy (deployed/prod)
+    if: github.ref == 'refs/heads/release'
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Write the published images in deployed/prod
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API: ${{ needs.publish.outputs.api }}
+          WEB: ${{ needs.publish.outputs.web }}
+          KEYCLOAK: ${{ needs.publish.outputs.keycloak }}
+        # An answer of gh goes into a variable first, because a pipe would hide its error. It must work with Bash 3.2.
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          nl=$'\n'
+          branch=deployed/prod
+          images=deploy/overlays/prod/images/kustomization.yaml
+          repository=repos/$GITHUB_REPOSITORY
+          way_out='Put back a version that worked, with "Roll back" in deploy/README.md, and then run this job again with "Re-run failed jobs".'
+          # What a message may say about the branch. An answer of the last call can get lost, so after one that failed nothing is sure.
+          state="This job did not change $branch."
+
+          stop() {
+            printf '%s\n' "$@" "$state" >&2
+            exit 1
+          }
+          failed() {
+            stop "$1 The answer of GitHub is above. Run this job again with \"Re-run failed jobs\"." \
+              "If it says Not Found again and again, a file or a commit is gone. $way_out"
+          }
+          say() {
+            echo "$1"
+            echo "$1" >>"$GITHUB_STEP_SUMMARY"
+          }
+
+          # Before the first call: each image is the one of its name, of this commit and with a digest.
+          content="apiVersion: kustomize.config.k8s.io/v1alpha1${nl}kind: Component${nl}images:${nl}"
+          for name in api web keycloak; do
+            case $name in
+              api) value=$API ;;
+              web) value=$WEB ;;
+              keycloak) value=$KEYCLOAK ;;
+            esac
+            form="^[a-z0-9._:/-]+/$name:release-$GITHUB_SHA@sha256:[0-9a-f]{64}\$"
+            if ! [[ $value =~ $form ]]; then
+              stop "The output $name of the job publish is not <address>/$name:release-$GITHUB_SHA@sha256:<digest>." \
+                "It is: $(printf '%q' "$value")" "Look at the job publish of this run, and correct verify.yaml in main if the fault is there."
+            fi
+            tagged=${value%@*}
+            printf -v entry '  - name: northgate-%s\n    newName: %s\n    newTag: %s\n    digest: %s\n' \
+              "$name" "${tagged%:*}" "${tagged##*:}" "${value##*@}"
+            content+=$entry
+          done
+
+          # Three tries, each one from the start: somebody else can write in the branch while this job works.
+          for try in 1 2 3; do
+            # The list has no entry without the branch, so an error is never taken as "there is no branch".
+            tip=$(gh api "$repository/git/matching-refs/heads/$branch" --jq ".[] | select(.ref == \"refs/heads/$branch\") | .object.sha") ||
+              failed "GitHub did not say whether $branch exists."
+
+            if [ -n "$tip" ]; then
+              file=$(gh api --header 'Accept: application/vnd.github.raw+json' "$repository/contents/$images?ref=$tip") ||
+                failed "GitHub did not give $images of $branch."
+              tags=$(printf '%s\n' "$file" | sed -n 's/^[[:space:]]*newTag:[[:space:]]*//p')
+              first=${tags%%"$nl"*}
+              form='^release-([0-9a-f]{40})$'
+              # Never taken as "no version yet": an older run could then replace a later version.
+              if ! [[ $first =~ $form && $tags == "$first$nl$first$nl$first" ]]; then
+                shown=${tags//$nl/ }
+                stop "$branch does not say which commit it has: $images needs three newTag, all release-<the same 40 characters>." \
+                  "It has: ${shown:-no newTag}" "$way_out"
+              fi
+              deployed=${first#release-}
+
+              relation=$(gh api "$repository/compare/$deployed...$GITHUB_SHA" --jq .status) ||
+                failed "GitHub did not compare $deployed, which $branch has, with $GITHUB_SHA of this run."
+              case $relation in
+                ahead | identical) ;;
+                behind)
+                  say "Nothing to do: $branch already has $deployed, a later commit than $GITHUB_SHA of this run."
+                  exit 0
+                  ;;
+                *)
+                  stop "$branch has $deployed, and $GITHUB_SHA of this run does not come after it (GitHub says: $relation)." \
+                    "Was release moved? $way_out"
+                  ;;
+              esac
+            fi
+
+            # Only the folder deploy/ of the commit, with the file of the images replaced.
+            folder=$(gh api "$repository/git/trees/$GITHUB_SHA" --jq '.tree[] | select(.path == "deploy" and .type == "tree") | .sha') ||
+              failed "GitHub did not give the files of $GITHUB_SHA."
+            [ -n "$folder" ] || stop "The commit $GITHUB_SHA has no folder deploy/. Correct that in main, and release again."
+            tree=$(gh api "$repository/git/trees" \
+              --raw-field 'tree[][path]=deploy' --raw-field 'tree[][mode]=040000' --raw-field 'tree[][type]=tree' \
+              --raw-field "tree[][sha]=$folder" \
+              --raw-field "tree[][path]=$images" --raw-field 'tree[][mode]=100644' --raw-field 'tree[][type]=blob' \
+              --raw-field "tree[][content]=$content" --jq .sha) || failed "GitHub did not make the files of the new version."
+
+            # Without the branch the commit has no parent.
+            if [ -n "$tip" ]; then set -- --raw-field "parents[]=$tip"; else set --; fi
+            commit=$(gh api "$repository/git/commits" --raw-field "message=Deploy $GITHUB_SHA" --raw-field "tree=$tree" "$@" --jq .sha) ||
+              failed "GitHub did not make the commit of the new version."
+
+            # The only call that changes what runs. Never with force: GitHub refuses when somebody else wrote meanwhile.
+            if [ -n "$tip" ]; then
+              set -- --method PATCH "$repository/git/refs/heads/$branch" --field force=false
+            else
+              set -- "$repository/git/refs" --raw-field "ref=refs/heads/$branch"
+            fi
+            if gh api "$@" --raw-field "sha=$commit" --silent; then
+              say "$branch now has the version of $GITHUB_SHA."
+              exit 0
+            fi
+            state="$branch is as before, or has this version already if only an answer got lost."
+            echo "GitHub did not take the version, try $try of 3."
+            if [ "$try" -lt 3 ]; then sleep 5; fi
+          done
+
+          printf '%s\n' "GitHub did not take the version in 3 tries. Its answers are above." \
+            "$state" \
+            "Correct what the answers say, for example a rule for $branch, and run this job again with \"Re-run failed jobs\"." >&2
+          exit 1
+
   # A job of its own: only this one may ask for the identity that Sonar takes, and it runs no code of the repository.
   # Red when Sonar fails, and the workflow stays green: publish does not wait for it. It is never a required check.
   sonar:
