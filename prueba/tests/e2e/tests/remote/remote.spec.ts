@@ -447,6 +447,29 @@ test('E13_AC9 an endpoint of the login server without https is the error of the 
 });
 
 /*
+ * For this address the library only writes an error and goes on. So the Content-Security-Policy alone keeps the code of the login and its
+ * PKCE verifier from another server.
+ */
+test('E13_AC9 a document that sends the code of the login to a third address, or without https, is the error of the login, and the code goes nowhere', async ({page, entra}) => {
+  const blocked = await watch(page);
+  const before = await policiesAsked();
+  for (const address of ['https://third.example.com/token', `http://${new URL(LOGIN).host}/${TENANT}/oauth2/v2.0/token`]) {
+    entra.document = {token_endpoint: address};
+    await logIn(page, '/policies');
+    await expectNoLogin(page, before);
+    expect(entra.grants, `requests for a token, with ${address}`).toEqual([]);
+    expect(entra.elsewhere, `other servers, with ${address}`).toEqual([]);
+    // The library refuses the second one before it sends anything, so the browser has nothing more to block.
+    await expect.poll(() => blocked, {message: `blocked by the Content-Security-Policy, with ${address}`}).toEqual(['connect-src https://third.example.com/token']);
+  }
+
+  entra.document = {};
+  await logIn(page, '/policies');
+  await expect(shop(page)).toBeVisible({timeout: 15_000});
+  expect(entra.grants).toEqual(['authorization_code']);
+});
+
+/*
  * The endpoints of Entra ID do not start with its issuer, so the page does not check that for it. For a login server at the address of
  * the page the check stays. `local` has the settings of ./run.sh, and this test answers for Keycloak.
  */
@@ -472,7 +495,7 @@ test.describe('with a login server at the address of the page', () => {
         return route.fulfill({contentType: 'text/html', body: '<!doctype html><title>Sign in</title><a href="/">Sign in to your account</a>'});
       });
 
-      // Not token_endpoint: the library only writes a warning about it. The Content-Security-Policy blocks that request.
+      // Not token_endpoint: the library only writes an error about it, see the test above.
       for (const endpoint of ['authorization_endpoint', 'end_session_endpoint', 'jwks_uri']) {
         for (const other of ['https://third.example.com/endpoint', `${LOGIN}/${TENANT}/oauth2/v2.0/endpoint`]) {
           changes = {[endpoint]: other};
