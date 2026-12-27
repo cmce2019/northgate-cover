@@ -51,7 +51,7 @@ class KeysWithoutAddressAcceptanceTest {
             Process running = start(database, keys, dnsAnswers);
             try {
                 var api = new RawApi(portOf(running));
-                ok(api.get("/api/v1/health"), 200);
+                ok(firstHealth(api, running), 200);
 
                 List<Future<Answer>> sent = IntStream.range(0, 10).mapToObj(i -> senders.submit(() -> asAgent(api))).toList();
                 ok(api.get("/api/v1/health"), 200);
@@ -75,6 +75,17 @@ class KeysWithoutAddressAcceptanceTest {
                 running.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
             }
         }
+    }
+
+    /** Tomcat answers a moment before the application is ready, and until then the health check is 503. */
+    private static HttpResponse<String> firstHealth(RawApi api, Process running) throws InterruptedException {
+        long end = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+        HttpResponse<String> response = api.get("/api/v1/health");
+        while (response.statusCode() == 503 && running.isAlive() && System.nanoTime() < end) {
+            Thread.sleep(200);
+            response = api.get("/api/v1/health");
+        }
+        return response;
     }
 
     private static Answer asAgent(RawApi api) {
