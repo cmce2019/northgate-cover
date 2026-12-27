@@ -11,9 +11,9 @@ const GITHUB = {
 };
 const CONTEXTS = {runner: {temp: '/temp', os: 'Linux'}, steps: {join: {outputs: {api: 'sha256:1', 'web-2': 'sha256:2'}}}};
 
-function answerTo(expression: string): {value?: string; error?: string} {
+function answerTo(expression: string, contexts: Record<string, unknown> = CONTEXTS): {value?: string; error?: string} {
   try {
-    return {value: evaluate(`\${{ ${expression} }}`, GITHUB, CONTEXTS)};
+    return {value: evaluate(`\${{ ${expression} }}`, GITHUB, contexts)};
   } catch (error) {
     return {error: (error as Error).message};
   }
@@ -69,6 +69,13 @@ test('S44_AC9 the expressions of a text are replaced, and the rest of it stays',
   expect(evaluate(`verify-\${{ github.ref_name }}-\${{github.sha}} && 'x'`, GITHUB)).toBe(`verify-main-abc && 'x'`);
   expect(evaluate('no expression, (1)', GITHUB)).toBe('no expression, (1)');
 });
+
+/** The error has the expression at its end. The name must also be before it, because in the expression it is in any case. */
+function expectRefused(expression: string, named: string, contexts?: Record<string, unknown>): void {
+  const {value, error = `no error, but the value "${value}"`} = answerTo(expression, contexts);
+  expect.soft(error.endsWith(`: ${expression}`), `${expression}\n${error}`).toBe(true);
+  expect.soft(error.slice(0, error.length - expression.length), expression).toContain(named);
+}
 
 /** With what the error has to name, in addition to the whole expression. */
 const UNKNOWN: Record<string, [expression: string, named: string][]> = {
@@ -129,10 +136,48 @@ const UNKNOWN: Record<string, [expression: string, named: string][]> = {
 for (const [kind, all] of Object.entries(UNKNOWN)) {
   test(`S44_AC9 an expression that the tests cannot judge is an error that names it: ${kind}`, () => {
     for (const [expression, named] of all) {
-      const {value, error = `no error, but the value "${value}"`} = answerTo(expression);
-      // The expression is the end of the message. The name must also be before it, because in the expression it is in any case.
-      expect.soft(error.endsWith(`: ${expression}`), `${expression}\n${error}`).toBe(true);
-      expect.soft(error.slice(0, error.length - expression.length), expression).toContain(named);
+      expectRefused(expression, named);
     }
   });
 }
+
+const STATES = ['success', 'failure', 'always', 'cancelled'];
+/** A run in which only these of the four functions are true. */
+const run = (...isTrue: string[]) => Object.fromEntries(STATES.map((name) => [name, () => isTrue.includes(name)]));
+
+test('S44_AC9 success, failure, always and cancelled have the value that the test gives', () => {
+  for (const name of STATES) {
+    const others = STATES.filter((other) => other !== name);
+    expect.soft(answerTo(`${name}()`, run(name)), `only ${name}`).toEqual({value: 'true'});
+    expect.soft(answerTo(`${name}()`, run(...others)), `all but ${name}`).toEqual({value: 'false'});
+  }
+  const rows: [expression: string, isTrue: string[], value: string][] = [
+    ['!failure() && always()', ['always'], 'true'], ['!failure() && always()', ['always', 'failure'], 'false'], ['!failure() && always()', [], 'false'],
+    [`always( ) && github.ref == 'refs/heads/main'`, ['always'], 'true'], [`always() && github.ref == 'refs/heads/release'`, ['always'], 'false'],
+    ['success() == cancelled()', [], 'true'], [`format('{0}', failure())`, ['failure'], 'true'],
+  ];
+  for (const [expression, isTrue, value] of rows) {
+    expect.soft(answerTo(expression, run(...isTrue)), `${expression} with ${isTrue}`).toEqual({value});
+  }
+});
+
+test('S44_AC9 a function of the state with a value, without brackets, with other capitals or not given, and any other given function, is an error', () => {
+  const all = run('success', 'always');
+  // The same contexts give a value when the call is right.
+  expect(answerTo('success()', all)).toEqual({value: 'true'});
+  const rows: [expression: string, named: string][] = [
+    [`success('a')`, 'success'], [`failure('')`, 'failure'], ['always(true)', 'always'], ['cancelled(success())', 'cancelled'], [`true || success('a')`, 'success'],
+    ['success(', 'end'], ['success', 'success'], [`success == ''`, 'success'], ['!cancelled', 'cancelled'], [`format('{0}', always)`, 'always'],
+    ['success.name', 'success.name'], ['Always()', 'Always'], ['SUCCESS()', 'SUCCESS'],
+  ];
+  for (const [expression, named] of rows) {
+    expectRefused(expression, named, all);
+  }
+  const hashFiles = () => 'abc';
+  expectRefused('hashFiles()', 'hashFiles', {...all, hashFiles});
+  expectRefused(`hashFiles('pom.xml')`, 'hashFiles', {...all, hashFiles});
+  expectRefused('hashFiles', 'hashFiles', {...all, hashFiles});
+  // The three others are given, or something with the same name that is no function.
+  expectRefused('cancelled()', 'cancelled', {success: all.success, failure: all.failure, always: all.always});
+  expectRefused('cancelled()', 'cancelled', {...all, cancelled: true});
+});
