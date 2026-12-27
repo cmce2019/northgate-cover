@@ -1,6 +1,7 @@
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {execute, type Result} from '../checkout';
+import {byName} from '../order';
 import {
   evaluate, EXCEPTIONS, isCoverage, parsed, plain, PUBLISHES, UPLOAD, VERIFICATIONS, VERIFY, type Job, type Run, type Step, type Workflow,
 } from './workflows';
@@ -112,7 +113,7 @@ export function publishProblems(text: string): string[] {
   if (plain(job.if) !== PUBLISHES) {
     problems.push(`publish has another condition: ${plain(job.if)}`);
   }
-  const needs = [job.needs ?? []].flat().map(String).sort();
+  const needs = [job.needs ?? []].flat().map(String).sort(byName);
   if (needs.join() !== 'verify,verify-arm64') {
     problems.push(`publish needs ${needs.join(' and ') || 'nothing'}, not both machines`);
   }
@@ -140,7 +141,7 @@ export function publishProblems(text: string): string[] {
       problems.push(`${where} has continue-on-error`);
     }
   }
-  if (Object.keys(job.outputs ?? {}).sort().join() !== [...NAMES].sort().join()) {
+  if (Object.keys(job.outputs ?? {}).sort(byName).join() !== [...NAMES].sort(byName).join()) {
     problems.push(`publish has the outputs ${Object.keys(job.outputs ?? {})}, not ${NAMES}`);
   }
   (job.steps ?? []).forEach((step, index) => {
@@ -284,5 +285,5 @@ export async function runPublish(text: string, {run, images, registry, env, temp
 /** Every file below a folder, also of a save that was stopped. */
 export function filesIn(folder: string): string[] {
   return existsSync(folder)
-    ? readdirSync(folder, {recursive: true, withFileTypes: true}).filter((file) => file.isFile()).map((file) => file.name).sort() : [];
+    ? readdirSync(folder, {recursive: true, withFileTypes: true}).filter((file) => file.isFile()).map((file) => file.name).sort(byName) : [];
 }

@@ -4,6 +4,7 @@ import {readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:f
 import {join} from 'node:path';
 import {docker, dockerLines, execute, type Checkout, type Result} from './checkout';
 import {authorization} from './login/login';
+import {byName} from './order';
 import {day} from './quotes/quotes';
 
 /** A copy of the application that these tests may break. */
@@ -73,13 +74,6 @@ export function backendUserTests(copy: Copy): void {
   async function masked(text: string): Promise<string> {
     const {owner, backend} = await passwords();
     return [...parts(owner), ...parts(backend)].reduce((rest, part) => rest.replaceAll(part, '***'), text);
-  }
-
-  async function logOf(container: Container): Promise<string> {
-    const log = await execute('docker', ['logs', container.Id]);
-    expect(log.code, `docker logs ${container.Name}`).toBe(0);
-    // stdout, then stderr. Each service writes to only one of them after its first start, so new lines are at the end.
-    return log.output;
   }
 
   /** Every row of every table, as text. */
@@ -216,19 +210,20 @@ export function backendUserTests(copy: Copy): void {
       const {owner, backend} = await passwords();
       const marker = `marker-${randomUUID()}`;
       for (const api of await containers('api')) {
-        const variables = await docker('exec', api.Id, 'sh', '-c', `tr '\\0' '\\n' < /proc/1/environ`);
+        const variables = await docker('exec', api.Id, 'sh', '-c', String.raw`tr '\0' '\n' < /proc/1/environ`);
         // Booleans and names: a failure must not print a password.
         expect(variables.includes(backend), `${api.Name} has its own password`).toBe(true);
         expect(variables.includes(owner), `a variable of the process of ${api.Name} has it`).toBe(false);
         expect(api.Config.Env.some((value) => value.includes(owner)), `a variable of ${api.Name} has it`).toBe(false);
 
         // The marker proves that the search reads the files.
-        await docker('exec', api.Id, 'sh', '-c', 'echo "$1" > /tmp/marker', 'sh', marker);
+        const file = await docker('exec', api.Id, 'mktemp');
+        await docker('exec', api.Id, 'sh', '-c', 'echo "$1" > "$2"', 'sh', marker, file);
         const search = await execute('docker', ['exec', api.Id, 'sh', '-c',
-          'find / \\( -path /proc -o -path /sys -o -path /dev \\) -prune -o -type f -exec grep -lF -e "$1" -e "$2" {} + 2>/dev/null',
+          String.raw`find / \( -path /proc -o -path /sys -o -path /dev \) -prune -o -type f -exec grep -lF -e "$1" -e "$2" {} + 2>/dev/null`,
           'sh', owner, marker]);
-        await docker('exec', api.Id, 'rm', '/tmp/marker');
-        expect(search.stdout.trim().split('\n'), `files of ${api.Name}`).toEqual(['/tmp/marker']);
+        await docker('exec', api.Id, 'rm', file);
+        expect(search.stdout.trim().split('\n'), `files of ${api.Name}`).toEqual([file]);
       }
     });
 
@@ -266,7 +261,7 @@ export function backendUserTests(copy: Copy): void {
         where datname = 'northgate' and client_addr is not null order by 1`);
       const addresses = (await containers('api')).flatMap((c) => Object.values(c.NetworkSettings.Networks).map((n) => n.IPAddress));
       expect(addresses).toHaveLength(2);
-      expect(users.split('\n').sort()).toEqual(addresses.map((address) => `${address} northgate_app`).sort());
+      expect(users.split('\n').sort(byName)).toEqual(addresses.map((address) => `${address} northgate_app`).sort(byName));
     });
 
     test('S16_AC5 a copy from before this story starts and keeps its data', async () => {
@@ -291,7 +286,7 @@ export function backendUserTests(copy: Copy): void {
       expect((await passwords()).owner === owner, 'the password of the owner is the same').toBe(true);
       expect(statSync(await passwordFile()).mode & 0o077, 'permissions of other users on the password file').toBe(0);
       expect(await stored()).toEqual(before);
-      const policy = before['policy'].match(/"id": "([0-9a-f-]{36})"/)![1];
+      const policy = /"id": "([0-9a-f-]{36})"/.exec(before['policy'])![1];
       expect((await send('GET', `/policies/${policy}`, 200)).movements).toHaveLength(4);
       await send('POST', '/quotes', 201,
         {businessName: 'Later Shop', businessType: 'RETAIL_SHOP', insuredValue: '300000.00', startDate: day(1)});
@@ -299,7 +294,7 @@ export function backendUserTests(copy: Copy): void {
 
     test('S16_AC5 E16_AC2 E18_AC1 another run without changes restarts neither the database, the API, web nor Keycloak', async () => {
       const others = async () => (await containers()).filter((c) => serviceOf(c) !== 'migrations')
-        .map((c) => `${serviceOf(c)} ${c.Id} ${c.State.Status} ${c.State.StartedAt}`).sort();
+        .map((c) => `${serviceOf(c)} ${c.Id} ${c.State.Status} ${c.State.StartedAt}`).sort(byName);
       const before = await others();
       expect(before).toHaveLength(5);
 
@@ -437,6 +432,13 @@ function parts(password: string): string[] {
 /** The entries of a log of PostgreSQL. A line that starts with a tab continues the one before. */
 function entries(log: string): {pid: string; text: string}[] {
   return [...log.matchAll(/^\d{4}-\d\d-\d\d \S+ \S+ \[(\d+)\] (.*(?:\n\t.*)*)/gm)].map(([, pid, text]) => ({pid, text}));
+}
+
+async function logOf(container: Container): Promise<string> {
+  const log = await execute('docker', ['logs', container.Id]);
+  expect(log.code, `docker logs ${container.Name}`).toBe(0);
+  // stdout, then stderr. Each service writes to only one of them after its first start, so new lines are at the end.
+  return log.output;
 }
 
 function serviceOf(container: Container): string {

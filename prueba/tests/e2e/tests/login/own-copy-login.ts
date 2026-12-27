@@ -6,6 +6,7 @@ import {join, resolve} from 'node:path';
 import {docker, dockerLines, execute, type Result} from '../checkout';
 import {Containers} from '../errors/container-logs';
 import {expectProblem} from '../errors/problem';
+import {byName} from '../order';
 import {day} from '../quotes/quotes';
 import {
   AGENT_NAMES, AGENTS, authorization, DISCOVERY, expectAccessToken, expectDiscovery, forgetTokens, login, LoginPage, OIDC, passwordsOf, type Tokens,
@@ -88,7 +89,7 @@ export function loginTestsOfOneCopy(copy: Copy): void {
   }
 
   const starts = async (...services: string[]) =>
-    (await containers(...services)).map((c) => `${c.Name} ${c.Id} ${c.State.StartedAt}`).sort();
+    (await containers(...services)).map((c) => `${c.Name} ${c.Id} ${c.State.StartedAt}`).sort(byName);
 
   test('E18_AC6 the container of Keycloak has the limits of the others and at most 512 MB', async () => {
     const {Config, HostConfig} = await keycloak();
@@ -136,7 +137,7 @@ export function loginTestsOfOneCopy(copy: Copy): void {
       if (serviceOf(c) === 'keycloak') {
         const people = AGENT_NAMES.flatMap((agent) => [agent, AGENTS[agent].name, ...AGENTS[agent].name.split(' ')]);
         // Whole words: "field" is a word of its messages.
-        expect(people.filter((name) => new RegExp(`\\b${name}\\b`).test(log.output)), 'agents in the log of Keycloak').toEqual([]);
+        expect(people.filter((name) => new RegExp(String.raw`\b${name}\b`).test(log.output)), 'agents in the log of Keycloak').toEqual([]);
       }
       if (c.State.Status === 'running') {
         expect(found(`processes of ${c.Name}`, await docker('top', c.Id, '-eo', 'pid,args'))).toEqual([]);
@@ -248,7 +249,7 @@ function grepIn(container: string, texts: string[]): Promise<string[]> {
       {stdio: ['pipe', 'pipe', 'ignore']});
     let output = '';
     search.stdout.setEncoding('utf8').on('data', (chunk: string) => (output += chunk));
-    search.on('error', fail).on('close', () => done(output.split('\n').filter(Boolean).sort()));
+    search.on('error', fail).on('close', () => done(output.split('\n').filter(Boolean).sort(byName)));
     search.stdin.end(`${texts.join('\n')}\n`);
   });
 }

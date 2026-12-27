@@ -3,6 +3,7 @@ import {chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, wri
 import {createServer, type AddressInfo} from 'node:net';
 import {join} from 'node:path';
 import {docker, dockerLines, execute, type Result} from '../checkout';
+import {byName} from '../order';
 
 /** Small, and it has a shell. The tests use it as a registry, and to have containers that only wait. */
 export const REGISTRY_IMAGE = 'registry:3@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586';
@@ -231,7 +232,7 @@ export class Registry {
       return [];
     }
     expectRight(answer.ok, `the tags of ${repository}: ${answer.status}`);
-    return ((await answer.json()) as {tags: string[] | null}).tags?.sort() ?? [];
+    return ((await answer.json()) as {tags: string[] | null}).tags?.sort(byName) ?? [];
   }
 
   async manifest(repository: string, reference: string): Promise<{digest: string; manifest: Manifest}> {
