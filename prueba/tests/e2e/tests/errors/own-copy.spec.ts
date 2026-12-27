@@ -535,12 +535,18 @@ test('E19_AC4 after a Log out with Keycloak stopped and a login of another agent
 
 /** What an agent gets from the API while nobody can read the keys, for each API instance. */
 async function expectNoKeys(token: { Authorization: string }): Promise<void> {
+  const seconds: number[] = [];
   for (let call = 1; call <= 4; call++) {
     const started = performance.now();
     const answer = await send('/api/v1/quotes', token);
-    expect((performance.now() - started) / 1000, `seconds of answer ${call} of 4`).toBeLessThan(5);
+    seconds.push((performance.now() - started) / 1000);
     expectProblem(answer, 503, 'SERVICE_UNAVAILABLE');
     expect((await send('/api/v1/health')).status, `health check ${call} of 4`).toBe(200);
+  }
+  // After all four: one time alone does not show if the other instance and the next requests are slow too.
+  const all = `seconds of the answers: ${seconds.map((time) => time.toFixed(1)).join(', ')}`;
+  for (const time of seconds) {
+    expect(time, all).toBeLessThan(5);
   }
 }
 
@@ -560,7 +566,7 @@ async function restartApis(): Promise<string[]> {
   return instances;
 }
 
-test('E04_AC8 with Keycloak stopped tokens still work, an API that starts then answers 503, and it works again by itself', async () => {
+test('E04_AC8 E29_AC1 E29_AC3 with Keycloak stopped tokens still work, an API that starts then answers 503, and it works again by itself', async () => {
   test.setTimeout(6 * 60_000);
   const [alba, bruno] = [await newToken(), await newToken('agent-b')];
   await expectWorksAgain(30, worksFor(alba));
@@ -586,7 +592,7 @@ test('E04_AC8 with Keycloak stopped tokens still work, an API that starts then a
   expect(run('docker', 'inspect', '--format', '{{.State.StartedAt}}', ...instances), 'the API was not started again').toBe(starts);
 });
 
-test('E04_AC8 with Keycloak frozen an API without the keys answers 503 within 5 s, and it works again by itself', async () => {
+test('E04_AC8 E29_AC1 E29_AC3 with Keycloak frozen an API without the keys answers 503 within 5 s, and it works again by itself', async () => {
   test.setTimeout(6 * 60_000);
   const token = await newToken();
   const keycloak = containersOf('keycloak');
