@@ -73,9 +73,12 @@ no such address. Name it with --repository <address>. Nothing was changed."
 require_release() {
   local answer code=0
   # env -i and a list of what passes, because a list of what is taken away misses a way to bring a login. HOME, so that no
-  # .netrc is read. From /, so that no configuration of a repository counts either.
+  # .netrc is read. From /, so that no configuration of a repository counts either. The two http.lowSpeed end the question to a
+  # server that never answers it.
+  echo "Branch $branch at $repository..."
   answer=$(cd / && env -i PATH="$PATH" HOME=/dev/null GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
-    git -c credential.helper= ls-remote --exit-code "$repository" "refs/heads/$branch" 2>&1) || code=$?
+    git -c credential.helper= -c http.lowSpeedLimit=1 -c http.lowSpeedTime=10 \
+    ls-remote --exit-code "$repository" "refs/heads/$branch" 2>&1) || code=$?
   case $code in
     0) ;;
     2) fail "There is no release yet: $repository has no branch $branch. Nothing was changed." ;;
