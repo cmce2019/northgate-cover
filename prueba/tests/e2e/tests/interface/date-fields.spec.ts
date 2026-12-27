@@ -81,8 +81,8 @@ for (const size of SIZES) {
         const whole = drawn(await pixels(page, await around(field, 0)));
         expect(whole.height, 'the text is drawn').toBeGreaterThan(8);
         expect(now.height, 'height of what is drawn of the text').toBe(whole.height);
-        // The place between two pixels can make a letter one pixel wider.
-        expect(Math.abs(now.width - whole.width), `width ${now.width} of ${whole.width}`).toBeLessThanOrEqual(1);
+        // The place between two pixels can make a letter one pixel narrower. A wider text is not a cut one.
+        expect(whole.width - now.width, `width ${now.width} of ${whole.width}`).toBeLessThanOrEqual(1);
       });
     }
   }

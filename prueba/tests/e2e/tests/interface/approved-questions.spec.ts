@@ -201,15 +201,19 @@ for (const size of [COMPUTER, TALL_PHONE]) {
           await moneyBox(question, amount), await place(text(question, label)), await place(text(question, amount)), await place(text(question, below))];
         expect((await look(text(question, amount))).background).toBe(MONEY);
         expect(money.radius).toBe(12);
+        // Only two lines have a distance. With the font of Linux the heading can have one.
+        const several = title.lines > 1;
         expectNear({
           'top of the question and first line of the heading': title.first - box.top, 'heading, left': title.textLeft - box.left,
-          'last line of the heading and box': money.top - title.last, 'line of the heading': (title.last - title.first) / Math.max(title.lines - 1, 1),
+          'last line of the heading and box': money.top - title.last,
+          ...(several && {'line of the heading': (title.last - title.first) / (title.lines - 1)}),
           'box, left': money.left - box.left, 'box, right': box.right - money.right, 'box, height': money.bottom - money.top,
           'label, left': name.textLeft - money.left, 'box and label': name.first - money.top, 'label and amount': sum.first - name.first,
           'amount and the line below': days.first - sum.first, 'the line below and the end of the box': money.bottom - days.first,
         }, {
           'top of the question and first line of the heading': padding + 15, 'heading, left': padding,
-          'last line of the heading and box': 31, 'line of the heading': 30, 'box, left': padding, 'box, right': padding, 'box, height': 120,
+          'last line of the heading and box': 31, ...(several && {'line of the heading': 30}),
+          'box, left': padding, 'box, right': padding, 'box, height': 120,
           'label, left': 16, 'box and label': 28, 'label and amount': 34, 'amount and the line below': 32, 'the line below and the end of the box': 26,
         });
       });
