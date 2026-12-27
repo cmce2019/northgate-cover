@@ -30,6 +30,32 @@
             <artifactId>domain</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- Named for the same reason: the coverage report has only the direct dependencies, and none of scope test. -->
+        <dependency>
+            <groupId>com.northgate</groupId>
+            <artifactId>application</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.northgate</groupId>
+            <artifactId>infrastructure</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.northgate</groupId>
+            <artifactId>persistence</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.northgate</groupId>
+            <artifactId>migrations</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.northgate</groupId>
+            <artifactId>presentation</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -130,9 +156,12 @@
                 <configuration>
                     <!-- The classes of domain, which is another project. -->
                     <crossModule>true</crossModule>
+                    <!-- The error packages by module: a star would also find com.northgate.app.error of presentation. -->
                     <targetClasses>
                         <param>com.northgate.*.model.*</param>
-                        <param>com.northgate.*.error.*</param>
+                        <param>com.northgate.policy.error.*</param>
+                        <param>com.northgate.quoting.error.*</param>
+                        <param>com.northgate.rating.error.*</param>
                         <param>com.northgate.*.repository.*</param>
                         <param>com.northgate.quoting.review.*</param>
                         <param>com.northgate.rating.service.*</param>
@@ -150,4 +179,40 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- verify.sh backend uses it: the coverage of the Java tests, in target/site/jacoco-aggregate. It has no limit. -->
+        <profile>
+            <id>quality</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <version>${jacoco.version}</version>
+                        <executions>
+                            <execution>
+                                <id>measure-the-tests</id>
+                                <goals>
+                                    <goal>prepare-agent</goal>
+                                </goals>
+                            </execution>
+                            <execution>
+                                <id>report-all-projects</id>
+                                <phase>test</phase>
+                                <goals>
+                                    <goal>report-aggregate</goal>
+                                </goals>
+                                <configuration>
+                                    <formats>
+                                        <format>XML</format>
+                                    </formats>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

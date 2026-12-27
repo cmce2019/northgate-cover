@@ -77,7 +77,11 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "setupFiles": ["src/test-setup.ts"]
+            "setupFiles": ["src/test-setup.ts"],
+            "coverage": true,
+            "coverageInclude": ["src/app/**/*.ts"],
+            "coverageExclude": ["src/app/api/**"],
+            "coverageReporters": ["lcovonly", "text-summary"]
           }
         },
         "lint": {
