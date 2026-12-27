@@ -368,6 +368,8 @@ test('E23_AC1 without one of the three branches it is refused, and the missing o
     await repository.git('update-ref', '-d', `refs/remotes/origin/${branch}`);
     const result = await execute(join(repository.path, SCRIPT), [repository.last], {cwd: repository.path, env: ENV});
     expect(result.code, `${branch}: ${result.output}`).toBe(1);
+    expect(result.output, branch).toMatch(/^Refused: /m);
+    expect(result.stdout, branch).toBe('');
     expect(result.output).toContain(`origin/${branch}`);
     for (const other of ['main', 'release', 'deployed/dev'].filter((name) => name !== branch)) {
       expect(result.output, `${branch} is missing, not ${other}`).not.toContain(`origin/${other}`);
