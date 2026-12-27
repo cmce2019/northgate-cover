@@ -17,7 +17,8 @@ name=$2
 case $command in create | delete) ;; *) usage ;; esac
 [[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || usage
 
-deploy=$(cd "$(dirname "$0")" && pwd -P)
+# The pwd of the system and not the one of Bash, which gives upper and lower case as somebody typed it, also on a Mac that ignores it.
+deploy=$(cd "$(dirname "$0")" && /bin/pwd -P)
 root=$(dirname "$deploy")
 node=$name-control-plane
 access=$root/.local/kind-$name.kubeconfig
@@ -59,7 +60,7 @@ node_id() {
   docker ps --all --quiet --no-trunc --filter "name=^/?$node\$"
 }
 
-# lock, look_at_node, require_ours, ask, answers and check, and later forget_unfinished_releases, are the steps that the environments of E09 need too.
+# lock, look_at_node, is_ours, ask, answers and check, and later forget_unfinished_releases, are the steps that the environments of E09 need too.
 
 # One command at a time in this checkout. Every program that the script starts inherits the lock, so it lasts until the last one
 # ends, and the system leaves none behind after a kill.
@@ -101,16 +102,10 @@ look_at_node() {
 If it stays: docker rm --force --volumes $node"
 }
 
-# The node says which checkout created it, from the moment it exists, also after a kill or without .local/.
-require_ours() {
-  local owner
-  owner=$(checkout_hash)
-  # Docker gives the mounts in any order.
-  case " $node_mounts " in
-    *" /northgate-checkout-$owner "*) ;;
-    *) fail "A cluster named $name exists and this checkout did not create it. Nothing was changed. \
-Delete it where it was created, or with: kind delete cluster --name $name" ;;
-  esac
+# The node says which checkout created it, from the moment it exists, also after a kill or without .local/. Docker gives the mounts
+# in any order.
+is_ours() {
+  case " $node_mounts " in *" /northgate-checkout-$(checkout_hash) "*) ;; *) return 1 ;; esac
 }
 
 checkout_hash() {
@@ -142,7 +137,9 @@ check() {
     fail "$NO_DOCKER"
   fi
   look_at_node
-  if [ -n "$node_found" ]; then require_ours; fi
+  # No message has a command that deletes a cluster of somebody: the README has it, after the words that it deletes the data.
+  [ -z "$node_found" ] || is_ours || fail "A cluster named $name exists and this checkout did not create it. Nothing was changed. \
+Use and delete it in the folder that created it. If that folder is gone: \"The folder that created the cluster is gone\" in deploy/README.md."
   if [ "$command" = delete ]; then
     # Without a node, delete needs only Docker.
     [ -z "$node_found" ] || require kind
