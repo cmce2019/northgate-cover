@@ -8,9 +8,15 @@ import {evaluate, parsed, plain, push, type Job, type Run, type Step, type Workf
  * The job `deploy` of `verify.yaml`: when it runs, what it may do, and its steps as they are in the file, with a repository of the test in the
  * place of GitHub. `false-gh.cjs` answers the calls. Nothing leaves this machine.
  */
-export const DEPLOYED = 'refs/heads/deployed/prod';
-/** Exactly this text. A pull request into `release` and a tag called `release` have another `github.ref`. */
-const DEPLOYS = "github.ref == 'refs/heads/release'";
+export type Environment = 'dev' | 'prod';
+/** What decides the environment, the branch that it follows, and the file with its images. The tags of its images start with `source`. */
+export const ENVIRONMENTS = {
+  dev: {source: 'main', branch: 'deployed/dev', images: 'deploy/overlays/dev/images/kustomization.yaml'},
+  prod: {source: 'release', branch: 'deployed/prod', images: 'deploy/overlays/prod/images/kustomization.yaml'},
+} as const;
+export const otherThan = (environment: Environment): Environment => (environment === 'dev' ? 'prod' : 'dev');
+/** GitHub shows it, and one job writes for both environments. */
+const NAME = 'deploy (deployed/*)';
 
 const jobsOf = (text: string) => (parsed(text).toJS() as Workflow).jobs;
 
@@ -70,20 +76,21 @@ export function preparationProblems(text: string): string[] {
     .map((index) => `step ${index + 1} is not the same in verify and verify-cluster: ${first[index]} and ${second[index]}`);
 }
 
-/** E28_AC1 */
+/** E28_AC1, E22_AC2 */
 export function deployProblems(text: string): string[] {
   const job = deployJob(text);
   const problems: string[] = [];
   // The page of the run shows it.
-  if (job.name !== 'deploy (deployed/prod)') {
-    problems.push(`deploy is called ${job.name}, not deploy (deployed/prod)`);
+  if (job.name !== NAME) {
+    problems.push(`deploy is called ${job.name}, not ${NAME}`);
   }
   // It could wait for an approval of its own, or bring secrets.
   if ('environment' in job) {
     problems.push('deploy has an environment');
   }
-  if (plain(job.if) !== DEPLOYS) {
-    problems.push(`deploy has another condition: ${plain(job.if)}`);
+  // It is skipped when `publish` is, whose condition has the two branches. A second condition could say something else.
+  if (job.if !== undefined) {
+    problems.push(`deploy has a condition of its own: ${plain(job.if)}`);
   }
   const needs = [job.needs ?? []].flat().map(String);
   if (needs.join() !== 'publish') {
@@ -110,6 +117,9 @@ export function deployProblems(text: string): string[] {
     const where = `step ${index + 1} of deploy`;
     if (step.uses !== undefined) {
       problems.push(`${where} uses ${step.uses}`);
+    }
+    if (/\b(dev|prod)\b/.test(step.name ?? '')) {
+      problems.push(`${where} has the name of one environment: ${step.name}`);
     }
     if (step.if !== undefined) {
       problems.push(`${where} has an if`);
@@ -139,10 +149,13 @@ export type Call = {method: string; path: string; body: Record<string, unknown>;
 export type Outputs = Record<'api' | 'web' | 'keycloak', string>;
 /** A pause of the job, after this number of calls. */
 export type Pause = {calls: number; time: string};
-export type Deployed = Published & {calls: Call[]; pauses: Pause[]; forbidden: string[]};
+export type Deployed = Published & {environment: Environment; calls: Call[]; pauses: Pause[]; forbidden: string[]};
 
 /** The writes that the job needs. Everything else, such as another branch or a new run of a workflow, is one too many. */
-const WRITES = [/^POST git\/(trees|blobs|commits|refs)$/, /^PATCH git\/refs\/heads\/deployed\/prod$/];
+const writesOf = (environment: Environment) => [
+  ...['trees', 'blobs', 'commits', `refs refs/heads/${ENVIRONMENTS[environment].branch}`].map((what) => `POST git/${what}`),
+  `PATCH git/refs/heads/${ENVIRONMENTS[environment].branch}`,
+];
 /** Programs with no place in this job. Not every machine of a developer has `jq`, so with it the step fails on all of them. */
 const FORBIDDEN = ['git', 'curl', 'wget', 'docker', 'kubectl', 'argocd', 'ssh', 'npm', 'npx', 'node', 'python3', 'perl', 'ruby', 'awk', 'jq', 'yq'];
 
@@ -167,28 +180,36 @@ export class FalseGitHub {
     chmodSync(join(this.tools, name), 0o755);
   }
 
-  /** The steps of `deploy` for a push of this commit to `release`, with what goes wrong. */
-  async deploy(text: string, commit: string, outputs: Outputs, troubles: Trouble[] = []): Promise<Deployed> {
+  /**
+   * The steps of `deploy` for a push of this commit to the branch of the environment, with what goes wrong.
+   *
+   * @param run what is different in the run, for example its `ref`
+   */
+  async deploy(text: string, commit: string, outputs: Outputs, troubles: Trouble[] = [], environment: Environment = 'prod', run: Run = {}): Promise<Deployed> {
     deployJob(text);
     const file = (name: string) => join(this.folder, name);
     ['calls.jsonl', 'pauses.txt', 'forbidden.txt'].forEach((name) => writeFileSync(file(name), ''));
     writeFileSync(file('plan.json'), JSON.stringify(troubles));
     const result = await runJob(text, 'deploy', {
-      run: {...push('release', 1), sha: commit}, needs: {publish: {outputs}},
+      run: {...push(ENVIRONMENTS[environment].source, 1), sha: commit, ...run}, needs: {publish: {outputs}},
       env: {PATH: `${this.tools}:${process.env.PATH}`}, temp: mkdtempSync(join(this.folder, 'run-')),
     });
     const lines = (name: string) => readFileSync(file(name), 'utf8').split('\n').filter((line) => line !== '');
     const pauses = lines('pauses.txt').map((line) => line.split(' ')).map(([calls, ...time]) => ({calls: Number(calls), time: time.join(' ')}));
-    return {...result, calls: lines('calls.jsonl').map((line) => JSON.parse(line) as Call), pauses, forbidden: lines('forbidden.txt')};
+    return {...result, environment, calls: lines('calls.jsonl').map((line) => JSON.parse(line) as Call), pauses, forbidden: lines('forbidden.txt')};
   }
 }
 
 /** What a run did and may never do, whatever its result. */
-export function forbiddenIn({calls, forbidden, output, summary}: Deployed): string[] {
-  const writes = calls.filter(({method}) => method !== 'GET').map(({method, path, body}) =>
-    `${method} ${path}${path === 'git/refs' && body.ref !== DEPLOYED ? ` ${body.ref}` : ''}`);
+export function forbiddenIn({calls, forbidden, output, summary, environment}: Deployed): string[] {
+  const writes = calls.filter(({method}) => method !== 'GET').map(({method, path, body}) => `${method} ${path}${path === 'git/refs' ? ` ${body.ref}` : ''}`);
+  const other = ENVIRONMENTS[otherThan(environment)];
+  // Also a question is one too many: what one environment has says nothing about the other one.
+  const ofTheOther = (text: string) => [other.branch, other.images.replace(/^deploy\//, '')].some((name) => text.includes(name));
   return [
-    ...forbidden, ...writes.filter((write) => !WRITES.some((allowed) => allowed.test(write))),
+    ...forbidden, ...writes.filter((write) => !writesOf(environment).includes(write)),
+    ...calls.filter(({args}) => ofTheOther(args.join('\n'))).map(({method, path}) => `${method} ${path} is about ${other.branch}`),
+    ...(ofTheOther(output + summary) ? [`a message is about ${other.branch}: ${output}${summary}`] : []),
     ...calls.filter(({body}) => body.force !== undefined && body.force !== false).map(({path}) => `${path} with force`),
     ...(JSON.stringify([calls, output, summary]).includes(TOKEN) ? ['the token is in an argument or in the output'] : []),
   ];

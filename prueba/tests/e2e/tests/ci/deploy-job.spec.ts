@@ -26,14 +26,16 @@ function expectFound(broken: Broken[], check: (text: string) => string[]): void 
   }
 }
 
-test('E28_AC1 deploy waits for publish, can only write the contents, has no checkout, and a wrong one is found', () => {
+test('E28_AC1 E22_AC2 deploy waits for publish without a condition of its own, names no environment, can only write the contents, has no checkout, and a wrong one is found', () => {
   const SHA = '0'.repeat(40);
   expectFound([
-    ['always', inDeploy('if', "always() && github.ref == 'refs/heads/release'"), 'another condition: always()'],
-    ['no condition', (document) => document.deleteIn(['jobs', 'deploy', 'if']), 'another condition: undefined'],
-    ['also a tag', inDeploy('if', "github.ref_name == 'release'"), 'another condition: github.ref_name'],
-    ['also a pull request', inDeploy('if', "github.ref == 'refs/heads/release' || github.base_ref == 'release'"), 'another condition'],
-    ['also main', inDeploy('if', "github.ref != 'refs/heads/feature'"), 'another condition'],
+    ['always', inDeploy('if', 'always()'), 'a condition of its own: always()'],
+    ['also when publish was skipped', inDeploy('if', '!failure()'), 'a condition of its own: !failure()'],
+    ['only for release', inDeploy('if', "github.ref == 'refs/heads/release'"), 'a condition of its own: github.ref'],
+    ['the condition of publish once more', inDeploy('if', "github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release'"), 'a condition of its own'],
+    ['the name of production', inDeploy('name', 'deploy (deployed/prod)'), 'deploy is called deploy (deployed/prod), not deploy (deployed/*)'],
+    ['the name of development', inDeploy('name', 'deploy (deployed/dev)'), 'deploy is called deploy (deployed/dev), not'],
+    ['a step with the name of production', inEveryStep('name', 'Write the published images in deployed/prod'), 'step 1 of deploy has the name of one environment'],
     ['it waits for nothing', (document) => document.deleteIn(['jobs', 'deploy', 'needs']), 'deploy needs nothing, not publish'],
     ['it waits only for the checks', inDeploy('needs', ['verify']), 'deploy needs verify, not publish'],
     ['more rights', inDeploy('permissions', {contents: 'write', packages: 'write'}), 'not only contents: write'],
@@ -46,14 +48,14 @@ test('E28_AC1 deploy waits for publish, can only write the contents, has no chec
     ['a step that may fail', inEveryStep('continue-on-error', true), 'step 1 of deploy has continue-on-error'],
     ['a step after a failure', inEveryStep('if', 'always()'), 'step 1 of deploy has an if'],
     ['a job that may fail', inDeploy('continue-on-error', true), 'deploy has continue-on-error'],
-    ['a group where another release cancels it', inDeploy('concurrency', 'deploy'), 'deploy has a concurrency group'],
+    ['a group where another run cancels it', inDeploy('concurrency', 'deploy'), 'deploy has a concurrency group'],
     ['no limit of time', (document) => document.deleteIn(['jobs', 'deploy', 'timeout-minutes']), 'deploy has timeout-minutes undefined, not 5'],
     ['too much time', inDeploy('timeout-minutes', 15), 'deploy has timeout-minutes 15, not 5'],
     ['a program that not every machine has', oneMore({run: 'gh api repos/a/b | jq -r .id'}), 'can run other code: | jq'],
     ['perl', oneMore({run: "gh api repos/a/b | perl -ne 'print'"}), 'can run other code: | perl'],
     ['ruby', oneMore({run: "id=$(ruby -e 'puts 1')"}), 'can run other code: (ruby'],
     ['awk', oneMore({run: "gh api repos/a/b | awk '{print $1}'"}), 'can run other code: | awk'],
-    ['no name', (document) => document.deleteIn(['jobs', 'deploy', 'name']), 'deploy is called undefined, not deploy (deployed/prod)'],
+    ['no name', (document) => document.deleteIn(['jobs', 'deploy', 'name']), 'deploy is called undefined, not deploy (deployed/*)'],
     ['an environment', inDeploy('environment', 'production'), 'deploy has an environment'],
     ['a machine of a person', inDeploy('runs-on', 'self-hosted'), 'does not run on ubuntu-24.04'],
   ], deployProblems);
@@ -80,14 +82,19 @@ const isPrivate = (run: Run): Run => ({...run, event: {...(run.event as object),
 function runProblems(text: string): string[] {
   const events: [name: string, run: Run, publishes: boolean, deploys: boolean][] = [
     ['push to release', push('release', 1), true, true],
-    ['push to main', push('main', 1), true, false],
+    ['push to main', push('main', 1), true, true],
     ['push to another branch', push('feature', 1), false, false],
     ['push to release/1', push('release/1', 1), false, false],
+    ['push to main/1', push('main/1', 1), false, false],
     ['push to deployed/prod', push('deployed/prod', 1), false, false],
+    ['push to deployed/dev', push('deployed/dev', 1), false, false],
     ['a tag called release', {...push('release', 1), ref: 'refs/tags/release'}, false, false],
+    ['a tag called main', {...push('main', 1), ref: 'refs/tags/main'}, false, false],
+    ['a pull request into main', pullRequest(1, 1), false, false],
     ['a pull request into release', pullRequest(1, 1, 'main', 'release'), false, false],
     ['a pull request of a fork from its branch release', pullRequest(1, 1, 'release', 'main'), false, false],
     ['push to release of a private repository', isPrivate(push('release', 1)), false, false],
+    ['push to main of a private repository', isPrivate(push('main', 1)), false, false],
   ];
   const problems: string[] = [];
   const compare = (what: string, results: Record<string, JobResult>, wanted: Record<string, boolean>) => {
@@ -100,29 +107,39 @@ function runProblems(text: string): string[] {
   for (const [name, run, publishes, deploys] of events) {
     compare(name, resultsOf(text, run), {verify: true, 'verify-cluster': true, publish: publishes, deploy: deploys});
   }
-  for (const how of ['failure', 'cancelled'] as const) {
-    for (const id of CHECKS) {
-      compare(`${id} ends with ${how}`, resultsOf(text, push('release', 1), {[id]: how}), {publish: false, deploy: false});
+  for (const branch of ['main', 'release']) {
+    for (const how of ['failure', 'cancelled'] as const) {
+      for (const id of CHECKS) {
+        compare(`${branch}: ${id} ends with ${how}`, resultsOf(text, push(branch, 1), {[id]: how}), {publish: false, deploy: false});
+      }
+      compare(`${branch}: publish ends with ${how}`, resultsOf(text, push(branch, 1), {publish: how}), {deploy: false});
     }
-    compare(`publish ends with ${how}`, resultsOf(text, push('release', 1), {publish: how}), {deploy: false});
   }
   return problems;
 }
 
-test('E28_AC1 E28_AC3 only a push to release deploys, only after publish, and nothing goes on when a check fails or is cancelled', () => {
-  const RELEASE = "github.ref == 'refs/heads/release'";
+test('E22_AC2 E28_AC1 E28_AC3 only a push to main or release deploys, only after publish, and nothing goes on when a check fails or is cancelled', () => {
+  // Nothing but this condition keeps the other branches away from deploy. The job of arm64 has the same one, and publish needs it.
+  const publishes = (condition: string) => (document: Document) => ['publish', 'verify-arm64'].forEach((id) => set(['jobs', id, 'if'], condition)(document));
   const publishIf = (parsed(readWorkflow(VERIFY)).toJS() as Workflow).jobs.publish.if as string;
   expectFound([
-    ['deploy always runs', inDeploy('if', `always() && ${RELEASE}`), 'publish ends with failure: deploy runs'],
-    ['deploy also runs without publish', inDeploy('if', `!failure() && ${RELEASE}`), 'push to release of a private repository: deploy runs'],
-    ['deploy runs for main', inDeploy('if', "github.event_name == 'push'"), 'push to main: deploy runs'],
-    ['deploy never runs', inDeploy('if', "github.ref == 'release'"), 'push to release: deploy does not run'],
-    ['deploy waits only for verify', inDeploy('needs', 'verify'), 'publish ends with failure: deploy runs'],
-    ['publish always runs', set(['jobs', 'publish', 'if'], `always() && ${publishIf}`), 'verify-cluster ends with failure: publish runs'],
-    ['publish after a cancelled job', set(['jobs', 'publish', 'if'], `!failure() && ${publishIf}`), 'verify ends with cancelled: publish runs'],
+    ['deploy always runs', inDeploy('if', 'always()'), 'release: publish ends with failure: deploy runs'],
+    ['the same for main', inDeploy('if', 'always()'), 'main: publish ends with failure: deploy runs'],
+    ['deploy also runs without publish', inDeploy('if', '!failure()'), 'push to release of a private repository: deploy runs'],
+    ['the same without publish for main', inDeploy('if', '!failure()'), 'push to main of a private repository: deploy runs'],
+    ['deploy also runs for a pull request', inDeploy('if', '!failure()'), 'a pull request into release: deploy runs'],
+    ['deploy only for release', inDeploy('if', "github.ref == 'refs/heads/release'"), 'push to main: deploy does not run'],
+    ['deploy only for main', inDeploy('if', "github.ref == 'refs/heads/main'"), 'push to release: deploy does not run'],
+    ['deploy waits only for verify', inDeploy('needs', 'verify'), 'release: publish ends with failure: deploy runs'],
+    ['deploy waits for nothing', (document) => document.deleteIn(['jobs', 'deploy', 'needs']), 'push to another branch: deploy runs'],
+    ['publish for every push', publishes("github.event_name == 'push'"), 'push to another branch: deploy runs'],
+    ['publish for a tag', publishes("github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'release')"), 'a tag called main: deploy runs'],
+    ['publish for a pull request', publishes('!github.event.repository.private'), 'a pull request into main: deploy runs'],
+    ['publish always runs', set(['jobs', 'publish', 'if'], `always() && ${publishIf}`), 'release: verify-cluster ends with failure: publish runs'],
+    ['publish after a cancelled job', set(['jobs', 'publish', 'if'], `!failure() && ${publishIf}`), 'release: verify ends with cancelled: publish runs'],
     ['publish does not wait for the tests with a cluster', set(['jobs', 'publish', 'needs'], ['verify', 'verify-arm64']),
-      'verify-cluster ends with failure: publish runs'],
-    ['publish does not wait for verify', set(['jobs', 'publish', 'needs'], ['verify-arm64', 'verify-cluster']), 'verify ends with failure: publish runs'],
+      'release: verify-cluster ends with failure: publish runs'],
+    ['publish does not wait for verify', set(['jobs', 'publish', 'needs'], ['verify-arm64', 'verify-cluster']), 'release: verify ends with failure: publish runs'],
     ['the tests with a cluster not for a pull request', set(['jobs', 'verify-cluster', 'if'], "github.event_name == 'push'"),
       'a pull request into release: verify-cluster does not run'],
   ], runProblems);
