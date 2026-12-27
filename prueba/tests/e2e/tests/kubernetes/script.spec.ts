@@ -29,7 +29,7 @@ const CREATES_NODE = 'Creating the node. This step runs to its end, also after C
 const LOST_FOLDER = 'The folder that created the cluster is gone';
 const NOT_OURS = `A cluster named ${NAME} exists and this checkout did not create it. Nothing was changed. \
 Use and delete it in the folder that created it. If that folder is gone: "${LOST_FOLDER}" in deploy/README.md.`;
-const USAGE = 'Usage: deploy/cluster.sh create|delete <name>';
+const USAGE = 'Usage: deploy/cluster.sh create|delete|agents <name>';
 const PASSWORDS = 'secret/northgate-passwords';
 const MIB = 1024 ** 2;
 const WAITS_FOR_NODE = /^kubectl .*\bwait .*--for=condition=Ready .*\bnode\//;
