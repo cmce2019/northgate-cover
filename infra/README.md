@@ -1,6 +1,6 @@
 # Azure environment of the backend
 
-- Terraform for [ADR-009](../prueba/especificacion/adr/009-container-apps.md): `bootstrap/` keeps the state, `container-apps/` runs the backend. `aks/`, a temporary cluster of [ADR-008](../prueba/especificacion/adr/008-aks-terraform.md), has its own [README](aks/README.md) and uses the same storage for its state. **Nothing here has been applied to Azure yet.**
+- Terraform for [ADR-009](../prueba/especificacion/adr/009-container-apps.md): `bootstrap/` keeps the state, `container-apps/` runs the backend. `aks/`, a temporary cluster of [ADR-008](../prueba/especificacion/adr/008-aks-terraform.md), has its own [README](aks/README.md) and uses the same storage for its state. **`container-apps/` has not been applied to Azure yet.** `aks/` was created and deleted once, on 2026-12-26.
 - It costs money while it exists, and the migrations of today do not run there: see "Risks".
 - `./infra/check.sh` checks the three folders with only Docker (with buildx), without an Azure account. `./verify.sh` runs it.
 
