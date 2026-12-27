@@ -35,6 +35,8 @@ class SharedKeys implements JWKSource<SecurityContext> {
         return found.isEmpty() ? selector.select(newerThan(before)) : found;
     }
 
+    // Whether a reading has ended since then, also one that found the same keys: equals would not tell.
+    @SuppressWarnings("ReferenceEquality")
     private JWKSet newerThan(JWKSet before) throws KeySourceException {
         FutureTask<JWKSet> joined;
         synchronized (this) {
