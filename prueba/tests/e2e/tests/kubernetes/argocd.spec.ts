@@ -466,7 +466,7 @@ clusterTest('E09_AC5 Argo CD corrects two manual changes, each one within a minu
   await expectWorks(120, HEALTH, '/');
 });
 
-clusterTest('E09_AC5 after the node starts again the application answers by itself, both agents log in within 2 minutes, and the data is the same', async () => {
+clusterTest('E09_AC5 E21_AC5 after the node starts again the application answers by itself, both agents log in within 2 minutes, and the data is the same', async () => {
   test.setTimeout(12 * MINUTE);
   await docker('restart', NODE);
   await expectWorks(5 * 60, HEALTH, '/', DISCOVERY);
