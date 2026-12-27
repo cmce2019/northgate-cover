@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Starts, stops or deletes one copy of the application, or shows the passwords of its demo agents. Must work with Bash 3.2 and only Docker.
+# Starts, stops or deletes one copy of the application, adds demo data to it, or shows the passwords of its demo agents. Must work
+# with Bash 3.2 and only Docker.
 set -euo pipefail
 
 usage() {
-  echo "Usage: ./run.sh [stop|reset|agents]" >&2
+  echo "Usage: ./run.sh [demo|stop|reset|agents]" >&2
   exit 2
 }
 
 [ $# -le 1 ] || usage
 command=${1:-start}
-case $command in start | stop | reset | agents) ;; *) usage ;; esac
+case $command in start | demo | stop | reset | agents) ;; *) usage ;; esac
 
 root=$(cd "$(dirname "$0")" && pwd -P)
 slot=${HARNESS_SLOT:-0}
@@ -95,6 +96,17 @@ start() {
   echo "Northgate Cover: http://localhost:$WEB_PORT"
 }
 
+# A second start of the backend, in a container of its own that ends, with the database user and settings of api. It serves
+# only itself, moves its own clock and creates the data through the API.
+demo() {
+  start
+  if ! compose run --rm --no-deps --no-TTY --entrypoint java api -XX:MaxRAMPercentage=70 \
+    -Dloader.main=com.northgate.app.DemoData -cp app.jar org.springframework.boot.loader.launch.PropertiesLauncher; then
+    echo "The demo data is not complete. ./run.sh reset deletes the data of this copy, then ./run.sh demo tries again." >&2
+    exit 1
+  fi
+}
+
 reset() {
   compose down --volumes --remove-orphans
   # Every image built for this copy, also from earlier commits. The image of the database is shared and stays.
@@ -120,6 +132,7 @@ agents() {
 
 case $command in
   start) start ;;
+  demo) demo ;;
   agents) agents ;;
   stop) compose stop ;;
   reset) reset ;;
