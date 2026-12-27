@@ -2,7 +2,7 @@ import {expect, type Locator, type Page} from '@playwright/test';
 import {CancelForm} from '../policies/cancellations';
 import {ENDORSED, POLICY_API, withETag} from '../policies/endorsements';
 import {issueButton, POLICY, POLICY_ID} from '../policies/policies';
-import {json, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA} from '../quotes/quotes';
+import {json, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA, SUMMARY, withStatus} from '../quotes/quotes';
 import {PENDING, reviewHeading} from '../quotes/review';
 
 export const PHONE = {width: 360, height: 640};
@@ -14,7 +14,8 @@ export const SIZES = [PHONE, TABLET, COMPUTER];
 export const LONG_NAME = 'W'.repeat(200);
 
 export const QUOTE_STATUSES = {
-  READY: 'Ready', PENDING_REVIEW: 'Waiting for review', REJECTED: 'Rejected', EXPIRED: 'Expired', ISSUED: 'Issued',
+  READY: 'Ready', PENDING_REVIEW: 'Waiting for review', REJECTED: 'Rejected', EXPIRED: 'Expired', START_DATE_PASSED: 'Start date passed',
+  ISSUED: 'Issued',
 };
 export const POLICY_STATUSES = {ACTIVE: 'Active', CANCELLED: 'Cancelled', EXPIRED: 'Expired'};
 
@@ -60,9 +61,8 @@ export const QUOTES: List = {
   columns: ['Business name', 'Business type', 'Insured value', 'Annual premium', 'Start date', 'Valid until', 'Status', 'Created by'],
   first: ['Business name', 'Annual premium', 'Status'],
   row: (index) => {
-    const {createdAt: _, reviewReasons: __, ...summary} = QUOTE;
     return {
-      ...summary, id: idOf(QUOTE_ID, index), businessName: nameOf(index), insuredValue: '1999999.99', annualPremium: '2000000.00',
+      ...SUMMARY, id: idOf(QUOTE_ID, index), businessName: nameOf(index), insuredValue: '1999999.99', annualPremium: '2000000.00',
       status: at(Object.keys(QUOTE_STATUSES), index),
     };
   },
@@ -141,7 +141,7 @@ async function openQuote(page: Page, quote: object): Promise<void> {
 }
 
 export async function openQuoteWith(page: Page, status: string): Promise<void> {
-  await openQuote(page, {...QUOTE, status, ...(status === 'ISSUED' ? {policy: {id: POLICY_ID, number: POLICY.number}} : {})});
+  await openQuote(page, {...withStatus(QUOTE, status), ...(status === 'ISSUED' ? {policy: {id: POLICY_ID, number: POLICY.number}} : {})});
 }
 
 export async function openPolicyWith(page: Page, status: string): Promise<void> {

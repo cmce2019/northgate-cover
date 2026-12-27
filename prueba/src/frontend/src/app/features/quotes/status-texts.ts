@@ -6,6 +6,7 @@ export const STATUS_TEXTS: Record<Quote['status'], string> = {
   PENDING_REVIEW: 'Waiting for review',
   REJECTED: 'Rejected',
   EXPIRED: 'Expired',
+  START_DATE_PASSED: 'Start date passed',
   ISSUED: 'Issued',
 };
 
@@ -14,5 +15,6 @@ export const STATUS_TONES: Record<Quote['status'], Tone> = {
   PENDING_REVIEW: 'waiting',
   REJECTED: 'rejected',
   EXPIRED: 'expired',
+  START_DATE_PASSED: 'cancelled',
   ISSUED: 'active',
 };

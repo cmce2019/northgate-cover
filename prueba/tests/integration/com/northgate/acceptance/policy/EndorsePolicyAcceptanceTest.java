@@ -412,6 +412,36 @@ class EndorsePolicyAcceptanceTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"600,000.00", "600.000,00", "600000,00", "600 000", "€600000", " 600,000.00 ", "\u00a0600000"})
+    void S31_AC5_an_amount_with_separators_or_a_sign_is_never_corrected(String value) {
+        String id = id(policyP("Separators Shop"));
+
+        assertInvalid(id, fields().put("insuredValue", value), "insuredValue INVALID_FORMAT");
+    }
+
+    @Test
+    void S31_AC5_spaces_around_the_amount_do_not_count_also_for_a_repeated_key() {
+        String withSpaces = id(policyP("Spaces Shop"));
+        String key = newKey();
+
+        JsonNode policy = endorsed(api.endorse(withSpaces, key, 0, FIRST.withValue(" 600000 ")));
+
+        assertVersion(policy, 2, "600000.00", "1386.00", "2027-06-24");
+        assertReplayed(withSpaces, api.endorse(withSpaces, key, 0, FIRST), 1);
+        assertReplayed(withSpaces, api.endorse(withSpaces, key, 0, FIRST.withValue("  600000.0 ")), 1);
+        assertThat(totalsOf(withSpaces)).isEqualTo("2 2 2");
+        assertRejected(withSpaces, () -> api.endorse(withSpaces, key, 0, FIRST.withValue(" 600000.01 ")), 422,
+                "IDEMPOTENCY_KEY_REUSED");
+
+        // The other way round: first without spaces.
+        String without = id(policyP("No Spaces Shop"));
+        String other = newKey();
+        endorsed(api.endorse(without, other, 0, FIRST));
+        assertReplayed(without, api.endorse(without, other, 0, FIRST.withValue(" 600000 ")), 1);
+        assertUnchanged(without, 1, " 600000 ");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"2027-02-30", "24/06/2027"})
     void R03_AC7_an_effective_date_that_does_not_exist_is_invalid(String date) {
         String id = id(policyP("No Date Shop"));

@@ -24,7 +24,8 @@ import tools.jackson.databind.JsonNode;
 /** Every test starts without quotes, on 23 December 2026. */
 class QuoteListAcceptanceTest {
 
-    private static final List<String> STATUSES = List.of("READY", "PENDING_REVIEW", "REJECTED", "EXPIRED", "ISSUED");
+    private static final List<String> STATUSES =
+            List.of("READY", "PENDING_REVIEW", "REJECTED", "EXPIRED", "START_DATE_PASSED", "ISSUED");
 
     private static ReviewDatabase database;
     private static ReviewApi creator;
@@ -90,8 +91,8 @@ class QuoteListAcceptanceTest {
         List<String> all = new ArrayList<>(firstDay.values());
         all.addAll(secondDay.values());
 
-        for (String now : List.of("2026-12-24T09:00:00Z", "2027-01-22T08:00:00Z", "2027-01-22T22:59:59Z",
-                "2027-01-22T23:00:00Z", "2027-01-23T08:00:00Z", "2027-01-23T23:00:00Z")) {
+        for (String now : List.of("2026-12-24T09:00:00Z", "2026-12-28T22:59:59Z", "2026-12-28T23:00:00Z", "2027-01-22T08:00:00Z",
+                "2027-01-22T22:59:59Z", "2027-01-22T23:00:00Z", "2027-01-23T08:00:00Z", "2027-01-23T23:00:00Z")) {
             setTime(now);
             for (String status : STATUSES) {
                 JsonNode page = list("?status=" + status);
@@ -110,9 +111,10 @@ class QuoteListAcceptanceTest {
         // Not only the same answer twice: the exact quotes on the day after the first ones expire.
         setTime("2027-01-22T23:00:00Z");
         assertThat(ids(list("?status=EXPIRED"))).containsExactlyInAnyOrder(
-                firstDay.get("ready"), firstDay.get("waiting"), firstDay.get("approved"));
+                firstDay.get("ready"), firstDay.get("waiting"), firstDay.get("approved"), firstDay.get("starts on 28 December"));
         assertThat(ids(list("?status=READY"))).containsExactlyInAnyOrder(secondDay.get("ready"), secondDay.get("approved"));
         assertThat(ids(list("?status=PENDING_REVIEW"))).containsExactly(secondDay.get("waiting"));
+        assertThat(ids(list("?status=START_DATE_PASSED"))).containsExactly(secondDay.get("starts on 28 December"));
         assertThat(ids(list("?status=REJECTED"))).containsExactlyInAnyOrder(firstDay.get("rejected"), secondDay.get("rejected"));
         assertThat(ids(list("?status=ISSUED"))).containsExactlyInAnyOrder(firstDay.get("issued"),
                 firstDay.get("issued after review"), secondDay.get("issued"), secondDay.get("issued after review"));
@@ -192,7 +194,7 @@ class QuoteListAcceptanceTest {
 
     // Helpers
 
-    /** Creates one quote for each way to get to a status today. They start late enough to be issued on any of the days. */
+    /** Creates one quote for each way to get to a status today. All but one start late enough to be issued on any of the days. */
     private static Map<String, String> quotesOfEveryKind(String lastValidDay) {
         String start = "2027-02-10";
         String ready = id(creator.created("Ready " + lastValidDay, "OFFICE", "1000000.00", start));
@@ -201,13 +203,14 @@ class QuoteListAcceptanceTest {
         String rejected = id(creator.created("Rejected " + lastValidDay, "RESTAURANT", "500000.01", start));
         String issued = id(creator.created("Issued " + lastValidDay, "OFFICE", "300000.00", start));
         String issuedAfterReview = id(creator.created("Reviewed " + lastValidDay, "OFFICE", "1000000.01", start));
+        String startsSoon = id(creator.created("Starts soon " + lastValidDay, "OFFICE", "300000.00", "2026-12-28"));
         reviewer.reviewed(approved, "APPROVED");
         reviewer.reviewed(rejected, "REJECTED");
         reviewer.reviewed(issuedAfterReview, "APPROVED");
         creator.issued(issued);
         creator.issued(issuedAfterReview);
         return Map.of("ready", ready, "waiting", waiting, "approved", approved, "rejected", rejected, "issued", issued,
-                "issued after review", issuedAfterReview);
+                "issued after review", issuedAfterReview, "starts on 28 December", startsSoon);
     }
 
     /** Fifteen at each of three instants, so the ID decides the order of many of them. Not created in the order of time. */

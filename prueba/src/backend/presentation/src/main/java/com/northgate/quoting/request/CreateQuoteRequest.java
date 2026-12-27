@@ -10,7 +10,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
-/** All fields are text, so that one answer can name every wrong one. The name loses its outer spaces first. */
+/** All fields are text, so that one answer can name every wrong one. The name and the amount lose their outer spaces first. */
 public record CreateQuoteRequest(
         @NotBlank @Size(max = 200) @Pattern(regexp = "\\P{Cc}*")
         String businessName,
@@ -24,6 +24,7 @@ public record CreateQuoteRequest(
 
     public CreateQuoteRequest {
         businessName = businessName == null ? null : businessName.strip();
+        insuredValue = insuredValue == null ? null : insuredValue.strip();
     }
 
     /** Only after validation. */

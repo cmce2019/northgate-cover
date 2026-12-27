@@ -177,6 +177,8 @@ class QuoteReviewAcceptanceTest {
     @CsvSource({"APPROVED, READY", "REJECTED, REJECTED"})
     void R07_AC4_another_agent_decides_with_a_comment(String decision, String status) {
         JsonNode quote = creator.created("Decided Workshop", "WORKSHOP", "1500000.00", "2027-02-01");
+        assertThat(quote.path("issueBy").asString("")).isEqualTo("2027-01-22");
+        assertThat(quote.path("canReview").asBoolean(true)).as("the creator asks").isFalse();
         List<Map<String, String>> reasons = database.reasons(id(quote));
         assertThat(reasons).hasSize(2);
         reviewer.setTime("2026-12-24T10:30:45.654321987Z");
@@ -189,6 +191,10 @@ class QuoteReviewAcceptanceTest {
         assertThat(Instant.parse(reviewedAt)).isEqualTo(Instant.parse("2026-12-24T10:30:45.654321Z"));
         ObjectNode expected = quote.deepCopy().asObject();
         expected.put("status", status);
+        if ("REJECTED".equals(status)) {
+            // There is no last day to issue it any more (S31_AC3).
+            expected.remove("issueBy");
+        }
         expected.set("review", JSON.readTree("""
                 {"decision": "%s", "comment": "Seen on site: Ñ & <b>", "reviewedBy": {"id": "agent-b", "name": "Agent A"},
                  "reviewedAt": "%s"}
@@ -350,12 +356,13 @@ class QuoteReviewAcceptanceTest {
     }
 
     @Test
-    void R07_AC5_a_quote_whose_start_date_passed_can_be_reviewed_but_not_issued() {
+    void R07_AC5_S31_AC2_a_quote_whose_start_date_passed_is_neither_reviewed_nor_issued() {
         String quote = id(creator.created("Started Bar", "RESTAURANT", "600000.00", "2026-12-24"));
 
         setTime("2026-12-26T09:00:00Z");
 
-        assertThat(reviewer.reviewed(quote, "APPROVED").path("status").asString()).isEqualTo("READY");
+        assertRejected(reviewer, quote, "APPROVED", 422, "QUOTE_START_DATE_PASSED");
+        assertRejected(creator, quote, "APPROVED", 422, "QUOTE_START_DATE_PASSED");
         problem(creator.issue(quote), 422, "QUOTE_START_DATE_PASSED");
     }
 
