@@ -9,13 +9,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.ViolationKind;
+import java.io.EOFException;
+import java.io.IOException;
+import java.net.ConnectException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeoutException;
 import org.hibernate.TransactionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -100,6 +105,23 @@ class ProblemAdviceTest {
             throw new DataAccessResourceFailureException("Connection is closed");
         }
 
+        @GetMapping("/reason-below")
+        void reasonBelow() {
+            throw new DataAccessResourceFailureException(
+                    "Could not execute",
+                    new IOException("An I/O error occurred while sending to the backend.", new EOFException()));
+        }
+
+        @GetMapping("/reason-only-below")
+        void reasonOnlyBelow() {
+            throw new CannotCreateTransactionException(null, new ConnectException("Connection refused"));
+        }
+
+        @GetMapping("/no-reason")
+        void noReason() {
+            throw new DataAccessResourceFailureException(" ", new TimeoutException());
+        }
+
         @GetMapping("/lost")
         void lost() {
             throw new UncategorizedDataAccessException("lost", new TransactionException("Unable to roll back")) {};
@@ -179,6 +201,27 @@ class ProblemAdviceTest {
         assertThat(output.getAll().lines().filter(line -> line.contains("WARN")))
                 .hasSize(1);
         assertThat(output.getAll()).doesNotContain("\tat ");
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "/reason-below | org.springframework.dao.DataAccessResourceFailureException"
+                        + " | java.io.IOException: An I/O error occurred while sending to the backend.",
+                "/reason-only-below | org.springframework.transaction.CannotCreateTransactionException"
+                        + " | java.net.ConnectException: Connection refused",
+                "/no-place | com.northgate.app.error.NoPlaceForSave | com.northgate.app.error.NoPlaceForSave: No place for a save",
+                "/no-reason | org.springframework.dao.DataAccessResourceFailureException | java.util.concurrent.TimeoutException"
+            })
+    void S09_AC7_the_log_says_what_was_not_available_and_why(
+            String path, String what, String why, CapturedOutput output) throws Exception {
+        mvc.perform(get(path)).andExpect(status().is(503));
+
+        assertThat(output.getAll().lines().filter(line -> line.contains("WARN")))
+                .singleElement()
+                .asString()
+                .endsWith("Service unavailable (" + what + "): " + why);
     }
 
     @Test
