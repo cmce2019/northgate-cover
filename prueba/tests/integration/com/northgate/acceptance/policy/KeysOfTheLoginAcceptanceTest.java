@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.northgate.acceptance.KeyServer;
 import com.northgate.acceptance.KeyServer.Mode;
 import com.northgate.acceptance.RawApi;
+import com.northgate.acceptance.RequestLines;
 import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import java.net.http.HttpResponse;
@@ -74,7 +75,8 @@ class KeysOfTheLoginAcceptanceTest {
 
     @ParameterizedTest
     @EnumSource(Fault.class)
-    void E04_AC8_E29_AC1_E29_AC3_without_the_keys_it_starts_answers_503_in_5_seconds_and_works_again_by_itself(Fault fault, CapturedOutput output) {
+    void E04_AC8_E29_AC1_E29_AC3_S09_AC7_without_the_keys_it_starts_answers_503_in_5_seconds_and_works_again_by_itself(
+            Fault fault, CapturedOutput output) {
         try (var keys = new KeyServer()) {
             fault.begins.accept(keys);
             // It starts, although nobody gives it the keys.
@@ -89,6 +91,7 @@ class KeysOfTheLoginAcceptanceTest {
                     problem(response, 503, "SERVICE_UNAVAILABLE");
                     assertThat(time).isLessThan(LIMIT);
                     assertThat(response.headers().firstValue("WWW-Authenticate")).isEmpty();
+                    expectTheReasonOnce(fault, output, response);
                 }
                 problem(api.send("POST", "/api/v1/quotes", "{}", "Authorization", AGENT), 503, "SERVICE_UNAVAILABLE");
                 for (String path : new String[] {"/api/v1/health", "/api/v1/health/liveness", "/api/v1/health/readiness"}) {
@@ -103,6 +106,18 @@ class KeysOfTheLoginAcceptanceTest {
             }
         }
         assertThat(output.getAll().contains("eyJ")).as("a line has something like a token").isFalse();
+    }
+
+    /** S09_AC7. The API writes this line before it answers. A person who has only the log must see what was not available, and why. */
+    private static void expectTheReasonOnce(Fault fault, CapturedOutput output, HttpResponse<String> response) {
+        List<String> lines = RequestLines.withLevel(output, response, "WARN").stream().map(line -> line.path("message").asString())
+                .filter(message -> message.startsWith("Service unavailable")).toList();
+        String what = "Service unavailable (org.springframework.security.authentication.AuthenticationServiceException): ";
+        assertThat(lines).hasSize(1);
+        assertThat(lines.getFirst()).startsWith(what).doesNotEndWith("null");
+        if (fault == Fault.DRIPPING) {
+            assertThat(lines).containsExactly(what + "java.io.IOException: The keys of the login server did not arrive within PT3S");
+        }
     }
 
     @ParameterizedTest
