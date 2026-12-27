@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -101,6 +102,21 @@ class TwoVersionsAcceptanceTest {
             assertThat(RequestLines.onlyOne(output, response, () -> get("/api/v1/agent")).path("route").asString())
                     .isEqualTo("/api/v" + number + "/version-probe/changed/{id}");
         }
+    }
+
+    /** {@code probe} is where the API has its version. Nothing may read it as one, or ask for one. */
+    @Test
+    void S36_AC1_an_address_outside_the_api_needs_no_version() {
+        assertThat(ok(get("/outside/probe"), 200).asString()).isEqualTo("outside");
+    }
+
+    /** {@code %76} is a v. Without a version of its own, such an address would get the newest method. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/%761/version-probe/changed/7", "/api/%762/version-probe/changed/7", "/%61pi/v3/version-probe/changed/7"})
+    void S36_AC4_an_encoded_address_never_gets_another_version(String path) {
+        assertThat(ok(get("/api/v1/version-probe/changed/7"), 200).asString()).isEqualTo("first");
+
+        problem(get(path), 404, "NOT_FOUND");
     }
 
     private HttpResponse<String> get(String path) {
