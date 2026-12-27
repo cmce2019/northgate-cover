@@ -92,7 +92,8 @@ class QuoteAcceptanceTest {
         assertThat(quote).isEqualTo(JSON.readTree("""
                 {"id": "%s", "businessName": "First Shop", "businessType": "RETAIL_SHOP", "insuredValue": "300000.00",
                  "startDate": "2026-12-23", "annualPremium": "630.00", "validUntil": "2027-01-22", "status": "READY",
-                 "createdAt": "%s", "createdBy": {"id": "agent-a", "name": "Agent A"}, "reviewReasons": []}
+                 "createdAt": "%s", "createdBy": {"id": "agent-a", "name": "Agent A"}, "reviewReasons": [],
+                 "issueBy": "2026-12-23", "canReview": false}
                 """.formatted(id, quote.path("createdAt").asString())));
     }
 
@@ -310,6 +311,31 @@ class QuoteAcceptanceTest {
         request.put(field, value);
 
         assertInvalid(request, field + " " + code);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"600,000.00", "600.000,00", "600000,00", "600 000", "€600000", " 600,000.00 ", "\u00a0600000", "600000\u00a0"})
+    void S31_AC5_an_amount_with_separators_or_a_sign_is_never_corrected(String value) {
+        assertInvalid(request("Separators Shop", "RETAIL_SHOP", value, TODAY), "insuredValue INVALID_FORMAT");
+    }
+
+    @ParameterizedTest
+    @CsvSource(ignoreLeadingAndTrailingWhitespace = false,
+            value = {" 600000 ,600000.00", "600000.5  ,600000.50", "   2000000.00,2000000.00"})
+    void S31_AC5_spaces_around_the_amount_do_not_count(String sent, String stored) {
+        JsonNode quote = api.created(request("Spaces Shop", "RETAIL_SHOP", sent, TODAY));
+
+        assertThat(quote.path("insuredValue").asString()).isEqualTo(stored);
+        assertThat(row(id(quote))).containsEntry("insured_value", stored);
+    }
+
+    @Test
+    void S31_AC5_an_amount_outside_the_limits_keeps_its_error_with_spaces_around_it() {
+        long before = quotes();
+
+        problem(api.create(request("Outside Office", "OFFICE", " 9999.99 ", TODAY)), 422, "INSURED_VALUE_OUT_OF_RANGE");
+
+        assertThat(quotes()).isEqualTo(before);
     }
 
     @Test

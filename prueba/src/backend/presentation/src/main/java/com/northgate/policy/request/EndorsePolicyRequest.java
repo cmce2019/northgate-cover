@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Size;
 
 /**
  * {@code EndorsePolicyRequest} in the contract. All fields are text, so that one answer can name every wrong one. The
- * reason loses its outer spaces first, and may have line breaks and tabs (A15).
+ * amount and the reason lose their outer spaces first. The reason may have line breaks and tabs (A15).
  */
 public record EndorsePolicyRequest(
         @NotBlank @Pattern(regexp = "\\d{1,9}(\\.\\d{1,2})?")
@@ -21,6 +21,7 @@ public record EndorsePolicyRequest(
 
     public EndorsePolicyRequest {
         reason = reason == null ? null : reason.strip();
+        insuredValue = insuredValue == null ? null : insuredValue.strip();
     }
 
     /** Only after validation. */

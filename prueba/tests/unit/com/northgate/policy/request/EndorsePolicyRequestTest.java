@@ -3,6 +3,7 @@ package com.northgate.policy.request;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.northgate.policy.validation.IfMatch;
+import com.northgate.shared.Money;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import java.util.List;
@@ -31,6 +32,18 @@ class EndorsePolicyRequestTest {
         assertThat(wrong(request)).isEmpty();
         assertThat(wrong(new EndorsePolicyRequest("600000", "2027-06-24", "r".repeat(501))))
                 .containsExactly("reason");
+    }
+
+    @Test
+    void S31_AC5_an_amount_loses_its_outer_spaces_but_not_a_space_that_cannot_break_a_line() {
+        var spaced = new EndorsePolicyRequest("  600000\t\n", "2027-06-24", "Why");
+
+        assertThat(wrong(spaced)).isEmpty();
+        assertThat(spaced.insuredValueAmount()).isEqualTo(Money.of("600000.00"));
+        assertThat(wrong(new EndorsePolicyRequest("\u00a0600000", "2027-06-24", "Why")))
+                .containsExactly("insuredValue");
+        assertThat(wrong(new EndorsePolicyRequest("600 000", "2027-06-24", "Why")))
+                .containsExactly("insuredValue");
     }
 
     @Test

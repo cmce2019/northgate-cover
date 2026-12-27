@@ -214,6 +214,20 @@ describe('AmountField', () => {
     expect(page.selection()).toEqual([4, 4]);
   });
 
+  it('S39_AC6_keeps_what_was_typed_while_the_mouse_button_was_down', async () => {
+    const page = open();
+    await page.focus();
+    page.type('600000');
+    page.leave();
+    page.down();
+    await page.focus();
+    page.type('700,000.00');
+    page.up();
+
+    expect(page.field.value).toBe('700,000.00');
+    expect(page.control.value).toBe('700000.00');
+  });
+
   it.each([
     ['the right button', { button: 2 }],
     ['Ctrl and the main button', { ctrlKey: true }],

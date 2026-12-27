@@ -94,10 +94,11 @@ public final class Quote {
     }
 
     /**
-     * Decides about a quote that needs review. The start date is not checked: the issue does it.
+     * Decides about a quote that needs review.
      *
      * @throws com.northgate.shared.BusinessRuleViolation {@code QUOTE_ALREADY_ISSUED}, {@code QUOTE_ALREADY_REVIEWED},
-     *     {@code REVIEW_NOT_REQUIRED}, {@code QUOTE_EXPIRED} or {@code REVIEWER_IS_CREATOR}, checked in this order
+     *     {@code REVIEW_NOT_REQUIRED}, {@code QUOTE_EXPIRED}, {@code QUOTE_START_DATE_PASSED} or
+     *     {@code REVIEWER_IS_CREATOR}, checked in this order
      */
     public void review(ReviewDecision decision, String comment, Agent reviewer, Instant now, LocalDate today) {
         Explanation.require(comment);
@@ -113,8 +114,10 @@ public final class Quote {
         if (today.isAfter(validUntil)) {
             throw new QuoteExpired(validUntil);
         }
-        // By ID: two agents can have the same name, and a name can change.
-        if (reviewer.id().equals(createdBy.id())) {
+        if (today.isAfter(request.startDate())) {
+            throw new QuoteStartDatePassed(request.startDate());
+        }
+        if (isCreator(reviewer)) {
             throw new ReviewerIsCreator();
         }
         review = new Review(decision, comment, reviewer, now);
@@ -146,7 +149,26 @@ public final class Quote {
     }
 
     public QuoteStatus status(LocalDate today) {
-        return QuoteStatus.of(policy != null, reviewStatus(), validUntil, today);
+        return QuoteStatus.of(policy != null, reviewStatus(), request.startDate(), validUntil, today);
+    }
+
+    /** The last day on which the quote can become a policy. Empty when it no longer can. */
+    public Optional<LocalDate> issueBy(LocalDate today) {
+        QuoteStatus status = status(today);
+        if (status != QuoteStatus.READY && status != QuoteStatus.PENDING_REVIEW) {
+            return Optional.empty();
+        }
+        return Optional.of(request.startDate().isBefore(validUntil) ? request.startDate() : validUntil);
+    }
+
+    /** Whether {@link #review} accepts this agent on this day. */
+    public boolean canBeReviewedBy(Agent agent, LocalDate today) {
+        return status(today) == QuoteStatus.PENDING_REVIEW && !isCreator(agent);
+    }
+
+    /** By ID: two agents can have the same name, and a name can change. */
+    private boolean isCreator(Agent agent) {
+        return agent.id().equals(createdBy.id());
     }
 
     /** Empty when the quote needs no review. */

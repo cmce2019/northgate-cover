@@ -106,7 +106,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve or reject a quote that needs review (R07) */
+        /**
+         * Approve or reject a quote that needs review (R07)
+         * @description Nobody reviews a quote that is expired or whose start date has passed (QUOTE_EXPIRED,
+         *     QUOTE_START_DATE_PASSED, checked in this order and before REVIEWER_IS_CREATOR).
+         */
         post: operations["reviewQuote"];
         delete?: never;
         options?: never;
@@ -246,18 +250,19 @@ export interface components {
          */
         Amount: string;
         /**
-         * @description Euros, up to two decimals. The limits are a business rule
+         * @description Euros, up to two decimals. Trimmed before the check, so the pattern is for the text without its outer spaces. The limits are a business rule
          * @example 300000.00
          */
         AmountInput: string;
         /** @enum {string} */
         BusinessType: "OFFICE" | "RETAIL_SHOP" | "RESTAURANT" | "WORKSHOP";
         /**
-         * @description READY can be issued if its start date has not passed. PENDING_REVIEW waits for another agent.
-         *     The first that applies is shown: ISSUED, REJECTED, EXPIRED, PENDING_REVIEW, READY.
+         * @description READY can be issued. PENDING_REVIEW waits for another agent. START_DATE_PASSED: the start date is before
+         *     today, so it can be neither reviewed nor issued.
+         *     The first that applies is shown: ISSUED, REJECTED, EXPIRED, START_DATE_PASSED, PENDING_REVIEW, READY.
          * @enum {string}
          */
-        QuoteStatus: "READY" | "PENDING_REVIEW" | "REJECTED" | "EXPIRED" | "ISSUED";
+        QuoteStatus: "READY" | "PENDING_REVIEW" | "REJECTED" | "EXPIRED" | "START_DATE_PASSED" | "ISSUED";
         /** @enum {string} */
         PolicyStatus: "ACTIVE" | "CANCELLED" | "EXPIRED";
         /** @enum {string} */
@@ -319,6 +324,13 @@ export interface components {
              */
             validUntil: string;
             status: components["schemas"]["QuoteStatus"];
+            /**
+             * Format: date
+             * @description Last day to issue: the earlier of `startDate` and `validUntil`. Only with `READY` or `PENDING_REVIEW`
+             */
+            issueBy?: string;
+            /** @description This agent can review the quote now: it waits for review and somebody else created it */
+            canReview: boolean;
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["Agent"];

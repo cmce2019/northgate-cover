@@ -4,7 +4,7 @@ import {join, posix} from 'node:path';
 import {expect, type Page} from '@playwright/test';
 import {test} from '../login/login';
 import {ISSUED_QUOTE} from '../policies/policies';
-import {json, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA, titleStatus} from '../quotes/quotes';
+import {json, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA, titleStatus, withStatus} from '../quotes/quotes';
 import {PENDING, REVIEW} from '../quotes/review';
 import {images, readme, ROOT} from '../readme/readme';
 import {LIST_OF_QUOTES, NEW_QUOTE, openPolicyWith, openView, PHONE, QUOTE_STATUSES, SEARCH, SIZES} from './pages';
@@ -51,8 +51,9 @@ for (const size of [...SIZES, {width: 320, height: 640}, {width: 599, height: 80
 const QUOTES_BY_STATUS: Record<string, object> = {
   READY: QUOTE,
   PENDING_REVIEW: PENDING,
-  REJECTED: {...PENDING, status: 'REJECTED', review: {...REVIEW, decision: 'REJECTED'}},
-  EXPIRED: {...QUOTE, status: 'EXPIRED'},
+  REJECTED: {...withStatus(PENDING, 'REJECTED'), review: {...REVIEW, decision: 'REJECTED'}},
+  EXPIRED: withStatus(QUOTE, 'EXPIRED'),
+  START_DATE_PASSED: withStatus(QUOTE, 'START_DATE_PASSED'),
   ISSUED: ISSUED_QUOTE,
 };
 
@@ -124,4 +125,6 @@ test('S26_AC4 the picture of a quote in the README is a new one, 1280 px wide', 
   expect(picture.readUInt32BE(16), 'width').toBe(1280);
   // The picture of S08, which has the link New quote below the quote.
   expect(createHash('sha256').update(picture).digest('hex')).not.toBe('b6531fe3e3e028fe25360b36568625d410e733daaf7ed9f829987271e0bc6fd4');
+  // The one of E04, which has no `Issue by` (S31_AC3).
+  expect(createHash('sha256').update(picture).digest('hex')).not.toBe('387fd23143f502c42eabbab0aa32f72d69f2e95d7c4b140afc465e5c910e127c');
 });

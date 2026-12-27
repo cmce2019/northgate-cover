@@ -30,8 +30,8 @@ class QuoteResponseTest {
     @Test
     void R01_AC1_a_quote_response_copies_its_review_reasons() {
         var reasons = new ArrayList<QuoteResponse.ReviewReason>();
-        var response =
-                new QuoteResponse(null, null, null, null, null, null, null, null, null, null, reasons, null, null);
+        var response = new QuoteResponse(
+                null, null, null, null, null, null, null, null, null, false, null, null, reasons, null, null);
 
         reasons.add(new QuoteResponse.ReviewReason("code", "threshold"));
 
@@ -56,7 +56,11 @@ class QuoteResponseTest {
                 new Review(ReviewDecision.APPROVED, "Seen", new Agent("agent-b", "Agent B"), now),
                 null);
 
-        QuoteResponse response = QuoteResponse.of(new QuoteDetails(quote, QuoteStatus.READY));
+        QuoteResponse response =
+                QuoteResponse.of(new QuoteDetails(quote, QuoteStatus.READY, LocalDate.parse("2027-01-22"), true));
+
+        assertThat(response.issueBy()).isEqualTo(LocalDate.parse("2027-01-22"));
+        assertThat(response.canReview()).isTrue();
 
         assertThat(response.reviewReasons())
                 .containsExactly(new QuoteResponse.ReviewReason("HIGH_RISK_BUSINESS", "500000.00"));

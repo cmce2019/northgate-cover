@@ -9,7 +9,7 @@ import {hideAgentPasswords} from '../login/own-copy-login';
 import {expectRows, movementsTable} from '../policies/history';
 import {issueButton} from '../policies/policies';
 import {day, expectDetails, detail, QuoteForm} from '../quotes/quotes';
-import {ReviewForm} from '../quotes/review';
+import {OWN_QUOTE_SENTENCE, ReviewForm} from '../quotes/review';
 import {commandBlocks, gitEnvironment, readme, statements} from './readme';
 
 /*
@@ -67,7 +67,7 @@ test('S08_AC2 every command of the README works from a clean checkout', async ()
   expect(calls, 'a call of verify.sh without arguments').toContain('verify.sh');
 });
 
-test('S08_AC2 the creator cannot review the quote of the README, which says so with the message of the page', async ({page}) => {
+test('S08_AC2 the creator cannot review the quote of the README, which has the sentence of the page', async ({page, request}) => {
   const started = await terminal('./run.sh');
   expect(started.code, started.output).toBe(0);
 
@@ -81,15 +81,17 @@ test('S08_AC2 the creator cannot review the quote of the README, which says so w
   await expect(detail(page, 'Created by')).toContainText('Alba Marsh');
   quotePath = new URL(page.url()).pathname;
 
-  const review = new ReviewForm(page);
-  await review.comment.fill('Seen on site');
-  await review.approve.click();
-  await expect(page.getByRole('alert')).toBeVisible();
-  const message = (await page.getByRole('alert').innerText()).trim();
-  expect(message).toBe('Another agent must review a quote that you created.');
+  await expect(page.getByText(OWN_QUOTE_SENTENCE, {exact: true})).toBeVisible();
+  await new ReviewForm(page).expectAbsent();
+  const refused = await request.post(`/api/v1${quotePath}/review`, {
+    headers: await authorization(COPY), data: {decision: 'APPROVED', comment: 'Seen on site'},
+  });
+  expect(refused.status(), await refused.text()).toBe(422);
+  expect(((await refused.json()) as {code: string}).code).toBe('REVIEWER_IS_CREATOR');
+  await page.reload();
   await expectDetails(page, {Status: 'Waiting for review'});
 
-  expect(statements(readme()).join(' ')).toContain(message);
+  expect(statements(readme()).join(' ')).toContain(OWN_QUOTE_SENTENCE);
   // The quote that a reader needs to try it: a smaller one, or another type, would not wait for review.
   expect(statements(readme()).filter((text) => /restaurant/i.test(text) && /600[,.]?000/.test(text)).length).toBeGreaterThan(0);
 });

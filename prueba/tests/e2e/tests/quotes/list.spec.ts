@@ -1,11 +1,12 @@
 import {expect, type Locator, type Page} from '@playwright/test';
 import {test} from '../login/login';
-import {expectDetails, json, loading, problem, QUOTE, QUOTE_ID} from './quotes';
+import {expectDetails, json, loading, problem, QUOTE_ID, SUMMARY} from './quotes';
 import {createWaiting} from './review';
 
-const TEXTS = {READY: 'Ready', PENDING_REVIEW: 'Waiting for review', REJECTED: 'Rejected', EXPIRED: 'Expired', ISSUED: 'Issued'};
-
-const {createdAt: _, reviewReasons: __, ...SUMMARY} = QUOTE;
+const TEXTS = {
+  READY: 'Ready', PENDING_REVIEW: 'Waiting for review', REJECTED: 'Rejected', EXPIRED: 'Expired', START_DATE_PASSED: 'Start date passed',
+  ISSUED: 'Issued',
+};
 
 const isList = (url: URL) => url.pathname === '/api/v1/quotes';
 const statusFilter = (page: Page): Locator => page.getByRole('combobox', {name: 'Status', exact: true});
@@ -60,13 +61,13 @@ test('R07_AC8 the list shows the data of each quote and has a link to create one
   const items = Object.keys(TEXTS).map((status, index) => ({...SUMMARY, id: `${QUOTE_ID.slice(0, -1)}${index}`, status}));
   // A JavaScript number would round this amount.
   items[0] = {...items[0], businessName: 'Bar <b>Pepe</b>', insuredValue: '9007199254740993.01'};
-  await page.route(isList, (route) => route.fulfill(json({items, page: 0, size: 20, totalItems: 5, totalPages: 1})));
+  await page.route(isList, (route) => route.fulfill(json({items, page: 0, size: 20, totalItems: 6, totalPages: 1})));
   await page.goto('/quotes');
 
   await expect(page.getByRole('columnheader')).toHaveText(
     ['Business name', 'Business type', 'Insured value', 'Annual premium', 'Start date', 'Valid until', 'Status', 'Created by']);
   const rows = page.getByRole('row').filter({has: page.getByRole('link')});
-  await expect(rows).toHaveCount(5);
+  await expect(rows).toHaveCount(6);
   for (const [index, text] of Object.values(TEXTS).entries()) {
     const row = rows.nth(index);
     for (const value of [index === 0 ? '€9,007,199,254,740,993.01' : '€500,000.00', 'Retail shop', '€1,050.00', '5 Jan 2027',
@@ -133,6 +134,22 @@ test('R07_AC8 a new filter starts at the first page, and the back button returns
   await expect(statusFilter(page).locator('option:checked')).toHaveText('Expired');
   await statusFilter(page).selectOption({label: 'All'});
   await expect(firstQuote(page, 'ALL', 0)).toBeVisible();
+});
+
+test('S31_AC1 the filter Start date passed asks the API for this status, and stays in the address', async ({page}) => {
+  const asked = await answerList(page);
+  await page.goto('/quotes');
+  await expect(firstQuote(page, 'ALL', 0)).toBeVisible();
+  await statusFilter(page).selectOption({label: 'Start date passed'});
+
+  await expect(firstQuote(page, 'START_DATE_PASSED', 0)).toBeVisible();
+  await expect(page.getByRole('row').filter({has: firstQuote(page, 'START_DATE_PASSED', 0)})).toContainText('Start date passed');
+  await expect(page.getByText('Page 1 of 3', {exact: true})).toBeVisible();
+  expect(search(page).get('status')).toBe('START_DATE_PASSED');
+  expect(asked).toEqual([{status: null, page: 0}, {status: 'START_DATE_PASSED', page: 0}]);
+  await page.reload();
+  await expect(firstQuote(page, 'START_DATE_PASSED', 0)).toBeVisible();
+  await expect(statusFilter(page).locator('option:checked')).toHaveText('Start date passed');
 });
 
 test('R07_AC8 a slow older answer does not replace a newer one', async ({page}) => {

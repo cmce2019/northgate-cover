@@ -33,7 +33,7 @@ record QuoteListRow(
                 new Money(annualPremium),
                 startDate,
                 validUntil,
-                QuoteStatus.of(policyId != null, reviewStatus, validUntil, today),
+                QuoteStatus.of(policyId != null, reviewStatus, startDate, validUntil, today),
                 new Agent(createdById, createdByName));
     }
 }

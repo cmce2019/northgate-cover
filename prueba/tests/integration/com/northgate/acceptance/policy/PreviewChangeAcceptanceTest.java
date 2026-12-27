@@ -317,6 +317,20 @@ class PreviewChangeAcceptanceTest {
         previewed(previews.preview(kind, id, null, "\"1\"", body));
     }
 
+    @Test
+    void S31_AC5_the_preview_takes_the_same_amounts_as_the_endorsement() {
+        String id = policyP("Spaces Preview Shop");
+        for (String value : List.of("600,000.00", "600.000,00", "600000,00", "600 000", "€600000",
+                "\u00a0600000")) {
+            assertInvalid(ENDORSEMENT, id, json(bodyOf(ENDORSEMENT)).put("insuredValue", value), "insuredValue INVALID_FORMAT");
+        }
+
+        JsonNode preview = previewed(previews.preview(ENDORSEMENT, id, null, "\"0\"",
+                JSON.writeValueAsString(json(bodyOf(ENDORSEMENT)).put("insuredValue", " 600000 "))));
+
+        assertThat(preview.path("after").path("insuredValue").asString()).isEqualTo("600000.00");
+    }
+
     @ParameterizedTest
     @EnumSource(Kind.class)
     void S23_AC4_each_wrong_field_is_named_also_the_reason(Kind kind) {

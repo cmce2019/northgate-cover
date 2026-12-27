@@ -245,7 +245,9 @@ for (const size of [COMPUTER, PHONE]) {
       await expectSpaces([
         ['Issue policy and its first line', heading(page, 'Issue policy'), 'first', lines, 'top', 29.5],
         ['the last line and the sentence', last, 'bottom', note, 'first', 26.5],
-        ['the first and the last value of the summary', term(page, 'Insured value'), 'first', term(page, 'Created by'), 'first', phone ? 252 : 63],
+        ['the first value of the summary and who created the quote', term(page, 'Insured value'), 'first', term(page, 'Created by'), 'first',
+          phone ? 252 : 63],
+        ['the first and the last value of the summary', term(page, 'Insured value'), 'first', term(page, 'Issue by'), 'first', phone ? 315 : 63],
         ...(phone ? [
           // The page that draws both texts in the same pixels as the picture has this space.
           ['the premium and the next value', detail(page, 'Annual premium'), 'last', term(page, 'Insured value'), 'first', 81.3],
@@ -400,7 +402,7 @@ test.describe('only on a computer', () => {
     const starts = async (names: string[]) => Object.fromEntries(await Promise.all(names.map(async (name) =>
       [name, (await place(term(page, name))).textLeft] as const)));
     await openPicture(page, PICTURES.ready);
-    const quote = {'Insured value': 89, 'Business type': 286, 'Start date': 482, 'Valid until': 89, 'Created by': 286};
+    const quote = {'Insured value': 89, 'Business type': 286, 'Start date': 482, 'Valid until': 89, 'Created by': 286, 'Issue by': 482};
     expectNear(await starts(Object.keys(quote)), quote);
     await openPicture(page, PICTURES.policy);
     const policy = {'Annual premium in force today': 89, 'Scheduled from 1 Feb 2027': 470, 'Term start': 850, 'Term end': 1029, Quote: 850};

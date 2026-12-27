@@ -129,13 +129,78 @@ class QuoteReviewTest {
         assertThat(violation.params()).isEqualTo(Map.of("validUntil", "2027-01-22"));
     }
 
-    @Test
-    void R07_AC5_the_start_date_is_not_checked_by_the_review() {
+    @ParameterizedTest
+    @CsvSource({"APPROVED", "REJECTED"})
+    void S31_AC2_nobody_reviews_after_the_start_date_and_this_counts_before_the_creator(ReviewDecision decision) {
         Quote quote = quote(true, TODAY);
 
-        review(quote, ReviewDecision.APPROVED, OTHER, TODAY.plusDays(3));
+        for (Agent agent : List.of(OTHER, CREATOR)) {
+            BusinessRuleViolation violation = rejection(() -> review(quote, decision, agent, TODAY.plusDays(1)));
 
-        assertThat(issueRejection(quote, TODAY.plusDays(3)).code()).isEqualTo("QUOTE_START_DATE_PASSED");
+            assertThat(violation.code()).isEqualTo("QUOTE_START_DATE_PASSED");
+            assertThat(violation.kind()).isEqualTo(ViolationKind.RULE);
+            assertThat(violation.params()).isEqualTo(Map.of("startDate", "2026-12-23"));
+        }
+        assertThat(quote.review()).isEmpty();
+    }
+
+    @Test
+    void S31_AC2_the_start_date_itself_is_in_time_for_a_review() {
+        Quote quote = quote(true, TODAY);
+
+        review(quote, ReviewDecision.APPROVED, OTHER, TODAY);
+
+        assertThat(quote.review()).isPresent();
+    }
+
+    @Test
+    void S31_AC2_an_expired_quote_is_expired_even_if_its_start_date_passed() {
+        assertThat(reviewRejection(quote(true, TODAY), OTHER, LAST_DAY.plusDays(1))
+                        .code())
+                .isEqualTo("QUOTE_EXPIRED");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "2026-12-28, 2026-12-28",
+        "2027-01-21, 2027-01-21",
+        "2027-01-22, 2027-01-22",
+        "2027-01-23, 2027-01-22",
+        "2027-02-01, 2027-01-22"
+    })
+    void S31_AC3_the_last_day_to_issue_is_the_earlier_of_start_date_and_last_valid_day(
+            LocalDate start, LocalDate issueBy) {
+        assertThat(quote(false, start).issueBy(TODAY)).contains(issueBy);
+        assertThat(quote(true, start).issueBy(TODAY)).contains(issueBy);
+    }
+
+    @Test
+    void S31_AC3_only_a_ready_or_waiting_quote_has_a_last_day_to_issue() {
+        Quote rejected = waiting();
+        review(rejected, ReviewDecision.REJECTED, OTHER, TODAY);
+        Quote issued = quote(false, START);
+        issued.convert(UUID.randomUUID(), "NC-000001", TODAY);
+
+        assertThat(waiting().issueBy(LAST_DAY)).contains(LAST_DAY);
+        assertThat(waiting().issueBy(LAST_DAY.plusDays(1))).isEmpty();
+        assertThat(quote(true, TODAY).issueBy(TODAY.plusDays(1))).isEmpty();
+        assertThat(rejected.issueBy(TODAY)).isEmpty();
+        assertThat(issued.issueBy(TODAY)).isEmpty();
+    }
+
+    @Test
+    void S31_AC4_only_another_agent_can_review_and_only_while_the_quote_waits() {
+        Quote waiting = waiting();
+        Quote reviewed = waiting();
+        review(reviewed, ReviewDecision.APPROVED, OTHER, TODAY);
+
+        assertThat(waiting.canBeReviewedBy(OTHER, LAST_DAY)).isTrue();
+        assertThat(waiting.canBeReviewedBy(new Agent("agent-a", "Another name"), TODAY))
+                .isFalse();
+        assertThat(waiting.canBeReviewedBy(OTHER, LAST_DAY.plusDays(1))).isFalse();
+        assertThat(quote(true, TODAY).canBeReviewedBy(OTHER, TODAY.plusDays(1))).isFalse();
+        assertThat(reviewed.canBeReviewedBy(OTHER, TODAY)).isFalse();
+        assertThat(quote(false, START).canBeReviewedBy(OTHER, TODAY)).isFalse();
     }
 
     @Test
@@ -187,6 +252,24 @@ class QuoteReviewTest {
     })
     void R07_AC6_every_status_on_the_last_valid_day_and_the_next(
             boolean issued, ReviewStatus review, LocalDate today, QuoteStatus status) {
-        assertThat(QuoteStatus.of(issued, review, LAST_DAY, today)).isEqualTo(status);
+        assertThat(QuoteStatus.of(issued, review, START, LAST_DAY, today)).isEqualTo(status);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "false, NOT_REQUIRED, 2026-12-24, READY",
+        "false, NOT_REQUIRED, 2026-12-25, START_DATE_PASSED",
+        "false, PENDING,      2026-12-24, PENDING_REVIEW",
+        "false, PENDING,      2026-12-25, START_DATE_PASSED",
+        "false, APPROVED,     2026-12-25, START_DATE_PASSED",
+        "false, REJECTED,     2026-12-25, REJECTED",
+        "false, PENDING,      2027-01-23, EXPIRED",
+        "true,  APPROVED,     2026-12-25, ISSUED"
+    })
+    void S31_AC1_the_status_of_a_quote_that_starts_on_24_december(
+            boolean issued, ReviewStatus review, LocalDate today, QuoteStatus status) {
+        var start = LocalDate.parse("2026-12-24");
+
+        assertThat(QuoteStatus.of(issued, review, start, LAST_DAY, today)).isEqualTo(status);
     }
 }

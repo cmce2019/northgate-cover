@@ -415,8 +415,11 @@ class StoppedSavesAcceptanceTest {
     }
 
     private static JsonNode approved(JsonNode before, String comment) {
+        assertThat(before.path("canReview").asBoolean(false)).as("another agent created it").isTrue();
+        assertThat(before.path("issueBy").asString("")).isEqualTo("2027-01-22");
         ObjectNode expected = before.deepCopy().asObject();
         expected.put("status", "READY");
+        expected.put("canReview", false);
         // The clock of the test does not move. PostgreSQL keeps its microseconds.
         expected.set("review", JSON.readTree("""
                 {"decision": "APPROVED", "comment": "%s", "reviewedBy": {"id": "agent-a", "name": "Agent A"},

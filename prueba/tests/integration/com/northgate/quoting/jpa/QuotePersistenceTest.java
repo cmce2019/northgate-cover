@@ -266,7 +266,7 @@ class QuotePersistenceTest {
     void R07_AC8_each_filter_agrees_with_the_status_of_the_quote_on_the_last_valid_day_and_the_next() {
         saveOneOfEachKind();
 
-        for (LocalDate day : List.of(TODAY, TODAY.plusDays(30), TODAY.plusDays(31))) {
+        for (LocalDate day : List.of(TODAY, TODAY.plusDays(1), TODAY.plusDays(30), TODAY.plusDays(31))) {
             List<QuoteSummary> all = page(null, day, 0, 1000).items();
             assertThat(all)
                     .allSatisfy(row -> assertThat(row.status())
@@ -284,6 +284,35 @@ class QuotePersistenceTest {
         assertThat(page(null, TODAY, 0, 1000).items())
                 .extracting(QuoteSummary::status)
                 .contains(QuoteStatus.READY, QuoteStatus.PENDING_REVIEW, QuoteStatus.REJECTED, QuoteStatus.ISSUED);
+    }
+
+    @Test
+    void S31_AC1_a_passed_start_date_moves_open_quotes_from_ready_and_waiting_to_their_own_filter() {
+        jdbc.execute("truncate quote, quote_review_reason");
+        // All start on 23 December: one ready, one waiting, one approved, one rejected and two issued.
+        saveOneOfEachKind();
+
+        assertTotals(TODAY, Map.of(QuoteStatus.READY, 2L, QuoteStatus.PENDING_REVIEW, 1L));
+        assertTotals(TODAY.plusDays(1), Map.of(QuoteStatus.START_DATE_PASSED, 3L));
+        assertTotals(TODAY.plusDays(30), Map.of(QuoteStatus.START_DATE_PASSED, 3L));
+        assertTotals(TODAY.plusDays(31), Map.of(QuoteStatus.EXPIRED, 3L));
+    }
+
+    /** Besides the rejected quote and the two issued ones, which keep their status. */
+    private void assertTotals(LocalDate day, Map<QuoteStatus, Long> open) {
+        for (QuoteStatus status : QuoteStatus.values()) {
+            long expected = switch (status) {
+                case REJECTED -> 1;
+                case ISSUED -> 2;
+                default -> open.getOrDefault(status, 0L);
+            };
+            QuotePage filtered = page(status, day, 0, 1000);
+            assertThat(filtered.totalItems()).as("%s on %s", status, day).isEqualTo(expected);
+            assertThat(filtered.items())
+                    .as("%s on %s", status, day)
+                    .hasSize((int) expected)
+                    .allSatisfy(row -> assertThat(row.status()).isEqualTo(status));
+        }
     }
 
     @Test

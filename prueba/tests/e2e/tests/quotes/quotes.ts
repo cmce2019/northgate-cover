@@ -15,7 +15,21 @@ export const QUOTE = {
   createdAt: '2026-12-23T09:15:30.123456Z',
   createdBy: {id: 'agent-b', name: 'Agent B'},
   reviewReasons: [],
+  issueBy: '2027-01-05',
+  canReview: false,
 };
+
+/** The quote with another status. As the contract says, only an open quote has a last day to issue, and only a waiting one can be reviewed. */
+export function withStatus<Q extends {issueBy?: string}>(quote: Q, status: string) {
+  const {issueBy, ...others} = quote;
+  return {
+    ...others, status, canReview: status === 'PENDING_REVIEW', ...(['READY', 'PENDING_REVIEW'].includes(status) ? {issueBy} : {}),
+  };
+}
+
+/** A row of the list: it has no more than these. */
+const {createdAt: _, reviewReasons: __, issueBy: ___, canReview: ____, ...summary} = QUOTE;
+export const SUMMARY = summary;
 
 export const REFERENCE_DATA = {
   businessTypes: [
@@ -97,7 +111,7 @@ export function detail(page: Page, term: string): Locator {
   return page.getByRole('term').filter({hasText: new RegExp(`^\\s*${term}\\s*$`)}).locator('xpath=following-sibling::dd[1]');
 }
 
-const STATUS_TEXTS = ['Ready', 'Waiting for review', 'Rejected', 'Expired', 'Issued', 'Active', 'Cancelled'];
+const STATUS_TEXTS = ['Ready', 'Waiting for review', 'Rejected', 'Expired', 'Start date passed', 'Issued', 'Active', 'Cancelled'];
 
 /** The status next to the title of a quote or a policy (S22_AC3). The decision of a review can have the same text, but it is in a `dl`. */
 export function titleStatus(page: Page): Locator {
