@@ -570,7 +570,8 @@ testWithOwnSession('E19_AC4 when another agent logs in after the answer to Log o
   await page.route(isLogout, (route) => route.request().method() === 'GET' ? void lastSteps.push(route) : route.continue());
   const documents = documentsOf(page);
   await takeTurnForTheLoginPage();
-  await logOut(page).click();
+  // The click would sometimes wait for the visit that this test holds, until the time limit. The next line waits for that visit.
+  await logOut(page).click({noWaitAfter: true});
   await expect.poll(() => lastSteps.length, {message: 'visits to the logout address that wait', timeout: 15_000}).toBe(1);
   // Until this request goes on, Playwright cannot look into the page. Its documents say below that nothing else was opened.
   expect(place(page), 'the page that waits').toBe('/quotes');
