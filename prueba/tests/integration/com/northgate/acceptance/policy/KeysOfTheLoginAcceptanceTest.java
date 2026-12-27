@@ -12,6 +12,7 @@ import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -207,6 +209,100 @@ class KeysOfTheLoginAcceptanceTest {
             // It has read the keys again: only now it can say that this one is of nobody.
             problem(api.get("/api/v1/agent", "Authorization", unknown), 401, "UNAUTHENTICATED");
             ok(api.get("/api/v1/agent", "Authorization", AGENT), 200);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2, 10})
+    void E33_AC1_without_keys_requests_at_once_all_get_200_from_one_slow_reading(int requests) throws Exception {
+        try (var keys = new KeyServer(); var running = start(keys)) {
+            keys.becomes(Mode.SLOW);
+
+            List<Answer> answers = atOnce(api(running), requests, AGENT);
+
+            for (Answer answer : answers) {
+                ok(answer.response(), 200);
+                assertThat(answer.time()).isLessThan(LIMIT);
+            }
+            expectThatOneWaitedForTheSlowReading(answers);
+            assertThat(keys.readings()).as("readings of the keys").isEqualTo(1);
+        }
+    }
+
+    @Test
+    void E33_AC1_with_old_keys_ten_requests_at_once_with_a_new_key_all_get_200_from_one_slow_reading() throws Exception {
+        String old = Tokens.bearer(Tokens.signWithOldKey(Tokens.claims("agent-a", "Agent A")));
+        try (var keys = new KeyServer(); var running = start(keys)) {
+            var api = api(running);
+            keys.becomes(Mode.HAS_OLD_KEY);
+            ok(api.get("/api/v1/agent", "Authorization", old), 200);
+            assertThat(keys.readings()).as("readings of the old keys").isEqualTo(1);
+            keys.becomes(Mode.SLOW);
+
+            List<Answer> answers = atOnce(api, 10, AGENT);
+
+            for (Answer answer : answers) {
+                ok(answer.response(), 200);
+                assertThat(answer.time()).isLessThan(LIMIT);
+            }
+            expectThatOneWaitedForTheSlowReading(answers);
+            assertThat(keys.readings()).as("readings of the old keys and of the new ones").isEqualTo(2);
+        }
+    }
+
+    @Test
+    void E33_AC2_without_keys_a_token_with_a_key_of_nobody_gets_401_after_one_slow_reading() {
+        String unknown = Tokens.bearer(Tokens.signWithUnknownKey(Tokens.claims("agent-a", "Agent A")));
+        try (var keys = new KeyServer(); var running = start(keys)) {
+            var api = api(running);
+            keys.becomes(Mode.SLOW);
+
+            Answer answer = timed(api, "/api/v1/agent", "Authorization", unknown);
+
+            problem(answer.response(), 401, "UNAUTHENTICATED");
+            expectThatOneWaitedForTheSlowReading(List.of(answer));
+            assertThat(keys.readings()).as("readings of the keys").isEqualTo(1);
+            // That reading gave the keys: a good token needs no other one.
+            ok(api.get("/api/v1/agent", "Authorization", AGENT), 200);
+            assertThat(keys.readings()).as("readings of the keys, after a good token").isEqualTo(1);
+        }
+    }
+
+    /**
+     * How many of them joined the reading is not counted here, because on a busy machine the last one may come after it, and then it
+     * rightly reads again.
+     */
+    @Test
+    void E33_AC1_E33_AC2_without_keys_ten_requests_at_once_with_a_key_of_nobody_all_get_401() throws Exception {
+        String unknown = Tokens.bearer(Tokens.signWithUnknownKey(Tokens.claims("agent-a", "Agent A")));
+        try (var keys = new KeyServer(); var running = start(keys)) {
+            keys.becomes(Mode.SLOW);
+
+            List<Answer> answers = atOnce(api(running), 10, unknown);
+
+            for (Answer answer : answers) {
+                problem(answer.response(), 401, "UNAUTHENTICATED");
+                assertThat(answer.time()).isLessThan(LIMIT);
+            }
+            expectThatOneWaitedForTheSlowReading(answers);
+        }
+    }
+
+    /** Without this a key server that is not slow would make every test of a slow one pass. A clock may be a little early. */
+    private static void expectThatOneWaitedForTheSlowReading(List<Answer> answers) {
+        assertThat(answers).as("one answer needed the 1.5 s of the login server")
+                .anyMatch(answer -> answer.time().compareTo(Duration.ofMillis(1_400)) > 0);
+    }
+
+    private static List<Answer> atOnce(RawApi api, int requests, String authorization) throws Exception {
+        try (var senders = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Answer>> sent = IntStream.range(0, requests)
+                    .mapToObj(i -> senders.submit(() -> timed(api, "/api/v1/agent", "Authorization", authorization))).toList();
+            List<Answer> answers = new ArrayList<>();
+            for (Future<Answer> request : sent) {
+                answers.add(request.get());
+            }
+            return answers;
         }
     }
 
