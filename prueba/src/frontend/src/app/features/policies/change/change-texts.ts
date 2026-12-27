@@ -1,6 +1,6 @@
-import type { components } from '../../api/schema';
-import { formatAmount } from '../../shared/amount.pipe';
-import { formatDay } from '../../shared/day.pipe';
+import type { components } from '../../../api/schema';
+import { formatAmount } from '../../../shared/amount.pipe';
+import { formatDay } from '../../../shared/day.pipe';
 
 export type EndorsementPreview = components['schemas']['EndorsementPreview'];
 export type CancellationPreview = components['schemas']['CancellationPreview'];

@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
-import { apiErrorInterceptor } from '../../core/errors/api-error';
+import { apiErrorInterceptor } from '../../../core/errors/api-error';
 import { QuotePage } from './quote-page';
 
 const QUOTE = {

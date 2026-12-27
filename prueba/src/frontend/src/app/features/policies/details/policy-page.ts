@@ -27,31 +27,34 @@ import {
   timeout,
   type Observable,
 } from 'rxjs';
-import { toApiError, type ApiError } from '../../core/errors/api-error';
-import { ErrorAlert } from '../../core/errors/error-alert';
-import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../core/loading/loaded';
-import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
-import { bringIntoSight, focusInPlace } from '../../shared/in-sight';
-import { StatusLabel } from '../../shared/status-label';
-import { CancelForm } from './cancel-form';
-import { ChangeQuestion, UNSURE_TEXT } from './change-question';
+import { toApiError, type ApiError } from '../../../core/errors/api-error';
+import { ErrorAlert } from '../../../core/errors/error-alert';
+import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../../core/loading/loaded';
+import {
+  ReferenceDataService,
+  type ReferenceData,
+} from '../../../core/reference-data/reference-data';
+import { bringIntoSight, focusInPlace } from '../../../shared/in-sight';
+import { StatusLabel } from '../../../shared/status-label';
+import { CancelForm } from '../change/cancel-form';
+import { ChangeQuestion, UNSURE_TEXT } from '../change/change-question';
 import {
   cancellationQuestion,
   cancelledMessage,
   endorsedMessage,
   endorsementQuestion,
   type QuestionContent,
-} from './change-texts';
-import { EndorseForm } from './endorse-form';
+} from '../change/change-texts';
+import { EndorseForm } from '../change/endorse-form';
 import {
   PoliciesApi,
   type CancellationInput,
   type EndorsementInput,
   type VersionedPolicy,
-} from './policies-api';
+} from '../policies-api';
 import { PolicyDetails } from './policy-details';
 import { PolicyHistory } from './policy-history';
-import { STATUS_TEXTS, STATUS_TONES } from './policy-texts';
+import { STATUS_TEXTS, STATUS_TONES } from '../policy-texts';
 
 type Change = 'endorse' | 'cancel';
 

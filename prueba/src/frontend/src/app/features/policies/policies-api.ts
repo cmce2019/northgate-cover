@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { map, type Observable } from 'rxjs';
 import type { components } from '../../api/schema';
 import { API } from '../../core/api-address';
-import type { CancellationPreview, EndorsementPreview } from './change-texts';
+import type { CancellationPreview, EndorsementPreview } from './change/change-texts';
 
 export type Policy = components['schemas']['Policy'];
 export type PolicySearchResult = components['schemas']['PolicyPage'];

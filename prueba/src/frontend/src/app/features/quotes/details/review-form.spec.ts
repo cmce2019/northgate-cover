@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { ApiError } from '../../core/errors/api-error';
+import type { ApiError } from '../../../core/errors/api-error';
 import { ReviewForm } from './review-form';
 
 const HINT = 'Do not write personal or health data.';

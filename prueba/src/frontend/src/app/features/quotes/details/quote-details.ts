@@ -1,8 +1,8 @@
 import { Component, computed, input } from '@angular/core';
-import type { ReferenceData } from '../../core/reference-data/reference-data';
-import { AmountPipe } from '../../shared/amount.pipe';
-import { DayPipe } from '../../shared/day.pipe';
-import type { Quote } from './quotes-api';
+import type { ReferenceData } from '../../../core/reference-data/reference-data';
+import { AmountPipe } from '../../../shared/amount.pipe';
+import { DayPipe } from '../../../shared/day.pipe';
+import type { Quote } from '../quotes-api';
 
 @Component({
   selector: 'app-quote-details',

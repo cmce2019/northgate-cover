@@ -1,5 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {type Result} from '../checkout';
+import {git} from '../readme/readme';
 import {FRONTEND, lineOf, Project, repeat} from './project';
 
 const APP = `${FRONTEND}/src/app`;
@@ -96,7 +97,7 @@ test('E12_AC3 the checks of null values are written in tsconfig.json', () => {
   expect(config).toMatch(/^\s*"strictTemplates": true/m);
 });
 
-test('E12_AC4 forbidden imports between folders fail and the others do not', async () => {
+test('E12_AC4 S41_AC3 forbidden imports between folders fail and the others do not', async () => {
   const value = (name: string) => `export const ${name} = '${name}';\n`;
   add('features/alpha/alpha.ts', value('alpha'));
   add('features/beta/beta.ts', value('beta'));
@@ -111,6 +112,8 @@ test('E12_AC4 forbidden imports between folders fail and the others do not', asy
     'shared/shared-to-core.ts': `export { session } from '../core/session';\n`,
     'shared/shared-to-feature.ts': `export { alpha } from '../features/alpha/alpha';\n`,
     'core/core-to-feature.ts': `export { alpha } from '../features/alpha/alpha';\n`,
+    // S41_AC3: also from a folder of the feature.
+    'features/alpha/list/deep.ts': `import { beta } from '../../beta/beta';\n\nexport const used = beta;\n`,
     // TypeScript and the Angular build accept the .js extension for a .ts file.
     'features/alpha/feature-to-feature-js.ts': `export { beta } from '../beta/beta.js';\n`,
     'shared/shared-to-core-js.ts': `export { session } from '../core/session.js';\n`,
@@ -122,6 +125,7 @@ test('E12_AC4 forbidden imports between folders fail and the others do not', asy
     'features/alpha/feature-to-shared.ts': `export { label } from '../../shared/label';\n`,
     'features/alpha/feature-to-core.ts': `export { session } from '../../core/session';\n`,
     'core/core-to-shared.ts': `export { label } from '../shared/label';\n`,
+    'features/alpha/list/deep-to-shared.ts': `export { label } from '../../../shared/label';\n`,
     'features/alpha/own-folder-js.ts': `export { alpha } from './alpha.js';\n`,
   };
   for (const [file, text] of Object.entries({...forbidden, ...allowed})) {
@@ -152,6 +156,79 @@ export const routes: Routes = [];
     expect(result.code, result.output).not.toBe(0);
   } finally {
     project.write(`${APP}/app.routes.ts`, routes);
+  }
+});
+
+test('S41_AC1 quotes and policies have only the folders of their table', async () => {
+  const features = {quotes: ['details', 'list', 'new'], policies: ['change', 'details', 'list']};
+  for (const [feature, folders] of Object.entries(features)) {
+    const path = `${APP}/features/${feature}/`;
+    const files = (await git('ls-files', '--full-name', '--', path)).split('\n').filter((file) => file !== '');
+    // Also a folder inside another one, such as `list/table`.
+    const found = new Set(files.map((file) => file.slice(path.length).split('/').slice(0, -1).join('/')).filter((folder) => folder !== ''));
+    expect.soft([...found].sort(), `folders of features/${feature}/: the table in S41.md says where each file goes`).toEqual(folders);
+  }
+});
+
+test('S41_AC2 a component directly in the folder of a feature fails, and one in a folder below or a file without a component does not', async () => {
+  const component = (name: string) => `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'app-${name}',
+  template: \`<p>Alpha</p>\`,
+})
+export class Alpha {}
+`;
+  const forbidden = {
+    'features/alpha/alpha-page.ts': component('alpha-page'),
+    // Not only a page, and not only quotes and policies.
+    'features/beta/box.ts': component('box'),
+  };
+  const allowed = {
+    'features/alpha/list/alpha-page.ts': component('alpha-list'),
+    'features/alpha/alpha-texts.ts': `export const TITLE = 'Alpha';\n`,
+    'features/alpha/alpha-api.ts': `import { Injectable } from '@angular/core';\n\n@Injectable({ providedIn: 'root' })\nexport class AlphaApi {}\n`,
+    'shared/alpha-label.ts': component('alpha-label'),
+  };
+  for (const [file, text] of Object.entries({...forbidden, ...allowed})) {
+    add(file, text);
+  }
+  const result = await project.verify('frontend');
+  for (const [file, text] of Object.entries(forbidden)) {
+    expect.soft(problems(result, file), `${file}\n${result.output}`).toEqual([{line: lineOf(text, '@Component('), rule: 'no-restricted-syntax'}]);
+  }
+  for (const file of Object.keys(allowed)) {
+    expect.soft(problems(result, file), file).toEqual([]);
+  }
+  const messages = result.output.replace(/\u001b\[[0-9;]*m/g, '').split('\n').filter((line) => /\sno-restricted-syntax\s*$/.test(line))
+    .map((line) => line.replace(/^\s*\d+:\d+\s+error\s+|\s+no-restricted-syntax\s*$/g, ''));
+  // ESLint prints a message without its final period.
+  const message = 'Put the component in a folder of the feature, such as list/ or details/';
+  expect.soft(messages, `only the two broken examples\n${result.output}`).toEqual([message, message]);
+  expect(result.code, result.output).not.toBe(0);
+});
+
+test('S41_AC3 the two lists and their grid are loaded only when a list is opened', async () => {
+  const built = await project.in(FRONTEND, 'npm', 'run', 'build', '--', '--stats-json');
+  expect(built.code, built.output).toBe(0);
+  type Chunk = {inputs: Record<string, unknown>; imports: {path: string; kind: string}[]};
+  const chunks: Record<string, Chunk> = JSON.parse(project.read(`${FRONTEND}/dist/browser-stats.json`)).outputs;
+  /** Every source file that the browser gets together with this one. */
+  const loadedWith = (source: string): string[] => {
+    const first = Object.keys(chunks).filter((name) => Object.keys(chunks[name].inputs).some((input) => input.endsWith(`/${source}`)));
+    expect(first, `one chunk with ${source}`).toHaveLength(1);
+    const loaded = new Set(first);
+    for (const name of loaded) {
+      chunks[name].imports.filter(({kind}) => kind === 'import-statement').forEach(({path}) => loaded.add(path));
+    }
+    return [...loaded].flatMap((name) => Object.keys(chunks[name]?.inputs ?? {}));
+  };
+  const ofTheLists = (source: string) => ['quote-list-page.ts', 'policy-search-page.ts', 'ag-grid-community']
+    .filter((name) => loadedWith(source).some((input) => input.endsWith(`/${name}`) || input.includes(`/${name}/`)));
+  expect(ofTheLists('quote-list-page.ts')).toEqual(['quote-list-page.ts', 'ag-grid-community']);
+  expect(ofTheLists('policy-search-page.ts')).toEqual(['policy-search-page.ts', 'ag-grid-community']);
+  for (const page of ['main.ts', 'quote-page.ts', 'new-quote-page.ts', 'policy-page.ts']) {
+    expect.soft(ofTheLists(page), `loaded with ${page}`).toEqual([]);
   }
 });
 
