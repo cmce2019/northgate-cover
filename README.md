@@ -8,6 +8,14 @@
 
 This repository is your submission. Fill in this README, the questionnaire answers, and the technical exercise, then send us the repository URL.
 
+## Start here: 10 minutes
+
+The first build takes extra time, which is not in these minutes.
+
+1. Make sure that Docker runs. In the root folder, run `./run.sh` and then `./run.sh agents`.
+2. Open `http://localhost:8080` and log in as `agent-a`. Create a quote, issue it, and endorse the policy.
+3. Read three files of the design: [`spec.md`](prueba/especificacion/spec.md) for what was asked and assumed, [`Policy.java`](prueba/src/backend/domain/src/main/java/com/northgate/policy/model/Policy.java) for the rules of the money, and [`ai-log.md`](prueba/especificacion/ai-log.md) for how the AI was corrected.
+
 ## Before you start
 
 - **The repository will be public.** Do not include any confidential information, in particular nothing that belongs to your current or previous employers.
@@ -139,7 +147,7 @@ How to run the backend tests, the frontend tests, and any integration tests.
 
 How to run the backend and the frontend **together**, step by step, from a clean checkout.
 
-Run every command from the root folder of the repository. The commands were tried on macOS. Linux and Windows were not tried.
+Run every command from the root folder of the repository. The commands were tried on macOS. `./run.sh` and `./verify.sh` were also tried on Ubuntu 24.04, with the packages that [`verify.yaml`](.github/workflows/verify.yaml) installs. Windows was not tried.
 
 ### Required programs
 
@@ -219,9 +227,8 @@ One part at a time. These have no browser tests:
 
 | Folder | Tests |
 |---|---|
-| `prueba/src/backend/` | Unit and integration tests of the Java code, in `src/test/` of the projects that have them. The tests of the database are in `bootstrap` |
 | `prueba/src/frontend/src/` | Unit tests of the Angular code (`*.spec.ts`) |
-| `prueba/tests/` | Acceptance tests of the backend (`backend/com/`), checks of the architecture rules (`backend/architecture/`), tests with Playwright of the pages, the scripts and this README (`e2e/`), and patches that each break an architecture rule, to prove that its check fails (`evals/`). `./verify.sh` does not apply the patches |
+| `prueba/tests/` | Unit tests of the Java code (`unit/`), integration tests, also of the database (`integration/`), with the acceptance tests of the backend (`integration/com/northgate/acceptance/`), checks of the architecture rules (`architecture/`), tests with Playwright of the pages, the scripts and this README (`e2e/`), and patches that each break an architecture rule, to prove that its check fails (`evals/`). `./verify.sh` does not apply the patches |
 
 ### Git hooks
 
@@ -231,7 +238,7 @@ Activate them once in your clone. They work in every worktree:
 git config core.hooksPath .githooks
 ```
 
-- A commit checks the format of the staged Java and Angular files in `prueba/src/`, and the lint rules of the Angular ones.
+- A commit checks the format of the staged Java files in `prueba/src/`, `prueba/tests/unit/` and `prueba/tests/integration/`, without `acceptance/`, and of the staged Angular files in `prueba/src/`, with their lint rules.
 - A push runs `./verify.sh`, and nothing is pushed if it fails.
 
 ### Correct the format
@@ -252,39 +259,9 @@ Known limits of your solution, what you would do with more time, and anything el
 - All users behind one internet address share the limit of 50 requests per second, with short bursts allowed.
 - Search ignores case but not accents.
 - The backend connects to PostgreSQL as `northgate_app`. It owns no table, deletes nothing and cannot change a premium movement. The owner of the database still could.
-- There is no CI, so `./verify.sh` has run only on the development machine. Sonar analysed pull requests, such as the ones of S16 and S23. Its result there only informs.
+- `./verify.sh` has passed on the development machine and, on 2026-12-26, in a container with Ubuntu 24.04. The workflow [`verify.yaml`](.github/workflows/verify.yaml) is there to run it on GitHub for each push to a branch and each pull request. *To complete by the person who delivers:* the result of its first run there. Sonar analysed pull requests, such as the ones of S16 and S23. Its result there only informs.
 - [`hld.md`](prueba/especificacion/hld.md#accepted-limits-and-risks) lists the other accepted limits.
 
-### Not in v1.0
+### What is done
 
-`v1.0` is level 1 of [`spec.md`](prueba/especificacion/spec.md#priorities): the application that runs with Compose. These stories of levels 2 and 3 are not part of it. With more time, they are the next work, level 2 first.
-
-A story is done when the history of `main` has a commit that starts with its ID, such as `S14: `.
-
-| Level | Story | Outcome |
-|---|---|---|
-| 2 | S12 | Undo a scheduled endorsement |
-| 2 | S11 | The page helps two agents who work on the same policy. The data is already safe |
-| 2 | S17 | Names and reasons that can be read: no invisible or broken characters |
-| 2 | S19 | Sort the lists |
-| 2 | E18 | The login server runs with the application |
-| 2 | E19 | Agents log in to use the application |
-| 2 | E04 | The API accepts only verified agents |
-| 2 | E05 | Every change is verified in CI |
-| 2 | E14 | SonarQube Cloud sees the code and its tests |
-| 2 | S09 | Demo data |
-| 2 | E08 | CI publishes the images that it tested |
-| 2 | E06 | Run on Kubernetes |
-| 2 | E09 | Argo CD deploys what is approved in Git |
-| 2 | S27 | No repeated code in the page and its tests |
-| 2 | S29 | See every error on the pages of quotes |
-| 2 | S31 | Know which quotes can still become a policy |
-| 2 | S32 | Find a quote or a policy as a customer names it |
-| 3 | E13 | The backend runs on Azure |
-| 3 | E10 | Terraform creates the AKS environment |
-| 3 | E11 | The application runs on AKS |
-| 3 | E07 | See failures and vulnerable dependencies |
-| 3 | S10 | Know how it behaves with many users |
-| 3 | S30 | A second person approves a large change of a policy |
-
-The stories are in [`stories/`](prueba/especificacion/stories/).
+A story is done when the history of `main` has a commit that starts with its ID, such as `S14: `. The rest is in the [Priorities](prueba/especificacion/spec.md#priorities) of `spec.md`, and each story in [`stories/`](prueba/especificacion/stories/).

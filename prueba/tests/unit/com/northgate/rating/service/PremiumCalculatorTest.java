@@ -30,8 +30,10 @@ class PremiumCalculatorTest {
         "OFFICE,      125000.00,  150.00,  false, false",
         "OFFICE,      125010.00,  150.01,  false, false",
         "WORKSHOP,    100010.00,  450.05,  false, false",
+        "RETAIL_SHOP, 300000.00,  630.00,  false, false",
         "RETAIL_SHOP, 500000.00,  1050.00, false, false",
         "RETAIL_SHOP, 500000.01,  1155.00, true,  false",
+        "RETAIL_SHOP, 600000.00,  1386.00, true,  false",
         "RESTAURANT,  500007.00,  1870.03, true,  false",
         "WORKSHOP,    2000000.00, 9900.00, true,  false"
     })
