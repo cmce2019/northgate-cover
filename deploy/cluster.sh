@@ -37,9 +37,11 @@ CHART_DIGEST=sha256:d3d065faf571ca34f410de7857969ecbdfa0c129f0704dd99b2fd5b24747
 IMAGES='api:prueba/src/backend keycloak:prueba/src/keycloak web:prueba/src/frontend'
 # State, whether it runs, the port and the mounts of a node, in one question. port= stays empty for a node without that port.
 NODE_FACTS='{{.State.Status}} {{.State.Running}} port={{range index .HostConfig.PortBindings "30080/tcp"}}{{.HostPort}}{{end}} {{range .Mounts}}{{.Destination}} {{end}}'
-NO_DOCKER='Docker does not answer. Start it, or correct DOCKER_HOST, and run the command again. Nothing was changed.'
+NO_DOCKER='Docker does not answer. Start it, or correct DOCKER_HOST, and run the command again.'
+# Until the checks have ended.
+nothing=' Nothing was changed.'
 # What look_at_node found. The ID is empty when there is no node.
-node_found='' node_running='' node_port='' node_mounts='' was_stopped=''
+node_found='' node_state='' node_running='' node_port='' node_mounts=''
 
 fail() {
   echo "$1" >&2
@@ -71,35 +73,21 @@ lock() {
     fail "Another create or delete of this checkout is still running. Nothing was changed. Try again when it has ended."
 }
 
-# Docker goes on removing a node when the command that asked for it is gone, after Ctrl-C or a kill. So the only look at the node
-# before anything changes waits until that has ended. It sets node_found, and for a node node_running, node_port and node_mounts.
+# Sets node_found, and for a node its state, whether it runs, its port and its mounts.
 look_at_node() {
-  local start=$SECONDS facts state port_field is_told=''
-  # The last line of the file is the ID of the node, unless a create or delete was stopped.
-  if [ -f "$id_file" ] && ! [[ $(tail -n 1 "$id_file") =~ ^[0-9a-f]{64}$ ]]; then was_stopped=1; fi
-  while true; do
-    node_found=$(node_id) || fail "$NO_DOCKER"
+  local facts port_field try
+  for try in 1 2 3 4 5; do
+    node_found=$(node_id) || fail "$NO_DOCKER$nothing"
     [ -n "$node_found" ] || return 0
-    state=''
-    # It fails when the node went away since the question before. The state comes only from here, and no error text decides.
+    # It fails when the node went away since the question before, so ask again. The state comes only from here, and no error text decides.
     if facts=$(docker container inspect --format "$NODE_FACTS" "$node_found" 2>/dev/null); then
-      read -r state node_running port_field node_mounts <<<"$facts"
+      read -r node_state node_running port_field node_mounts <<<"$facts"
       node_port=${port_field#port=}
-      case $state in
-        removing | dead) ;;
-        # Some seconds pass before Docker says `removing`: after a stopped command, running does not yet mean that it stays.
-        *) [ -n "$was_stopped" ] && [ $((SECONDS - start)) -lt 15 ] || return 0 ;;
-      esac
+      return 0
     fi
-    # By the clock and not by the tries: one inspect can block for more than 6 s.
-    [ $((SECONDS - start)) -lt 60 ] || break
-    [ -n "$is_told" ] || echo "Docker may still be removing the old cluster $name. Waiting, at most 60 s."
-    is_told=1
     sleep 1
   done
-  [ -n "$state" ] || fail "Docker does not describe the container $node. Nothing was changed. Run the same command again."
-  fail "Docker still shows the old container $node as $state after 60 s. Nothing was changed. Run the same command again. \
-If it stays: docker rm --force --volumes $node"
+  fail "Docker does not describe the container $node.$nothing Run the same command again."
 }
 
 # The node says which checkout created it, from the moment it exists, also after a kill or without .local/. Docker gives the mounts
@@ -134,16 +122,17 @@ check() {
   local memory
   # This also asks whether Docker answers. Some versions of Docker say 0 and no error when it does not.
   if ! memory=$(docker info --format '{{.MemTotal}}') || [ "$memory" = 0 ]; then
-    fail "$NO_DOCKER"
+    fail "$NO_DOCKER$nothing"
   fi
   look_at_node
   # No message has a command that deletes a cluster of somebody: the README has it, after the words that it deletes the data.
   [ -z "$node_found" ] || is_ours || fail "A cluster named $name exists and this checkout did not create it. Nothing was changed. \
 Use and delete it in the folder that created it. If that folder is gone: \"The folder that created the cluster is gone\" in deploy/README.md."
-  if [ "$command" = delete ]; then
-    # Without a node, delete needs only Docker.
-    [ -z "$node_found" ] || require kind
-  elif [ -n "$node_found" ]; then
+  [ "$command" = create ] || return 0
+  # Only a person, a killed docker or a Docker that stopped can leave a node like this.
+  case $node_state in removing | dead) fail "Docker is still removing the old cluster $name. Nothing was changed. Run the same command \
+again. If it stays so, this cluster has to be deleted." ;; esac
+  if [ -n "$node_found" ]; then
     port=$node_port
     # A node that runs has the port itself: only the last step of create can tell who answers.
     [ "$node_running" = true ] || require_free_port "$port"
@@ -431,6 +420,7 @@ again in the same way: deploy/cluster.sh delete $name, and then create. That del
 esac
 lock
 check
+nothing=''
 # The one place that prints the last line, after an error, Ctrl-C or the end of the program.
 trap '[ -z "$unfinished" ] || echo "$unfinished" >&2' EXIT
 trap 'exit 130' INT
