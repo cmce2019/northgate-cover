@@ -34,8 +34,15 @@ const PASSWORDS = 'secret/northgate-passwords';
 const MIB = 1024 ** 2;
 
 let machine: FalseMachine;
-test.beforeEach(async () => { machine = await FalseMachine.start(); });
+test.beforeEach(async () => {
+  // If the next line fails, its error is the only one: afterEach has nothing to look at, also not the machine of the test before.
+  machine = undefined!;
+  machine = await FalseMachine.start();
+});
 test.afterEach(async () => {
+  if (!machine) {
+    return;
+  }
   const forbidden = machine.forbiddenCalls();
   await machine.delete();
   expect(forbidden, 'only delete deletes a node, and always by its ID').toEqual([]);
