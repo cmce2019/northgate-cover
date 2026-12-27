@@ -116,7 +116,7 @@ make a new clone, or run `unset HARNESS_SLOT`. [What is needed](#what-is-needed)
 
    To see: `Deploy` with the commit of that run, then only `deploy`, then only `overlays/dev/images/kustomization.yaml`.
 
-   If not: stop, and create no cluster. If a job is red, read its message, which says the way out. If `main` got a newer
+   If not: stop, and create no cluster. If a job is red: [If the job deploy fails](#if-the-job-deploy-fails). If `main` got a newer
    commit meanwhile, wait for its run and look again. If the run is green and `publish` was skipped, the repository is not
    public.
 
@@ -183,7 +183,7 @@ make a new clone, or run `unset HARNESS_SLOT`. [What is needed](#what-is-needed)
 
    To see: `Deploy` with the merge commit of `release`, only `deploy`, and only `overlays/prod/images/kustomization.yaml`.
 
-   If not: stop, and create no cluster. If a job is red, read its message.
+   If not: stop, and create no cluster. If a job is red: [If the job deploy fails](#if-the-job-deploy-fails).
 
 6. **Start production.**
 
@@ -334,6 +334,9 @@ commit=$(git commit-tree '<commit>^{tree}' -p origin/deployed/prod -m 'Roll back
   out, without a message. The correction goes to `main`, and then to `release` with a normal pull request.
 - `release` says what was approved, and `deployed/prod` what runs and since when. After a rollback they differ, on purpose.
 
+If the message of the job `deploy` sent you here, take a version whose commit is still in `release`:
+[If the job deploy fails](#if-the-job-deploy-fails), point 3. An ordinary rollback does not need this.
+
 **Development**
 
 The same for `deployed/dev`. First cancel a run of `main` that is not finished, and wait until it has ended, and do not
@@ -348,6 +351,11 @@ commit=$(git commit-tree '<commit>^{tree}' -p origin/deployed/dev -m 'Roll back 
 - Paste the last command exactly as it is, and repeat after a refused push, as above.
 - In both blocks, `<commit>` is from the list of the same branch. One of the other branch names images that do not exist:
   the running version goes on, and each later run fails. The way out is the same block again, with the line below the wrong one.
+
+If the message of the job `deploy` sent you here, take a version whose commit is still in `main`:
+[If the job deploy fails](#if-the-job-deploy-fails), point 3. An ordinary rollback does not need this.
+
+In a clone with the Git hooks of this repository, each of these pushes first runs `./verify.sh`, which takes long.
 
 ## When something goes wrong
 
@@ -396,6 +404,25 @@ Only an environment:
 | `create` says that Git did not answer | Nothing changed | Check the network, and that the repository is public. The question uses no login, proxy or certificate authority of this machine, neither from your configuration of Git nor from variables such as `HTTPS_PROXY`, because Argo CD has none of them. So `git ls-remote` by hand can work where it fails. An environment does not work behind a proxy that everything has to use, nor with a certificate authority of a company |
 | `kind` itself was killed, or Docker or the machine stopped, while the node was made | A node that is not complete, without data | `create` fails again. **Only if no version ever ran there:** `delete`, then `create` |
 | `create` fails again in the same way, and it is neither the version nor something outside | | **Only if nobody needs the data:** `delete`, then `create` |
+
+### If the job deploy fails
+
+The job is `deploy (deployed/*)` in the run on GitHub. These points are for both environments. For development, read `main`
+and `deployed/dev` in place of `release` and `deployed/prod`. The message of the job says the way out.
+
+1. Run it again: "Re-run failed jobs" of the last run of `release`, for 30 days. If the page does not offer it after a
+   cancelled run: "Re-run" of the job `deploy`. After 30 days: the next release. If the job `publish` failed, the same within
+   one day, and later "Re-run all jobs".
+2. After a rollback do not repeat it, except to bring back the version that was taken back.
+3. The message says that the commit of the run does not come after the one that runs, or that the branch does not say which
+   commit it has, or `Not Found` again and again: [Roll back](#roll-back) to a version whose commit is still in `release`, and
+   then do point 1. Take a line `Deploy <commit>` of the list: after `git fetch origin`,
+   `git branch --remotes --contains <commit>` shows `origin/release` if it is still there. Until then every later release
+   fails too. A commit with 40 zeros in the message is the example of `main`: somebody put a commit in the branch that is no
+   version of it.
+4. The message says that it may have changed the branch: look with the two commands in it. If the version is there, nothing
+   is left to do.
+5. Never move `release`.
 
 ### Why a version failed
 
