@@ -300,8 +300,9 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E09 | E06 | E21, E22, E23: `deploy/` |
 | S43, Java | Both are on `main` since 2026-12-27, S09 and E14: it can start. Without a cluster | Nobody |
 | E28 | E08, E09, and E31 and E14 if they have started | E31, E14, E22 |
-| E21 | E09. Beside E28, each on its own Docker machine | E27: `deploy/README.md` |
-| E23, E22 | E28. Beside each other | E22: E14, E28 |
+| E21 | E09. Beside E28, each on its own Docker machine | E22, E27: `deploy/README.md` |
+| E23 | E28. Beside E21 and E22 | Nobody |
+| E22 | E28 and E21, which refuses the cluster of the other environment (E21_AC6) | E14, E28: `verify.yaml`. E21, E27: `deploy/README.md` |
 | S46, the style that Sonar found | S44, E14. Only when none of E09, E28, E21, E22, E23 and E13 waits for the same place | S45: `shared/amount.pipe.ts` |
 | S47, what Sonar reads | E14, S44 and S46. Only when none of E09, E28, E21, E22, E23, E27 and E13 waits for the same place | Nobody |
 | S45, the page | S42, S44 and S46, if they stay in the plan | S42, S44, S46, E13 |
@@ -312,7 +313,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 - **E13 and S44:** S44 is sealed and merged first, since 2026-12-27. Before, it was E13. The login part of E13 waits for an answer of the person who delivers, and E13 joins what both change ([E13](stories/E13.md), "With other stories").
 - **What E13 pushes back.** Nothing of the critical path: it leaves `verify.yaml`, `verify.sh` and `deploy/` alone. It takes one of the six developers and complete checks without a cluster, for which S42, E31, E14, S44, S43, S45 and E27 also wait. It comes after S44, and S45 waits for both, because E13 changes the login of the page. So **S45 is the first one that may not be ready by 2026-12-30**, then S43. It also needs hours of a person in Azure, and first an image that has E13. CI publishes since 2026-12-27, and its images can be read without a login (E08). E13_AC6 to E13_AC8 may still not be seen before the delivery. What it can leave out is in [E13](stories/E13.md), "If time is short".
 
-**The critical path** is E06, E09, E28, E22, E27. Each one waits for the one before, and only the Mac can check the first four. E21 and E23 run beside them. From `.harness/log.jsonl`: 7 of the last 10 enablers failed their first review, and one failed review with a cluster costs 3 to 4.5 hours.
+**The critical path** is E06, E09, E28, E22, E27. Each one waits for the one before, and only the Mac can check the first four. E21 runs beside E28, and since 2026-12-27 E22 waits for both, so E21 may not be later than E28. E23 runs beside E22. From `.harness/log.jsonl`: 7 of the last 10 enablers failed their first review, and one failed review with a cluster costs 3 to 4.5 hours.
 
 | On `main` at the latest | If not, in that hour |
 |---|---|
