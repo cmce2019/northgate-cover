@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Creates or deletes a local kind cluster with the whole application. Must work with Bash 3.2 and any Docker.
+# After an error or a stop, the same command finishes the work: each step asks Docker or the cluster what is there.
 # The files of one cluster are .local/kind-<name>.kubeconfig, its access, and .local/kind-<name>.id, the ID of its node.
 set -euo pipefail
 
 usage() {
   echo "Usage: deploy/cluster.sh create|delete <name>" >&2
+  echo "${1:-}Nothing was changed." >&2
   exit 2
 }
 
@@ -20,7 +22,13 @@ node=$name-control-plane
 access=$root/.local/kind-$name.kubeconfig
 id_file=$root/.local/kind-$name.id
 # A cluster keeps the port that it got when it was created: kind cannot change it.
-new_port=$((28080 + ${HARNESS_SLOT:-0}))
+if [ "$command" = create ]; then
+  slot=${HARNESS_SLOT:-0}
+  # The text is checked before Bash calculates with it: 08 is 8, and a long number would overflow.
+  [[ $slot =~ ^0*([0-9]{1,5})$ ]] && [ $((10#${BASH_REMATCH[1]})) -le 37455 ] ||
+    usage "HARNESS_SLOT has to be a number from 0 to 37455. "
+  new_port=$((28080 + 10#$slot))
+fi
 
 CHART=oci://ghcr.io/nginx/charts/nginx-gateway-fabric
 CHART_DIGEST=sha256:d3d065faf571ca34f410de7857969ecbdfa0c129f0704dd99b2fd5b24747fcd3
@@ -45,12 +53,77 @@ node_id() {
   docker ps --all --quiet --no-trunc --filter "name=^/?$node\$"
 }
 
-# A cluster with this name that another checkout created, or that nobody can tell, is never touched.
+# lock, require_ours, ask, answers and check, and later forget_unfinished_releases, are the steps that the environments of E09 need too.
+
+# One command at a time in this checkout. Every program that the script starts inherits the lock, so it lasts until the last one
+# ends, and the system leaves none behind after a kill.
+lock() {
+  exec 9<"$deploy/overlays/local/kind.yaml"
+  perl -e 'use Fcntl ":flock"; open(my $f, "<&=", 9) or die;
+    for (1..20) { exit 0 if flock($f, LOCK_EX | LOCK_NB); select(undef, undef, undef, 0.5) } exit 1' ||
+    fail "Another create or delete of this checkout is still running. Nothing was changed. Try again when it has ended."
+  # A kind that was killed leaves this file, and then refuses to write the access file. Nobody else of this checkout runs now.
+  rm -f "$access.lock"
+}
+
+# The node says which checkout created it, from the moment it exists, also after a kill or without .local/.
 require_ours() {
-  local ours=''
-  if [ -f "$id_file" ]; then ours=$(cat "$id_file"); fi
-  [ "$ours" = "$1" ] || fail "A cluster named $name exists and this checkout did not create it, or a create was interrupted \
-($id_file). Nothing was changed. Delete it where it was created, or with: kind delete cluster --name $name"
+  local mounts owner
+  mounts=$(docker inspect --format '{{range .Mounts}}{{.Destination}} {{end}}' "$node")
+  owner=$(checkout_hash)
+  case " $mounts" in
+    *" /northgate-checkout-$owner "*) ;;
+    *) fail "A cluster named $name exists and this checkout did not create it. Nothing was changed. \
+Delete it where it was created, or with: kind delete cluster --name $name" ;;
+  esac
+}
+
+checkout_hash() {
+  printf '%s' "$root" | git hash-object --stdin
+}
+
+# A curl to this machine, which never goes through the proxy of the person and never waits for ever.
+ask() {
+  curl --noproxy '*' --silent --max-time 5 --output /dev/null "$@"
+}
+
+# Whether any program has the port, at 127.0.0.1 or at ::1. curl ends with 7 only when both refuse.
+answers() {
+  local code=0
+  ask "http://localhost:$1/" || code=$?
+  [ "$code" -ne 7 ]
+}
+
+require_free_port() {
+  ! answers "$1" || fail "Another program uses the port $1 of this machine. Nothing was changed. Stop it, or choose another port \
+with HARNESS_SLOT if there is no cluster yet. To see it: lsof -nP -iTCP:$1 -sTCP:LISTEN"
+}
+
+# Everything that can refuse, before anything is changed. For create it also sets port and url.
+check() {
+  local memory id is_running
+  # This also asks whether Docker answers. Some versions of Docker say 0 and no error when it does not.
+  if ! memory=$(docker info --format '{{.MemTotal}}') || [ "$memory" = 0 ]; then
+    fail "Docker does not answer. Start it, or correct DOCKER_HOST, and run the command again. Nothing was changed."
+  fi
+  id=$(node_id)
+  if [ -n "$id" ]; then require_ours; fi
+  if [ "$command" = delete ]; then
+    # Without a node, delete needs only Docker.
+    [ -z "$id" ] || require kind
+  elif [ -n "$id" ]; then
+    port=$(docker inspect --format '{{(index (index .HostConfig.PortBindings "30080/tcp") 0).HostPort}}' "$node")
+    is_running=$(docker inspect --format '{{.State.Running}}' "$node")
+    # A node that runs has the port itself: only the last step of create can tell who answers.
+    [ "$is_running" = true ] || require_free_port "$port"
+    url=http://localhost:$port
+  else
+    port=$new_port
+    url=http://localhost:$port
+    require_free_port "$port"
+    [ "$memory" -ge $((2500 * 1024 * 1024)) ] ||
+      fail "Docker has less than 2,500 MiB of memory, which the cluster needs. Give it more. Nothing was changed."
+  fi
 }
 
 kube() {
@@ -66,15 +139,13 @@ random_password() {
 }
 
 delete() {
-  require docker
   local id images dangling
   id=$(node_id)
   if [ -n "$id" ]; then
-    require_ours "$id"
-    require kind
     kind delete cluster --name "$name" --kubeconfig "$access"
   fi
-  images=$(docker images --filter "label=northgate.cluster=$name" --format '{{.Repository}}:{{.Tag}}' | grep -v '<none>' || true)
+  images=$(docker images --filter "label=northgate.cluster=$name" --format '{{.Repository}}:{{.Tag}}')
+  images=$(printf '%s\n' "$images" | grep -v '<none>' || true)
   if [ -n "$images" ]; then
     # shellcheck disable=SC2086 # one argument per image
     docker image rm --force $images >/dev/null
@@ -85,31 +156,57 @@ delete() {
     # shellcheck disable=SC2086
     docker image rm --force $dangling >/dev/null
   fi
-  rm -f "$access" "$id_file"
+  rm -f "$access" "$id_file" "$id_file.new"
 }
 
+# The ID file is made empty before kind starts, and gets the ID when the cluster answers. Empty means that kind never ended,
+# so the cluster has no data. With an ID, or without the file, create never deletes a cluster.
 create_cluster() {
+  local id owner until
   mkdir -p "$root/.local"
-  local id
   id=$(node_id)
-  if [ -n "$id" ]; then
-    require_ours "$id"
-    return
+  if [ -n "$id" ] && [ -f "$id_file" ] && [ ! -s "$id_file" ]; then
+    echo "An earlier create was stopped before the cluster $name was complete. It has no data, so it is deleted and created again."
+    kind delete cluster --name "$name" --kubeconfig "$access"
+    id=''
   fi
-  # A create that is killed from here on leaves this empty file, so delete fails and names the cluster.
-  : >"$id_file"
-  if ! sed "s/HOST_PORT/$new_port/" "$deploy/overlays/local/kind.yaml" |
-    kind create cluster --name "$name" --kubeconfig "$access" --config -; then
-    rm -f "$id_file"
-    fail "kind could not create the cluster $name."
+  if [ -z "$id" ]; then
+    : >"$id_file"
+    owner=$(checkout_hash)
+    if ! sed -e "s/HOST_PORT/$port/" -e "s/CHECKOUT/$owner/" "$deploy/overlays/local/kind.yaml" |
+      kind create cluster --name "$name" --kubeconfig "$access" --config -; then
+      # The empty file stays while a node is there, or while Docker cannot say.
+      if id=$(node_id) && [ -z "$id" ]; then rm -f "$id_file"; fi
+      fail "kind could not create the cluster $name."
+    fi
+  elif ! answers "$port"; then
+    # It is stopped, or its port was taken by a program that is gone now.
+    docker restart "$node" >/dev/null
   fi
-  node_id >"$id_file"
-  if [ -f "$access" ]; then chmod 600 "$access"; fi
+  # Each time: the file can be lost.
+  kind export kubeconfig --quiet --name "$name" --kubeconfig "$access"
+  chmod 600 "$access"
+  until=$((SECONDS + 120))
+  until kube get --raw /readyz --request-timeout=5s >/dev/null 2>&1; do
+    [ "$SECONDS" -lt "$until" ] || fail "The cluster $name does not answer."
+    sleep 2
+  done
+  id=$(node_id)
+  # Moved into place: a kill never leaves the file of a cluster with data empty.
+  printf '%s\n' "$id" >"$id_file.new"
+  mv "$id_file.new" "$id_file"
+}
+
+# A helm that was killed leaves a note of its unfinished try in the namespace of its release, and then refuses for ever. The lock
+# proves that none runs.
+forget_unfinished_releases() {
+  kube --namespace "$1" delete secret --selector 'owner=helm,status in (pending-install,pending-upgrade,pending-rollback)' >/dev/null
 }
 
 install_gateway() {
   kube apply --server-side --filename "$deploy/gateway/standard-install.yaml" >/dev/null
   kube wait --for=condition=Established --timeout=60s crd/gateways.gateway.networking.k8s.io crd/httproutes.gateway.networking.k8s.io >/dev/null
+  forget_unfinished_releases nginx-gateway
   helm --kubeconfig "$access" --kube-context "kind-$name" upgrade --install ngf "$CHART@$CHART_DIGEST" \
     --namespace nginx-gateway --create-namespace --values "$deploy/gateway/values.yaml" --wait --timeout 5m >/dev/null
 }
@@ -191,35 +288,49 @@ check_accepted() {
   done
 }
 
+# The list often names the reason, such as OOMKilled, Pending or ErrImagePull.
+not_ready() {
+  ours get pods >&2 || true
+  fail "$1 did not become ready."
+}
+
 start_application() {
   local workload
   apply_step application
   # The program of the gateway makes this Deployment some moments after the Gateway.
-  ours wait --for=create --timeout=60s deployment/northgate-nginx >/dev/null
+  ours wait --for=create --timeout=60s deployment/northgate-nginx >/dev/null || not_ready deployment/northgate-nginx
   for workload in deployment/api deployment/keycloak deployment/web deployment/northgate-nginx; do
-    ours rollout status "$workload" --timeout=5m >/dev/null || fail "$workload did not become ready."
+    ours rollout status "$workload" --timeout=5m >/dev/null || not_ready "$workload"
   done
   check_accepted
 }
 
-# The gateway says that it is ready some seconds before it answers.
+# The gateway says that it is ready some seconds before it answers. Another program at this address can answer 200 too, so a
+# request with a random address has to arrive in the log of our gateway.
 wait_for_answer() {
-  local try
-  for try in $(seq 1 60); do
-    if [ "$(curl --silent --max-time 5 --output /dev/null --write-out '%{http_code}' "$url/api/v1/health")" = 200 ]; then
-      return
+  local mark log status until others=0
+  mark=cluster-check-$(random_password)
+  until=$((SECONDS + 60))
+  while [ "$SECONDS" -lt "$until" ]; do
+    status=$(ask --write-out '%{http_code}' "$url/api/v1/health" || true)
+    if [ "$status" = 200 ]; then
+      ask "$url/api/v1/$mark" || true
+      if log=$(ours logs --selector gateway.networking.k8s.io/gateway-name=northgate --container nginx --tail=-1 --since=2m); then
+        case $log in *"$mark"*) return ;; esac
+        # The log is some moments behind.
+        others=$((others + 1))
+        [ "$others" -lt 10 ] || break
+      fi
     fi
     sleep 1
   done
-  fail "No answer 200 from $url/api/v1/health within 60 s."
+  fail "Our application does not answer at $url. If another program uses the port $port, stop it. To see it: \
+lsof -nP -iTCP:$port -sTCP:LISTEN"
 }
 
 create() {
-  require docker kind kubectl helm git curl
   echo "Cluster $name..."
   create_cluster
-  port=$(docker inspect --format '{{(index (index .HostConfig.PortBindings "30080/tcp") 0).HostPort}}' "$node")
-  url=http://localhost:$port
   echo "Gateway..."
   install_gateway
   echo "Images..."
@@ -228,7 +339,7 @@ create() {
   create_passwords_and_address
   echo "Database..."
   apply_step database
-  ours rollout status statefulset/db --timeout=5m >/dev/null || fail "The database did not become ready."
+  ours rollout status statefulset/db --timeout=5m >/dev/null || not_ready statefulset/db
   echo "Migrations..."
   run_migrations
   echo "Application..."
@@ -237,4 +348,22 @@ create() {
   echo "Northgate Cover: $url"
 }
 
+case $command in
+  create)
+    require docker kind kubectl helm git curl perl
+    unfinished="create did not finish. Correct the reason above and run it again: it goes on and keeps the data. If it fails \
+again in the same way: deploy/cluster.sh delete $name, and then create. That deletes the data."
+    ;;
+  delete)
+    require docker git perl
+    unfinished="delete did not finish. Correct the reason above and run it again: deploy/cluster.sh delete $name"
+    ;;
+esac
+lock
+check
+# The one place that prints the last line, after an error, Ctrl-C or the end of the program.
+trap '[ -z "$unfinished" ] || echo "$unfinished" >&2' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 "$command"
+unfinished=''

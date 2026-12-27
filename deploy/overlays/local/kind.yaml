@@ -1,4 +1,4 @@
-# One node. cluster.sh writes the port in place of HOST_PORT.
+# One node. cluster.sh writes the port in place of HOST_PORT, and the hash of the path of the checkout in place of CHECKOUT.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
@@ -8,3 +8,8 @@ nodes:
       - containerPort: 30080
         hostPort: HOST_PORT
         listenAddress: "127.0.0.1"
+    # An empty mount that says from the first moment which checkout created the node.
+    extraMounts:
+      - hostPath: /dev/null
+        containerPath: /northgate-checkout-CHECKOUT
+        readOnly: true
