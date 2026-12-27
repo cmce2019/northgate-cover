@@ -291,9 +291,9 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E06 | | E09, E21: `deploy/` |
 | S42 | Now | S45: the page |
 | E31 | E08 | E28: `verify.sh` |
-| E13 | E08 | S44: `infra/README.md`, `infra/aks/README.md`. S45: `core/login/` |
+| E13 | E08, so now | S44: `infra/README.md`, `infra/aks/README.md`. S45: `core/login/`. E27: `README.md` |
 | E14 | E08, only while E09 is open | E28, E22: `verify.yaml`. S43: `prueba/tests/pom.xml` |
-| S44 | E08, S09, E06 | E13, as above. S45: `shared/`. S09: `run.sh` |
+| S44 | E08, S09, E06, and after E13 | E13, as above. S45: `shared/`. S09: `run.sh` |
 | E09 | E06 | E21, E22, E23: `deploy/` |
 | S43, Java | S09, E14 | E14. S09: `ProblemAdviceTest` |
 | E28 | E08, E09, and E31 and E14 if they have started | E31, E14, E22 |
@@ -304,8 +304,8 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 
 - **The board does not see the files of the verifier.** `ci/workflows.ts` and `ci/publish.ts` are changed by S44, E14 and E28, and what E28 expects of `verify.sh cluster` by E31: the pairs are in [E28](stories/E28.md), "Joined with other stories". `script.spec.ts` and the false programs of `kubernetes/` are changed by E09 and E21. The second one joins them by hand and runs its tests again before the seal.
 - **E31 and E14 must be merged before E09 is, or they wait until after E28 and E22.** Nothing holds back the critical path.
-- **E13 and S44:** the one whose tests are sealed first goes first.
-- **What E13 pushes back.** Nothing of the critical path: it leaves `verify.yaml`, `verify.sh` and `deploy/` alone. It takes one of the six developers and complete checks without a cluster, for which S42, E31, E14, S44, S43, S45 and E27 also wait. If it goes before S44, S44 waits for it, and S45 for S44. S45 also waits for E13 itself, which changes the login of the page. So **S45 is the first one that may not be ready by 2026-12-30**, then S43. It also needs hours of a person in Azure, but not the afternoon of the steps on GitHub: its image does not come from there. What it can leave out is in [E13](stories/E13.md), "If time is short".
+- **E13 and S44:** E13 goes first, because it can start now and a person then needs two days in Azure. S44 waits for E06 in any case. Only if E06 is merged before the tests of E13 are sealed, S44 goes first.
+- **What E13 pushes back.** Nothing of the critical path: it leaves `verify.yaml`, `verify.sh` and `deploy/` alone. It takes one of the six developers and complete checks without a cluster, for which S42, E31, E14, S44, S43, S45 and E27 also wait. It goes before S44, so S44 waits for it, and S45 for S44. S45 also waits for E13 itself, which changes the login of the page. So **S45 is the first one that may not be ready by 2026-12-30**, then S43. It also needs hours of a person in Azure, but not the afternoon of the steps on GitHub: its image does not come from there. What it can leave out is in [E13](stories/E13.md), "If time is short".
 
 **The critical path** is E06, E09, E28, E22, E27. Each one waits for the one before, and only the Mac can check the first four. E21 and E23 run beside them. From `.harness/log.jsonl`: 7 of the last 10 enablers failed their first review, and one failed review with a cluster costs 3 to 4.5 hours.
 
@@ -331,11 +331,11 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E23 | `main`: E23_AC1 to E23_AC3 | E28 | The file of the images (E09), the version of `actions/checkout` (E05), the job `deploy` for E23_AC4 |
 | E22 | The drafts of E09 and E28: E22_AC1, E22_AC3 and E22_AC4 without a cluster, and E22_AC2 after the draft of E28 | E28 | `overlays/prod`, `argocd/prod.yaml` and `environment.sh` (E09), the job `deploy` (E28) |
 | S42 | - | - | - |
-| S44 | Written on 2026-12-27, from `story/E08`: all but `kubernetes/manifests.ts` | E06, E08 and S09 | The lines of its table in `manifests.ts` (E06) and `ci/` (E08), and the conditions of `run.sh` (S09) |
+| S44 | Written on 2026-12-27, from `story/E08`: all but `kubernetes/manifests.ts` | E06, E08, S09 and E13 | The lines of its table in `manifests.ts` (E06) and `ci/` (E08), and the conditions of `run.sh` (S09) |
 | E31 | `story/E08` | E08 | `verify.sh`, if the check of E08 changes it |
 | E14 | Written on 2026-12-27, from `story/E08` | E08 | The table in "Tests" of E14 |
 | S43 | `story/S09`, now: S43_AC1, S43_AC2 and S43_AC4 | S09 and E14 | `prueba/tests/pom.xml` (E14) and `ProblemAdviceTest` (S09) |
-| E13 | `story/E08`, now | E08 | `ONE_FILE_AT_A_TIME` in `playwright.config.ts`. If S44 came first, both READMEs of `infra/` |
+| E13 | Written on 2026-12-27, from `story/E08` | E08 | `ONE_FILE_AT_A_TIME` in `playwright.config.ts`. If S44 came first, both READMEs of `infra/` |
 | S31 | `story/E04`: the API and the pages | S36 and S39 | The folder of the acceptance tests, and the form, hint and message of the amount (S39) |
 
   The next drafts: E13, E14, S43, then E22. No draft for S45 and E27: they need the final files.

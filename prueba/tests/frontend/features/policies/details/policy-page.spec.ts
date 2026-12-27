@@ -623,6 +623,176 @@ describe('PolicyPage endorsing', () => {
     http.expectOne('/api/v1/policies/p2');
   });
 
+  describe('another policy that opens before the page is drawn', () => {
+    const OVER_AGAIN = 'the_policy_loaded_again_because_it_is_over';
+    const NEXT_URL = '/api/v1/policies/p2';
+    const NEXT = { ...ISSUED, id: 'p2', number: 'NC-000456', businessName: 'Harbour Books' };
+    const OVER = { ...ISSUED, status: 'CANCELLED', cancelledFrom: '2026-12-23' };
+    type Page = ReturnType<typeof open>;
+
+    /** What the agent did with the first policy. Its result answers the request that still waits, if one does. */
+    const before: [string, (page: Page) => (() => void) | undefined][] = [
+      ['only_typed_values', () => undefined],
+      [
+        'a_preview',
+        ({ review, previewed }) => {
+          review();
+          const waiting = previewed();
+          return () => waiting.flush(PREVIEW);
+        },
+      ],
+      [
+        'an_open_question',
+        ({ review, previewed, button }) => {
+          review();
+          previewed().flush(PREVIEW);
+          expect(button('Confirm change')).toBeDefined();
+          return undefined;
+        },
+      ],
+      [
+        'a_save',
+        ({ press, sent }) => {
+          press();
+          const waiting = sent();
+          return () => waiting.flush(ENDORSED, { headers: { ETag: '"1"' } });
+        },
+      ],
+      [
+        'a_save_that_is_rejected',
+        ({ press, sent }) => {
+          press();
+          const waiting = sent();
+          return () => waiting.flush({ code: 'POLICY_CHANGED' }, { status: 412, statusText: 'x' });
+        },
+      ],
+      [
+        'a_message',
+        ({ press, save, text, fill }) => {
+          press();
+          save();
+          fill();
+          expect(text('.saved')).toBe('Endorsement saved. Premium to give back: €376.96.');
+          return undefined;
+        },
+      ],
+      [
+        'an_error_in_the_question',
+        ({ press, fail, button }) => {
+          press();
+          fail(503, 'SERVICE_UNAVAILABLE');
+          expect(button('Confirm change')).toBeDefined();
+          return undefined;
+        },
+      ],
+      [
+        'reload_policy',
+        ({ press, fail, click, http }) => {
+          press();
+          fail(412, 'POLICY_CHANGED');
+          click('Reload policy');
+          const waiting = http.expectOne(URL);
+          return () => waiting.flush(ENDORSED, { headers: { ETag: '"1"' } });
+        },
+      ],
+      [
+        OVER_AGAIN,
+        ({ press, fail, http }) => {
+          press();
+          fail(422, 'POLICY_CANCELLED');
+          const waiting = http.expectOne(URL);
+          return () => waiting.flush(OVER, { headers: { ETag: '"1"' } });
+        },
+      ],
+    ];
+
+    const late = ['a_preview', 'a_save', 'a_save_that_is_rejected', 'reload_policy', OVER_AGAIN];
+    const cases = before.flatMap(([name, act]) =>
+      late.includes(name)
+        ? [
+            { title: `${name}_answered_before_it`, first: true, act },
+            { title: `${name}_answered_after_it`, first: false, act },
+          ]
+        : [{ title: name, first: true, act }],
+    );
+
+    it.each(cases)('S42_AC3_gets_nothing_of_$title', ({ act, first }) => {
+      const opened = open();
+      const { http, fill, type, field, values, page, text, button, latest } = opened;
+      fill();
+      type('cancellationDate', '2027-09-14');
+      type('cancellationReason', 'Shop closed');
+      const answer = act(opened);
+      expect(values()).toEqual(['600,000.00', '2027-06-24', 'New stock']);
+      expect(field('cancellationReason').value).toBe('Shop closed');
+
+      // From here nothing draws the page until both answers are there. A request that was given up gets none.
+      const answerLate = () => {
+        try {
+          answer?.();
+        } catch (error) {
+          expect(String(error)).toContain('Cannot flush a cancelled request');
+        }
+      };
+      paramMap.next(convertToParamMap({ id: 'p2' }));
+      if (first) {
+        answerLate();
+      }
+      http.expectOne(NEXT_URL).flush(NEXT, { headers: { ETag: '"5"' } });
+      http.expectOne('/api/v1/reference-data').flush(REFERENCE);
+      if (!first) {
+        answerLate();
+      }
+
+      expect(text('h1')).toBe('Policy NC-000456');
+      expect(text('.subtitle')).toBe('Harbour Books, retail shop');
+      expect(latest()).toBe('Issue, 23 Dec 2026, €630.00');
+      expect(page().querySelectorAll('[role=status], [role=alert]')).toHaveLength(0);
+      expect(button('Reload policy')).toBeUndefined();
+      expect(button('Confirm change')).toBeUndefined();
+      expect(values()).toEqual(['', '', '']);
+      expect(field('cancellationDate').value).toBe('');
+      expect(field('cancellationReason').value).toBe('');
+      expect(button('Review change')?.disabled).toBe(false);
+
+      // The first change is of the next policy, with its own ETag.
+      fill();
+      opened.review();
+      const preview = http.expectOne(`${NEXT_URL}/endorsements/preview`);
+      expect(preview.request.headers.get('If-Match')).toBe('"5"');
+      preview.flush(PREVIEW);
+      opened.confirm();
+      const change = http.expectOne(`${NEXT_URL}/endorsements`);
+      expect(change.request.headers.get('If-Match')).toBe('"5"');
+      http.verify();
+    });
+
+    it('S42_AC3_uses_a_new_key_for_the_next_policy', () => {
+      const { http, fill, press, sent, review, confirm } = open();
+      fill();
+      press();
+      const first = sent();
+      first.error(new ProgressEvent('error'));
+      // The same key until the change is saved.
+      confirm();
+      const again = sent();
+      const key = (request: typeof first) => request.request.headers.get('Idempotency-Key');
+      expect(key(again)).toBe(key(first));
+
+      paramMap.next(convertToParamMap({ id: 'p2' }));
+      http.expectOne(NEXT_URL).flush(NEXT, { headers: { ETag: '"5"' } });
+      http.expectOne('/api/v1/reference-data').flush(REFERENCE);
+      fill();
+      review();
+      http.expectOne(`${NEXT_URL}/endorsements/preview`).flush(PREVIEW);
+      confirm();
+      const next = http.expectOne(`${NEXT_URL}/endorsements`);
+
+      expect(key(next)).toMatch(/^[0-9a-f-]{36}$/);
+      expect(key(next)).not.toBe(key(first));
+    });
+  });
+
   const CANCELLED = {
     ...ENDORSED,
     status: 'CANCELLED',

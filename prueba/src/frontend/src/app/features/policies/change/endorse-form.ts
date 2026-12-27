@@ -96,8 +96,6 @@ export class EndorseForm {
   readonly referenceData = input.required<ReferenceData>();
   /** While a change is calculated or saved. */
   readonly saving = input(false);
-  /** How many changes were saved. Each one empties the fields. */
-  readonly saves = input(0);
   readonly error = input<ApiError>();
   readonly submitted = output<EndorsementInput>();
 
@@ -112,15 +110,16 @@ export class EndorseForm {
 
   constructor() {
     effect(() => {
-      this.saves();
-      this.form.reset();
-    });
-    effect(() => {
       const error = this.error();
       if (error) {
         this.errors.show(error);
       }
     });
+  }
+
+  /** After its change is saved. */
+  empty(): void {
+    this.form.reset();
   }
 
   /** For the focus, when the question that the button opened is closed. */

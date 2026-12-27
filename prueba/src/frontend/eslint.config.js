@@ -82,6 +82,14 @@ module.exports = tseslint.config(
     },
   },
   {
+    // One file, one job. The client of the API is generated; its other files count.
+    files: ['**/*.ts'],
+    ignores: ['**/*.spec.ts', 'src/app/api/schema.ts'],
+    // The block above does not read the other files of api/.
+    languageOptions: { parser: tseslint.parser },
+    rules: { 'max-lines': ['error', { max: 300, skipBlankLines: true, skipComments: true }] },
+  },
+  {
     // A describe block holds all its tests.
     files: ['**/*.spec.ts'],
     rules: { 'max-lines-per-function': 'off' },
