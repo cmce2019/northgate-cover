@@ -1,5 +1,5 @@
 import { afterNextRender, Component, ElementRef, input, output, viewChild } from '@angular/core';
-import { focusInPlace } from '../../shared/in-sight';
+import { focusInPlace } from '../../../shared/in-sight';
 
 export interface WrongField<Id> {
   id: Id;

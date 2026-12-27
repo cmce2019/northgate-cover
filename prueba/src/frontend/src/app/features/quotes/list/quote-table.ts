@@ -1,11 +1,11 @@
 import { Component, computed, input } from '@angular/core';
-import type { ReferenceData } from '../../core/reference-data/reference-data';
-import { formatAmount } from '../../shared/amount.pipe';
-import type { GridColumn } from '../../shared/data-grid/columns';
-import { DataGrid } from '../../shared/data-grid/data-grid';
-import { formatDay } from '../../shared/day.pipe';
-import type { QuotePage } from './quotes-api';
-import { STATUS_TEXTS, STATUS_TONES } from './status-texts';
+import type { ReferenceData } from '../../../core/reference-data/reference-data';
+import { formatAmount } from '../../../shared/amount.pipe';
+import type { GridColumn } from '../../../shared/data-grid/columns';
+import { DataGrid } from '../../../shared/data-grid/data-grid';
+import { formatDay } from '../../../shared/day.pipe';
+import type { QuotePage } from '../quotes-api';
+import { STATUS_TEXTS, STATUS_TONES } from '../status-texts';
 
 type Row = QuotePage['items'][number];
 

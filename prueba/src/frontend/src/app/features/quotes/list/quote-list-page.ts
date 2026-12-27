@@ -5,12 +5,15 @@ import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { combineLatest, forkJoin, map, startWith, Subject, switchMap } from 'rxjs';
-import { ErrorAlert } from '../../core/errors/error-alert';
-import { loaded, type Loaded } from '../../core/loading/loaded';
-import { ReferenceDataService, type ReferenceData } from '../../core/reference-data/reference-data';
+import { ErrorAlert } from '../../../core/errors/error-alert';
+import { loaded, type Loaded } from '../../../core/loading/loaded';
+import {
+  ReferenceDataService,
+  type ReferenceData,
+} from '../../../core/reference-data/reference-data';
 import { QuoteTable } from './quote-table';
-import { QuotesApi, type QuotePage } from './quotes-api';
-import { STATUS_TEXTS } from './status-texts';
+import { QuotesApi, type QuotePage } from '../quotes-api';
+import { STATUS_TEXTS } from '../status-texts';
 
 interface Data {
   quotes: QuotePage;

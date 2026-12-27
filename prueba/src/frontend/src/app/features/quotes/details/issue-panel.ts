@@ -1,7 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { AmountPipe } from '../../shared/amount.pipe';
-import { DayPipe } from '../../shared/day.pipe';
+import { AmountPipe } from '../../../shared/amount.pipe';
+import { DayPipe } from '../../../shared/day.pipe';
 
 /** What an agent confirms to turn a quote into a policy. */
 @Component({
