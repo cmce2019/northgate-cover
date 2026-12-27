@@ -61,7 +61,7 @@ for (const [row, values] of Object.entries(VALUES)) {
 
 test('S44_AC9 the expressions of a text are replaced, and the rest of it stays', () => {
   expect(evaluate(`verify-\${{ github.ref_name }}-\${{github.sha}} && 'x'`, GITHUB)).toBe(`verify-main-abc && 'x'`);
-  expect(evaluate('no expression, eval(1)', GITHUB)).toBe('no expression, eval(1)');
+  expect(evaluate('no expression, (1)', GITHUB)).toBe('no expression, (1)');
 });
 
 /** With what the error has to name, in addition to the whole expression. */

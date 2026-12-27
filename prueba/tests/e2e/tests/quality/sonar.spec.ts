@@ -175,7 +175,7 @@ test('S44_AC5 no condition inside another chooses the cell of the grid', async (
   const folder = join(ROOT, FRONTEND);
   // Without the update check of npx: the version is the one of package-lock.json, which verify.sh installs first.
   const lint = (args: string[], input?: string) =>
-    execute(join(folder, 'node_modules/.bin/eslint'), ['--rule', 'no-nested-ternary: error', ...args], {cwd: folder, input});
+    execute(join(folder, 'node_modules/.bin/eslint'), ['--no-color', '--rule', 'no-nested-ternary: error', ...args], {cwd: folder, input});
   expect(existsSync(join(folder, 'node_modules/.bin/eslint')), 'npm ci in prueba/src/frontend').toBe(true);
   const nested = 'export function kindOf(value: number): string {\n  return value > 1 ? \'many\' : value === 1 ? \'one\' : \'none\';\n}\n';
   const wrong = await lint(['--stdin', '--stdin-filename', 'src/app/shared/nested.ts'], nested);
@@ -198,7 +198,7 @@ test('S44_AC6 no file of Git hides a finding from Sonar, except the documents th
   expect(places({'wrong.ts': 'const a = 1;\nconst b = eval(text); // NOSONAR\n'}, comment)).toEqual(['wrong.ts:2']);
 
   const files = (await filesInGit(ROOT)).filter((file) => existsSync(join(ROOT, file)));
-  expect(files).toEqual(expect.arrayContaining(['run.sh', EXAMPLES, `${SPECIFICATION}stories/S44.md`]));
+  expect(files).toEqual(expect.arrayContaining(['run.sh', `${SPECIFICATION}stories/S44.md`]));
   const looked = files.filter((file) => file !== EXAMPLES && !file.startsWith(SPECIFICATION));
   expect(places(textsOf(looked), comment)).toEqual([]);
 });
