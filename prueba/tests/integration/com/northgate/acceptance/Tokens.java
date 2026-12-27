@@ -32,6 +32,8 @@ public final class Tokens {
     private static final String KEY_ID = "key-of-the-tests";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final KeyPair PAIR = newKeyPair();
+    private static final String OLD_KEY_ID = "old-key-of-the-tests";
+    private static final KeyPair OLD_PAIR = newKeyPair();
     /** Longer than any run of the tests. */
     private static final Duration VALID = Duration.ofHours(6);
     private static final Map<List<String>, String> BEARERS = new ConcurrentHashMap<>();
@@ -84,6 +86,11 @@ public final class Tokens {
         return sign(claims, KEY_ID, PAIR.getPrivate());
     }
 
+    /** With the key that the login server had before it changed to the one of {@link #sign(Map)}: {@link KeyServer.Mode#HAS_OLD_KEY}. */
+    public static String signWithOldKey(Map<String, ?> claims) {
+        return sign(claims, OLD_KEY_ID, OLD_PAIR.getPrivate());
+    }
+
     /** With the ID of the published key, and signed with another one. */
     public static String signWithAnotherKey(Map<String, ?> claims) {
         return sign(claims, KEY_ID, newKeyPair().getPrivate());
@@ -119,8 +126,17 @@ public final class Tokens {
 
     /** The key set, as the login server publishes it. */
     static String publicKeys() {
-        var key = (RSAPublicKey) PAIR.getPublic();
-        return JSON.writeValueAsString(Map.of("keys", List.of(Map.of("kty", "RSA", "use", "sig", "alg", "RS256", "kid", KEY_ID,
+        return publicKeys(KEY_ID, PAIR);
+    }
+
+    /** The key set before the change of keys. */
+    static String oldPublicKeys() {
+        return publicKeys(OLD_KEY_ID, OLD_PAIR);
+    }
+
+    private static String publicKeys(String keyId, KeyPair pair) {
+        var key = (RSAPublicKey) pair.getPublic();
+        return JSON.writeValueAsString(Map.of("keys", List.of(Map.of("kty", "RSA", "use", "sig", "alg", "RS256", "kid", keyId,
                 "n", base64(unsigned(key.getModulus())), "e", base64(unsigned(key.getPublicExponent()))))));
     }
 

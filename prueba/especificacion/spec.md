@@ -306,7 +306,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S46, the style that Sonar found | S44, E14. Only when none of E09, E28, E21, E22, E23 and E13 waits for the same place | S45: `shared/amount.pipe.ts` |
 | S47, what Sonar reads | E14, S44 and S46. Only when none of E09, E28, E21, E22, E23, E27 and E13 waits for the same place | Nobody |
 | S45, the page | S42, S44 and S46, if they stay in the plan | S42, S44, S46, E13 |
-| E27 | E21, E22, E23 | Every story with `README.md` |
+| E27 | E21, E22, E23, E28. Without a cluster, on any machine. Its tests and texts can be written before, on a copy with the four | Every story with `README.md`. With E13 there is no conflict in Git |
 
 - **The board does not see the files of the verifier.** `ci/workflows.ts` and `ci/publish.ts` are changed by S44, E14 and E28, and what E28 expects of `verify.sh cluster` by E31: the pairs are in [E28](stories/E28.md), "Joined with other stories". `script.spec.ts` and the false programs of `kubernetes/` are changed by E09 and E21. The second one joins them by hand and runs its tests again before the seal.
 - **E31 and E14 must be merged before E09 is, or they wait until after E28 and E22.** Nothing holds back the critical path.
@@ -320,7 +320,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E06: 2026-12-28, 13:00 | Ask the person who delivers again: E22 and E23 stay by decision, the list below has no story of this path, and so it does not make it shorter |
 | E09: 2026-12-28, 18:00 | The same |
 | S42, S44 and E14: 2026-12-28, 20:00. After them come S46 and then S45. S43 waits for none of them | The person who delivers decides with the list below |
-| Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub (E08, E28, E22, E23): about three runs of 70 minutes, one after another. 53 were measured on 2026-12-27 (E08), and the job with a cluster is calculated (E28) |
+| Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub, in one list in [E27](stories/E27.md), "The first delivery": until both environments work, three runs of 70 minutes one after another, or two if the first pull request into `release` is opened at once. The second release adds two or three. 53 were measured on 2026-12-27 (E08), and the job with a cluster is calculated (E28) |
 
 - **Three complete checks at a time,** since 2026-12-27: the two Docker machines of the Mac and the second computer. The Mac takes the ones with a cluster, one on each Docker machine: E06, E09, then E21 and E28, then E22. The second computer takes only checks without a cluster.
 - **What Sonar found in E06** needs no new story, decided on 2026-12-27: S44 corrects one finding, the draft of E09 one more, and the others are accepted in [E06](stories/E06.md), "What Sonar found".
@@ -337,6 +337,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E28 | Second draft on 2026-12-27, from `story/E08`, `story/E06` and the second draft of E09. E28_AC2 did not run in a cluster yet. The story changed after it: the name of each image in step 0 | E09 | "Joined with other stories" of E28, the functions that skip a test with a cluster (E06, E09), `verify.sh` if E31 came first |
 | E23 | `main`: E23_AC1 to E23_AC3 | E28 | The file of the images (E09), the version of `actions/checkout` (E05), the job `deploy` for E23_AC4 |
 | E22 | The drafts of E09 and E28: E22_AC1, E22_AC3 and E22_AC4 without a cluster, and E22_AC2 after the draft of E28 | E28 | `overlays/prod`, `argocd/prod.yaml` and `environment.sh` (E09), the job `deploy` (E28) |
+| E27 | E28, E21, E22 and E23 joined, in the order of "Built before its start" of E27 | E28, E21, E22 and E23 | `deploy/README.md`, `README.md`, and the usage of `cluster.sh`, `environment.sh` and `verify.sh` |
 | S42 | - | - | - |
 | S44 | Written on 2026-12-27, from `story/E08`: all but `kubernetes/manifests.ts` | E06, E08 and S09 | The lines of its table in `manifests.ts` (E06) and `ci/` (E08), and the conditions of `run.sh` (S09) |
 | E31 | `story/E08` | E08 | `verify.sh`, if the check of E08 changes it |
@@ -345,7 +346,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E13 | Written on 2026-12-27, from `story/E08` | E08 | `ONE_FILE_AT_A_TIME` in `playwright.config.ts`. Sealed again after S44: `terraform/files.spec.ts`, and `byName` in `remote/entra.ts`. With it, the tests of the early review ("Who does what" in the story) |
 | S31 | `story/E04`: the API and the pages | S36 and S39 | The folder of the acceptance tests, and the form, hint and message of the amount (S39) |
 
-  The next drafts: E13, E14, S43, then E22. S46 from `story/S44`, compared with `quality/sonar.spec.ts` after the merge. No draft for S45 and E27: they need the final files.
+  The next drafts: E13, E14, S43, then E22. S46 from `story/S44`, compared with `quality/sonar.spec.ts` after the merge. No draft for S45: it needs the final files. E27 can be drafted since 2026-12-27, on E28, E21, E22 and E23 joined.
 - **Only if the time is not enough,** the person who delivers decides on the evening of 2026-12-28 what leaves the plan, in this order: E31, then S45_AC5, then S43_AC6 and S45_AC6, then all of S45, then S47 (an assumption of the planner: nothing needs it), then S46, and only then parts of E13 ("If time is short" there). **S45 before S46:** said by that person on 2026-12-27. **S45 goes before E13, and E14 stays complete:** both reported on 2026-12-27 by another session of the person who delivers. S42 are done. E22 and E23 stay. **Nothing has left the plan today.** What leaves is named in the README, and is taken out of the `depends_on` of the others.
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. Until S40 the README says what is not in `v1.0`. From then on it says how to see what is done, and names what has left the plan. A later story changes it only if it makes one of its sentences
