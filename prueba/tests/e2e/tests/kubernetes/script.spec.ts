@@ -1,167 +1,75 @@
-import {chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, rmSync, statSync} from 'node:fs';
+import {createServer, type Server} from 'node:net';
 import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
-import {type Checkout, type Result} from '../checkout';
-import {gitCheckout} from './manifests';
+import {FalseMachine, kill, NAME, PROGRAMS, type Ended, type Node, type Release} from './false-machine';
+import {freePort, WebServer} from './other-program';
 
 /*
- * deploy/cluster.sh in a copy of the checkout with false programs in the PATH, so nothing here can reach a cluster, Docker or
- * ~/.kube/config of this machine. Each program writes down its call and answers from a small state: which cluster runs.
+ * deploy/cluster.sh with false programs: see false-machine.ts. Each test has its own copy of the checkout and its own port, so
+ * they can run at the same time. Many run `create` to its end, which needs about 5 s here, and the ones about the lock need the 10 s that
+ * it waits. The time is for three of them on a machine that is busy with other checks.
  */
-const NAME = 'northgate';
-const NODE = `${NAME}-control-plane`;
-const PROGRAMS = ['docker', 'kind', 'kubectl', 'helm'];
+test.describe.configure({mode: 'parallel', timeout: 120_000});
+
 const [OURS, OTHER] = ['a1'.repeat(32), 'b2'.repeat(32)];
 const IMAGE = 'northgate-api:of-an-earlier-commit';
-const TRAP = 'this file is not for cluster.sh\n';
+const NOTHING_CHANGED = 'Nothing was changed.';
+const LAST_LINE = `create did not finish. Correct the reason above and run it again: it goes on and keeps the data. If it fails again in the same way: \
+deploy/cluster.sh delete ${NAME}, and then create. That deletes the data.`;
+const PASSWORDS = 'secret/northgate-passwords';
+const MIB = 1024 ** 2;
 
-type Call = {program: string; args: string[]; access: string};
+let machine: FalseMachine;
+test.beforeEach(async () => { machine = await FalseMachine.start(); });
+test.afterEach(() => machine.delete());
 
-const PROGRAM = `
-const {appendFileSync, existsSync, readFileSync, writeFileSync} = require('node:fs');
-const folder = process.env.FAKE_STATE;
-const program = require('node:path').basename(process.argv[1]);
-const args = process.argv.slice(2);
-appendFileSync(folder + '/calls.txt', JSON.stringify({program, args, access: process.env.KUBECONFIG ?? ''}) + '\\n');
-const node = readFileSync(folder + '/node.txt', 'utf8');
-const say = (text) => process.stdout.write(text + '\\n');
-const has = (...words) => words.every((word) => args.includes(word));
-const option = (...names) => {
-  for (const [i, arg] of args.entries()) for (const name of names) {
-    if (arg === name) return args[i + 1];
-    if (arg.startsWith(name + '=')) return arg.slice(name.length + 1);
-  }
-};
-// Docker shows only the images with the label of the cluster, or all of them without a filter.
-const filters = args.filter((arg, i) => args[i - 1] === '--filter' || arg.startsWith('--filter='));
-const image = filters.every((filter) => /label=/.test(filter) && filter.includes('${NAME}')) ? readFileSync(folder + '/image.txt', 'utf8') : '';
-const shown = (format, id) => format === undefined ? id : format.replaceAll('"', '').replace(/^table /, '')
-  .replace(/{{\\s*(json )?\\.(Id|ID)\\s*}}/g, id).replace(/{{\\s*\\.Names?\\s*}}/g, '${NODE}').replace(/{{\\s*\\.State\\.(Status|Running)\\s*}}/g, 'running')
-  .replace(/{{\\s*\\.State\\s*}}/g, 'running');
-if (program === 'kind') {
-  if (has('get', 'clusters')) node ? say('${NAME}') : process.stderr.write('No kind clusters found.\\n');
-  else if (has('get', 'nodes')) node ? say('${NODE}') : process.stderr.write('No kind nodes found for cluster "${NAME}".\\n');
-  else if (has('delete', 'cluster')) writeFileSync(folder + '/node.txt', '');
-  else if (has('create', 'cluster')) {
-    if (has('-') || has('/dev/stdin')) readFileSync(0);
-    writeFileSync(folder + '/id-at-create.txt', existsSync(process.env.FAKE_ID) ? readFileSync(process.env.FAKE_ID, 'utf8') : 'no file');
-    if (existsSync(folder + '/kind-fails')) { process.stderr.write('ERROR: failed to create cluster\\n'); process.exit(1); }
-    writeFileSync(folder + '/node.txt', '${OURS}');
-  } else if (has('version') || has('--version')) say('kind v0.33.0 go1.27.0 linux/arm64');
-  else process.exit(1);
-} else if (program === 'docker') {
-  if (has('inspect') && !has('image')) {
-    if (!node) { process.stderr.write('Error: No such object: ${NODE}\\n'); process.exit(1); }
-    const format = option('--format', '-f');
-    say(format === undefined ? JSON.stringify([{Id: node, Name: '/${NODE}', State: {Running: true, Status: 'running'}}]) : shown(format, node));
-  } else if (args[0] === 'ps' || has('container', 'ls') || has('container', 'list')) {
-    const quiet = args.some((arg) => arg === '--quiet' || /^-[a-z]*q/.test(arg));
-    if (node) say(shown(quiet ? undefined : option('--format'), has('--no-trunc') ? node : node.slice(0, 12)));
-  } else if (has('images') || has('image', 'ls') || has('image', 'list')) {
-    const [repository, tag] = image.split(':');
-    if (image) say(args.some((arg) => arg === '--quiet' || /^-[a-z]*q/.test(arg)) ? 'c3'.repeat(6)
-      : (option('--format') ?? '{{.Repository}}:{{.Tag}}').replace(/{{\\s*\\.Repository\\s*}}/g, repository).replace(/{{\\s*\\.Tag\\s*}}/g, tag)
-        .replace(/{{\\s*\\.ID\\s*}}/g, 'c3'.repeat(6)));
-  } else if (has('rmi') || has('image', 'rm') || has('image', 'prune')) {
-    if (args.some((arg) => arg === '${IMAGE}' || arg.includes('c3'.repeat(6))) || (has('prune') && filters.length > 0)) writeFileSync(folder + '/image.txt', '');
-  } else if (!(has('info') || has('version') || has('build') || has('tag'))) process.exit(1);
-} else process.exit(1);
-`;
+const lastLine = (text: string): string | undefined => text.trimEnd().split('\n').at(-1);
+const address = (): string => `Northgate Cover: http://localhost:${machine.port}`;
+const node = (changed: Partial<Node> = {}): Node =>
+  ({id: OURS, mark: machine.mark, isRunning: true, isPublished: true, port: machine.port, ...changed});
 
-let checkout: Checkout;
-let state: string;
-let home: string;
+/** A cluster of this checkout that works and has data. */
+function withData(changed: Partial<Node> = {}): void {
+  machine.node = node(changed);
+  machine.remember(OURS);
+  machine.cluster = {
+    objects: {[PASSWORDS]: 'of the first create', 'configmap/northgate-address': 'of the first create'},
+    releases: [release('ngf.v1', {owner: 'helm', status: 'deployed', version: '1'})],
+  };
+}
+const release = (name: string, labels: Record<string, string>, namespace = 'nginx-gateway'): Release => ({namespace, name: `sh.helm.release.v1.${name}`, labels});
 
-test.beforeEach(async () => {
-  checkout = await gitCheckout();
-  expect(existsSync(join(checkout.path, 'deploy/cluster.sh')), 'deploy/cluster.sh exists').toBe(true);
-  state = join(checkout.tools, '../state');
-  home = join(checkout.tools, '../home');
-  mkdirSync(state);
-  mkdirSync(join(home, '.kube'), {recursive: true});
-  writeFileSync(join(home, '.kube/config'), TRAP);
-  writeFileSync(join(state, 'calls.txt'), '');
-  writeFileSync(join(state, 'image.txt'), '');
-  running('');
-  // The programs of the system without the four, which a machine can also have there.
-  const linked = new Set(PROGRAMS);
-  for (const folder of ['/usr/bin', '/bin', '/usr/sbin', '/sbin']) {
-    for (const file of existsSync(folder) ? readdirSync(folder) : []) {
-      if (!linked.has(file)) {
-        linked.add(file);
-        symlinkSync(join(folder, file), join(checkout.tools, file));
-      }
-    }
-  }
-});
-
-test.afterEach(() => checkout.delete());
-
-function install(...programs: string[]): void {
-  for (const program of programs) {
-    writeFileSync(join(checkout.tools, program), `#!${process.execPath}\n${PROGRAM}`);
-    chmodSync(join(checkout.tools, program), 0o755);
-  }
+function expectWorked(ended: Ended): void {
+  expect(ended.code, ended.output).toBe(0);
+  expect(lastLine(ended.stdout)).toBe(address());
+  expect(ended.output).not.toContain('did not finish');
 }
 
-/** The ID of the container of the node that Docker shows, or nothing. */
-const running = (id: string): void => writeFileSync(join(state, 'node.txt'), id);
-const calls = (): Call[] => readFileSync(join(state, 'calls.txt'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Call);
-const local = (file: string): string => join(checkout.path, '.local', `kind-${NAME}.${file}`);
-
-/** What a checkout keeps of the cluster that it created. */
-function remember(id: string): void {
-  mkdirSync(join(checkout.path, '.local'), {recursive: true});
-  writeFileSync(local('id'), id && `${id}\n`);
-  writeFileSync(local('kubeconfig'), 'apiVersion: v1\nkind: Config\n', {mode: 0o600});
+/** A command that one of the checks at the start refuses. */
+function expectRefused(ended: Ended & {id: string}, before: Record<string, string>): void {
+  expect(ended.code, ended.output).not.toBe(0);
+  expect(ended.output).toContain(NOTHING_CHANGED);
+  expect(ended.output, 'the line of a create that has begun').not.toContain('did not finish');
+  expect(machine.changes(ended.id)).toEqual([]);
+  expect(machine.files()).toEqual(before);
 }
 
-function cluster(...args: string[]): Promise<Result> {
-  return checkout.run('deploy/cluster.sh', args, {
-    PATH: checkout.tools, HOME: home, KUBECONFIG: undefined, FAKE_STATE: state, FAKE_ID: local('id'), HARNESS_SLOT: '97', DOCKER_HOST: undefined,
-  });
-}
-
-/** Every file of the copy with its content, and the ones of the home folder. */
-function files(): Record<string, string> {
-  const found: Record<string, string> = {};
-  for (const folder of [checkout.path, home]) {
-    for (const entry of readdirSync(folder, {withFileTypes: true, recursive: true})) {
-      const path = join(entry.parentPath, entry.name);
-      if (entry.isFile() && (folder === home || !/\/\.git\/|\/prueba\/|\/docs\/|\/reference\//.test(path))) {
-        found[path] = `${statSync(path).mode} ${readFileSync(path, 'latin1')}`;
-      }
-    }
-  }
-  return found;
-}
-
-/** A call that only asks. Everything else can change something. */
-function onlyAsks({program, args}: Call): boolean {
-  const words = args.filter((arg) => !arg.startsWith('-')).join(' ');
-  return {
-    docker: /^(ps|inspect|info|version|images|(container|image|network|volume) (ls|list|inspect)|container port|port)\b/,
-    kind: /^(get (clusters|nodes)|version)\b/,
-    kubectl: /^version\b/,
-    helm: /^version\b/,
-  }[program]!.test(words) || (args.length === 1 && args[0] === '--version');
-}
-const changes = (): string[] => calls().filter((call) => !onlyAsks(call)).map(({program, args}) => `${program} ${args.join(' ')}`);
-
-for (const missing of [['kind'], ['kubectl'], ['helm'], ['kind', 'kubectl', 'helm']]) {
-  test(`E06_AC7 without ${missing.join(', ')} create changes nothing and names what is missing`, async () => {
-    install(...PROGRAMS.filter((program) => !missing.includes(program)));
-    const before = files();
-    const result = await cluster('create', NAME);
-    expect(result.code, result.output).not.toBe(0);
+for (const [command, missing] of [
+  ['create', ['kind']], ['create', ['kubectl']], ['create', ['helm']], ['create', ['kind', 'kubectl', 'helm']], ['create', ['perl']], ['delete', ['perl', 'git']],
+] as const) {
+  test(`E06_AC7 without ${missing.join(', ')} ${command} changes nothing and names what is missing`, async () => {
+    machine.install(...PROGRAMS);
+    missing.forEach((program) => machine.uninstall(program));
+    const before = machine.files();
+    const result = await machine.run(command);
     for (const program of missing) {
       // The word, and not only a part of the name of a file such as kind-northgate.
       expect(result.output).toMatch(new RegExp(`(^|[\\s'"\`:,(])${program}([\\s'"\`:,.)]|$)`, 'm'));
     }
     // Not the message of Bash, which names one program after the first steps were done.
     expect(result.output).not.toMatch(/command not found/);
-    expect(changes()).toEqual([]);
-    expect(files()).toEqual(before);
+    expectRefused(result, before);
   });
 }
 
@@ -170,76 +78,452 @@ for (const command of ['create', 'delete']) {
     ['when this checkout never created one', undefined],
     ['when this checkout created one before, with another ID', OURS],
     ['when a create of this checkout was killed and left an empty file', ''],
+    // As after somebody copied the files of the other checkout. Only the node says whose it is.
+    ['also with the ID of that cluster in our file', OTHER],
   ] as const) {
     test(`E06_AC7 ${command} does not touch a cluster of another checkout, ${name}`, async () => {
-      install(...PROGRAMS);
-      running(OTHER);
+      machine.install(...PROGRAMS);
       if (remembered !== undefined) {
-        remember(remembered);
+        machine.remember(remembered);
       }
-      const before = files();
-      const result = await cluster(command, NAME);
-      expect(result.code, result.output).not.toBe(0);
-      expect(result.output).toContain(NAME);
-      expect(calls().length, 'it asked which cluster runs').toBeGreaterThan(0);
-      expect(changes()).toEqual([]);
-      expect(files()).toEqual(before);
+      const before = machine.files();
+      for (const mark of [`/northgate-checkout-${'c'.repeat(40)}`, undefined]) {
+        machine.node = node({id: OTHER, mark});
+        const result = await machine.run(command);
+        expect(result.output).toContain(NAME);
+        expect(machine.calls(result.id).length, 'it asked which cluster runs').toBeGreaterThan(0);
+        expectRefused(result, before);
+      }
     });
   }
 }
 
 // Without this one, a script that refuses every cluster would pass the tests above.
-test('E06_AC7 delete deletes the cluster that this checkout created, and does not use ~/.kube/config', async () => {
-  install(...PROGRAMS);
-  running(OURS);
-  remember(OURS);
-  const result = await cluster('delete', NAME);
-  expect(result.code, result.output).toBe(0);
-  const deleted = calls().filter(({program, args}) => program === 'kind' && args.includes('delete'));
-  expect(deleted.length, changes().join('\n')).toBe(1);
-  const {args, access} = deleted[0];
-  expect(args.join(' ')).toMatch(new RegExp(`(--name|-n)[ =]${NAME}( |$)`));
-  // kind removes the cluster from a file with accesses, which is ~/.kube/config if nobody says another one.
-  expect(`${args.join(' ')} KUBECONFIG=${access}`).toContain(local('kubeconfig'));
-  expect(existsSync(local('id')), 'the ID of a cluster that is gone').toBe(false);
-  expect(readFileSync(join(home, '.kube/config'), 'utf8')).toBe(TRAP);
-});
+for (const [criterion, name, remembered] of [
+  ['E06_AC7', '', OURS],
+  ['E06_AC8', ', also when .local/ is gone', undefined],
+  ['E06_AC8', ', also when its create did not end', ''],
+] as const) {
+  test(`${criterion} delete deletes the cluster that this checkout created, and does not use ~/.kube/config${name}`, async () => {
+    machine.install(...PROGRAMS);
+    machine.node = node();
+    machine.images = [IMAGE];
+    if (remembered !== undefined) {
+      machine.remember(remembered);
+    }
+    const result = await machine.run('delete');
+    expect(result.code, result.output).toBe(0);
+    const deleted = machine.calls().filter(({program, args}) => program === 'kind' && args.includes('delete'));
+    expect(deleted.length, machine.changes().join('\n')).toBe(1);
+    const {args, access} = deleted[0];
+    expect(args.join(' ')).toMatch(new RegExp(`(--name|-n)[ =]${NAME}( |$)`));
+    // kind removes the cluster from a file with accesses, which is ~/.kube/config if nobody says another one.
+    expect(`${args.join(' ')} KUBECONFIG=${access}`).toContain(machine.local('kubeconfig'));
+    expectNothingLeft();
+    expect(machine.leftHomeAlone()).toBe(true);
+  });
+}
+
+function expectNothingLeft(): void {
+  const files = (['id', 'kubeconfig'] as const).filter((file) => existsSync(machine.local(file)));
+  expect({node: machine.node, images: machine.images, files}).toEqual({node: null, images: [], files: []});
+}
 
 test('E06_AC1 delete exits 0 when there is no cluster', async () => {
-  install(...PROGRAMS);
-  const result = await cluster('delete', NAME);
+  machine.install(...PROGRAMS);
+  const result = await machine.run('delete');
   expect(result.code, result.output).toBe(0);
-  expect(calls().filter(({program, args}) => program === 'docker' && args.includes('rm') && !args.includes('image'))).toEqual([]);
-  expect(readFileSync(join(home, '.kube/config'), 'utf8')).toBe(TRAP);
+  expect(machine.calls().filter(({program, args}) => program === 'docker' && args.includes('rm') && !args.includes('image'))).toEqual([]);
+  expect(machine.leftHomeAlone()).toBe(true);
 });
 
 test('E06_AC1 delete of a cluster that is gone needs only Docker, and removes our images and files', async () => {
-  install('docker');
-  remember(OURS);
-  writeFileSync(join(state, 'image.txt'), IMAGE);
-  const result = await cluster('delete', NAME);
+  machine.install('docker');
+  machine.remember(OURS);
+  machine.images = [IMAGE];
+  const result = await machine.run('delete');
   expect(result.code, result.output).toBe(0);
-  expect(readFileSync(join(state, 'image.txt'), 'utf8'), 'the image with the label of the cluster').toBe('');
-  expect(['id', 'kubeconfig'].filter((file) => existsSync(local(file)))).toEqual([]);
+  expectNothingLeft();
 });
 
-const idAtCreate = (): string => readFileSync(join(state, 'id-at-create.txt'), 'utf8');
+test('E06_AC7 create leaves a trace before kind starts, and the complete ID as soon as the cluster answers', async () => {
+  machine.install(...PROGRAMS);
+  machine.publish();
+  expectWorked(await machine.run('create'));
+  const idAt = (what: string, isIt: (line: string) => boolean): string | null => {
+    const call = machine.calls().find(({program, args}) => isIt(`${program} ${args.join(' ')}`));
+    expect(call, what).toBeDefined();
+    return call!.id;
+  };
+  expect(idAt('kind create cluster', (line) => line.startsWith('kind create cluster'))).toBe('');
+  expect(idAt('the question whether the cluster answers', (line) => line.includes('/readyz'))).toBe('');
+  expect(idAt('helm upgrade', (line) => /^helm .*\bupgrade\b/.test(line))).toBe(machine.node!.id);
+  expect(machine.idFile).toBe(machine.node!.id);
+  expect(machine.node!.mark, 'the mark of this checkout').toBe(machine.mark);
+});
 
-test('E06_AC7 create leaves a trace before kind starts, and the complete ID as soon as it ends', async () => {
-  install(...PROGRAMS);
-  // kubectl fails here, so this create stops after kind.
-  const result = await cluster('create', NAME);
+const KIND_CREATE = /^kind create cluster/;
+
+test('E06_AC7 create leaves no trace when kind fails and no node is there', async () => {
+  machine.install(...PROGRAMS);
+  const result = await machine.run('create', {fault: {at: KIND_CREATE, does: 'fail', when: 'before'}});
   expect(result.code, result.output).not.toBe(0);
-  expect(existsSync(join(state, 'id-at-create.txt')), `kind create cluster: ${result.output}`).toBe(true);
-  expect(idAtCreate().trim()).toBe('');
-  expect(readFileSync(local('id'), 'utf8').trim()).toBe(OURS);
+  expect(machine.calls().find(({program, args}) => program === 'kind' && args[0] === 'create')?.id).toBe('');
+  expect(machine.idFile).toBeUndefined();
+  expect(lastLine(result.errors)).toBe(LAST_LINE);
 });
 
-test('E06_AC7 create leaves no trace when kind fails', async () => {
-  install(...PROGRAMS);
-  writeFileSync(join(state, 'kind-fails'), '');
-  const result = await cluster('create', NAME);
+for (const [name, signal] of [['failed', undefined], ['got Ctrl-C', 'SIGINT'], ['lost its terminal', 'SIGHUP'], ['was ended', 'SIGTERM'], ['was killed', 'SIGKILL']] as const) {
+  test(`E06_AC8 when kind ${name} and left its node, create starts from nothing and finishes`, async () => {
+    machine.install(...PROGRAMS);
+    machine.publish();
+    const stopped = signal ? await machine.interrupt('create', KIND_CREATE, signal)
+      : await machine.run('create', {fault: {at: KIND_CREATE, does: 'fail', when: 'after'}});
+    expect(stopped.code, stopped.output).not.toBe(0);
+    const left = machine.node;
+    expect(left, 'the node that kind left').not.toBeNull();
+    // `stop` of harness.json deletes the cluster of a story only if this file is there.
+    expect(machine.idFile).toBe('');
+    // A closed terminal shows nothing, and a kill -9 leaves no time to say something.
+    if (signal !== 'SIGHUP' && signal !== 'SIGKILL') {
+      expect(lastLine(stopped.errors)).toBe(LAST_LINE);
+    }
+
+    const again = await machine.run('create');
+    expectWorked(again);
+    expect(machine.clusterChanges(again.id)).toEqual(['kind delete', 'kind create']);
+    expect(machine.node!.id).not.toBe(left!.id);
+    expect(machine.idFile).toBe(machine.node!.id);
+  });
+}
+
+test('E06_AC8 the trace stays when kind fails and Docker does not answer', async () => {
+  machine.install(...PROGRAMS);
+  const run = machine.start('create', {fault: {at: KIND_CREATE, does: 'hold', when: 'after'}});
+  await machine.held(run);
+  // kind ends with an error because Docker stopped, and nobody can ask if its node is there.
+  machine.isDockerGone = true;
+  process.kill(Number(readFileSync(join(machine.state, `held-${run.id}.txt`), 'utf8')), 'SIGKILL');
+  const result = await run.ended;
   expect(result.code, result.output).not.toBe(0);
-  expect(idAtCreate().trim()).toBe('');
-  expect(existsSync(local('id'))).toBe(false);
+  expect(machine.idFile).toBe('');
+  expect(lastLine(result.errors)).toBe(LAST_LINE);
 });
+
+// The data is in the node, so a node with data must be the same one at the end.
+for (const [step, at, signal, isRemembered] of [
+  ['helm changes the gateway', /^helm .*\bupgrade\b/, 'SIGHUP', true],
+  ['the images are built', /^docker (buildx )?build\b/, 'SIGINT', false],
+  ['the images go into the node', /^kind load\b/, 'SIGKILL', true],
+  ['the database starts', /^kubectl .*statefulset\/db\b/, 'SIGTERM', false],
+  ['the migrations run', /^kubectl .*\bget job\b/, 'SIGINT', true],
+  ['the application starts', /^kubectl .*\brollout\b.*deployment\/api\b/, 'SIGKILL', false],
+] as const) {
+  test(`E06_AC8 create never deletes a cluster with data${isRemembered ? '' : ' whose .local/ is gone'}, and finishes after an error and ${signal} while ${step}`, async () => {
+    machine.install(...PROGRAMS);
+    machine.publish();
+    withData();
+    if (!isRemembered) {
+      rmSync(join(machine.checkout.path, '.local'), {recursive: true});
+    }
+    const passwords = machine.cluster.objects[PASSWORDS];
+    const failed = await machine.run('create', {fault: {at, does: 'fail', when: 'before'}});
+    expect(failed.code, failed.output).not.toBe(0);
+    expect(lastLine(failed.errors)).toBe(LAST_LINE);
+    const stopped = await machine.interrupt('create', at, signal);
+    expect(stopped.code, stopped.output).not.toBe(0);
+    if (signal !== 'SIGHUP' && signal !== 'SIGKILL') {
+      expect(lastLine(stopped.errors)).toBe(LAST_LINE);
+    }
+    expectWorked(await machine.run('create'));
+    expect(machine.changes().filter((call) => /^kind (delete|create)/.test(call))).toEqual([]);
+    expect(machine.node!.id).toBe(OURS);
+    expect(machine.cluster.objects[PASSWORDS] === passwords, 'the passwords of the first create').toBe(true);
+    expect(machine.idFile).toBe(OURS);
+  });
+}
+
+test('E06_AC8 create keeps the passwords of a first create that was killed just after it made them', async () => {
+  machine.install(...PROGRAMS);
+  machine.publish();
+  await machine.interrupt('create', /<Secret>/, 'SIGKILL');
+  const [passwords, id] = [machine.cluster.objects[PASSWORDS], machine.node!.id];
+  expect(passwords).toBeDefined();
+  expectWorked(await machine.run('create'));
+  expect(machine.cluster.objects[PASSWORDS] === passwords, 'the same passwords').toBe(true);
+  expect(machine.node!.id).toBe(id);
+});
+
+test('E06_AC8 create ends with an error when Docker stops while helm works, and finishes when Docker is back', async () => {
+  machine.install(...PROGRAMS);
+  machine.publish();
+  withData();
+  const run = machine.start('create', {fault: {at: /^helm .*\bupgrade\b/, does: 'hold', when: 'after'}});
+  await machine.held(run);
+  machine.isDockerGone = true;
+  machine.letGoOn(run);
+  const stopped = await run.ended;
+  expect(stopped.code, stopped.output).not.toBe(0);
+  expect(lastLine(stopped.errors)).toBe(LAST_LINE);
+  machine.isDockerGone = false;
+  machine.node = node({isRunning: false, isPublished: false});
+  const again = await machine.run('create');
+  expectWorked(again);
+  expect(machine.clusterChanges(again.id)).toEqual(['docker restart']);
+  expect(machine.node.id).toBe(OURS);
+});
+
+for (const isRemembered of [true, false]) {
+  test(`E06_AC8 create starts a stopped node again and keeps it${isRemembered ? '' : ', also when .local/ is gone'}, with an access file that nobody else can read`, async () => {
+    machine.install(...PROGRAMS);
+    machine.publish();
+    withData({isRunning: false, isPublished: false});
+    if (!isRemembered) {
+      rmSync(join(machine.checkout.path, '.local'), {recursive: true});
+    }
+    // The port of the cluster and not the one of the slot.
+    const result = await machine.run('create', {slot: '4321'});
+    expectWorked(result);
+    expect(machine.clusterChanges(result.id)).toEqual(['docker restart']);
+    expect(machine.node!.id).toBe(OURS);
+    expect(machine.idFile).toBe(OURS);
+    expect(statSync(machine.local('kubeconfig')).mode & 0o777).toBe(0o600);
+    expect(machine.leftHomeAlone()).toBe(true);
+  });
+}
+
+/** A program that is not a web server: it ends each connection without a word. */
+async function silentProgram(host: string, port: number): Promise<{stop: () => Promise<void>}> {
+  const server: Server = createServer((socket) => socket.destroy());
+  await new Promise<void>((done, fail) => {
+    server.on('error', fail);
+    server.listen({host, port, ipv6Only: true}, done);
+  });
+  return {stop: () => new Promise((done) => server.close(() => done()))};
+}
+
+for (const [host, start] of [['127.0.0.1', silentProgram], ['::1', (at: string, port: number) => WebServer.start(at, port)]] as const) {
+  for (const isThere of [false, true]) {
+    test(`E06_AC8 create changes nothing and names the port when another program has it at ${host} and ${isThere ? 'the node is stopped' : 'there is no cluster'}`, async () => {
+      machine.install(...PROGRAMS);
+      if (isThere) {
+        withData({isRunning: false, isPublished: false});
+      }
+      const [before, nodeBefore] = [machine.files(), machine.node];
+      const other = await start(host, machine.port);
+      try {
+        // A node keeps its port, whatever the slot is now.
+        const result = await machine.run('create', isThere ? {slot: '4321'} : {});
+        expect(result.output).toContain(String(machine.port));
+        expectRefused(result, before);
+        expect(machine.node).toEqual(nodeBefore);
+      } finally {
+        await other.stop();
+      }
+      machine.publish();
+      const again = await machine.run('create');
+      expectWorked(again);
+      expect(machine.clusterChanges(again.id)).toEqual([isThere ? 'docker restart' : 'kind create']);
+    });
+  }
+}
+
+test('E06_AC8 create goes on with a node that runs and answers at its port, and does not start it again', async () => {
+  machine.install(...PROGRAMS);
+  machine.publish();
+  withData();
+  const result = await machine.run('create');
+  expectWorked(result);
+  expect(machine.clusterChanges(result.id)).toEqual([]);
+});
+
+test('E06_AC8 create asks its own port and not the proxy of the person', async () => {
+  machine.install(...PROGRAMS);
+  // Nothing answers at the proxy. Through it, a taken port looks free, and an application that works looks stopped.
+  const proxy = `http://127.0.0.1:${await freePort()}`;
+  const before = machine.files();
+  const other = await WebServer.start('127.0.0.1', machine.port);
+  try {
+    const result = await machine.run('create', {proxy});
+    expect(result.output).toContain(String(machine.port));
+    expectRefused(result, before);
+  } finally {
+    await other.stop();
+  }
+  machine.publish();
+  expectWorked(await machine.run('create', {proxy}));
+});
+
+test('E06_AC8 create never prints the address of another program that answers 200, and works when that one is gone', async () => {
+  machine.install(...PROGRAMS);
+  machine.publish();
+  // The other program had the port when the node started, so Docker does not listen there, and nobody is told.
+  withData({isPublished: false});
+  const other = await WebServer.start('127.0.0.1', machine.port);
+  try {
+    const result = await machine.run('create');
+    expect(result.code, result.output).not.toBe(0);
+    expect(result.stdout).not.toContain('Northgate Cover:');
+    expect(result.errors).toContain(String(machine.port));
+    expect(lastLine(result.errors)).toBe(LAST_LINE);
+    // It fails at once after ten answers, and does not wait for the 60 s that a slow gateway may need.
+    expect(result.seconds).toBeLessThan(55);
+  } finally {
+    await other.stop();
+  }
+  // The node runs and its port is closed: it has to start again to get it.
+  const again = await machine.run('create');
+  expectWorked(again);
+  expect(machine.clusterChanges(again.id)).toEqual(['docker restart']);
+  expect(machine.node!.id).toBe(OURS);
+});
+
+for (const [working, at] of [['create', KIND_CREATE], ['delete', /^kind delete cluster/]] as const) {
+  test(`E06_AC8 while ${working} runs, another create and delete are refused within 15 s and change nothing`, async () => {
+    machine.install(...PROGRAMS);
+    machine.publish();
+    if (working === 'delete') {
+      withData();
+    }
+    const first = machine.start(working, {fault: {at, does: 'hold', when: 'before'}});
+    await machine.held(first);
+    const before = machine.files();
+    for (const refused of await Promise.all([machine.run('create'), machine.run('delete')])) {
+      expect(refused.seconds).toBeLessThan(15);
+      expectRefused(refused, before);
+    }
+    expect(first.hasEnded(), 'the first one goes on').toBe(false);
+    machine.letGoOn(first);
+    const ended = await first.ended;
+    expect(ended.code, ended.output).toBe(0);
+    expect(machine.node === null).toBe(working === 'delete');
+  });
+}
+
+test('E06_AC8 a delete waits for the programs of a create that is being killed, and then deletes everything', async () => {
+  machine.install(...PROGRAMS);
+  const first = machine.start('create', {fault: {at: KIND_CREATE, does: 'hold', when: 'after'}});
+  await machine.held(first);
+  const second = machine.start('delete');
+  // It waits 10 s for the first one, so after 3 s it cannot have ended.
+  await new Promise((done) => setTimeout(done, 3000));
+  expect(second.hasEnded(), second.hasEnded() ? (await second.ended).output : '').toBe(false);
+  kill(first, 'SIGKILL');
+  const ended = await second.ended;
+  expect(ended.code, ended.output).toBe(0);
+  expectNothingLeft();
+});
+
+test('E06_AC8 after a kill of only the script, create is refused while its kind goes on, and works when that has ended', async () => {
+  machine.install(...PROGRAMS);
+  machine.publish();
+  const first = machine.start('create', {fault: {at: KIND_CREATE, does: 'hold', when: 'after'}});
+  await machine.held(first);
+  const exited = new Promise((done) => first.child.once('exit', done));
+  process.kill(first.child.pid!, 'SIGKILL');
+  await exited;
+  expect(first.hasEnded(), 'its kind goes on').toBe(false);
+  const before = machine.files();
+  expectRefused(await machine.run('create'), before);
+  machine.letGoOn(first);
+  await first.ended;
+  expectWorked(await machine.run('create'));
+  expect(machine.idFile).toBe(machine.node!.id);
+});
+
+for (const status of ['pending-install', 'pending-upgrade', 'pending-rollback']) {
+  test(`E06_AC8 create deletes what a helm left in ${status}, and no other Secret`, async () => {
+    machine.install(...PROGRAMS);
+    machine.publish();
+    withData();
+    const others = [
+      ...status === 'pending-install' ? [] : [release('ngf.v1', {owner: 'helm', status: 'superseded', version: '1'}), release('ngf.v2', {owner: 'helm', status: 'deployed', version: '2'})],
+      release('ngf.v3', {owner: 'helm', status: 'failed', version: '3'}),
+      release('of-somebody-else', {status, version: '1'}),
+      release('ngf.v9', {owner: 'helm', status, version: '9'}, 'another-namespace'),
+    ];
+    for (const time of ['first', 'second']) {
+      const unfinished = release(`ngf.v2${time}`, {owner: 'helm', status, version: '20'});
+      machine.cluster = {...machine.cluster, releases: [...others, unfinished]};
+      expectWorked(await machine.run('create'));
+      const {releases} = machine.cluster;
+      expect(releases.filter(({name}) => name === unfinished.name), `the unfinished one, the ${time} time`).toEqual([]);
+      // Also the one that helm has just written.
+      expect(releases).toHaveLength(others.length + 1);
+      expect(releases).toEqual(expect.arrayContaining(others));
+    }
+  });
+}
+
+for (const [memory, isEnough] of [[2000 * MIB, false], [2500 * MIB - 1, false], [2500 * MIB, true], [2600 * MIB, true]] as const) {
+  test(`E06_AC8 a first create ${isEnough ? 'starts' : 'changes nothing and says so'} with ${memory} bytes of memory in Docker`, async () => {
+    machine.install(...PROGRAMS);
+    machine.memory = memory;
+    const before = machine.files();
+    // The rest of create is not the subject here.
+    const result = await machine.run('create', {fault: {at: KIND_CREATE, does: 'fail', when: 'before'}});
+    if (isEnough) {
+      expect(machine.clusterChanges(result.id)).toEqual(['kind create']);
+    } else {
+      expect(result.output).toMatch(/memory/i);
+      expect(result.output).toMatch(/2[,.]?500/);
+      expectRefused(result, before);
+    }
+  });
+}
+
+test('E06_AC8 a create with a cluster does not ask for more memory', async () => {
+  machine.install(...PROGRAMS);
+  machine.publish();
+  machine.memory = 2000 * MIB;
+  withData();
+  expectWorked(await machine.run('create'));
+});
+
+for (const command of ['create', 'delete']) {
+  test(`E06_AC8 ${command} changes nothing and names Docker when Docker does not answer`, async () => {
+    machine.install(...PROGRAMS);
+    withData();
+    machine.isDockerGone = true;
+    const before = machine.files();
+    const result = await machine.run(command);
+    // Not "there is no cluster": the files would be deleted, or a second cluster created.
+    expect(result.code, result.output).not.toBe(0);
+    expect(result.output).toMatch(/docker/i);
+    expect(result.output).not.toContain('did not finish');
+    expect(machine.changes()).toEqual([]);
+    expect(machine.files()).toEqual(before);
+  });
+}
+
+test('E06_AC8 create says how it is used when HARNESS_SLOT is not a number, and changes nothing', async () => {
+  machine.install(...PROGRAMS);
+  const before = machine.files();
+  const result = await machine.run('create', {slot: 'abc'});
+  expect(result.output).toContain('Usage: deploy/cluster.sh');
+  expectRefused(result, before);
+});
+
+for (const [name, when, isNodeGone] of [['before it deleted the node', 'before', false], ['when the node was gone', 'after', true]] as const) {
+  for (const [second, signal] of [['delete', 'SIGINT'], ['create', 'SIGKILL']] as const) {
+    test(`E06_AC8 ${second} finishes after a delete that was stopped ${name}`, async () => {
+      machine.install(...PROGRAMS);
+      machine.publish();
+      withData();
+      machine.images = [IMAGE];
+      const stopped = await machine.interrupt('delete', /^kind delete cluster/, signal, when);
+      expect(stopped.code, stopped.output).not.toBe(0);
+      expect(machine.node === null).toBe(isNodeGone);
+      const result = await machine.run(second);
+      if (second === 'delete') {
+        expect(result.code, result.output).toBe(0);
+        expectNothingLeft();
+        return;
+      }
+      expectWorked(result);
+      expect(machine.clusterChanges(result.id)).toEqual(isNodeGone ? ['kind create'] : []);
+      expect(machine.node!.id === OURS).toBe(!isNodeGone);
+      expect(machine.idFile).toBe(machine.node!.id);
+    });
+  }
+}
