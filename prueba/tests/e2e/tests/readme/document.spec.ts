@@ -163,6 +163,27 @@ test('S08_AC3 NFR1_AC3 it says how long a copied access token works after a logo
   expect(about(/\buntil E04\b/i), 'what is only true until E04').toEqual([]);
 });
 
+test('S09_AC6 it says how to add the demo data, what it shows, what removes it and that it gets older', () => {
+  // The block is run by commands.spec.ts.
+  const part = section(readme(), 'How to run the tests').split(/^### /m).find((text) => commandBlocks(text).includes('./run.sh demo')) ?? '';
+  expect(part, 'a part with a block that is only ./run.sh demo').not.toBe('');
+  const text = statements(part).join(' ');
+  expect.soft(text, 'what it adds').toMatch(/\b23 policies\b.*\b31 quotes\b/);
+  expect.soft(text, 'the names are not of real businesses').toMatch(/\binvented\b/i);
+  expect.soft(text, 'where to look first').toContain('`Pebble Bay Outfitters`');
+  expect.soft(text, 'where it works').toMatch(/\bonly in a copy without quotes\b/i);
+  expect.soft(text, 'what removes it').toMatch(/\bonly `\.\/run\.sh reset` (?:removes|deletes)\b/i);
+  expect.soft(text, 'the dates do not move').toMatch(/\bdates count from today\b.*\bstay\b/i);
+  expect.soft(text, 'what happens later').toMatch(/\bquotes (?:have expired|expire)\b/i);
+});
+
+test('S09_AC6 the path of 10 minutes uses the demo data', () => {
+  const [before] = readme().split(/^## Before you start$/m);
+  const start = before.search(/^## /m);
+  expect(start, 'the section with the path').toBeGreaterThan(-1);
+  expect(inlineCode(before.slice(start))).toContain('./run.sh demo');
+});
+
 test('S31_AC6 S08_AC2 the steps to review a quote are the ones of the page: the creator has no comment to write', () => {
   const steps = (readme().split(/^### Review a quote as another agent$/m)[1] ?? '').split(/^#{2,3} /m)[0].split(/\n(?=\d+\. )/).slice(1)
     .map((step) => step.replace(/\s+/g, ' ').trim());
