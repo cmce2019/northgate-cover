@@ -201,7 +201,7 @@ test('E06_AC1 the script works with any Docker, and names no socket and no conte
   expect(code).not.toMatch(/docker\.sock|colima|desktop-linux|docker\s+context\s+use|docker\s+(--context|-c)\b|DOCKER_CONTEXT=/i);
 });
 
-test('E06_AC1 E06_AC8 the node has its port only at 127.0.0.1, and the marks of its checkout and of its try', () => {
+test('E06_AC1 E06_AC8 the node has its port only at 127.0.0.1, and the mark of its checkout', () => {
   const file = 'deploy/overlays/local/kind.yaml';
   const lines = read(file).split('\n').filter((line) => line.trim() !== '' && !/^\s*#/.test(line));
   const depth = (line: string): number => line.search(/\S/);
@@ -218,7 +218,6 @@ test('E06_AC1 E06_AC8 the node has its port only at 127.0.0.1, and the marks of 
   expect(entries('extraPortMappings')).toEqual([['containerPort: 30080', 'hostPort: HOST_PORT', 'listenAddress: 127.0.0.1']]);
   expect(entries('extraMounts')).toEqual([
     ['containerPath: /northgate-checkout-CHECKOUT', 'hostPath: /dev/null', 'readOnly: true'],
-    ['containerPath: /northgate-try-TRY', 'hostPath: /dev/null', 'readOnly: true'],
   ]);
 });
 

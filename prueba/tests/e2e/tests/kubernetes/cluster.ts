@@ -73,7 +73,10 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
     return this.start(command, minutes, path, slot).ended;
   }
 
-  /** Stops the script and every program that it started, as soon as the state is there. Fails if the script ends before. */
+  /**
+   * A signal for the script and its group, as soon as the state is there. Fails if the script ends before. With Ctrl-C the script waits for a step that
+   * changes the node, which is in a session of its own.
+   */
   async interrupt(command: 'create' | 'delete', signal: 'SIGINT' | 'SIGKILL', minutes: number, state: string, isThere: () => Promise<boolean>): Promise<Result> {
     const {child, ended} = this.start(command, minutes, SCRIPT, ownSlot);
     let result: Result | undefined;
@@ -86,10 +89,7 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
     return ended;
   }
 
-  /**
-   * Ctrl-C to `delete` while Docker removes the node. The call of `docker rm` is too early for that: Docker may not have the request
-   * yet, and then the node stays. Its event says that it began.
-   */
+  /** Ctrl-C to `delete` while Docker removes the node. Its event says that it began. */
   async interruptRemoval(id: string): Promise<Result> {
     const events = spawn('docker', ['events', '--since', '1h', '--filter', `container=${id}`, '--filter', 'event=kill', '--format', '{{index .Actor.Attributes "signal"}}']);
     let signals = '';
@@ -177,7 +177,7 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
         await docker('image', 'rm', '--force', ...images);
       }
       if (own.length > 0 && (await nodeId()) === undefined) {
-        ['kubeconfig', 'id'].forEach((file) => rmSync(join(ROOT, '.local', `kind-${NAME}.${file}`), {force: true}));
+        forgetFiles();
       }
       expect({code: result?.code ?? 0, left, images}, `deploy/cluster.sh delete ${NAME} left something: ${result?.output}`)
         .toEqual({code: 0, left: [], images: []});
@@ -186,6 +186,11 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
     }
   }
 }
+
+const LOCAL_FILES = ['kubeconfig', 'kubeconfig.lock', 'id', 'log'].map((file) => join(ROOT, '.local', `kind-${NAME}.${file}`));
+/** What the script keeps of the cluster in this checkout. */
+export const localFiles = (): string[] => LOCAL_FILES.filter((file) => existsSync(file));
+export const forgetFiles = (): void => LOCAL_FILES.forEach((file) => rmSync(file, {force: true}));
 
 function stop(child: ChildProcess, signal: 'SIGINT' | 'SIGKILL' = 'SIGKILL'): void {
   try {
