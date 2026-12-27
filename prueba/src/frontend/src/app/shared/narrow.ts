@@ -35,7 +35,7 @@ export class NarrowRuler {
   constructor() {
     const ruler = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const measure = () => {
-      const fontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const fontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       this.size.set({ narrow: isNarrow(ruler.clientWidth, fontSize), fontSize });
     };
     const observer = new ResizeObserver(measure);
