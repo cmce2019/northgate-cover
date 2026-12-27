@@ -62,6 +62,8 @@ export class ReleaseServers {
   private readonly label = `northgate.test=${this.id}`;
   private readonly bare = join(this.folder, 'repository.git');
   private place = '';
+  /** The tag of version 1, with its commit of `release`, as the job of CI gives it. */
+  private first = '';
   /** The address for `--repository`, which only the pods reach. */
   readonly address = `http://${this.git}/repository.git`;
 
@@ -81,9 +83,10 @@ export class ReleaseServers {
 
   /** The three images of this checkout, as the job of CI builds them. */
   async checkout(): Promise<Version> {
+    this.first = await this.approve('Release 1');
     const images: [string, Image][] = [];
     for (const [name, source] of Object.entries(PARTS)) {
-      const tag = this.tagOf(name, '1');
+      const tag = this.tagOf(name, this.first);
       await docker('build', '--quiet', '--label', this.label, '--tag', tag, join(ROOT, 'prueba/src', source));
       images.push([name, await this.push(tag)]);
     }
@@ -108,7 +111,7 @@ export class ReleaseServers {
   }
 
   private async layer(name: string, tag: string, lines: string, files: Record<string, string> = {}): Promise<Image> {
-    await this.build(this.tagOf(name, tag), {Dockerfile: `FROM ${this.tagOf(name, '1')}\n${lines}\n`, ...files});
+    await this.build(this.tagOf(name, tag), {Dockerfile: `FROM ${this.tagOf(name, this.first)}\n${lines}\n`, ...files});
     return this.push(this.tagOf(name, tag));
   }
 
@@ -140,6 +143,14 @@ export class ReleaseServers {
   /** A commit with these files, in any branch. */
   async publishFiles(branch: string, files: Record<string, string>): Promise<string> {
     return this.commit(branch, 'Files of a test', (tree) => write(tree, files));
+  }
+
+  /** One more commit of `release`, with the folder deploy/ of this checkout and a file that no environment gets. */
+  private approve(message: string): Promise<string> {
+    return this.commit('release', message, (tree) => {
+      cpSync(DEPLOY, join(tree, 'deploy'), {recursive: true});
+      write(tree, {'README.md': message});
+    });
   }
 
   private async commit(branch: string, message: string, fill: (tree: string) => void): Promise<string> {
