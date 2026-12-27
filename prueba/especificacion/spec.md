@@ -278,7 +278,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 
 **Then E08, before E06 is published on GitHub:** it raises the limit of a run from 90 to 120 minutes, and with E06 a slow machine needs about 95. The run of E29 does not wait for it. The repository is public before E28 is published ([E08](stories/E08.md), "How long a run takes").
 
-**E30 now, E31 after E08,** since 2026-12-27. A run on GitHub failed because `public.ecr.aws` refused an image. E30 changes the registry in two Dockerfiles. It shares no file with E08 or any other open story, so neither waits for the other. E31 makes a refusal end a run at once. It changes `verify.sh`, as E08 and E28 do.
+**E30 now, E31 after E08,** since 2026-12-27. A run on GitHub failed because `public.ecr.aws` refused an image. E30 changes the registry in two Dockerfiles. Its first complete check then failed on Ubuntu because builds of Terraform changed the network of the browser, so it also takes the network from those builds. It shares no file with E08, so neither waits for the other. S44 changes `infra/Dockerfile` too, and comes later. E31 makes a refusal end a run at once. It changes `verify.sh`, as E08 and E28 do.
 
 **Order of the merges:** E04, E05, S37, S39, S36, **E29**, S40, **E30**, E08, E06, E31, E09, S31, E21, E28, S09, E22, E23, S41, S44, E27, E14, S42, S43. Who is ready goes first, if its `depends_on` are merged. E04 is always the first. The board would offer E14 earlier: write its tests only after E22, because it changes the same `verify.yaml` as E08, E28 and E22, and would hold them back.
 
