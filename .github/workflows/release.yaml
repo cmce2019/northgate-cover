@@ -1,0 +1,42 @@
+# What may enter release (E23): deploy/check-release.sh says it for the last commit of each pull request into it. A person makes the
+# check "release" required. The script comes from main, never from the pull request.
+# A pull request brings its own workflows, so a person only merges one whose source is main, or a branch at an older commit of it.
+name: release
+
+# edited: a pull request can change its target to release later.
+on:
+  pull_request:
+    branches: [release]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # The name of this job is the name of the check.
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          # All branches: the script reads main, release and deployed/dev.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check what would enter release
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        # The output goes into a file first: a refusal must also reach the summary, and a pipe would hide it. There it has four
+        # spaces before each line, so the subject of a commit is shown as text.
+        run: |
+          output=$RUNNER_TEMP/check-release.txt
+          status=0
+          deploy/check-release.sh "$COMMIT" >"$output" 2>&1 || status=$?
+          cat "$output"
+          sed 's/^./    &/' "$output" >>"$GITHUB_STEP_SUMMARY"
+          exit "$status"
