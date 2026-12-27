@@ -116,10 +116,17 @@ REASONS=$REASONS'{{if or (eq (print .status) "SyncFailed") (eq (print .hookPhase
 REASONS=$REASONS'{{.kind}} {{.name}}: {{with .message}}{{.}}{{end}}{{"\n"}}{{end}}{{end}}{{end}}{{end}}'
 REASONS=$REASONS'{{range .conditions}}{{.type}}: {{.message}}{{"\n"}}{{end}}{{end}}'
 
-# Sets refresh, operation, phase, sync and health. Fails when the cluster does not answer.
+# Sets refresh, operation, phase, sync and health. Fails when the cluster does not answer. Only the normal output is the state: a
+# warning is no part of it.
 read_state() {
-  local answer
-  answer=$(argo get application northgate --output "go-template=$STATE" 2>&1) || { last_error=$answer; return 1; }
+  local both answer code=0
+  # The error output goes past the inner $( ) into the outer one, and the normal output follows it after the mark \001.
+  both=$({
+    answer=$(argo get application northgate --output "go-template=$STATE" 2>&3) || code=$?
+    printf '\001%s' "$answer"
+    exit "$code"
+  } 3>&1) || { last_error=${both%$'\n\001'*}; last_error=${last_error%$'\001'*}; return 1; }
+  answer=${both##*$'\001'}
   last_error=''
   IFS='|' read -r refresh operation phase sync health <<<"$answer"
 }
