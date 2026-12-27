@@ -3,6 +3,7 @@ import {expect, test, type Browser, type Page} from '@playwright/test';
 import {execute} from '../checkout';
 import {expectProblem, type Answer} from '../errors/problem';
 import {header} from '../interface/pages';
+import {byName} from '../order';
 import {
   AGENT_NAMES, AGENTS, DISCOVERY, expectAccessToken, expectLoginForm, login, loginEnded, LoginPage, OIDC, renew, typeLogin,
   type Agent, type Passwords, type Tokens,
@@ -362,7 +363,7 @@ export function loginTests(output: () => string): void {
     try {
       // The new pod is there and Kubernetes has tried to get its image.
       await expect.poll(async () => (await podsOf('deployment', 'keycloak'))
-        .map(({status}) => (status.containerStatuses as {state: {waiting?: {reason: string}}}[] | undefined)?.[0].state.waiting?.reason ?? 'none').sort(),
+        .map(({status}) => (status.containerStatuses as {state: {waiting?: {reason: string}}}[] | undefined)?.[0].state.waiting?.reason ?? 'none').sort(byName),
       {timeout: 90_000}).toEqual([expect.stringMatching(/^(ErrImagePull|ImagePullBackOff)$/), 'none']);
       await goesOn('beside a version that never gets ready');
     } finally {
