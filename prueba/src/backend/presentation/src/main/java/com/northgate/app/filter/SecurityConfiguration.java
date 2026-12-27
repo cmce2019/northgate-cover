@@ -10,6 +10,7 @@ import com.northgate.app.version.ApiVersions;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
+import java.time.Duration;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.JwkSetUriJwtDecoderBuilderCustomizer;
@@ -105,15 +106,17 @@ class SecurityConfiguration {
 
     /**
      * How the keys of the login server are read. The reader of Spring asks one request after the other and forgets the
-     * keys after 5 minutes (E04_AC8). This one waits at most 4 s: 1 s for another request that is reading them, 1 s to
-     * connect and 2 s to read. It reads them again only when a token names a key that it does not know.
+     * keys after 5 minutes (E04_AC8). This one waits at most 4 s: 1 s for another request that is reading them, and
+     * 3 s for the whole reading, the search for the address included (E29_AC1). It reads them again only when a token
+     * names a key that it does not know.
      */
     @Bean
     JwkSetUriJwtDecoderBuilderCustomizer keysOfTheLogin(OAuth2ResourceServerProperties properties)
             throws MalformedURLException {
         URL url = URI.create(properties.getJwt().getJwkSetUri()).toURL();
+        var reader = new DefaultResourceRetriever(1_000, 2_000, JWKSourceBuilder.DEFAULT_HTTP_SIZE_LIMIT);
         JWKSource<SecurityContext> keys = JWKSourceBuilder.<SecurityContext>create(
-                        url, new DefaultResourceRetriever(1_000, 2_000, JWKSourceBuilder.DEFAULT_HTTP_SIZE_LIMIT))
+                        url, new KeyReader(reader, Duration.ofSeconds(3)))
                 .cache(JWKSourceBuilder.DEFAULT_CACHE_TIME_TO_LIVE, 1_000)
                 .cacheForever()
                 .refreshAheadCache(false)
