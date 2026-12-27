@@ -167,9 +167,12 @@ test.afterEach(() => repository?.delete());
 const NOT_IN_MAIN = /not in main\b(?!-)/;
 const LINES = (text: string) => text.split('\n').map((line) => line.trim()).filter((line) => line !== '');
 
-/** Refused for this reason, and for no other one. `not` are names that would be wrong in the message. */
+/** Refused for this reason, and for no other one, on the error output. `not` are names that would be wrong in the message. */
 function expectRefused(result: Result, reason: {main?: true; conflict?: true; names?: string[]; development?: string[]; not?: string[]}): void {
   expect(result.code, result.output).toBe(1);
+  expect(result.output).toMatch(/^Refused: /m);
+  expect(result.stdout).toBe('');
+  expect(result.output).not.toMatch(/origin\/|does not undo|Nothing to release/);
   for (const name of [...(reason.names ?? []), ...(reason.development ?? [])]) {
     expect(result.output).toContain(name);
   }
@@ -212,7 +215,7 @@ test('E23_AC1 without an argument it takes the last commit of main on GitHub, no
   expectRefused(await repository.check(), {development: ['deployed/dev', `main-${last}`]});
   // The branch `main` of this checkout is not the one of GitHub.
   await repository.deploy(mine);
-  expectRefused(await repository.check(mine), {main: true, names: [mine.slice(0, 7)]});
+  expectRefused(await repository.check(mine), {main: true, names: [mine]});
   await repository.deploy(next);
   expectPassed(await repository.check());
 });
@@ -222,12 +225,12 @@ test('E23_AC1 a commit of another branch, or of a fork, is refused because it is
   const other = await repository.after(repository.last, 'S03: Only in its branch', {'app.txt': 'three\n'});
   await repository.move('feature', other);
   await repository.deploy(other);
-  expectRefused(await repository.check(other), {main: true, names: [other.slice(0, 7)]});
+  expectRefused(await repository.check(other), {main: true, names: [other]});
 
   // A checkout has no commit of a fork.
   const fork = '1234567890'.repeat(4);
   await repository.deploy(fork);
-  expectRefused(await repository.check(fork), {main: true, names: [fork.slice(0, 7)]});
+  expectRefused(await repository.check(fork), {main: true, names: [fork]});
 
   await repository.move('main', other);
   await repository.deploy(other);
