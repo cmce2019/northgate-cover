@@ -1,5 +1,5 @@
 import {existsSync, readFileSync, rmSync, statSync} from 'node:fs';
-import {createServer, type Server} from 'node:net';
+import {createServer, type Server, type Socket} from 'node:net';
 import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {FalseMachine, kill, NAME, PROGRAMS, type Ended, type Node, type Release} from './false-machine';
@@ -17,6 +17,8 @@ const IMAGE = 'northgate-api:of-an-earlier-commit';
 const NOTHING_CHANGED = 'Nothing was changed.';
 const LAST_LINE = `create did not finish. Correct the reason above and run it again: it goes on and keeps the data. If it fails again in the same way: \
 deploy/cluster.sh delete ${NAME}, and then create. That deletes the data.`;
+const LAST_LINE_OF_DELETE = `delete did not finish. Correct the reason above and run it again: deploy/cluster.sh delete ${NAME}`;
+const USAGE = 'Usage: deploy/cluster.sh create|delete <name>';
 const PASSWORDS = 'secret/northgate-passwords';
 const MIB = 1024 ** 2;
 
@@ -189,8 +191,11 @@ for (const [name, signal] of [['failed', undefined], ['got Ctrl-C', 'SIGINT'], [
       expect(lastLine(stopped.errors)).toBe(LAST_LINE);
     }
 
-    const again = await machine.run('create');
+    // The new cluster gets the port of the node that was left, and not the one of the slot.
+    const again = await machine.run('create', {slot: '4321'});
     expectWorked(again);
+    expect(again.stdout.split('\n')).toContain(
+      `An earlier create was stopped before the cluster ${NAME} was complete. It has no data, so it is deleted and created again.`);
     expect(machine.clusterChanges(again.id)).toEqual(['kind delete', 'kind create']);
     expect(machine.node!.id).not.toBe(left!.id);
     expect(machine.idFile).toBe(machine.node!.id);
@@ -292,29 +297,45 @@ for (const isRemembered of [true, false]) {
   });
 }
 
-/** A program that is not a web server: it ends each connection without a word. */
-async function silentProgram(host: string, port: number): Promise<{stop: () => Promise<void>}> {
-  const server: Server = createServer((socket) => socket.destroy());
+/** A program that is not a web server: it ends each connection without a word, or keeps it open and never says one. */
+async function silentProgram(host: string, port: number, keepsOpen = false): Promise<{stop: () => Promise<void>}> {
+  const open = new Set<Socket>();
+  const server: Server = createServer((socket) => {
+    open.add(socket);
+    socket.on('error', () => undefined);
+    if (!keepsOpen) {
+      socket.destroy();
+    }
+  });
   await new Promise<void>((done, fail) => {
     server.on('error', fail);
     server.listen({host, port, ipv6Only: true}, done);
   });
-  return {stop: () => new Promise((done) => server.close(() => done()))};
+  return {stop: () => new Promise((done) => {
+    server.close(() => done());
+    open.forEach((socket) => socket.destroy());
+  })};
 }
 
-for (const [host, start] of [['127.0.0.1', silentProgram], ['::1', (at: string, port: number) => WebServer.start(at, port)]] as const) {
+for (const [taken, start] of [
+  ['another program has it at 127.0.0.1', (port: number) => silentProgram('127.0.0.1', port)],
+  ['another program has it at ::1', (port: number) => WebServer.start('::1', port)],
+  ['a program at 127.0.0.1 accepts the connection and never answers', (port: number) => silentProgram('127.0.0.1', port, true)],
+] as const) {
   for (const isThere of [false, true]) {
-    test(`E06_AC8 create changes nothing and names the port when another program has it at ${host} and ${isThere ? 'the node is stopped' : 'there is no cluster'}`, async () => {
+    test(`E06_AC8 create changes nothing and names the port when ${taken} and ${isThere ? 'the node is stopped' : 'there is no cluster'}`, async () => {
       machine.install(...PROGRAMS);
       if (isThere) {
         withData({isRunning: false, isPublished: false});
       }
       const [before, nodeBefore] = [machine.files(), machine.node];
-      const other = await start(host, machine.port);
+      const other = await start(machine.port);
       try {
         // A node keeps its port, whatever the slot is now.
         const result = await machine.run('create', isThere ? {slot: '4321'} : {});
         expect(result.output).toContain(String(machine.port));
+        // By itself: it asks for at most 5 s, and the test would stop it after 80.
+        expect(result.seconds).toBeLessThan(40);
         expectRefused(result, before);
         expect(machine.node).toEqual(nodeBefore);
       } finally {
@@ -488,20 +509,56 @@ for (const command of ['create', 'delete']) {
     const before = machine.files();
     const result = await machine.run(command);
     // Not "there is no cluster": the files would be deleted, or a second cluster created.
-    expect(result.code, result.output).not.toBe(0);
-    expect(result.output).toMatch(/docker/i);
-    expect(result.output).not.toContain('did not finish');
-    expect(machine.changes()).toEqual([]);
-    expect(machine.files()).toEqual(before);
+    expect(result.code, result.output).toBe(1);
+    expect(result.errors, 'the error of Docker').toContain('Cannot connect to the Docker daemon');
+    expect(lastLine(result.errors)).toBe('Docker does not answer. Start it, or correct DOCKER_HOST, and run the command again. Nothing was changed.');
+    expectRefused(result, before);
   });
 }
 
-test('E06_AC8 create says how it is used when HARNESS_SLOT is not a number, and changes nothing', async () => {
+// The last port is 65535. The longest one is too large for the numbers of Bash.
+for (const slot of ['abc', '-1', '1.5', '37456', '99999999999999999999']) {
+  test(`E06_AC8 create says how it is used when HARNESS_SLOT is ${slot}, and changes nothing`, async () => {
+    machine.install(...PROGRAMS);
+    const before = machine.files();
+    const result = await machine.run('create', {slot});
+    expect(result.code, result.output).toBe(2);
+    expect(result.errors.trimEnd().split('\n')).toEqual([USAGE, 'HARNESS_SLOT has to be a number from 0 to 37455. Nothing was changed.']);
+    expectRefused(result, before);
+  });
+}
+
+test('E06_AC8 a HARNESS_SLOT that starts with 0 is a decimal number, an empty one is accepted, and delete does not read it', async () => {
   machine.install(...PROGRAMS);
+  machine.publish();
+  expectWorked(await machine.run('create', {slot: `0${machine.port - 28080}`}));
+  // The cluster keeps its port.
+  expectWorked(await machine.run('create', {slot: ''}));
+  const deleted = await machine.run('delete', {slot: 'abc'});
+  expect(deleted.code, deleted.output).toBe(0);
+  expectNothingLeft();
+});
+
+test('E06_AC8 a command that does not exist changes nothing and says how the script is used', async () => {
+  machine.install(...PROGRAMS);
+  withData();
   const before = machine.files();
-  const result = await machine.run('create', {slot: 'abc'});
-  expect(result.output).toContain('Usage: deploy/cluster.sh');
+  const result = await machine.run('remove');
+  expect(result.code, result.output).toBe(2);
+  expect(result.errors.trimEnd().split(/\s*\n/)).toEqual([USAGE, NOTHING_CHANGED]);
   expectRefused(result, before);
+});
+
+test('E06_AC8 a delete that fails says what to do next, and the same command finishes', async () => {
+  machine.install(...PROGRAMS);
+  withData();
+  const failed = await machine.run('delete', {fault: {at: /^kind delete cluster/, does: 'fail', when: 'before'}});
+  expect(failed.code, failed.output).not.toBe(0);
+  expect(lastLine(failed.errors)).toBe(LAST_LINE_OF_DELETE);
+  const again = await machine.run('delete');
+  expect(again.code, again.output).toBe(0);
+  expect(again.output).not.toContain('did not finish');
+  expectNothingLeft();
 });
 
 for (const [name, when, isNodeGone] of [['before it deleted the node', 'before', false], ['when the node was gone', 'after', true]] as const) {
@@ -514,6 +571,10 @@ for (const [name, when, isNodeGone] of [['before it deleted the node', 'before',
       const stopped = await machine.interrupt('delete', /^kind delete cluster/, signal, when);
       expect(stopped.code, stopped.output).not.toBe(0);
       expect(machine.node === null).toBe(isNodeGone);
+      // A kill -9 leaves no time to say something.
+      if (signal !== 'SIGKILL') {
+        expect(lastLine(stopped.errors)).toBe(LAST_LINE_OF_DELETE);
+      }
       const result = await machine.run(second);
       if (second === 'delete') {
         expect(result.code, result.output).toBe(0);
