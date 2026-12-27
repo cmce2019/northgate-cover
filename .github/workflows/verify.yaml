@@ -178,10 +178,12 @@ jobs:
           set -euo pipefail
           export LC_ALL=C
           nl=$'\n'
+          # The two branches, only here. source_branch also starts the tags of the images.
           branch=deployed/prod
+          source_branch=release
           images=deploy/overlays/prod/images/kustomization.yaml
           repository=repos/$GITHUB_REPOSITORY
-          way_out='Put back a version that worked, with "Roll back" in deploy/README.md, and then run this job again with "Re-run failed jobs".'
+          way_out="Put back a version of $branch whose commit is still in $source_branch, with \"Roll back\" in deploy/README.md, and then run this job again with \"Re-run failed jobs\"."
           # Every failure ends with what it may say about the branch, also one that no message here expects. An answer of GitHub can get
           # lost, so after the first last call, even a refused one, the job cannot say that nothing changed.
           state="This job did not change $branch."
@@ -208,9 +210,9 @@ jobs:
               web) value=$WEB ;;
               keycloak) value=$KEYCLOAK ;;
             esac
-            form="^[a-z0-9._:/-]+/$name:release-$GITHUB_SHA@sha256:[0-9a-f]{64}\$"
+            form="^[a-z0-9._:/-]+/$name:$source_branch-$GITHUB_SHA@sha256:[0-9a-f]{64}\$"
             if ! [[ $value =~ $form ]]; then
-              stop "The output $name of the job publish is not <address>/$name:release-$GITHUB_SHA@sha256:<digest>." \
+              stop "The output $name of the job publish is not <address>/$name:$source_branch-$GITHUB_SHA@sha256:<digest>." \
                 "It is: $(printf '%q' "$value")" "Look at the job publish of this run, and correct verify.yaml in main if the fault is there."
             fi
             tagged=${value%@*}
@@ -230,14 +232,14 @@ jobs:
                 failed "GitHub did not give $images of $branch."
               tags=$(printf '%s\n' "$file" | sed -n 's/^[[:space:]]*newTag:[[:space:]]*//p')
               first=${tags%%"$nl"*}
-              form='^release-([0-9a-f]{40})$'
+              form="^$source_branch-([0-9a-f]{40})\$"
               # Never taken as "no version yet": an older run could then replace a later version.
               if ! [[ $first =~ $form && $tags == "$first$nl$first$nl$first" ]]; then
                 shown=${tags//$nl/ }
-                stop "$branch does not say which commit it has: $images needs three newTag, all release-<the same 40 characters>." \
+                stop "$branch does not say which commit it has: $images needs three newTag, all $source_branch-<the same 40 characters>." \
                   "It has: ${shown:-no newTag}" "$way_out"
               fi
-              deployed=${first#release-}
+              deployed=${first#"$source_branch"-}
 
               relation=$(gh api "$repository/compare/$deployed...$GITHUB_SHA" --jq .status) ||
                 failed "GitHub did not compare $deployed, which $branch has, with $GITHUB_SHA of this run."
@@ -249,7 +251,7 @@ jobs:
                   ;;
                 *)
                   stop "$branch has $deployed, and $GITHUB_SHA of this run does not come after it (GitHub says: $relation)." \
-                    "Was release moved? $way_out"
+                    "Was $source_branch moved? $way_out"
                   ;;
               esac
             fi
@@ -259,7 +261,7 @@ jobs:
             files=$(gh api "$repository/git/commits/$GITHUB_SHA" --jq .tree.sha) || failed "GitHub did not give the commit $GITHUB_SHA."
             folder=$(gh api "$repository/git/trees/$files" --jq '.tree[] | select(.path == "deploy" and .type == "tree") | .sha') ||
               failed "GitHub did not give the files of $GITHUB_SHA."
-            [ -n "$folder" ] || stop "The commit $GITHUB_SHA has no folder deploy/. Correct that in main, and release again."
+            [ -n "$folder" ] || stop "The commit $GITHUB_SHA has no folder deploy/. Correct that in main. A later commit brings it."
             replaced=$(gh api "$repository/git/trees" --raw-field "base_tree=$folder" \
               --raw-field "tree[][path]=${images#deploy/}" --raw-field 'tree[][mode]=100644' --raw-field 'tree[][type]=blob' \
               --raw-field "tree[][content]=$content" --jq .sha) || failed "GitHub did not make the folder deploy/ of the new version."
