@@ -54,7 +54,7 @@ There is a local copy for the developer, a development and a production-like env
 - Two clusters need more memory. About 5.8 GiB together, estimated (E22). A person measures it, and either one can be stopped
 - It shows the release process, not high availability: everything is on one machine
 
-**A rule that needs a person.** Rule 7 of `.claude/rules/containers.md` says "One image runs in every environment", and no story changes that file. Proposal: "The same Dockerfile gives the images of every environment, and the configuration comes from outside. Production runs the images that CI published from `release` (ADR-007)." Until then this decision goes first, because it is of the person and later.
+**A rule that needs a person.** Rule 7 of `.claude/rules/containers.md` says "One image runs in every environment", and no story changes that file. The exact new words are in "A person does this, never an agent" of [S40](../stories/S40.md), with the command that shows if it is done. Until then this decision goes first, because it is of the person and later.
 
 ## Reconsider when
 
