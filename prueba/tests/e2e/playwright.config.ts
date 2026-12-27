@@ -20,6 +20,14 @@ const LINUX = process.platform === 'linux';
  */
 const COPIES_AFTER_THE_PAGES = LINUX ? {teardown: 'one-file-at-a-time'} : {};
 
+// Each of these files starts a cluster of its own, of about 2.3 GB. The next file with a cluster goes in this list, any other file with
+// containers in ONE_FILE_AT_A_TIME. The files of both lists run in the same project, never two at the same time.
+const CLUSTERS = [
+  'kubernetes/cluster.spec.ts',
+].map((file) => `**/${file}`);
+
+const COPIES_AND_CLUSTERS = [...ONE_FILE_AT_A_TIME, ...CLUSTERS];
+
 // The browser gets this variable from here. On a Mac nothing reads it. `ci/font.spec.ts` says when the font is missing.
 if (LINUX) {
   process.env.FONTCONFIG_FILE = join(__dirname, 'fonts.conf');
@@ -40,8 +48,8 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    {name: 'one-file-at-a-time', testMatch: ONE_FILE_AT_A_TIME, workers: 1},
+    {name: 'one-file-at-a-time', testMatch: COPIES_AND_CLUSTERS, workers: 1},
     // Every other test. A new file is here without a change of this configuration.
-    {name: 'tests', testIgnore: ONE_FILE_AT_A_TIME, ...COPIES_AFTER_THE_PAGES},
+    {name: 'tests', testIgnore: COPIES_AND_CLUSTERS, ...COPIES_AFTER_THE_PAGES},
   ],
 });
