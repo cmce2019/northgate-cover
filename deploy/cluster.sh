@@ -23,6 +23,7 @@ root=$(dirname "$deploy")
 node=$name-control-plane
 access=$root/.local/kind-$name.kubeconfig
 id_file=$root/.local/kind-$name.id
+log=$root/.local/kind-$name.log
 # A cluster keeps the port that it got when it was created: kind cannot change it.
 if [ "$command" = create ]; then
   slot=${HARNESS_SLOT:-0}
@@ -158,11 +159,14 @@ random_password() {
   od -An -N24 -tx1 /dev/urandom | tr -d ' \n'
 }
 
-# A kind that was killed leaves a lock file beside the access file, and the next one then fails. Our own lock proves that no other
-# kind of this checkout runs. Every kind of this script starts here, after the checks, so a refused command leaves the file.
-run_kind() {
+# Runs a program that changes the node to its end, whatever happens to this script: in a session of its own no Ctrl-C, closed
+# terminal or kill of the script reaches it, and its output is a file, because a program can end when nobody reads it any more. It
+# inherits the lock, so the next command waits until it has ended. A kind that was killed itself leaves a lock file, and the next
+# one would fail. Our own lock proves that no other kind of this checkout runs.
+undisturbed() {
+  mkdir -p "$root/.local"
   rm -f "$access.lock"
-  kind "$@"
+  perl -e 'use POSIX "setsid"; setsid() != -1 or die "setsid: $!\n"; exec @ARGV or die "$ARGV[0]: $!\n"' "$@" >"$log" 2>&1
 }
 
 # The line makes the next command wait for Docker, if this one is stopped. It is added, so what the file said stays.
@@ -280,7 +284,7 @@ build_images() {
     built="$built northgate-${image%%:*}:$tag"
   done
   # shellcheck disable=SC2086
-  run_kind load docker-image $built --name "$name"
+  kind load docker-image $built --name "$name"
   rendered=$(kube kustomize "$deploy/overlays/local" | sed -E "s#(image: northgate-(api|keycloak|web)):local\$#\\1:$tag#")
 }
 
