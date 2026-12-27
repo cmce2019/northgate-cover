@@ -1,10 +1,11 @@
 import { Component, effect, ElementRef, inject, input, output } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
-import { MatFormField } from '@angular/material/form-field';
+import { MatFormField, MatPrefix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import type { ApiError } from '../../../core/errors/api-error';
 import type { ReferenceData } from '../../../core/reference-data/reference-data';
+import { AmountField } from '../../../shared/amount-field';
 import { groupThousands } from '../../../shared/amount.pipe';
 import { DayPipe } from '../../../shared/day.pipe';
 import { focusInPlace } from '../../../shared/in-sight';
@@ -16,15 +17,25 @@ const text = () => new FormControl('', { nonNullable: true });
 /** Has no rules of its own: it sends what the agent typed and shows what the API says about it. */
 @Component({
   selector: 'app-endorse-form',
-  imports: [DayPipe, MatButton, MatFormField, MatInput, ReactiveFormsModule],
+  imports: [
+    AmountField,
+    DayPipe,
+    MatButton,
+    MatFormField,
+    MatInput,
+    MatPrefix,
+    ReactiveFormsModule,
+  ],
   template: `
     <h2 id="endorse-heading" tabindex="-1">Endorse policy</h2>
     <form [formGroup]="form" (ngSubmit)="submit()">
       <div class="field">
         <label for="insuredValue">New insured value</label>
         <mat-form-field>
+          <span class="euro" matTextPrefix aria-hidden="true">€</span>
           <input
             matInput
+            appAmountField
             id="insuredValue"
             formControlName="insuredValue"
             inputmode="decimal"
@@ -33,7 +44,7 @@ const text = () => new FormControl('', { nonNullable: true });
         </mat-form-field>
         <span class="hint" id="insuredValue-hint">
           From {{ group(referenceData().minInsuredValue) }} to
-          {{ group(referenceData().maxInsuredValue) }} euros, without thousands separators
+          {{ group(referenceData().maxInsuredValue) }} euros
         </span>
         @if (errors.errorOf('insuredValue'); as message) {
           <span class="field-error" id="insuredValue-error">{{ message }}</span>

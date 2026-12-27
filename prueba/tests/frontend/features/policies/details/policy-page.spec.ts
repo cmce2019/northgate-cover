@@ -412,9 +412,7 @@ describe('PolicyPage endorsing', () => {
 
     expect(headings()).toContain('Endorse policy');
     expect(values()).toEqual(['', '', '']);
-    expect(hint('insuredValue')).toBe(
-      'From 10,000.00 to 2,000,000.00 euros, without thousands separators',
-    );
+    expect(hint('insuredValue')).toBe('From 10,000.00 to 2,000,000.00 euros');
     expect(hint('effectiveDate')).toBe(
       'From 23 Dec 2026 to 22 Dec 2027, today or later (Europe/Madrid)',
     );
@@ -548,7 +546,7 @@ describe('PolicyPage endorsing', () => {
     expect(text('[role=alert]')).toBe(message);
     expect(text('#insuredValue-error')).toBe(message);
     expect(field('insuredValue').getAttribute('aria-invalid')).toBe('true');
-    expect(values()).toEqual(['600000.00', '2027-06-24', 'New stock']);
+    expect(values()).toEqual(['600,000.00', '2027-06-24', 'New stock']);
   });
 
   it.each([
@@ -568,7 +566,7 @@ describe('PolicyPage endorsing', () => {
     expect(latest()).toBe('Endorsement, 24 Jun 2027, -€376.96');
     expect(text('[role=alert]')).toBeUndefined();
     expect(button('Reload policy')).toBeUndefined();
-    expect(values()).toEqual(['600000.00', '2027-06-24', 'New stock']);
+    expect(values()).toEqual(['600,000.00', '2027-06-24', 'New stock']);
     press();
     const next = sent();
     expect(next.request.headers.get('If-Match')).toBe('"7"');
