@@ -58,7 +58,8 @@ export function images(markdown: string): {alt: string; target: string}[] {
 
 /** Every address of a link or an image that is not on another server. */
 export function relativeTargets(markdown: string): string[] {
-  const text = prose(markdown).replace(/`[^`\n]*`(?!\])/g, '');
+  // Each code from its first to its last mark. The name of a link stays, also when one line has several.
+  const text = prose(markdown).replace(/`[^`\n]*`/g, (code, place: number, all: string) => all[place + code.length] === ']' ? code : '');
   return [/\]\(\s*<?([^)\s>]+)/g, /^\s*\[[^\]]+\]:\s*<?([^\s>]+)/gm, /\b(?:href|src)="([^"]*)"/g]
     .flatMap((pattern) => [...text.matchAll(pattern)].map(([, target]) => target))
     .filter((target) => !/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target));
