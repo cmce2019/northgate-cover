@@ -5,6 +5,7 @@ import static com.northgate.acceptance.policy.EndorsementClient.endorsed;
 import static com.northgate.acceptance.policy.PolicyClient.JSON;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -26,9 +27,9 @@ class EndorseAfterRestartAcceptanceTest {
 
             try (var changed = start(database, "--northgate.rating.rates-per-thousand.retail-shop=9.99",
                     "--northgate.rating.loading-threshold=1000.00", "--northgate.rating.loading-factor=2.50",
-                    "--northgate.rating.minimum-premium=7000.00", "--NORTHGATE_AGENT_ID=agent-b", "--NORTHGATE_AGENT_NAME=Agent B")) {
-                JsonNode after = endorsed(
-                        new EndorsementClient(port(changed)).endorse(before.path("id").asString(), 0, FIRST));
+                    "--northgate.rating.minimum-premium=7000.00")) {
+                JsonNode after = endorsed(new EndorsementClient(port(changed), Tokens.bearer("agent-b", "Agent B"))
+                        .endorse(before.path("id").asString(), 0, FIRST));
 
                 assertThat(after.path("versions").path(0)).isEqualTo(before.path("versions").path(0));
                 assertThat(after.path("movements").path(0)).isEqualTo(before.path("movements").path(0));

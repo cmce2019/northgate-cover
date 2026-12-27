@@ -56,7 +56,7 @@ for (const size of [COMPUTER, PHONE]) {
   }
 }
 
-test('S18_AC5 an agent creates a quote and issues it with the keyboard only, and always sees the focus', async ({page}) => {
+test('S18_AC5 an agent creates a quote and issues it with the keyboard only, and always sees the focus', async ({page, request}) => {
   test.slow();
   const keys = await keysOfDate(page, day(0));
   const name = `Keyboard Shop ${Date.now()}`;
@@ -84,6 +84,6 @@ test('S18_AC5 an agent creates a quote and issues it with the keyboard only, and
   await tabTo(page, issueButton(page));
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/policies\/[0-9a-f-]{36}$/);
-  const {number} = await (await page.request.get(`/api/v1${new URL(page.url()).pathname}`)).json();
+  const {number} = await (await request.get(`/api/v1${new URL(page.url()).pathname}`)).json();
   await expectPolicy(page, number, {'Business name': name, Status: 'Active'});
 });

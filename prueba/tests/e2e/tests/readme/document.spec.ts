@@ -175,8 +175,9 @@ test('E19_AC1 the commands that start it also show the passwords of the two agen
   }
 });
 
-test('S08_AC3 it says that the author is not verified until E04', () => {
-  expect(about(/\bE04\b/, /author/i).length).toBeGreaterThan(0);
+test('S08_AC3 NFR1_AC3 it says how long a copied access token works after a logout, and not that the author is not verified', () => {
+  expect(about(/\baccess token\b/i, /\b(?:5|five) minutes\b/i, /\blog(?:s|ged)?[ -]?out\b/i).length).toBeGreaterThan(0);
+  expect(about(/\buntil E04\b/i), 'what is only true until E04').toEqual([]);
 });
 
 test('S08_AC3 it says that one internet address shares the request limit, with the limit of Nginx', () => {

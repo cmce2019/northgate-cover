@@ -23,9 +23,7 @@ class NorthgatePropertiesTest {
     @ParameterizedTest(name = "{0}=\"{1}\"")
     @CsvSource({
         "NORTHGATE_TIME_ZONE, '',              northgate.time-zone",
-        "NORTHGATE_TIME_ZONE, Europe/Atlantis, northgate.time-zone",
-        "NORTHGATE_AGENT_ID, '   ',            northgate.agent.id",
-        "NORTHGATE_AGENT_NAME, '',             northgate.agent.name"
+        "NORTHGATE_TIME_ZONE, Europe/Atlantis, northgate.time-zone"
     })
     void R01_AC1_does_not_start_and_names_the_wrong_property(
             String variable, String value, String property, CapturedOutput output) {

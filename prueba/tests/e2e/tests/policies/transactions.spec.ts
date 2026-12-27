@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type APIResponse } from '@playwright/test';
+import { expect, type APIResponse } from '@playwright/test';
 import { execute } from '../checkout';
 import { Containers, type LogLine } from '../errors/container-logs';
+import { test } from '../login/login';
 import { day } from '../quotes/quotes';
 
 const MOST_POLICIES = 15;

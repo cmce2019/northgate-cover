@@ -2,6 +2,7 @@ package com.northgate.acceptance.policy;
 
 import static com.northgate.acceptance.policy.EndorsementClient.etag;
 
+import com.northgate.acceptance.Tokens;
 import com.northgate.acceptance.policy.CancellationClient.Cancellation;
 import com.northgate.acceptance.policy.EndorsementClient.Change;
 import java.net.URI;
@@ -29,9 +30,17 @@ final class PreviewClient {
     }
 
     private final int port;
+    private final String authorization;
 
+    /** As the agent of the tests that need only one. */
     PreviewClient(int port) {
+        this(port, Tokens.agentA());
+    }
+
+    /** @param authorization of {@link Tokens#bearer} */
+    PreviewClient(int port, String authorization) {
         this.port = port;
+        this.authorization = authorization;
     }
 
     /** Without a key. The revision is a number, for example 0 for {@code "0"}. */
@@ -62,6 +71,7 @@ final class PreviewClient {
                         "http://localhost:" + port + "/api/v1/policies/" + policyId + kind.path + "/preview"))
                 .timeout(Duration.ofSeconds(20))
                 .header("Content-Type", "application/json")
+                .header("Authorization", authorization)
                 .POST(HttpRequest.BodyPublishers.ofString(body));
         if (key != null) {
             request.header("Idempotency-Key", key);

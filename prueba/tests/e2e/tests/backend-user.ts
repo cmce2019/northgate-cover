@@ -3,8 +3,8 @@ import {randomUUID} from 'node:crypto';
 import {readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {docker, dockerLines, execute, type Checkout, type Result} from './checkout';
+import {authorization} from './login/login';
 import {day} from './quotes/quotes';
-import {giveToAnotherAgent} from './quotes/review';
 
 /** A copy of the application that these tests may break. */
 type Copy = {url: string; checkout: () => Checkout; run: () => Promise<Result>; project: () => Promise<string>};
@@ -91,9 +91,10 @@ export function backendUserTests(copy: Copy): void {
     return rows;
   }
 
+  /** As Alba Marsh, unless `headers` has the token of another agent. */
   async function send(method: string, path: string, status: number, body?: object, headers: Record<string, string> = {}) {
     const response = await fetch(`${copy.url}/api/v1${path}`, {
-      method, headers: {'Content-Type': 'application/json', ...headers}, body: body && JSON.stringify(body),
+      method, headers: {'Content-Type': 'application/json', ...(await authorization(copy.url)), ...headers}, body: body && JSON.stringify(body),
     });
     const text = await response.text();
     expect(response.status, `${method} ${path}: ${text}`).toBe(status);
@@ -233,8 +234,8 @@ export function backendUserTests(copy: Copy): void {
 
     test('S16_AC4 every operation works through Nginx, and both APIs use the backend user', async () => {
       const {id} = await send('POST', '/quotes', 201,
-        {businessName: 'Backend User Bar', businessType: 'RESTAURANT', insuredValue: '600000.00', startDate: day(1)});
-      giveToAnotherAgent(copy.url, id);
+        {businessName: 'Backend User Bar', businessType: 'RESTAURANT', insuredValue: '600000.00', startDate: day(1)},
+        await authorization(copy.url, 'agent-b'));
       expect(await send('POST', `/quotes/${id}/review`, 200, {decision: 'APPROVED', comment: 'Seen on site'}))
         .toMatchObject({status: 'READY', review: {decision: 'APPROVED', comment: 'Seen on site'}});
 

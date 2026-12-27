@@ -1,5 +1,5 @@
 import {expect, type APIRequestContext, type Locator, type Page} from '@playwright/test';
-import {execFileSync} from 'node:child_process';
+import {authorization} from '../login/login';
 import {day, QUOTE} from './quotes';
 
 export const REVIEW_API = '**/api/v1/quotes/*/review';
@@ -45,25 +45,16 @@ export class ReviewForm {
 }
 
 /** A Restaurant with 600,000.00, which waits for a review. Returns its ID. */
-export async function createWaiting(request: APIRequestContext, businessName: string): Promise<string> {
+export async function createWaiting(request: APIRequestContext, businessName: string, headers: Record<string, string> = {}): Promise<string> {
   const created = await request.post('/api/v1/quotes', {
+    headers,
     data: {businessName, businessType: 'RESTAURANT', insuredValue: '600000.00', startDate: day(1)},
   });
   expect(created.status(), await created.text()).toBe(201);
   return (await created.json()).id;
 }
 
-/** The running copy has one agent. The quote gets another creator in the database, so that this agent can review it. */
-export function giveToAnotherAgent(baseURL: string | undefined, quoteId: string): void {
-  expect(quoteId).toMatch(/^[0-9a-f-]{36}$/);
-  const docker = (...args: string[]) => execFileSync('docker', args, {encoding: 'utf8'}).trim();
-  const port = new URL(baseURL ?? '').port;
-  const project = docker('ps', '--filter', `publish=${port}`, '--format', '{{.Label "com.docker.compose.project"}}');
-  expect(project, `the project that publishes port ${port}`).toMatch(/^\S+$/);
-  const database = docker('ps', '-q', '--filter', `label=com.docker.compose.project=${project}`,
-    '--filter', 'label=com.docker.compose.service=db');
-  expect(database, 'its database').toMatch(/^\w+$/);
-  const changed = docker('exec', database, 'psql', '-U', 'northgate', '-d', 'northgate', '-v', 'ON_ERROR_STOP=1', '-c',
-    `update quote set created_by_id = 'agent-z', created_by_name = 'Agent Z' where id = '${quoteId}'`);
-  expect(changed).toBe('UPDATE 1');
+/** Of Bruno Field, so that Alba Marsh, who is logged in, can review it. */
+export async function createWaitingOfAnotherAgent(request: APIRequestContext, businessName: string): Promise<string> {
+  return createWaiting(request, businessName, await authorization(process.env['BASE_URL']!, 'agent-b'));
 }

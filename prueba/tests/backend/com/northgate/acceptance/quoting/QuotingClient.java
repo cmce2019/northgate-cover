@@ -2,6 +2,7 @@ package com.northgate.acceptance.quoting;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.northgate.acceptance.Tokens;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -21,9 +22,17 @@ final class QuotingClient {
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
     private final int port;
+    private final String authorization;
 
+    /** As the agent of the tests that need only one. */
     QuotingClient(int port) {
+        this(port, Tokens.agentA());
+    }
+
+    /** @param authorization of {@link Tokens#bearer} */
+    QuotingClient(int port, String authorization) {
         this.port = port;
+        this.authorization = authorization;
     }
 
     /** A valid request. Tests change it. */
@@ -76,7 +85,8 @@ final class QuotingClient {
     }
 
     private HttpRequest.Builder to(String path) {
-        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(20));
+        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(20))
+                .header("Authorization", authorization);
     }
 
     private static HttpResponse<String> send(HttpRequest.Builder request) {

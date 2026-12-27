@@ -4,7 +4,7 @@ import {appendFileSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {Checkout, execute, ownSlot, type Result} from '../checkout';
 import {header} from '../interface/pages';
-import {passwordsOf, typeLogin} from '../login/login';
+import {authorization, passwordsOf, typeLogin} from '../login/login';
 import {hideAgentPasswords} from '../login/own-copy-login';
 import {expectRows, movementsTable} from '../policies/history';
 import {issueButton} from '../policies/policies';
@@ -21,11 +21,12 @@ import {commandBlocks, gitEnvironment, readme, statements} from './readme';
 // Slots + 100, + 200 and + 300 belong to other tests.
 const SLOT = ownSlot + 400;
 const PORT = 8080 + SLOT;
+const COPY = `http://localhost:${PORT}`;
 const NOTHING = 'NORTHGATE_README_NOTHING';
 
 test.describe.configure({mode: 'serial', timeout: 20 * 60_000});
 // Without a trace: the one of a failed test would have its tokens.
-test.use({baseURL: `http://localhost:${PORT}`, trace: 'off'});
+test.use({baseURL: COPY, trace: 'off'});
 
 let checkout: Checkout;
 let quotePath: string;
@@ -77,7 +78,7 @@ test('S08_AC2 the creator cannot review the quote of the README, which says so w
   await quote.fill('Readme Restaurant', 'Restaurant', '600000', day(0));
   await quote.create.click();
   await expectDetails(page, {'Business name': 'Readme Restaurant', Status: 'Waiting for review'});
-  await expect(detail(page, 'Created by')).toContainText('Agent A');
+  await expect(detail(page, 'Created by')).toContainText('Alba Marsh');
   quotePath = new URL(page.url()).pathname;
 
   const review = new ReviewForm(page);
@@ -93,42 +94,49 @@ test('S08_AC2 the creator cannot review the quote of the README, which says so w
   expect(statements(readme()).filter((text) => /restaurant/i.test(text) && /600[,.]?000/.test(text)).length).toBeGreaterThan(0);
 });
 
-test('S08_AC2 the command of the README starts it as another agent, who reviews and issues the quote', async ({page}) => {
-  await startAsAnotherAgent();
-
+test('S08_AC2 E04_AC5 another agent logs in, as the README says, and reviews and issues the quote', async ({page}) => {
   await logInAsReader(page);
-  await page.goto(quotePath);
   await expectWorkingAs(page, 'Alba Marsh');
+  await header(page).getByRole('button', {name: 'Log out', exact: true}).click();
+  await typeLogin(page, 'agent-b', (await passwordsOf(COPY))['agent-b']);
+  await expectWorkingAs(page, 'Bruno Field');
+  await page.goto(quotePath);
+  await expectWorkingAs(page, 'Bruno Field');
   await expectDetails(page, {'Business name': 'Readme Restaurant', Status: 'Waiting for review'});
   const review = new ReviewForm(page);
   await review.comment.fill('Seen on site');
   await review.approve.click();
   await expectDetails(page, {Status: 'Ready', Decision: 'Approved'});
-  await expect(detail(page, 'Created by')).toContainText('Agent A');
-  await expect(detail(page, 'Reviewed by')).toContainText('Agent B');
+  await expect(detail(page, 'Created by')).toContainText('Alba Marsh');
+  await expect(detail(page, 'Reviewed by')).toContainText('Bruno Field');
 
   await issueButton(page).click();
   await expect(page).toHaveURL(/\/policies\/[0-9a-f-]{36}$/);
   policyPath = new URL(page.url()).pathname;
   // 600,000 / 1,000 x 3.40, and 10% more above 500,000.
   await expectRows(movementsTable(page), ['Type', 'Amount'], [['Issue', '€2,244.00']]);
-  await expect(movementsTable(page)).toContainText('Agent B');
+  await expect(movementsTable(page)).toContainText('Bruno Field');
+
+  expect(statements(readme()).filter((text) => /\bagent-b\b/.test(text) && /\blog/i.test(text)).length, 'how to work as another agent')
+    .toBeGreaterThan(0);
+  expect(commandBlocks(readme()).filter((block) => block.includes('NORTHGATE_AGENT_')), 'commands with the agent of before').toEqual([]);
 });
 
 test('S08_AC3 an endorsement above the thresholds is stored without a review, as the README says', async ({request}) => {
-  const policy = await request.get(`/api/v1${policyPath}`);
+  const alba = await authorization(COPY);
+  const policy = await request.get(`/api/v1${policyPath}`, {headers: alba});
   expect(policy.status(), await policy.text()).toBe(200);
   const changed = await request.post(`/api/v1${policyPath}/endorsements`, {
-    headers: {'Idempotency-Key': randomUUID(), 'If-Match': policy.headers()['etag']},
+    headers: {...alba, 'Idempotency-Key': randomUUID(), 'If-Match': policy.headers()['etag']},
     // Above both thresholds: 500,000 for a Restaurant and 1,000,000 for every type.
     data: {insuredValue: '1500000.00', effectiveDate: day(0), reason: 'New kitchen'},
   });
   expect(changed.ok(), await changed.text()).toBe(true);
-  const {versions} = (await (await request.get(`/api/v1${policyPath}`)).json()) as {versions: {insuredValue: string}[]};
+  const {versions} = (await (await request.get(`/api/v1${policyPath}`, {headers: alba})).json()) as {versions: {insuredValue: string}[]};
   expect(versions.map((version) => version.insuredValue)).toEqual(['600000.00', '1500000.00']);
 });
 
-test('S08_AC2 run.sh alone goes back to the first agent with the same data', async ({page}) => {
+test('S08_AC2 run.sh keeps the data, and the first agent logs in again', async ({page}) => {
   const started = await terminal('./run.sh');
   expect(started.code, started.output).toBe(0);
 
@@ -136,34 +144,25 @@ test('S08_AC2 run.sh alone goes back to the first agent with the same data', asy
   await page.goto(quotePath);
   await expectWorkingAs(page, 'Alba Marsh');
   await expectDetails(page, {'Business name': 'Readme Restaurant', Status: 'Issued', Decision: 'Approved'});
-  await expect(detail(page, 'Reviewed by')).toContainText('Agent B');
+  await expect(detail(page, 'Reviewed by')).toContainText('Bruno Field');
   const quote = new QuoteForm(page);
   await quote.open();
   await quote.fill('Readme Office', 'Office', '10000', day(0));
   await quote.create.click();
   await expectDetails(page, {'Business name': 'Readme Office', Status: 'Ready'});
-  await expect(detail(page, 'Created by')).toContainText('Agent A');
+  await expect(detail(page, 'Created by')).toContainText('Alba Marsh');
 });
 
 /** As the README says: the address that run.sh prints, and the password that `./run.sh agents` shows. */
 async function logInAsReader(page: Page): Promise<void> {
   await page.goto('/');
-  await typeLogin(page, 'agent-a', (await passwordsOf(`http://localhost:${PORT}`))['agent-a']);
+  await typeLogin(page, 'agent-a', (await passwordsOf(COPY))['agent-a']);
   await expect(page.getByRole('heading', {name: 'Policies', exact: true})).toBeVisible();
 }
 
-/** Who the page says is working (S22_AC2): from E19 on the one who logged in, whatever agent the API is configured with. */
+/** Who the page says is working (S22_AC2): the one who logged in. */
 async function expectWorkingAs(page: Page, name: string): Promise<void> {
   await expect(header(page).getByText(`Working as ${name}`, {exact: true})).toBeVisible();
-}
-
-/** The line that a reader copies, and not one that this test knows. */
-async function startAsAnotherAgent(): Promise<void> {
-  const lines = commandBlocks(readme()).flatMap((block) => block.split('\n')).map((line) => line.trim())
-    .filter((line) => !line.startsWith('#') && /\bNORTHGATE_AGENT_ID=/.test(line));
-  expect(new Set(lines).size, `one command with another agent in ${JSON.stringify(lines)}`).toBe(1);
-  const started = await terminal(lines[0]);
-  expect(started.code, started.output).toBe(0);
 }
 
 /** Runs what a reader copied, in the root folder of the checkout. A failure shows the output, so the passwords of the agents are hidden in it. */

@@ -2,6 +2,7 @@ package com.northgate.acceptance.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -25,7 +26,7 @@ import org.springframework.context.annotation.Primary;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The whole API, running for one agent on a random port. Several can use the same database. Tests use it only over HTTP. */
+/** The whole API on a random port, used by one agent over HTTP. Several can use the same database. */
 final class ReviewApi implements AutoCloseable {
 
     /** In Madrid it is 10:15 on 23 December. */
@@ -36,9 +37,11 @@ final class ReviewApi implements AutoCloseable {
 
     private final ConfigurableApplicationContext context;
     private final int port;
+    private final String authorization;
 
-    private ReviewApi(ConfigurableApplicationContext context) {
+    private ReviewApi(ConfigurableApplicationContext context, String authorization) {
         this.context = context;
+        this.authorization = authorization;
         this.port = context.getEnvironment().getProperty("local.server.port", Integer.class);
     }
 
@@ -48,11 +51,10 @@ final class ReviewApi implements AutoCloseable {
 
     static ReviewApi start(
             SpringApplicationBuilder application, ReviewDatabase database, String agentId, String agentName, String... extra) {
-        List<String> arguments = new ArrayList<>(List.of("--server.port=0", "--NORTHGATE_AGENT_ID=" + agentId,
-                "--NORTHGATE_AGENT_NAME=" + agentName));
+        List<String> arguments = new ArrayList<>(List.of("--server.port=0"));
         database.properties().forEach((name, value) -> arguments.add("--" + name + "=" + value));
         arguments.addAll(List.of(extra));
-        return new ReviewApi(application.run(arguments.toArray(String[]::new)));
+        return new ReviewApi(application.run(arguments.toArray(String[]::new)), Tokens.bearer(agentId, agentName));
     }
 
     static SpringApplicationBuilder application() {
@@ -164,7 +166,8 @@ final class ReviewApi implements AutoCloseable {
     }
 
     private HttpRequest.Builder to(String path) {
-        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(20));
+        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(20))
+                .header("Authorization", authorization);
     }
 
     private static CompletableFuture<HttpResponse<String>> send(HttpRequest.Builder request) {

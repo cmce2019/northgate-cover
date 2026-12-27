@@ -6,10 +6,9 @@ import static com.northgate.acceptance.quoting.QuotingClient.request;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.northgate.acceptance.Postgres;
+import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import java.net.http.HttpResponse;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -19,7 +18,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 
-/** `GET /agent` of the running API: who is working, for the header of the page. */
+/** `GET /agent` of the running API: who is working. */
 class CurrentAgentAcceptanceTest {
 
     private static final PostgreSQLContainer DATABASE = Postgres.create();
@@ -35,7 +34,7 @@ class CurrentAgentAcceptanceTest {
     }
 
     @Test
-    void S22_AC2_the_answer_is_the_agent_of_the_delivered_configuration_and_is_never_cached() {
+    void S22_AC2_NFR1_AC3_the_answer_is_the_agent_of_the_token_and_is_never_cached() {
         try (var running = start()) {
             QuotingClient api = clientOf(running);
 
@@ -49,9 +48,9 @@ class CurrentAgentAcceptanceTest {
     }
 
     @Test
-    void S22_AC2_the_answer_is_the_configured_agent_who_also_creates_the_quotes() {
-        try (var running = start("--NORTHGATE_AGENT_ID=agent-b", "--NORTHGATE_AGENT_NAME=Zoë Ñíguez")) {
-            QuotingClient api = clientOf(running);
+    void S22_AC2_NFR1_AC3_the_answer_is_the_agent_of_the_token_who_also_creates_the_quotes() {
+        try (var running = start()) {
+            QuotingClient api = new QuotingClient(port(running), Tokens.bearer("agent-b", "Zoë Ñíguez"));
             JsonNode expected = JSON.valueToTree(Map.of("id", "agent-b", "name", "Zoë Ñíguez"));
 
             assertThat(JSON.readTree(api.get("/api/v1/agent").body())).isEqualTo(expected);
@@ -70,17 +69,20 @@ class CurrentAgentAcceptanceTest {
     }
 
     private static QuotingClient clientOf(ConfigurableApplicationContext running) {
-        return new QuotingClient(running.getEnvironment().getProperty("local.server.port", Integer.class));
+        return new QuotingClient(port(running));
+    }
+
+    private static int port(ConfigurableApplicationContext running) {
+        return running.getEnvironment().getProperty("local.server.port", Integer.class);
     }
 
     /** The clock of the tests is on 23 December 2026. */
-    private static ConfigurableApplicationContext start(String... extra) {
-        List<String> arguments = new ArrayList<>(List.of("--server.port=0",
+    private static ConfigurableApplicationContext start() {
+        String[] arguments = {"--server.port=0",
                 "--spring.datasource.url=" + DATABASE.getJdbcUrl(),
                 "--spring.datasource.username=" + DATABASE.getUsername(),
-                "--spring.datasource.password=" + DATABASE.getPassword()));
-        arguments.addAll(List.of(extra));
+                "--spring.datasource.password=" + DATABASE.getPassword()};
         return new SpringApplicationBuilder(NorthgateApplication.class, TestClock.Replacement.class)
-                .run(arguments.toArray(String[]::new));
+                .run(arguments);
     }
 }

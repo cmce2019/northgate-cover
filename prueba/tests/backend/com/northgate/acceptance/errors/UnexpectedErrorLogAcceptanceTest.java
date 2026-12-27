@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.northgate.acceptance.Postgres;
 import com.northgate.acceptance.RequestLines;
+import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import jakarta.servlet.Filter;
 import jakarta.servlet.ServletException;
@@ -95,7 +96,7 @@ class UnexpectedErrorLogAcceptanceTest {
 
     private HttpResponse<String> get(String path) {
         try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET().build();
+            HttpRequest request = Tokens.asAgentA(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))).GET().build();
             return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
             throw new AssertionError("The API did not answer", e);

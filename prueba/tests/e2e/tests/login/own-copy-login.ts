@@ -7,7 +7,9 @@ import {docker, dockerLines, execute, type Result} from '../checkout';
 import {Containers} from '../errors/container-logs';
 import {expectProblem} from '../errors/problem';
 import {day} from '../quotes/quotes';
-import {AGENT_NAMES, AGENTS, DISCOVERY, expectAccessToken, expectDiscovery, login, LoginPage, OIDC, passwordsOf, type Tokens} from './login';
+import {
+  AGENT_NAMES, AGENTS, authorization, DISCOVERY, expectAccessToken, expectDiscovery, forgetTokens, login, LoginPage, OIDC, passwordsOf, type Tokens,
+} from './login';
 
 /** A copy of the application that these tests may break. */
 export type Copy = {url: string; folder: () => string; run: (...args: string[]) => Promise<Result>; project: () => Promise<string>};
@@ -164,6 +166,12 @@ export function loginTestsOfOneCopy(copy: Copy): void {
     test.setTimeout(10 * 60_000);
     const before = await starts('db', 'api');
     const marker = `marker-${randomUUID()}`;
+    // Nobody can log in later. Both API instances read the keys now: Nginx sends the requests to them in turn.
+    forgetTokens();
+    const alba = await authorization(copy.url);
+    for (let request = 1; request <= 6; request++) {
+      expect(await answerTo('/api/v1/agent', alba), `request ${request} of 6`).toMatchObject({status: 200});
+    }
     await docker('stop', (await keycloak()).Id);
 
     for (let request = 1; request <= 5; request++) {
@@ -174,7 +182,7 @@ export function loginTestsOfOneCopy(copy: Copy): void {
     for (let request = 1; request <= 20; request++) {
       expect(await answerTo('/api/v1/health'), `health check ${request} of 20`).toMatchObject({status: 200});
     }
-    await createQuote('No Login Shop');
+    await createQuote('No Login Shop', alba);
     await page.goto(copy.url);
     await expect(page.getByText('Service: available')).toBeVisible({timeout: 10_000});
     const logs = await (await Containers.of(Number(new URL(copy.url).port))).complete();
@@ -192,12 +200,12 @@ export function loginTestsOfOneCopy(copy: Copy): void {
     const old = readFileSync(file, 'utf8').replace(/^AGENT_.*\n/gm, '');
     expect(old.trimEnd().split('\n').map((line) => line.replace(/=.*/, ''))).toEqual(['DB_PASSWORD', 'DB_APP_PASSWORD']);
     const before = await passwordsOf(copy.url);
-    const quote = await createQuote('Older Than The Login');
+    const quote = await createQuote('Older Than The Login', await authorization(copy.url));
     writeFileSync(file, old);
 
     await start();
 
-    const kept = await answerTo(`/api/v1/quotes/${quote.id}`);
+    const kept = await answerTo(`/api/v1/quotes/${quote.id}`, await authorization(copy.url));
     expect(kept.status, kept.body).toBe(200);
     expect(JSON.parse(kept.body), 'the quote from before').toEqual(quote);
     expect(readFileSync(file, 'utf8').startsWith(old), 'the lines from before are the same').toBe(true);
@@ -208,9 +216,9 @@ export function loginTestsOfOneCopy(copy: Copy): void {
     }
   });
 
-  async function createQuote(businessName: string): Promise<{id: string}> {
+  async function createQuote(businessName: string, agent: Record<string, string>): Promise<{id: string}> {
     const created = await fetch(`${copy.url}/api/v1/quotes`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
+      method: 'POST', headers: {'Content-Type': 'application/json', ...agent},
       body: JSON.stringify({businessName, businessType: 'RETAIL_SHOP', insuredValue: '300000.00', startDate: day(1)}),
     });
     const body = await created.text();
@@ -218,8 +226,8 @@ export function loginTestsOfOneCopy(copy: Copy): void {
     return JSON.parse(body) as {id: string};
   }
 
-  async function answerTo(path: string) {
-    const response = await fetch(copy.url + path, {redirect: 'manual', signal: AbortSignal.timeout(15_000)});
+  async function answerTo(path: string, headers: Record<string, string> = {}) {
+    const response = await fetch(copy.url + path, {headers, redirect: 'manual', signal: AbortSignal.timeout(15_000)});
     return {status: response.status, headers: Object.fromEntries(response.headers), body: await response.text()};
   }
 }
