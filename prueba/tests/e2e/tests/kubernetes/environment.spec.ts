@@ -1,8 +1,9 @@
-import {appendFileSync, cpSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {execFile} from 'node:child_process';
+import {appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
 import {expect, test} from '@playwright/test';
-import {FalseMachine, kill, NAME, PROGRAMS, type ArgoStatus, type Ended, type Node, type Release, type Steps} from './false-machine';
-import {WebServer} from './other-program';
+import {FalseMachine, kill, NAME, PROGRAMS, REAL_GIT, type ArgoStatus, type Ended, type Node, type Question, type Release, type Steps} from './false-machine';
+import {PrivateGit, WebServer} from './other-program';
 
 /*
  * deploy/environment.sh with false programs, as cluster.sh in script.spec.ts, and here also with a false server of Git and a false Argo CD.
@@ -217,6 +218,114 @@ for (const [name, text, place] of [
     expect(JSON.stringify([machine.calls(), machine.inputs(result.id), refused.output, result.output])).not.toContain(TOKEN);
   });
 }
+
+/** The variables of git that this machine can have, for example from an editor or a job of CI. */
+const NO_GIT_VARIABLES: NodeJS.ProcessEnv = Object.fromEntries(Object.keys(process.env).filter((name) => /^(GIT|SSH_ASKPASS|XDG_CONFIG)/.test(name)).map((name) => [name, undefined]));
+
+/** The one question of a create that gets no answer, with the variables and the folder that git got. It ends before anything else begins. */
+async function question(env: NodeJS.ProcessEnv): Promise<Question> {
+  installAll();
+  machine.remote = {refs: RELEASE, isGone: true};
+  const before = machine.files();
+  const result = await run('create', [], {env: {...NO_GIT_VARIABLES, ...env}});
+  expectNothingChanged(result, before);
+  // First what Git says, and then why the same question can work by hand.
+  expect(result.errors.trimEnd().replaceAll(`${ADDRESS}.git`, ADDRESS).split('\n').slice(-2)).toEqual([
+    expect.stringMatching(/^fatal: unable to access /),
+    `Git at ${ADDRESS} did not answer, or it needs a login. Argo CD has no login, proxy or certificate of this machine, so this question does not use your `
+      + 'configuration of Git. Nothing was changed.',
+  ]);
+  const questions = machine.questions(result.id);
+  expect(questions).toHaveLength(1);
+  return questions[0];
+}
+
+/** The real git with a question of the script, only for another address. */
+function reallyAsk({args, env, folder}: Omit<Question, 'run'>, address: string): Promise<{code: unknown; stdout: string}> {
+  const all = args.map((arg) => arg.startsWith(ADDRESS) ? address : arg);
+  expect(all).toContain(address);
+  return new Promise((done) => {
+    execFile(REAL_GIT!, all, {env, cwd: folder, timeout: 30_000}, (error, stdout) => done({code: error ? error.code : 0, stdout}));
+  });
+}
+
+test('E09_AC1 the question of create to Git gets five variables and the folder /, and nothing else of this machine', async () => {
+  const proxy = 'http://127.0.0.1:9';
+  const {env, folder} = await question({
+    HTTPS_PROXY: proxy, https_proxy: proxy, http_proxy: proxy, ALL_PROXY: proxy, SSL_CERT_FILE: '/dev/null', GIT_SSL_CAINFO: '/dev/null', GIT_SSL_NO_VERIFY: '1', LANG: 'C',
+  });
+  // macOS adds names with __CF to every program. Only names here, because a wrong command shows the variables of a person.
+  const names = Object.keys(env).filter((name) => !name.startsWith('__CF')).sort();
+  expect(names).toEqual(['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'GIT_TERMINAL_PROMPT', 'HOME', 'PATH']);
+  expect(names.map((name) => env[name])).toEqual(['/dev/null', '1', '0', '/dev/null', machine.checkout.tools]);
+  expect(folder).toBe('/');
+});
+
+const [BRANCH, SHA] = ['refs/heads/deployed/prod', RELEASE['refs/heads/deployed/prod']];
+const EXTRA = `X-Extra: ${TOKEN}`;
+const EXTRA_HEADER = `[http]\n  extraHeader = "${EXTRA}"\n`;
+/** Each one writes its files in the home folder of the test and gives its variables. */
+const LOGINS: Record<string, (write: (file: string, text: string) => string) => NodeJS.ProcessEnv> = {
+  '~/.netrc': (write) => {
+    write('.netrc', `machine 127.0.0.1 login somebody password ${TOKEN}\n`);
+    return {};
+  },
+  GIT_CONFIG_COUNT: () => ({GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraHeader', GIT_CONFIG_VALUE_0: EXTRA}),
+  GIT_CONFIG_PARAMETERS: () => ({GIT_CONFIG_PARAMETERS: `'http.extraHeader=${EXTRA}'`}),
+  // The script reads origin there too.
+  GIT_DIR: (write) => {
+    write('other.git/HEAD', 'ref: refs/heads/main\n');
+    write('other.git/objects/none', '');
+    write('other.git/refs/none', '');
+    return {GIT_DIR: dirname(write('other.git/config', `[core]\n  repositoryformatversion = 0\n  bare = true\n[remote "origin"]\n  url = ${ADDRESS}.git\n${EXTRA_HEADER}`))};
+  },
+  XDG_CONFIG_HOME: (write) => ({XDG_CONFIG_HOME: dirname(dirname(write('xdg/git/config', EXTRA_HEADER)))}),
+  GIT_ASKPASS: (write) => ({GIT_ASKPASS: write('askpass', `#!/bin/sh\necho ${TOKEN}\n`)}),
+  SSH_ASKPASS: (write) => ({SSH_ASKPASS: write('askpass', `#!/bin/sh\necho ${TOKEN}\n`)}),
+};
+for (const [name, prepare] of Object.entries(LOGINS)) {
+  test(`E09_AC1 the real Git finds no login of this machine in ${name} when create asks`, async () => {
+    const env = prepare((file, text) => {
+      const path = join(machine.home, file);
+      mkdirSync(dirname(path), {recursive: true});
+      writeFileSync(path, text, {mode: 0o700});
+      return path;
+    });
+    const server = await PrivateGit.start(BRANCH, SHA);
+    try {
+      const address = `${server.address}/somebody/something`;
+      // By hand it works, so there is a login to find.
+      const byHand = {PATH: process.env.PATH, HOME: machine.home, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...env};
+      expect(await reallyAsk({args: ['-c', 'credential.helper=', 'ls-remote', '--exit-code', ADDRESS, BRANCH], env: byHand, folder: '/'}, address))
+        .toEqual({code: 0, stdout: `${SHA}\t${BRANCH}\n`});
+      expect(server.questions).toContain(true);
+
+      server.questions.length = 0;
+      const {code, stdout} = await reallyAsk(await question(env), address);
+      // 0 is the branch, and 2 is "no release yet".
+      expect({code, stdout, questions: server.questions}).toEqual({code: 128, stdout: '', questions: [false]});
+    } finally {
+      await server.stop();
+    }
+  });
+}
+
+test('E09_AC1 the real Git does not ask the proxy of this machine when create asks', async () => {
+  const proxy = await PrivateGit.start(BRANCH, SHA);
+  try {
+    // Only the proxy could answer for this name.
+    const address = 'http://git.invalid/somebody/something';
+    const env = {http_proxy: proxy.address};
+    await reallyAsk({args: ['-c', 'credential.helper=', 'ls-remote', ADDRESS], env: {PATH: process.env.PATH, HOME: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...env}, folder: '/'}, address);
+    expect(proxy.questions).toEqual([false]);
+
+    proxy.questions.length = 0;
+    const {code} = await reallyAsk(await question(env), address);
+    expect({code, questions: proxy.questions}).toEqual({code: 128, questions: []});
+  } finally {
+    await proxy.stop();
+  }
+});
 
 test('E09_AC1 with --repository create asks no server of Git from this machine, and Argo CD gets that address', async () => {
   installAll();

@@ -8,6 +8,9 @@
  * ends it or lets it go on. FAKE_WHEN says if that is before or after the call did its work.
  *
  * modes.json says what is different in this Docker: see `Modes` in false-machine.ts.
+ *
+ * `git` reads all FAKE_… from git.json, next to the program: a script asks the server of Git with none of the variables of this machine. Then
+ * questions.txt gets the variables and the folder of that question.
  */
 const {spawnSync} = require('node:child_process');
 const {appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync} = require('node:fs');
@@ -17,12 +20,13 @@ const {look, now} = require('./false-state.cjs');
 const {goTemplate} = require('./false-template.cjs');
 const {jsonpath, REFRESHED, shownApplication, statusNow} = require('./false-argocd.cjs');
 
-const {FAKE_STATE: folder, FAKE_RUN: run, FAKE_ID: idFile, FAKE_AT: at, FAKE_DO: what, FAKE_WHEN: when, FAKE_NAME: NAME, FAKE_GIT} = process.env;
+const program = basename(process.argv[1]);
+const settings = program === 'git' ? JSON.parse(readFileSync(join(dirname(process.argv[1]), 'git.json'), 'utf8')) : process.env;
+const {FAKE_STATE: folder, FAKE_RUN: run, FAKE_ID: idFile, FAKE_AT: at, FAKE_DO: what, FAKE_WHEN: when, FAKE_NAME: NAME, FAKE_GIT} = settings;
 const NODE = `${NAME}-control-plane`;
 /** A test that is killed cannot let a program go on, so it ends by itself. */
 const LONGEST_HOLD = 90_000;
 
-const program = basename(process.argv[1]);
 const args = process.argv.slice(2);
 const load = (file) => JSON.parse(readFileSync(join(folder, file), 'utf8'));
 const save = (file, value) => writeFileSync(join(folder, file), JSON.stringify(value));
@@ -409,6 +413,7 @@ function hasOtherLogin(address) {
 
 /** Git itself also finds a branch by the end of its name, and a tag with the same one. */
 function git() {
+  appendFileSync(join(folder, 'questions.txt'), `${JSON.stringify({run, args, env: process.env, folder: process.cwd()})}\n`, {mode: 0o600});
   const {refs, isGone, isPrivate} = load('remote.json');
   // This machine has a login for it, which a pod does not have.
   const isAnonymous = process.env.GIT_TERMINAL_PROMPT === '0' && options('-c').some((setting) => /^credential\.helper=?$/.test(setting)) && !hasOtherLogin(words[1]);

@@ -1,5 +1,5 @@
 import {execFileSync, spawn, type ChildProcess} from 'node:child_process';
-import {appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
+import {appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {expect} from '@playwright/test';
 import {type Checkout, type Result} from '../checkout';
@@ -14,7 +14,7 @@ import {freePort, WebServer} from './other-program';
 export const NAME = 'northgate';
 export const PROGRAMS = ['docker', 'kind', 'kubectl', 'helm'];
 /** The false git gives it every question that is not for the server. */
-const REAL_GIT = ['/usr/bin/git', '/bin/git'].find((file) => existsSync(file));
+export const REAL_GIT = ['/usr/bin/git', '/bin/git'].find((file) => existsSync(file));
 const TRAP = 'this file is not for cluster.sh\n';
 /** Nothing here waits longer: most of the 180 s in which the gateway has to answer are skipped, and none of the 30 s of the lock. */
 const LONGEST_RUN = 100_000;
@@ -23,6 +23,8 @@ const LOG_DELAY = 200;
 /** The false one gives it its work. */
 const SED = ['/usr/bin/sed', '/bin/sed'].find((file) => existsSync(file));
 
+/** How a script asked the server of Git: the variables and the folder that `git` got. */
+export type Question = {run: string; args: string[]; env: NodeJS.ProcessEnv; folder: string};
 export type Call = {run: string; program: string; args: string[]; access: string; id: string | null; host?: string; context?: string};
 /**
  * `mark` is the place in the node that says which checkout made it. The scripts before 2026-12-27 also gave it a `try`. `isHalfMade` is a node
@@ -127,7 +129,7 @@ export class FalseMachine {
 
   private newDocker(): void {
     mkdirSync(this.state);
-    for (const file of ['calls.txt', 'gateway-log.txt', 'skipped.txt', 'inputs.txt', 'operations.txt']) {
+    for (const file of ['calls.txt', 'gateway-log.txt', 'skipped.txt', 'inputs.txt', 'operations.txt', 'questions.txt']) {
       writeFileSync(join(this.state, file), '');
     }
     this.memory = 8 * 1024 ** 3;
@@ -243,6 +245,10 @@ export class FalseMachine {
     return this.lines('operations.txt');
   }
 
+  questions(run: string): Question[] {
+    return this.lines<Question>('questions.txt').filter((one) => one.run === run);
+  }
+
   private lines<T>(file: string): T[] {
     return readFileSync(join(this.state, file), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
   }
@@ -326,13 +332,20 @@ export class FalseMachine {
     const id = `${this.runs.length + 1}`;
     const {state} = this;
     const started = performance.now();
+    const fakes = {
+      FAKE_STATE: state, FAKE_ID: this.local('id'), FAKE_NAME: this.name, FAKE_SED: SED, FAKE_GIT: REAL_GIT,
+      FAKE_RUN: id, FAKE_AT: fault?.at.source, FAKE_DO: fault?.does, FAKE_WHEN: fault?.when,
+    };
+    // The false git gets no variable of this machine. In one step, because the git of another script can read it now.
+    const file = join(this.checkout.tools, 'git.json');
+    writeFileSync(`${file}.new`, JSON.stringify(fakes));
+    renameSync(`${file}.new`, file);
     const child = spawn(join(path, 'deploy', script), [command, ...args], {
       cwd: path, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env, BASE_URL: undefined, PATH: this.checkout.tools, HOME: this.home, KUBECONFIG: undefined, DOCKER_HOST: `unix://${state}/docker.sock`, DOCKER_CONTEXT: undefined, HARNESS_SLOT: slot,
         http_proxy: proxy, ALL_PROXY: proxy, all_proxy: undefined, NO_PROXY: undefined, no_proxy: undefined,
-        BASH_ENV: join(__dirname, 'false-clock.sh'), FAKE_STATE: state, FAKE_ID: this.local('id'), FAKE_NAME: this.name, FAKE_SED: SED, FAKE_GIT: REAL_GIT,
-        FAKE_RUN: id, FAKE_AT: fault?.at.source, FAKE_DO: fault?.does, FAKE_WHEN: fault?.when, ...env,
+        BASH_ENV: join(__dirname, 'false-clock.sh'), ...fakes, ...env,
       },
     });
     let [stdout, errors, hasEnded] = ['', '', false];

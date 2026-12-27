@@ -53,3 +53,42 @@ export class WebServer {
     await new Promise((done) => this.server.close(done));
   }
 }
+
+/**
+ * A server of Git with one branch, which asks for a login. It answers with the branch to any login and to any header X-Extra. As a proxy it
+ * gets the questions for every other server too.
+ */
+export class PrivateGit {
+  /** For each question, whether it came with a login or with the header. */
+  readonly questions: boolean[] = [];
+  private constructor(private readonly server: Server) {}
+
+  static async start(ref: string, sha: string): Promise<PrivateGit> {
+    const packet = (text: string) => (text.length + 4).toString(16).padStart(4, '0') + text;
+    const server = createServer((request, response) => {
+      const hasLogin = [request.headers.authorization, request.headers['x-extra']].some((value) => value !== undefined);
+      git.questions.push(hasLogin);
+      if (hasLogin) {
+        response.writeHead(200, {'Content-Type': 'application/x-git-upload-pack-advertisement'})
+          .end(`${packet('# service=git-upload-pack\n')}0000${packet(`${sha} ${ref}\0agent=git/test\n`)}0000`);
+      } else {
+        response.writeHead(401, {'WWW-Authenticate': 'Basic realm="test"'}).end();
+      }
+    });
+    const git = new PrivateGit(server);
+    await new Promise<void>((done, fail) => {
+      server.on('error', fail);
+      server.listen(0, '127.0.0.1', done);
+    });
+    return git;
+  }
+
+  get address(): string {
+    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+  }
+
+  async stop(): Promise<void> {
+    this.server.closeAllConnections();
+    await new Promise((done) => this.server.close(done));
+  }
+}
