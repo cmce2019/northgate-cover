@@ -27,6 +27,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
+import org.springframework.web.accept.InvalidApiVersionException;
+import org.springframework.web.accept.NotAcceptableApiVersionException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -52,6 +54,18 @@ class ProblemAdviceTest {
 
     @RestController
     static class Failing {
+        /** As the path of an address with an encoded version, such as {@code /api/%761}. */
+        @GetMapping("/unreadable-version")
+        void unreadableVersion() {
+            throw new InvalidApiVersionException("%761");
+        }
+
+        /** As an endpoint that one of two supported versions does not have. */
+        @GetMapping("/missing-version")
+        void missingVersion() {
+            throw new NotAcceptableApiVersionException("2");
+        }
+
         @GetMapping("/violation")
         void violation() {
             throw new Violation();
@@ -172,6 +186,15 @@ class ProblemAdviceTest {
         mvc.perform(get("/raised"))
                 .andExpect(status().is(500))
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/unreadable-version", "/missing-version"})
+    void S36_AC4_a_version_that_the_framework_refuses_is_not_found(String path) throws Exception {
+        mvc.perform(get(path))
+                .andExpect(status().is(404))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
 
     @Test

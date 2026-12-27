@@ -20,6 +20,7 @@ import com.northgate.policy.service.IssuePolicy;
 import com.northgate.policy.service.PreviewCancellation;
 import com.northgate.policy.service.PreviewEndorsement;
 import com.northgate.policy.validation.IfMatch;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.time.LocalDate;
@@ -35,10 +36,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping(PolicyController.PATH)
+@RequestMapping(path = "/policies", version = "1")
 class PolicyController {
-
-    static final String PATH = "/api/v1/policies";
 
     private final IssuePolicy issuePolicy;
     private final GetPolicy getPolicy;
@@ -67,10 +66,13 @@ class PolicyController {
     /** The key comes first, so that it is checked before the body. {@code Location} has no host. */
     @PostMapping
     ResponseEntity<PolicyResponse> issue(
-            @RequestHeader("Idempotency-Key") UUID key, @Valid @RequestBody IssuePolicyRequest request) {
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody IssuePolicyRequest request,
+            HttpServletRequest http) {
         Issued issued = issuePolicy.issue(key, request.quoteId());
         var answer = answer(HttpStatus.CREATED, issued.details())
-                .location(URI.create(PATH + "/" + issued.details().policy().id().value()));
+                .location(URI.create(http.getServletPath() + "/"
+                        + issued.details().policy().id().value()));
         if (issued.replayed()) {
             answer.header("Idempotency-Replayed", "true");
         }

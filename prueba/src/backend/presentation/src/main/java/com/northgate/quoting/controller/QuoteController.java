@@ -9,6 +9,7 @@ import com.northgate.quoting.service.CreateQuote;
 import com.northgate.quoting.service.GetQuote;
 import com.northgate.quoting.service.ListQuotes;
 import com.northgate.quoting.service.ReviewQuote;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
@@ -21,10 +22,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping(QuoteController.PATH)
+@RequestMapping(path = "/quotes", version = "1")
 class QuoteController {
-
-    static final String PATH = "/api/v1/quotes";
 
     private final CreateQuote createQuote;
     private final GetQuote getQuote;
@@ -42,9 +41,10 @@ class QuoteController {
 
     /** {@code Location} has no host: behind Nginx the API does not know the one of the browser. */
     @PostMapping
-    ResponseEntity<QuoteResponse> create(@Valid @RequestBody CreateQuoteRequest request) {
+    ResponseEntity<QuoteResponse> create(@Valid @RequestBody CreateQuoteRequest request, HttpServletRequest http) {
         QuoteResponse quote = QuoteResponse.of(createQuote.create(request.toDomain()));
-        return ResponseEntity.created(URI.create(PATH + "/" + quote.id())).body(quote);
+        return ResponseEntity.created(URI.create(http.getServletPath() + "/" + quote.id()))
+                .body(quote);
     }
 
     @GetMapping
