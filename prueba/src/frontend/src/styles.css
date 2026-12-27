@@ -387,7 +387,9 @@ main.form-page {
   min-width: 0;
 }
 
-.columns > :only-child {
+/* Also when the other one hides itself, having nothing to show. */
+.columns > :only-child,
+.columns:has(> [hidden]) > :not([hidden]) {
   grid-column: 1 / -1;
 }
 

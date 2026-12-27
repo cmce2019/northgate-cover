@@ -23,12 +23,12 @@ import {
   switchMap,
   takeUntil,
   tap,
-  throwError,
   timeout,
 } from 'rxjs';
 import { apiError, toApiError, type ApiError } from '../../../core/errors/api-error';
 import { ErrorAlert } from '../../../core/errors/error-alert';
 import { messageFor } from '../../../core/errors/error-messages';
+import { unknownIfNotAnId } from '../../../core/errors/unknown-id';
 import { ANSWER_TIMEOUT_MS, loaded, type Loaded } from '../../../core/loading/loaded';
 import {
   ReferenceDataService,
@@ -55,17 +55,6 @@ const QUOTE_CHANGED = [
   'QUOTE_EXPIRED',
   'QUOTE_START_DATE_PASSED',
 ];
-
-/**
- * The API does not accept an ID that is not a UUID. When a quote is opened this means the same as an unknown one, and
- * trying again cannot help.
- */
-function unknownIfNotAnId(failure: unknown): Observable<never> {
-  const error = toApiError(failure);
-  return throwError(() =>
-    error.code === 'VALIDATION_FAILED' ? { ...error, code: 'QUOTE_NOT_FOUND' } : error,
-  );
-}
 
 @Component({
   selector: 'app-quote-page',
@@ -205,7 +194,7 @@ export class QuotePage {
     combineLatest([this.opened, this.retry.pipe(startWith(undefined))]).pipe(
       tap(() => this.reviewed.set(undefined)),
       switchMap(([id]) => {
-        const quote = this.api.get(id).pipe(catchError(unknownIfNotAnId));
+        const quote = this.api.get(id).pipe(catchError(unknownIfNotAnId('QUOTE_NOT_FOUND')));
         return loaded(forkJoin({ quote, reference: this.references.get() }));
       }),
     ),
