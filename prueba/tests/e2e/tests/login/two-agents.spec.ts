@@ -3,7 +3,7 @@ import {header} from '../interface/pages';
 import {expectRows, movementsTable} from '../policies/history';
 import {issueButton} from '../policies/policies';
 import {day, detail, expectDetails, QuoteForm} from '../quotes/quotes';
-import {ReviewForm} from '../quotes/review';
+import {OWN_QUOTE_SENTENCE, ReviewForm} from '../quotes/review';
 import {AGENTS, sessionOf, takeTurn, test, type Agent} from './login';
 
 /** Its own browser window, where this agent has logged in. */
@@ -19,7 +19,7 @@ async function open(page: Page, path: string, agent: Agent): Promise<void> {
   await expect(header(page).getByText(`Working as ${AGENTS[agent].name}`, {exact: true})).toBeVisible();
 }
 
-test('E04_AC5 NFR1_AC3 Alba cannot approve her own quote, Bruno approves it, and the page shows who did what', async ({page: alba}) => {
+test('E04_AC5 NFR1_AC3 Alba cannot approve her own quote, Bruno approves it, and the page shows who did what', async ({page: alba, request}) => {
   test.slow();
   const form = new QuoteForm(alba);
   await form.open();
@@ -30,12 +30,13 @@ test('E04_AC5 NFR1_AC3 Alba cannot approve her own quote, Bruno approves it, and
   await expect(detail(alba, 'Created by')).toContainText('Alba Marsh');
   const path = new URL(alba.url()).pathname;
 
-  const own = new ReviewForm(alba);
-  await own.comment.fill('I like my own quote');
-  const refused = alba.waitForResponse((response) => response.url().endsWith('/review'));
-  await own.approve.click();
-  expect(((await (await refused).json()) as {code: string}).code).toBe('REVIEWER_IS_CREATOR');
-  await expect(alba.getByRole('alert')).toHaveText('Another agent must review a quote that you created.');
+  await expect(alba.getByText(OWN_QUOTE_SENTENCE, {exact: true})).toBeVisible();
+  await new ReviewForm(alba).expectAbsent();
+  // The page offers no review, so the test asks the API with the token of Alba.
+  const refused = await request.post(`/api/v1${path}/review`, {data: {decision: 'APPROVED', comment: 'I like my own quote'}});
+  expect(refused.status(), await refused.text()).toBe(422);
+  expect(((await refused.json()) as {code: string}).code).toBe('REVIEWER_IS_CREATOR');
+  expect(((await (await request.get(`/api/v1${path}`)).json()) as {status: string}).status).toBe('PENDING_REVIEW');
 
   const bruno = await pageOf(alba, 'agent-b');
   try {
