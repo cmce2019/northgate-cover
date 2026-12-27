@@ -33,6 +33,12 @@ import type { Quote } from './quotes-api';
         <dt>Created by</dt>
         <dd>{{ quote().createdBy.name }}</dd>
       </div>
+      @if (quote().issueBy; as issueBy) {
+        <div>
+          <dt>Issue by</dt>
+          <dd>{{ issueBy | day }}</dd>
+        </div>
+      }
     </dl>
   `,
 })
