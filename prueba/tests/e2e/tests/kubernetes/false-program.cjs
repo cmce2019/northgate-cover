@@ -1,7 +1,8 @@
 /*
- * docker, kind, kubectl and helm for script.spec.ts, and a `sed` that can wait and then does the work of the real one. The name of the file that starts it says which one it is. FAKE_STATE is a folder with
- * what "runs": node.json is the container of the node, and objects.json what is in the cluster. Every call is written down, with the
- * file of the ID as it was at that moment.
+ * docker, kind, kubectl and helm for script.spec.ts, with a `sed` that can wait and then does the work of the real one, and also git for
+ * environment.spec.ts. The name of the file that starts it says which one it is. FAKE_STATE is a folder with what "runs": node.json is the
+ * container of the node, cluster.json what is in the cluster, and remote.json the branches on the server of Git. Every call is written down,
+ * with the file of the ID as it was at that moment.
  *
  * FAKE_AT is an expression for one call that goes wrong: with FAKE_DO=fail it ends with an error, with FAKE_DO=hold it waits until the test
  * ends it or lets it go on. FAKE_WHEN says if that is before or after the call did its work.
@@ -13,8 +14,10 @@ const {appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFile
 const {createHash} = require('node:crypto');
 const {basename, dirname, join} = require('node:path');
 const {look, now} = require('./false-state.cjs');
+const {goTemplate} = require('./false-template.cjs');
+const {jsonpath, REFRESHED, shownApplication, statusNow} = require('./false-argocd.cjs');
 
-const {FAKE_STATE: folder, FAKE_RUN: run, FAKE_ID: idFile, FAKE_AT: at, FAKE_DO: what, FAKE_WHEN: when, FAKE_NAME: NAME} = process.env;
+const {FAKE_STATE: folder, FAKE_RUN: run, FAKE_ID: idFile, FAKE_AT: at, FAKE_DO: what, FAKE_WHEN: when, FAKE_NAME: NAME, FAKE_GIT} = process.env;
 const NODE = `${NAME}-control-plane`;
 /** A test that is killed cannot let a program go on, so it ends by itself. */
 const LONGEST_HOLD = 90_000;
@@ -30,14 +33,20 @@ const end = (code, text) => {
 };
 
 appendFileSync(join(folder, 'pids.txt'), `${process.pid}\n`);
+// Only the question to the server is false. Everything else is about the copy of the checkout, which is a real one.
+if (program === 'git' && !args.includes('ls-remote')) {
+  const {status} = spawnSync(FAKE_GIT, args, {stdio: 'inherit'});
+  process.exit(status ?? 1);
+}
 
 // The words without the options and their values.
 const WITH_VALUE = {
   docker: ['--format', '-f', '--filter', '--label', '--tag', '-t', '--time', '--timeout', '--type'],
   kind: ['--name', '-n', '--kubeconfig', '--config', '--image', '--wait'],
   kubectl: ['--kubeconfig', '--context', '--namespace', '-n', '--output', '-o', '--selector', '-l', '--filename', '-f', '--timeout', '--container', '-c', '--raw', '--tail',
-    '--since', '--request-timeout', '--field-selector'],
+    '--since', '--request-timeout', '--field-selector', '--type', '--patch', '-p', '--patch-file', '--for'],
   helm: ['--kubeconfig', '--kube-context', '--namespace', '-n', '--values', '-f', '--timeout', '--version'],
+  git: ['-C', '-c', '--upload-pack', '--sort'],
 }[program] ?? [];
 const words = args.filter((arg, i) => !arg.startsWith('-') && !WITH_VALUE.includes(args[i - 1]));
 const options = (...names) => args.flatMap((arg, i) => {
@@ -49,12 +58,16 @@ const option = (...names) => options(...names)[0];
 const has = (...all) => all.every((word) => args.includes(word));
 const isQuiet = args.some((arg) => arg === '--quiet' || /^-[a-z]*q[a-z]*$/.test(arg));
 
-const input = options('--config', '--filename', '-f').some((file) => ['-', '/dev/stdin'].includes(file)) && program !== 'docker' ? readFileSync(0, 'utf8') : '';
+const input = options('--config', '--filename', '-f', '--patch-file').some((file) => ['-', '/dev/stdin'].includes(file)) && program !== 'docker' ? readFileSync(0, 'utf8') : '';
 const isSecret = /kind["']?:\s*["']?Secret\b/.test(input);
 const line = [program, ...args, ...(isSecret ? ['<Secret>'] : [])].join(' ');
 appendFileSync(join(folder, 'calls.txt'), `${JSON.stringify({
   run, program, args, host: process.env.DOCKER_HOST, context: process.env.DOCKER_CONTEXT, access: process.env.KUBECONFIG ?? '', id: existsSync(idFile) ? readFileSync(idFile, 'utf8').trim() : null,
 })}\n`);
+
+if (input !== '' && !isSecret && program === 'kubectl') {
+  appendFileSync(join(folder, 'inputs.txt'), `${JSON.stringify({run, args, input})}\n`);
+}
 
 const isDockerGone = () => existsSync(join(folder, 'docker-gone'));
 function needDocker() {
@@ -274,7 +287,10 @@ function kubectl() {
   const key = `${type.replace(/s$/, '')}/${name}`;
   const isRelease = (release) => release.namespace === namespace && (selector ? selects(selector, release.labels) : [name, ...names].includes(release.name));
 
+  const isApplication = /^(application|app)s?(\.argoproj\.io)?$/.test(type);
   const isNodeReady = !look(folder).node.isHalfMade;
+
+  if (isApplication && ['get', 'patch', 'annotate', 'wait'].includes(verb)) return application(verb, name, namespace, output);
   if (verb === 'wait' && isType('node') && !isNodeReady) {
     skip(Number(/^(\d+)s$/.exec(option('--timeout') ?? '30s')?.[1] ?? 60));
     end(1, `error: timed out waiting for the condition on nodes/${NODE}`);
@@ -287,6 +303,9 @@ function kubectl() {
   } else if (verb === 'get' && isType('secret', 'configmap')) {
     if (cluster.objects[key]) say(output === 'name' ? key : '');
     else if (!has('--ignore-not-found')) end(1, `Error from server (NotFound): ${type}s "${name}" not found`);
+  } else if (verb === 'get' && isType('namespace', 'ns') && name) {
+    if ((cluster.namespaces ?? []).includes(name)) say(output.startsWith('jsonpath') ? 'Active' : `namespace/${name}`);
+    else if (!has('--ignore-not-found')) end(1, `Error from server (NotFound): namespaces "${name}" not found`);
   } else if (verb === 'get' && isType('job')) {
     say(output.includes('jsonpath') ? 'SuccessCriteriaMet Complete' : JSON.stringify({status: {succeeded: 1, conditions: [{type: 'Complete', status: 'True'}]}}));
   } else if (verb === 'get' && isType('pod', 'po') && !output.includes('jsonpath')) {
@@ -303,7 +322,94 @@ function kubectl() {
     const made = isSecret ? `secret/${/name["']?:\s*["']?([\w-]+)/.exec(input)[1]}` : isType('secret') ? `secret/${names.at(-1)}` : isType('configmap') ? `configmap/${names.at(-1)}` : undefined;
     if (made && verb === 'create' && cluster.objects[made]) end(1, `Error from server (AlreadyExists): ${made} already exists`);
     if (made) save('cluster.json', {...cluster, objects: {...cluster.objects, [made]: createHash('sha256').update(input + args).digest('hex')}});
+    const text = [input, ...options('--filename', '-f').filter((file) => /\.ya?ml$/.test(file)).map((file) => readFileSync(file, 'utf8'))].join('\n---\n');
+    const namespaces = [...objectsIn(text, 'Namespace'), ...(isType('namespace', 'ns') && verb === 'create' ? [names.at(-1)] : [])];
+    if (namespaces.length > 0) addNamespaces(...namespaces);
+    objectsIn(text, 'Application').forEach(createApplication);
   }
+}
+
+/** The names of the objects of this kind in a text with several of them. Rendered objects and our own files have the name after the kind. */
+const objectsIn = (text, kind) => text.split(/^---.*$/m).filter((one) => new RegExp(`^kind:\\s*["']?${kind}["']?\\s*$`, 'm').test(one))
+  .map((one) => /^metadata:[\s\S]*?\bname:\s*["']?([\w.-]+)/m.exec(one)?.[1]);
+
+function addNamespaces(...names) {
+  const cluster = load('cluster.json');
+  save('cluster.json', {...cluster, namespaces: [...new Set([...cluster.namespaces ?? [], ...names])]});
+}
+
+/** Argo CD begins with a new one. One that is there stays as it is. */
+function createApplication(name) {
+  const cluster = load('cluster.json');
+  if (cluster.application) return;
+  if (!(cluster.namespaces ?? []).includes('argocd')) end(1, 'Error from server (NotFound): namespaces "argocd" not found');
+  save('cluster.json', {...cluster, application: {name, since: now(folder), steps: load('argocd.json').afterCreate}});
+}
+
+async function application(verb, name, namespace, output) {
+  const load1 = () => load('cluster.json').application;
+  const found = () => {
+    const one = load1();
+    return one && namespace === 'argocd' && (!name || name === one.name) ? one : undefined;
+  };
+  if (!found() && !(verb === 'wait' && option('--for') === 'create')) {
+    if (verb === 'get' && (has('--ignore-not-found') || !name)) return;
+    end(1, `Error from server (NotFound): applications.argoproj.io "${name ?? ''}" not found`);
+  }
+  // What it says until it has looked is the status from before.
+  const refresh = () => {
+    const steps = load('argocd.json').afterRefresh;
+    change({refreshedAt: now(folder), ...(steps ? {status: statusNow(load1()), operation: undefined, since: now(folder), steps} : {})});
+  };
+  const change = (fields) => save('cluster.json', {...load('cluster.json'), application: {...load1(), ...fields}});
+  if (verb === 'get') {
+    const one = shownApplication(found());
+    const shownOne = name ? one : {apiVersion: 'v1', kind: 'List', items: [one]};
+    if (output === 'json') say(JSON.stringify(shownOne));
+    else if (output === 'name') say(`application.argoproj.io/${one.metadata.name}`);
+    else if (output.startsWith('jsonpath=')) process.stdout.write(jsonpath(output.slice('jsonpath='.length), shownOne));
+    else if (output.startsWith('go-template=')) process.stdout.write(goTemplate(output.slice('go-template='.length), shownOne));
+    else if (output === '' || output === 'wide') say(`NAME SYNC STATUS HEALTH STATUS\n${one.metadata.name} ${one.status?.sync.status ?? ''} ${one.status?.health.status ?? ''}`);
+    else end(64, `The false kubectl does not know the output ${output}`);
+  } else if (verb === 'annotate') {
+    if (args.some((arg) => arg.startsWith(`${REFRESHED}=`))) refresh();
+  } else if (verb === 'patch') {
+    const file = option('--patch-file');
+    const patch = JSON.parse(option('--patch', '-p') ?? (input || readFileSync(file, 'utf8')));
+    if (patch.metadata?.annotations?.[REFRESHED]) refresh();
+    if (patch.operation) {
+      appendFileSync(join(folder, 'operations.txt'), `${JSON.stringify(patch.operation)}\n`);
+      // Argo CD sees it some moments later, and until then says how the last one ended.
+      change({operation: patch.operation, status: statusNow(load1()), since: now(folder), steps: load('argocd.json').afterOperation});
+    }
+  } else {
+    const [, path, wanted] = /^jsonpath=["']?{(.+)}["']?(?:=(.*))?$/.exec(option('--for')) ?? [];
+    if (path === undefined && option('--for') !== 'create') end(64, `The false kubectl does not know ${line}`);
+    const [, amount = '30', unit = 's'] = /^(\d+)(s|m)$/.exec(option('--timeout') ?? '') ?? [];
+    const limit = now(folder) + Number(amount) * (unit === 'm' ? 60_000 : 1000);
+    const isThere = () => {
+      const value = found() && (path === undefined ? 'there' : jsonpath(`{${path}}`, shownApplication(found())));
+      return Boolean(value) && (wanted === undefined || value === wanted);
+    };
+    while (!isThere()) {
+      if (now(folder) > limit) end(1, `error: timed out waiting for the condition on applications/${name}`);
+      await new Promise((done) => setTimeout(done, 100));
+    }
+  }
+}
+
+/** Git itself also finds a branch by the end of its name, and a tag with the same one. */
+function git() {
+  const {refs, isGone, isPrivate} = load('remote.json');
+  // This machine has a login for it, which a pod does not have.
+  const isAnonymous = process.env.GIT_TERMINAL_PROMPT === '0' && options('-c').some((setting) => /^credential\.helper=?$/.test(setting));
+  if (isPrivate && isAnonymous) end(128, "fatal: could not read Username for 'https://github.example': terminal prompts disabled");
+  const [, , ...patterns] = words;
+  if (isGone) end(128, `fatal: unable to access '${words[1]}/': Could not resolve host: github.example`);
+  const found = Object.entries(refs).filter(([ref]) => patterns.length === 0 || patterns.some((pattern) => `/${ref}`.endsWith(`/${pattern}`)))
+    .filter(([ref]) => !args.some((arg) => ['--heads', '--branches', '-h', '-b'].includes(arg)) || ref.startsWith('refs/heads/'));
+  found.forEach(([ref, sha]) => say(`${sha}\t${ref}`));
+  if (found.length === 0 && has('--exit-code')) process.exit(2);
 }
 
 const isPending = ({labels}) => labels.owner === 'helm' && labels.status.startsWith('pending-');
@@ -318,7 +424,9 @@ function helmStarts() {
   if (own.some(isPending)) end(1, 'Error: UPGRADE FAILED: another operation (install/upgrade/rollback) is in progress');
   const status = own.length === 0 ? 'pending-install' : 'pending-upgrade';
   const version = Math.max(0, ...own.map(({labels}) => Number(labels.version))) + 1;
-  cluster.releases.push({namespace, name: `sh.helm.release.v1.ngf.v${version}`, labels: {owner: 'helm', name: 'ngf', status, version: String(version)}});
+  const name = words[1];
+  cluster.releases.push({namespace, name: `sh.helm.release.v1.${name}.v${version}`, labels: {owner: 'helm', name, status, version: String(version)}});
+  if (has('--create-namespace')) cluster.namespaces = [...new Set([...cluster.namespaces ?? [], namespace])];
   save('cluster.json', cluster);
 }
 
@@ -348,7 +456,7 @@ function sed() {
 
 (async () => {
   await goWrong('before');
-  ({docker, kind, kubectl, helm: helmStarts, sed})[program]();
+  await ({docker, kind, kubectl, helm: helmStarts, git, sed})[program]();
   await goWrong('after');
   await ({docker: dockerEnds, kind: kindEnds, helm: helmEnds})[program]?.();
 })();

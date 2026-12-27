@@ -3,16 +3,18 @@ import {appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileS
 import {join} from 'node:path';
 import {expect} from '@playwright/test';
 import {type Checkout, type Result} from '../checkout';
-import {look, skipped} from './false-state.cjs';
+import {look, now, skipped} from './false-state.cjs';
 import {gitCheckout} from './manifests';
 import {freePort, WebServer} from './other-program';
 
 /*
- * A copy of the checkout with false programs in the PATH, so nothing of script.spec.ts can reach a cluster, Docker or ~/.kube/config of
+ * A copy of the checkout with false programs in the PATH, so nothing of script.spec.ts and environment.spec.ts can reach a cluster, Docker or ~/.kube/config of
  * this machine. What the programs say comes from a small state, which false-program.cjs reads and changes.
  */
 export const NAME = 'northgate';
 export const PROGRAMS = ['docker', 'kind', 'kubectl', 'helm'];
+/** The false git gives it every question that is not for the server. */
+const REAL_GIT = ['/usr/bin/git', '/bin/git'].find((file) => existsSync(file));
 const TRAP = 'this file is not for cluster.sh\n';
 /** Nothing here waits longer: most of the 180 s in which the gateway has to answer are skipped, and none of the 30 s of the lock. */
 const LONGEST_RUN = 100_000;
@@ -58,11 +60,23 @@ export type Modes = {
   inspectSeconds?: number;
 };
 export type Release = {namespace: string; name: string; labels: Record<string, string>};
-export type Cluster = {objects: Record<string, string>; releases: Release[]};
+/** What Argo CD says of its application, with the message of its last operation or of an error with Git. */
+export type ArgoStatus = {
+  sync: 'Synced' | 'OutOfSync' | 'Unknown'; health: 'Healthy' | 'Progressing' | 'Degraded' | 'Missing';
+  phase?: 'Running' | 'Succeeded' | 'Failed' | 'Error'; message?: string; condition?: string;
+  resources?: {kind: string; name: string; status?: string; hookPhase?: string; message: string}[];
+};
+/** What Argo CD says from so many milliseconds after the start. */
+export type Steps = {after: number; status: ArgoStatus}[];
+export type Cluster = {
+  objects: Record<string, string>; releases: Release[]; namespaces?: string[];
+  application?: {name: string; since: number; status?: ArgoStatus; steps?: Steps};
+};
 /** One call that goes wrong. The expression is for the program and its arguments. */
 export type Fault = {at: RegExp; does: 'hold' | 'fail'; when: 'before' | 'after'};
-/** `path` is another way to write the folder of the checkout, and `env` changes variables. */
-type Options = {fault?: Fault; slot?: string; proxy?: string; path?: string; env?: NodeJS.ProcessEnv};
+/** `path` is another way to write the folder of the checkout, and `env` changes variables. `args` come after the command. */
+type Options = {fault?: Fault; slot?: string; proxy?: string; path?: string; env?: NodeJS.ProcessEnv; args?: string[]; script?: Script};
+export type Script = 'cluster.sh' | 'environment.sh';
 /** The seconds are the ones of the clock of the script: see false-clock.sh. */
 export type Ended = Result & {errors: string; seconds: number};
 export type Run = {id: string; command: string; child: ChildProcess; ended: Promise<Ended>; hasEnded: () => boolean; output: () => string};
@@ -80,16 +94,18 @@ export class FalseMachine {
   private gateway: WebServer | undefined;
   private timer: NodeJS.Timeout | undefined;
   private isBusy = false;
+  /** The cluster that the programs know. */
+  name = NAME;
 
-  private constructor(readonly checkout: Checkout) {
+  private constructor(readonly checkout: Checkout, private readonly script: Script) {
     this.state = join(checkout.tools, '../state');
     this.home = join(checkout.tools, '../home');
   }
 
-  static async start(): Promise<FalseMachine> {
-    const machine = new FalseMachine(await gitCheckout());
+  static async start(script: Script = 'cluster.sh'): Promise<FalseMachine> {
+    const machine = new FalseMachine(await gitCheckout(), script);
     const {checkout: {path, tools}, home} = machine;
-    expect(existsSync(join(path, 'deploy/cluster.sh')), 'deploy/cluster.sh exists').toBe(true);
+    expect(existsSync(join(path, 'deploy', script)), `deploy/${script} exists`).toBe(true);
     machine.port = await freePort();
     machine.newDocker();
     mkdirSync(join(home, '.kube'), {recursive: true});
@@ -109,7 +125,7 @@ export class FalseMachine {
 
   private newDocker(): void {
     mkdirSync(this.state);
-    for (const file of ['calls.txt', 'gateway-log.txt', 'skipped.txt']) {
+    for (const file of ['calls.txt', 'gateway-log.txt', 'skipped.txt', 'inputs.txt', 'operations.txt']) {
       writeFileSync(join(this.state, file), '');
     }
     this.memory = 8 * 1024 ** 3;
@@ -198,6 +214,37 @@ export class FalseMachine {
       {message: 'programs that still work', timeout: 30_000, intervals: [50]}).toEqual([]);
   }
 
+  /** The time of the clock of the scripts, which Argo CD has too. */
+  get now(): number { return now(this.state); }
+  /** What the server of Git has, by the complete name. */
+  set remote(remote: {refs: Record<string, string>; isGone?: boolean; isPrivate?: boolean}) { this.write('remote.json', remote); }
+  /** What Argo CD does with a new application, when somebody asks it to look at Git again, and with an operation that somebody starts. */
+  set argocd(steps: {afterCreate?: Steps; afterRefresh?: Steps; afterOperation?: Steps}) { this.write('argocd.json', steps); }
+
+  set origin(address: string | undefined) {
+    const git = (...args: string[]) => execFileSync('git', ['-C', this.checkout.path, 'remote', ...args], {encoding: 'utf8'});
+    if (git() !== '') {
+      git('remove', 'origin');
+    }
+    if (address !== undefined) {
+      git('add', 'origin', address);
+    }
+  }
+
+  /** What the script gave to kubectl through its standard input, without the passwords. */
+  inputs(run: string): string[] {
+    return this.lines<{run: string; input: string}>('inputs.txt').filter((one) => one.run === run).map(({input}) => input);
+  }
+
+  /** The operations of Argo CD that the script started. */
+  operations(): Record<string, any>[] {
+    return this.lines('operations.txt');
+  }
+
+  private lines<T>(file: string): T[] {
+    return readFileSync(join(this.state, file), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
+  }
+
   set isDockerGone(isGone: boolean) {
     const file = join(this.state, 'docker-gone');
     if (isGone) {
@@ -213,7 +260,7 @@ export class FalseMachine {
   }
 
   local(file: 'id' | 'kubeconfig' | 'kubeconfig.lock' | 'log'): string {
-    return join(this.checkout.path, '.local', `kind-${NAME}.${file}`);
+    return join(this.checkout.path, '.local', `kind-${this.name}.${file}`);
   }
 
   /** The file that tells `stop` of harness.json that there may be a cluster. What is in it does not matter. */
@@ -224,7 +271,7 @@ export class FalseMachine {
   /** Every file that this checkout keeps of the cluster. */
   get localFiles(): string[] {
     const folder = join(this.checkout.path, '.local');
-    return existsSync(folder) ? readdirSync(folder).filter((file) => file.startsWith(`kind-${NAME}`)) : [];
+    return existsSync(folder) ? readdirSync(folder).filter((file) => file.startsWith(`kind-${this.name}`)) : [];
   }
 
   /** What a checkout keeps of its cluster. Older scripts wrote an ID or other lines, so any text can be there. */
@@ -272,17 +319,18 @@ export class FalseMachine {
     }
   }
 
-  /** Starts `deploy/cluster.sh` in a process group of its own, as a terminal does. */
-  start(command: string, {fault, slot = String(this.port - 28080), proxy, path = this.checkout.path, env}: Options = {}): Run {
+  /** Starts the script in a process group of its own, as a terminal does. */
+  start(command: string, {fault, slot = String(this.port - 28080), proxy, path = this.checkout.path, env, args = [NAME], script = this.script}: Options = {}): Run {
     const id = `${this.runs.length + 1}`;
     const {state} = this;
     const started = performance.now();
-    const child = spawn(join(path, 'deploy/cluster.sh'), [command, NAME], {
+    const child = spawn(join(path, 'deploy', script), [command, ...args], {
       cwd: path, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env, BASE_URL: undefined, PATH: this.checkout.tools, HOME: this.home, KUBECONFIG: undefined, DOCKER_HOST: `unix://${state}/docker.sock`, DOCKER_CONTEXT: undefined, HARNESS_SLOT: slot,
         http_proxy: proxy, ALL_PROXY: proxy, all_proxy: undefined, NO_PROXY: undefined, no_proxy: undefined,
-        BASH_ENV: join(__dirname, 'false-clock.sh'), FAKE_STATE: state, FAKE_ID: this.local('id'), FAKE_NAME: NAME, FAKE_SED: SED, FAKE_RUN: id, FAKE_AT: fault?.at.source, FAKE_DO: fault?.does, FAKE_WHEN: fault?.when, ...env,
+        BASH_ENV: join(__dirname, 'false-clock.sh'), FAKE_STATE: state, FAKE_ID: this.local('id'), FAKE_NAME: this.name, FAKE_SED: SED, FAKE_GIT: REAL_GIT,
+        FAKE_RUN: id, FAKE_AT: fault?.at.source, FAKE_DO: fault?.does, FAKE_WHEN: fault?.when, ...env,
       },
     });
     let [stdout, errors, hasEnded] = ['', '', false];
@@ -340,8 +388,8 @@ export class FalseMachine {
    * Stops the script while one of its programs works, with a signal for the whole group, as a terminal sends it. Then a program that the signal
    * did not reach goes on, and can still work when this returns.
    */
-  async interrupt(command: string, at: RegExp, signal: NodeJS.Signals, when: Fault['when'] = 'after'): Promise<Ended> {
-    const run = this.start(command, {fault: {at, does: 'hold', when}});
+  async interrupt(command: string, at: RegExp, signal: NodeJS.Signals, when: Fault['when'] = 'after', options: Options = {}): Promise<Ended> {
+    const run = this.start(command, {...options, fault: {at, does: 'hold', when}});
     await this.held(run);
     kill(run, signal);
     this.letGoOn(run);
@@ -355,7 +403,7 @@ export class FalseMachine {
 
   /** The calls that can change something. */
   changes(run?: string): string[] {
-    return this.calls(run).filter((call) => !onlyAsks(call)).map(({program, args}) => `${program} ${args.join(' ')}`);
+    return this.calls(run).filter((call) => !onlyAsks(call, this.script)).map(({program, args}) => `${program} ${args.join(' ')}`);
   }
 
   /** What a `create` of this test did to delete a node, on every Docker, and each call of `kind delete`: always nothing. */
@@ -406,13 +454,15 @@ export function kill(run: Run, signal: NodeJS.Signals): void {
 }
 
 /** A call that only asks. Everything else can change something. */
-function onlyAsks({program, args}: Call): boolean {
-  const words = args.filter((arg) => !arg.startsWith('-')).join(' ');
+function onlyAsks({program, args}: Call, script: Script): boolean {
+  const words = args.filter((arg, i) => !arg.startsWith('-') && !(program === 'git' && args[i - 1] === '-c')).join(' ');
   return {
     docker: /^(ps|inspect|info|version|images|(container|context|image|network|volume) (ls|list|inspect)|container port|port)\b/,
     kind: /^(get (clusters|nodes)|version)\b/,
-    kubectl: /^version\b/,
+    // A second create of an environment may have to ask its cluster before it changes something.
+    kubectl: script === 'environment.sh' ? /^(version|get)\b/ : /^version\b/,
     helm: /^version\b/,
     sed: /^/,
+    git: /^ls-remote\b/,
   }[program]!.test(words) || (args.length === 1 && args[0] === '--version');
 }
