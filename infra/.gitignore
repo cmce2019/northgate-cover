@@ -7,3 +7,5 @@
 *.tfplan
 crash.log
 crash.*.log
+# The settings of page/.
+.env
