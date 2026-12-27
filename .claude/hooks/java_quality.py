@@ -10,7 +10,8 @@ import subprocess
 from angular_quality import main
 
 BACKEND = "prueba/src/backend"
-SOURCES = re.compile(rf"{BACKEND}/[^/]+/src/(main|test)/java/.+\.java")
+# src/test: a worktree from before S37 still has its tests there. The format of the tests in acceptance is not checked.
+SOURCES = re.compile(rf"({BACKEND}/[^/]+/src/(main|test)/java|prueba/tests/(unit|integration(?!/com/northgate/acceptance/)))/.+\.java")
 
 
 def problems(tree, names, mode):
@@ -21,7 +22,7 @@ def problems(tree, names, mode):
     if not files or not pom.is_file() or "<id>quality</id>" not in pom.read_text(encoding="utf-8"):
         return ""
     if mode == "edit":
-        goal = ["spotless:check", "-DspotlessFiles=" + ",".join(".*" + re.escape(f[len(BACKEND):]) for f in files)]
+        goal = ["spotless:check", "-DspotlessFiles=" + ",".join(".*/" + re.escape(f) for f in files)]
     else:
         goal = ["compile"]
     result = subprocess.run(["./mvnw", "-B", "-ntp", "-Pquality", *goal], cwd=folder, capture_output=True, text=True)

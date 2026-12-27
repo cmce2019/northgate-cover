@@ -1,7 +1,7 @@
 package com.northgate.app;
 
-import com.northgate.policy.application.port.OperationLog;
-import com.northgate.quoting.application.port.CurrentAgent;
+import com.northgate.policy.port.OperationLog;
+import com.northgate.quoting.port.CurrentAgent;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.ViolationKind;
 import java.time.Duration;
@@ -23,7 +23,7 @@ import org.springframework.web.context.request.RequestContextHolder;
  * only then it is known whether it was saved. Spring logs what the writing throws, so it cannot change the answer.
  */
 @Component
-class TransactionLog implements OperationLog, com.northgate.quoting.application.port.OperationLog {
+class TransactionLog implements OperationLog, com.northgate.quoting.port.OperationLog {
 
     private static final Logger LOG = LoggerFactory.getLogger(TransactionLog.class);
     private static final String TRANSACTIONS = TransactionLog.class.getName() + ".transactions";
@@ -45,7 +45,7 @@ class TransactionLog implements OperationLog, com.northgate.quoting.application.
 
     @Override
     public <T> T inTransaction(
-            com.northgate.quoting.application.port.OperationLog.Operation operation, UUID quoteId, Supplier<T> work) {
+            com.northgate.quoting.port.OperationLog.Operation operation, UUID quoteId, Supplier<T> work) {
         Line line = new Line(operation.name(), agent.id());
         line.quoteId = quoteId;
         return follow(line, work);

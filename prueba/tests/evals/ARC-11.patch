@@ -1,9 +1,9 @@
-diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/web/controller/EvalReport.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/web/controller/EvalReport.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/controller/EvalReport.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/controller/EvalReport.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/web/controller/EvalReport.java
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/controller/EvalReport.java
 @@ -0,0 +1,10 @@
-+package com.northgate.evalviolation.infrastructure.web.controller;
++package com.northgate.evalviolation.controller;
 +
 +import java.sql.Connection;
 +import java.sql.SQLException;

@@ -1,8 +1,10 @@
 import {expect, test} from '@playwright/test';
-import {BACKEND, lineOf, Project, repeat} from './project';
+import {BACKEND, lineOf, Project, repeat, TESTS} from './project';
 
 const MAIN = `${BACKEND}/domain/src/main/java/com/northgate/shared`;
-const TEST = `${BACKEND}/domain/src/test/java/com/northgate/shared`;
+const UNIT = `${TESTS}/unit/com/northgate/shared`;
+const INTEGRATION = `${TESTS}/integration/com/northgate/shared`;
+const ACCEPTANCE = `${TESTS}/integration/com/northgate/acceptance`;
 
 test.describe.configure({timeout: 10 * 60_000});
 
@@ -13,7 +15,7 @@ test.beforeAll(() => {
   project.removeJavaTests();
 });
 
-test.afterEach(() => project.remove(`${MAIN}/BrokenExample.java`, `${TEST}/BrokenExample.java`));
+test.afterEach(() => project.remove(...[MAIN, UNIT, INTEGRATION, ACCEPTANCE].map((folder) => `${folder}/BrokenExample.java`)));
 
 test.afterAll(() => project.delete());
 
@@ -129,7 +131,7 @@ ${method('allowed', 9)}${method('tooComplex', 10)}${method('excepted', 10, '    
   expect(result.code, result.output).not.toBe(0);
 });
 
-test('E12_AC5 E12_AC6 Java with another format fails, the documented command corrects it and then the checks pass', async () => {
+test('E12_AC5 E12_AC6 S37_AC8 Java with another format fails, the documented command corrects it and then the checks pass', async () => {
   const good = `package com.northgate.shared;
 
 final class BrokenExample {
@@ -140,47 +142,100 @@ final class BrokenExample {
 }
 `;
   const bad = good.replace('    int one() {\n        return 1;', '  int one( ) {\n      return 1;');
-  for (const folder of [MAIN, TEST]) {
+  // The format of the tests of the verifier is theirs.
+  project.write(`${ACCEPTANCE}/BrokenExample.java`, bad);
+  for (const folder of [MAIN, UNIT, INTEGRATION]) {
     project.write(`${folder}/BrokenExample.java`, bad);
     const result = await project.verify('backend');
-    expect(result.output, folder).toContain('BrokenExample.java');
+    // Maven names a file from the folder of its project.
+    expect(result.output, folder).toContain(`${folder.replace(/^.*?\/(domain|tests)\//, '')}/BrokenExample.java`);
+    expect(result.output, folder).not.toContain('acceptance/BrokenExample.java');
     expect(result.code, result.output).not.toBe(0);
-    if (folder === MAIN) {
-      project.remove(`${folder}/BrokenExample.java`);
-    }
+    project.remove(`${folder}/BrokenExample.java`);
   }
-  project.write(`${MAIN}/BrokenExample.java`, bad);
+  for (const folder of [MAIN, UNIT, INTEGRATION]) {
+    project.write(`${folder}/BrokenExample.java`, bad);
+  }
 
   expect(project.read('README.md')).toContain('./mvnw -Pquality spotless:apply');
   const corrected = await project.in(BACKEND, './mvnw', '-Pquality', 'spotless:apply');
   expect(corrected.code, corrected.output).toBe(0);
-  expect(project.read(`${MAIN}/BrokenExample.java`)).toBe(good);
-  expect(project.read(`${TEST}/BrokenExample.java`)).toBe(good);
+  for (const folder of [MAIN, UNIT, INTEGRATION]) {
+    expect(project.read(`${folder}/BrokenExample.java`), folder).toBe(good);
+  }
+  expect(project.read(`${ACCEPTANCE}/BrokenExample.java`)).toBe(bad);
 
   // The tests of the project already run in verify.sh itself: here only the checks before them.
   const passed = await project.in(BACKEND, './mvnw', '-B', '-ntp', '-Pquality', 'clean', 'compile');
   expect(passed.code, passed.output).toBe(0);
 });
 
-const WEB = `${BACKEND}/presentation/src/main/java/com/northgate/app/web/validation`;
+test.describe('S37 the project of the tests', () => {
+  const SHOWN = `${UNIT}/ShownExampleTest.java`;
+  const RULE = `${TESTS}/architecture/com/northgate/architecture/ShownExampleTest.java`;
+  const PASSING = `${TESTS}/unit/com/northgate/policy/model/ShownExampleTest.java`;
+  const source = (folder: string, tag: string, expected: number) => `package com.northgate.${folder};
 
-test.describe('S21_AC5 the checks also see the project presentation', () => {
-  let withDomainTests: Project;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-  test.beforeAll(() => {
-    withDomainTests = new Project();
-    withDomainTests.removeJavaTests('domain');
+${tag && 'import org.junit.jupiter.api.Tag;\n'}import org.junit.jupiter.api.Test;
+
+${tag}class ShownExampleTest {
+
+    @Test
+    void this_one_is_run() {
+        assertEquals(${expected}, 1 + 1);
+    }
+}
+`;
+
+  test.afterEach(() => project.remove(SHOWN, RULE, PASSING));
+
+  // Without its tests a build is green, so a part that does not run them would never be noticed.
+  test('S37_AC8 ./verify.sh backend runs the tests of unit', async () => {
+    project.write(SHOWN, source('shared', '', 3));
+    const result = await project.verify('backend');
+    expect(result.output).toContain('ShownExampleTest.this_one_is_run');
+    expect(result.output).toContain('expected: <3> but was: <2>');
+    expect(result.code, result.output).not.toBe(0);
   });
 
-  test.afterEach(() => withDomainTests.remove(`${WEB}/BrokenExample.java`));
+  test('S37_AC8 ./verify.sh architecture runs the tests with that tag, and only them', async () => {
+    project.write(SHOWN, source('shared', '', 3));
+    project.write(RULE, source('architecture', '@Tag("architecture")\n', 4));
+    const result = await project.verify('architecture');
+    expect(result.output).toContain('expected: <4> but was: <2>');
+    expect(result.output).not.toContain('expected: <3> but was: <2>');
+    expect(result.code, result.output).not.toBe(0);
+  });
 
-  test.afterAll(() => withDomainTests.delete());
+  test('S37_AC4 ./verify.sh backend fails when the mutation testing finds no class', async () => {
+    const pom = `${TESTS}/pom.xml`;
+    const before = project.read(pom);
+    const filter = /<targetClasses>[^]*?<\/targetClasses>/;
+    expect(before).toMatch(filter);
+    project.write(PASSING, source('policy.model', '', 2));
+    project.write(pom, before.replace(filter, '<targetClasses><param>com.northgate.*.domain.*</param></targetClasses>'));
+    try {
+      const result = await project.verify('backend');
+      expect(result.output).toContain('No mutations found');
+      expect(result.code, result.output).not.toBe(0);
+    } finally {
+      project.write(pom, before);
+    }
+  });
+});
+
+const WEB = `${BACKEND}/presentation/src/main/java/com/northgate/app/validation`;
+
+test.describe('S21_AC5 the checks also see the project presentation', () => {
+  test.afterEach(() => project.remove(`${WEB}/BrokenExample.java`));
 
   const BROKEN = [
     {
       name: 'another format',
       line: null,
-      source: `package com.northgate.app.web.validation;
+      source: `package com.northgate.app.validation;
 
 final class BrokenExample {
 
@@ -193,7 +248,7 @@ final class BrokenExample {
     {
       name: 'a method of 41 lines',
       line: 'int tooLong(',
-      source: `package com.northgate.app.web.validation;
+      source: `package com.northgate.app.validation;
 
 final class BrokenExample {
 
@@ -207,7 +262,7 @@ ${repeat(37, (index) => `        result += ${index};\n`)}        return result;
     {
       name: 'an ignored result',
       line: 'amount.add(other);',
-      source: `package com.northgate.app.web.validation;
+      source: `package com.northgate.app.validation;
 
 import java.math.BigDecimal;
 
@@ -224,8 +279,8 @@ final class BrokenExample {
 
   for (const {name, line, source} of BROKEN) {
     test(`S21_AC5 ${name} in presentation fails with its file`, async () => {
-      withDomainTests.write(`${WEB}/BrokenExample.java`, source);
-      const result = await withDomainTests.verify('backend');
+      project.write(`${WEB}/BrokenExample.java`, source);
+      const result = await project.verify('backend');
       expect(result.output).toMatch(line === null ? /BrokenExample\.java/ : reported(lineOf(source, line)));
       expect(result.code, result.output).not.toBe(0);
     });
@@ -233,12 +288,12 @@ final class BrokenExample {
 });
 
 test.describe('S21_AC2 a class that breaks the direction of the layers does not compile', () => {
-  const ENTITY = 'com.northgate.policy.infrastructure.persistence.entity';
+  const ENTITY = 'com.northgate.policy.entity';
   const WRONG = [
-    {layer: 'domain', folder: 'policy/domain/model', uses: 'Spring', type: 'org.springframework.stereotype.Component'},
-    {layer: 'application', folder: 'policy/application/service', uses: 'JPA', type: 'jakarta.persistence.Entity'},
-    {layer: 'application', folder: 'policy/application/service', uses: 'persistence', type: `${ENTITY}.PolicyEntity`},
-    {layer: 'presentation', folder: 'policy/infrastructure/web/controller', uses: 'persistence', type: `${ENTITY}.PolicyEntity`},
+    {layer: 'domain', folder: 'policy/model', uses: 'Spring', type: 'org.springframework.stereotype.Component'},
+    {layer: 'application', folder: 'policy/service', uses: 'JPA', type: 'jakarta.persistence.Entity'},
+    {layer: 'application', folder: 'policy/service', uses: 'persistence', type: `${ENTITY}.PolicyEntity`},
+    {layer: 'presentation', folder: 'policy/controller', uses: 'persistence', type: `${ENTITY}.PolicyEntity`},
   ];
 
   for (const {layer, folder, uses, type} of WRONG) {

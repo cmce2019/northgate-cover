@@ -1,9 +1,9 @@
-diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/configuration/EvalJob.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/configuration/EvalJob.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/configuration/EvalJob.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/configuration/EvalJob.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/configuration/EvalJob.java
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/configuration/EvalJob.java
 @@ -0,0 +1,8 @@
-+package com.northgate.evalviolation.infrastructure.configuration;
++package com.northgate.evalviolation.configuration;
 +
 +import org.springframework.transaction.annotation.Transactional;
 +

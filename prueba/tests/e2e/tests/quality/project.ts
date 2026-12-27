@@ -1,10 +1,11 @@
-import {constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync} from 'node:fs';
+import {constants, cpSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {Checkout, execute, type Result} from '../checkout';
 
 const ROOT = resolve(__dirname, '../../../../..');
 export const BACKEND = 'prueba/src/backend';
 export const FRONTEND = 'prueba/src/frontend';
+export const TESTS = 'prueba/tests';
 
 /** A copy of the checkout, where the tests put broken examples and run the real tools. */
 export class Project extends Checkout {
@@ -23,12 +24,13 @@ export class Project extends Checkout {
 
   /**
    * The broken examples must fail before any test. Without tests, a missing check is found in seconds and without Docker.
-   * A project that is built before the one with the example can keep its tests: PIT fails without the ones of domain.
+   * Their project stays and is the last one, so every other project is checked before it.
    */
-  removeJavaTests(...keep: string[]): void {
-    const projects = readdirSync(join(this.path, BACKEND)).filter((name) => !keep.includes(name));
-    this.remove(...projects.map((name) => `${BACKEND}/${name}/src/test/java`), 'prueba/tests/backend');
-    mkdirSync(join(this.path, 'prueba/tests/backend'));
+  removeJavaTests(): void {
+    for (const folder of ['unit', 'integration', 'architecture'].map((name) => `${TESTS}/${name}`)) {
+      this.remove(folder);
+      mkdirSync(join(this.path, folder), {recursive: true});
+    }
   }
 
   write(file: string, text: string): void {

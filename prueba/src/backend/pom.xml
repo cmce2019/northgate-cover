@@ -37,59 +37,36 @@
         <error-prone.version>2.54.0</error-prone.version>
         <checkstyle-plugin.version>3.6.0</checkstyle-plugin.version>
         <checkstyle.version>14.5.0</checkstyle.version>
-        <skipPitest>true</skipPitest>
+        <!-- Only the project of the tests has tests: prueba/tests/pom.xml. -->
+        <skipTests>true</skipTests>
     </properties>
 
-    <dependencies>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-    </dependencies>
-
     <build>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <configuration>
-                    <!-- Every test runs in the folder of this file: the paths in them start there. -->
-                    <workingDirectory>${maven.multiModuleProjectDirectory}</workingDirectory>
-                    <!-- RISK-10: port 0 on every address can be one that another program has on 127.0.0.1. -->
-                    <systemPropertyVariables>
-                        <server.address>127.0.0.1</server.address>
-                    </systemPropertyVariables>
-                </configuration>
-            </plugin>
-            <!-- Run by verify.sh backend. Only domain does not skip it. -->
-            <plugin>
-                <groupId>org.pitest</groupId>
-                <artifactId>pitest-maven</artifactId>
-                <version>${pitest.version}</version>
-                <dependencies>
-                    <dependency>
-                        <groupId>org.pitest</groupId>
-                        <artifactId>pitest-junit5-plugin</artifactId>
-                        <version>1.2.3</version>
-                    </dependency>
-                </dependencies>
-                <configuration>
-                    <targetClasses>
-                        <param>com.northgate.*.domain.*</param>
-                    </targetClasses>
-                    <targetTests>
-                        <param>com.northgate.*.domain.*</param>
-                    </targetTests>
-                    <mutationThreshold>85</mutationThreshold>
-                    <failWhenNoMutations>false</failWhenNoMutations>
-                    <timestampedReports>false</timestampedReports>
-                </configuration>
-            </plugin>
-        </plugins>
+        <pluginManagement>
+            <plugins>
+                <!-- Also for the projects without tests: verify.sh runs it on all of them. -->
+                <plugin>
+                    <groupId>org.pitest</groupId>
+                    <artifactId>pitest-maven</artifactId>
+                    <version>${pitest.version}</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
     </build>
 
     <profiles>
+        <!-- The image is built from this folder alone, without the tests. -->
+        <profile>
+            <id>tests</id>
+            <activation>
+                <file>
+                    <exists>${basedir}/../../tests/pom.xml</exists>
+                </file>
+            </activation>
+            <modules>
+                <module>../../tests</module>
+            </modules>
+        </profile>
         <!-- Format, bugs, length and complexity of the code. verify.sh backend uses it, not the image build. -->
         <profile>
             <id>quality</id>
@@ -102,11 +79,15 @@
                         <version>${spotless.version}</version>
                         <configuration>
                             <java>
-                                <!-- Not the tests of the verifier. -->
+                                <!-- unit and integration are in the project of the tests. Not the tests of the verifier. -->
                                 <includes>
                                     <include>src/main/java/**/*.java</include>
-                                    <include>src/test/java/**/*.java</include>
+                                    <include>unit/**/*.java</include>
+                                    <include>integration/**/*.java</include>
                                 </includes>
+                                <excludes>
+                                    <exclude>integration/com/northgate/acceptance/**/*.java</exclude>
+                                </excludes>
                                 <palantirJavaFormat>
                                     <version>${palantir-java-format.version}</version>
                                 </palantirJavaFormat>
