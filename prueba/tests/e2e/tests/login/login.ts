@@ -3,6 +3,7 @@ import {createHash, createPublicKey, randomBytes, verify, type JsonWebKey} from 
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {dockerLines} from '../checkout';
+import {byName} from '../order';
 
 /*
  * The login of a test: the same requests as a browser, without a browser. `url` is always the address that run.sh prints.
@@ -123,7 +124,7 @@ export class LoginPage {
     });
     this.cookiesSet.push(response.headers.getSetCookie().map((cookie) => {
       const marks = cookie.split(';').slice(1).map((mark) => mark.trim().toLowerCase()).filter((mark) => /^(secure|samesite)/.test(mark));
-      return [cookie.split('=')[0], ...marks.sort()].join('; ');
+      return [cookie.split('=')[0], ...marks.toSorted(byName)].join('; ');
     }));
     for (const cookie of response.headers.getSetCookie()) {
       const [, name, value] = /^([^=]+)=([^;]*)/.exec(cookie)!;
@@ -390,4 +391,4 @@ export const testWithKeptPages = testWithOwnSession.extend<object, object>({
   launchOptions: [{ignoreDefaultArgs: ['--disable-back-forward-cache']}, {scope: 'worker'}],
 });
 
-export const testWithoutSession = test.extend({storageState: async ({}, use) => use({cookies: [], origins: []})});
+export const testWithoutSession = test.extend({storageState: ({}, use) => use({cookies: [], origins: []})});
