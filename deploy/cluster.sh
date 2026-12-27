@@ -175,11 +175,16 @@ random_password() {
   od -An -N24 -tx1 /dev/urandom | tr -d ' \n'
 }
 
+# The line makes the next command wait for Docker, if this one is stopped. It is added, so what the file said stays.
+delete_cluster() {
+  mkdir -p "$root/.local"
+  echo deleting >>"$id_file"
+  kind delete cluster --name "$name" --kubeconfig "$access"
+}
+
 delete() {
   local images dangling
-  if [ -n "$node_found" ]; then
-    kind delete cluster --name "$name" --kubeconfig "$access"
-  fi
+  if [ -n "$node_found" ]; then delete_cluster; fi
   images=$(docker images --filter "label=northgate.cluster=$name" --format '{{.Repository}}:{{.Tag}}')
   images=$(printf '%s\n' "$images" | grep -v '<none>' || true)
   if [ -n "$images" ]; then
@@ -202,7 +207,7 @@ create_cluster() {
   mkdir -p "$root/.local"
   if [ -n "$node_found" ] && [ -f "$id_file" ] && [ ! -s "$id_file" ]; then
     echo "An earlier create was stopped before the cluster $name was complete. It has no data, so it is deleted and created again."
-    kind delete cluster --name "$name" --kubeconfig "$access"
+    delete_cluster
     node_found=''
   fi
   if [ -z "$node_found" ]; then
