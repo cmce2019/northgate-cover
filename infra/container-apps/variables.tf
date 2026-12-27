@@ -13,14 +13,14 @@ variable "image" {
   }
 }
 
-# The login of E13. The backend does not get them yet: E04 decides what it reads.
+# The login of the backend: with Entra ID, of the registration of the API.
 variable "login_issuer" {
-  description = "Issuer of the tokens of the login."
+  description = "Issuer of the tokens of the login. With Entra ID: https://login.microsoftonline.com/<tenant ID>/v2.0."
   type        = string
 }
 
 variable "login_audience" {
-  description = "Audience of the tokens of the login."
+  description = "Audience of the tokens of the login. With Entra ID: the ID of the application northgate-api."
   type        = string
 }
 

@@ -123,6 +123,20 @@ resource "azurerm_container_app" "api" {
         name  = "SPRING_DATASOURCE_URL"
         value = local.jdbc_url
       }
+      # The login: the issuer and the audience of its tokens, and where its keys are. Entra ID has the keys next to the
+      # issuer, without its version.
+      env {
+        name  = "OIDC_ISSUER_URI"
+        value = var.login_issuer
+      }
+      env {
+        name  = "OIDC_AUDIENCE"
+        value = var.login_audience
+      }
+      env {
+        name  = "OIDC_JWK_SET_URI"
+        value = "${trimsuffix(var.login_issuer, "/v2.0")}/discovery/v2.0/keys"
+      }
       env {
         name  = "DB_USER"
         value = "northgate_app"
