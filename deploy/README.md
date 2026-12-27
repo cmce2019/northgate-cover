@@ -32,9 +32,9 @@ The files of one cluster in `.local/` are three:
 | `kind-<name>.id` | Empty. It only tells the harness that there may be a cluster |
 
 ```sh
-k() { kubectl --kubeconfig .local/kind-northgate.kubeconfig --context kind-northgate --namespace northgate "$@"; }
-k get pods
-k logs job/migrations
+kng() { kubectl --kubeconfig .local/kind-northgate.kubeconfig --context kind-northgate --namespace northgate "$@"; }
+kng get pods
+kng logs job/migrations
 ```
 
 The demo agents `agent-a` and `agent-b` have passwords that the first `create` makes at random
@@ -69,12 +69,23 @@ In an environment the cluster runs what Git says, not what is in your checkout. 
 
 ### The page of Argo CD
 
-It is reached only through `kubectl`, from this machine. Keep the first command running and open `https://localhost:8443`, where
-the certificate is one that Argo CD made itself. The user is `admin`, and the second command shows the password.
+It is reached only through `kubectl`, from this machine. The user is `admin`. In each block, the line before the last one
+shows the password, and the last command keeps running. Then open the address. The certificate is one that Argo CD made
+itself. The password has no end of line, so zsh shows a `%` behind it, which is not part of the password.
+
+Production, at `https://localhost:8443`:
 
 ```sh
-kubectl --kubeconfig .local/kind-northgate-prod.kubeconfig --context kind-northgate-prod -n argocd port-forward service/argocd-server 8443:443
 kubectl --kubeconfig .local/kind-northgate-prod.kubeconfig --context kind-northgate-prod -n argocd get secret argocd-initial-admin-secret -o 'jsonpath={.data.password}' | base64 -d
+kubectl --kubeconfig .local/kind-northgate-prod.kubeconfig --context kind-northgate-prod -n argocd port-forward service/argocd-server 8443:443
+```
+
+Development, at `https://localhost:8444`, so that both pages can be open:
+
+```bash
+kd() { kubectl --kubeconfig .local/kind-northgate-dev.kubeconfig --context kind-northgate-dev "$@"; }
+kd -n argocd get secret argocd-initial-admin-secret -o 'jsonpath={.data.password}' | base64 -d
+kd -n argocd port-forward service/argocd-server 8444:443
 ```
 
 ## The first delivery
@@ -433,6 +444,15 @@ kp() { kubectl --kubeconfig .local/kind-northgate-prod.kubeconfig --context kind
 kp -n argocd get application northgate -o yaml
 kp -n northgate get pods
 kp -n northgate logs job/migrations
+```
+
+The same for development:
+
+```bash
+kd() { kubectl --kubeconfig .local/kind-northgate-dev.kubeconfig --context kind-northgate-dev "$@"; }
+kd -n argocd get application northgate -o yaml
+kd -n northgate get pods
+kd -n northgate logs job/migrations
 ```
 
 After Argo CD gave up with a version it corrects no change by hand either, until another version arrives or `create` runs again.
