@@ -1,20 +1,21 @@
-import {existsSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createServer, type Server, type Socket} from 'node:net';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {expect, test} from '@playwright/test';
-import {FalseMachine, kill, NAME, PROGRAMS, type Ended, type Node, type Release, type Removal} from './false-machine';
-import {freePort, WebServer} from './other-program';
+import {FalseMachine, kill, NAME, PROGRAMS, type Ended, type Node, type Release, type Removal, type Run} from './false-machine';
+import {read} from './manifests';
+import {freePort, HEALTH, LOGIN, WebServer} from './other-program';
 
 /*
  * deploy/cluster.sh with false programs: see false-machine.ts. Each test has its own copy of the checkout and its own port, so
- * they can run at the same time. Many run `create` to its end, which needs about 4 s here, and the ones about the lock need the 10 s that
- * it waits. A `sleep` of the script is short, and its SECONDS and the false Docker go on as if it was not: see false-clock.sh.
+ * they can run at the same time. Many run `create` to its end, which needs about 4 s here, and some of the ones about the lock need the 30 s
+ * that it waits. A `sleep` of the script is short, and its SECONDS and the false Docker go on as if it was not: see false-clock.sh.
  * The time is for three of them on a machine that is busy with other checks.
  */
 test.describe.configure({mode: 'parallel', timeout: 120_000});
 
 const [OURS, OTHER] = ['a1'.repeat(32), 'b2'.repeat(32)];
-/** The random text of one `kind create cluster`, in the file and in the node. */
+/** The scripts before 2026-12-27 gave each `kind create cluster` a random text, in the file and in the node, and deleted a node by it. */
 const [TRY, OTHER_TRY] = ['d4'.repeat(24), 'e5'.repeat(24)];
 const IMAGE = 'northgate-api:of-an-earlier-commit';
 const NOTHING_CHANGED = 'Nothing was changed.';
@@ -22,14 +23,23 @@ const LAST_LINE = `create did not finish. Correct the reason above and run it ag
 deploy/cluster.sh delete ${NAME}, and then create. That deletes the data.`;
 const LAST_LINE_OF_DELETE = `delete did not finish. Correct the reason above and run it again: deploy/cluster.sh delete ${NAME}`;
 const NODE = `${NAME}-control-plane`;
-const WAITS = `Docker may still be removing the old cluster ${NAME}. Waiting, at most 60 s.`;
+const WAITS = 'Another create or delete of this checkout is still running. Waiting, at most 30 s.';
+const REFUSED = 'Another create or delete of this checkout is still running. Nothing was changed. Try again when it has ended.';
+const CREATES_NODE = 'Creating the node. This step runs to its end, also after Ctrl-C.';
+const LOST_FOLDER = 'The folder that created the cluster is gone';
+const NOT_OURS = `A cluster named ${NAME} exists and this checkout did not create it. Nothing was changed. \
+Use and delete it in the folder that created it. If that folder is gone: "${LOST_FOLDER}" in deploy/README.md.`;
 const USAGE = 'Usage: deploy/cluster.sh create|delete <name>';
 const PASSWORDS = 'secret/northgate-passwords';
 const MIB = 1024 ** 2;
 
 let machine: FalseMachine;
 test.beforeEach(async () => { machine = await FalseMachine.start(); });
-test.afterEach(() => machine.delete());
+test.afterEach(async () => {
+  const forbidden = machine.forbiddenCalls();
+  await machine.delete();
+  expect(forbidden, 'only delete deletes a node, and always by its ID').toEqual([]);
+});
 
 const lastLine = (text: string): string | undefined => text.trimEnd().split('\n').at(-1);
 const address = (): string => `Northgate Cover: http://localhost:${machine.port}`;
@@ -38,12 +48,6 @@ const node = (changed: Partial<Node> = {}): Node =>
 
 const mountOf = (text: string): string => `/northgate-try-${text}`;
 const linesOf = (text: string, line: string): number => text.split('\n').filter((one) => one === line).length;
-
-/** The file says that a `kind create cluster` began and did not end, and names the node that it made. */
-function expectUnfinished(file: string | null | undefined, made: Node | null): void {
-  expect(file).toMatch(/^unfinished [0-9a-f]{16,}$/);
-  expect(made?.try, 'the node has the try of the file').toBe(mountOf(file!.split(' ')[1]));
-}
 
 /** A cluster of this checkout that works and has data. */
 function withData(changed: Partial<Node> = {}): void {
@@ -67,6 +71,8 @@ function expectRefused(ended: Ended & {id: string}, before: Record<string, strin
   expect(ended.code, ended.output).not.toBe(0);
   expect(ended.output).toContain(NOTHING_CHANGED);
   expect(ended.output, 'the line of a create that has begun').not.toContain('did not finish');
+  // A person who follows such a line deletes the data of somebody.
+  expect(ended.output, 'a command that deletes a cluster').not.toMatch(/kind delete|docker (container )?rm\b/);
   expect(machine.changes(ended.id)).toEqual([]);
   expect(machine.files()).toEqual(before);
 }
@@ -107,13 +113,18 @@ for (const command of ['create', 'delete']) {
       for (const mark of [`/northgate-checkout-${'c'.repeat(40)}`, undefined]) {
         machine.node = node({id: OTHER, mark, try: mountOf(TRY)});
         const result = await machine.run(command);
-        expect(result.output).toContain(NAME);
+        expect(lastLine(result.errors)).toBe(NOT_OURS);
         expect(machine.calls(result.id).length, 'it asked which cluster runs').toBeGreaterThan(0);
         expectRefused(result, before);
       }
     });
   }
 }
+
+test('E06_AC7 deploy/README.md has the part that the message names, with the command after the words that it deletes the data', () => {
+  const part = read('deploy/README.md').split(/^(?=#+ )/m).find((text) => text.startsWith(`### ${LOST_FOLDER}\n`));
+  expect(part, LOST_FOLDER).toMatch(/delet\w+[^.]*\bdata\b[^]*kind delete cluster --name/);
+});
 
 // Without this one, a script that refuses every cluster would pass the tests above.
 for (const [criterion, name, remembered] of [
@@ -123,7 +134,8 @@ for (const [criterion, name, remembered] of [
   ['E06_AC8', ', also when its create did not end and wrote its try', `unfinished ${TRY}`],
 ] as const) {
   test(`${criterion} delete deletes the cluster that this checkout created, and does not use ~/.kube/config${name}`, async () => {
-    machine.install(...PROGRAMS);
+    // It needs neither kind nor kubectl.
+    machine.install('docker');
     machine.node = node({try: mountOf(TRY)});
     machine.images = [IMAGE];
     if (remembered !== undefined) {
@@ -131,22 +143,21 @@ for (const [criterion, name, remembered] of [
     }
     const result = await machine.run('delete');
     expect(result.code, result.output).toBe(0);
-    const deleted = machine.calls().filter(({program, args}) => program === 'kind' && args.includes('delete'));
-    expect(deleted.length, machine.changes().join('\n')).toBe(1);
-    const {args, access, id} = deleted[0];
-    // The next command waits if this one is stopped here.
-    expect(id, 'the file when kind deletes').toBe([remembered, 'deleting'].filter(Boolean).join('\n'));
-    expect(args.join(' ')).toMatch(new RegExp(`(--name|-n)[ =]${NAME}( |$)`));
-    // kind removes the cluster from a file with accesses, which is ~/.kube/config if nobody says another one.
-    expect(`${args.join(' ')} KUBECONFIG=${access}`).toContain(machine.local('kubeconfig'));
+    expect(machine.clusterChanges(result.id)).toEqual(['docker rm']);
+    const {args, id} = machine.calls().find(({program, args: all}) => program === 'docker' && all.includes('rm') && !all.includes('image'))!;
+    // Never by the name, which another checkout can have a moment later.
+    expect(args).toContain(OURS);
+    expect(args).not.toContain(NODE);
+    if (remembered !== undefined) {
+      expect(id, 'the file until the node is gone').not.toBeNull();
+    }
     expectNothingLeft();
     expect(machine.leftHomeAlone()).toBe(true);
   });
 }
 
 function expectNothingLeft(): void {
-  const files = (['id', 'kubeconfig'] as const).filter((file) => existsSync(machine.local(file)));
-  expect({node: machine.node, images: machine.images, files}).toEqual({node: null, images: [], files: []});
+  expect({node: machine.node, images: machine.images, files: machine.localFiles}).toEqual({node: null, images: [], files: []});
 }
 
 test('E06_AC1 delete exits 0 when there is no cluster', async () => {
@@ -166,62 +177,242 @@ test('E06_AC1 delete of a cluster that is gone needs only Docker, and removes ou
   expectNothingLeft();
 });
 
-test('E06_AC7 create leaves a trace before kind starts, and the complete ID as soon as the cluster answers', async () => {
+test('E06_AC7 create leaves a trace before kind starts, which stays, and says that the node is made to its end', async () => {
   machine.install(...PROGRAMS);
   machine.publish();
-  expectWorked(await machine.run('create'));
-  const idAt = (what: string, isIt: (line: string) => boolean): string | null => {
-    const call = machine.calls().find(({program, args}) => isIt(`${program} ${args.join(' ')}`));
+  const result = await machine.run('create');
+  expectWorked(result);
+  expect(linesOf(result.stdout, CREATES_NODE), result.stdout).toBe(1);
+  // `stop` of harness.json deletes the cluster of a story only if this file is there.
+  for (const [what, isIt] of [['kind create cluster', KIND_CREATE], ['helm upgrade', /^helm .*\bupgrade\b/]] as const) {
+    const call = machine.calls().find(({program, args}) => isIt.test(`${program} ${args.join(' ')}`));
     expect(call, what).toBeDefined();
-    return call!.id;
-  };
-  expectUnfinished(idAt('kind create cluster', (line) => line.startsWith('kind create cluster')), machine.node);
-  expectUnfinished(idAt('the question whether the cluster answers', (line) => line.includes('/readyz')), machine.node);
-  expect(idAt('helm upgrade', (line) => /^helm .*\bupgrade\b/.test(line))).toBe(machine.node!.id);
-  expect(machine.idFile).toBe(machine.node!.id);
+    expect(call!.id, `the file at ${what}`).not.toBeNull();
+  }
+  expect(machine.idFile).toBeDefined();
   expect(machine.node!.mark, 'the mark of this checkout').toBe(machine.mark);
+  expect(result.output, 'nothing else runs').not.toContain(WAITS);
 });
 
-const KIND_CREATE = /^kind create cluster/;
+const [KIND_CREATE, DOCKER_RM] = [/^kind create cluster/, /^docker (container )?rm\b/];
 
-test('E06_AC7 create leaves no trace when kind fails and no node is there', async () => {
+test('E06_AC7 the trace stays when kind fails and no node is there, and delete removes it', async () => {
   machine.install(...PROGRAMS);
   const result = await machine.run('create', {fault: {at: KIND_CREATE, does: 'fail', when: 'before'}});
   expect(result.code, result.output).not.toBe(0);
-  expect(machine.calls().find(({program, args}) => program === 'kind' && args[0] === 'create')?.id).toMatch(/^unfinished [0-9a-f]{16,}$/);
-  expect(machine.idFile).toBeUndefined();
+  expect(result.errors, 'the error of kind').toContain('ERROR: the false kind failed');
   expect(lastLine(result.errors)).toBe(LAST_LINE);
+  expect(machine.idFile).toBeDefined();
+  const deleted = await machine.run('delete');
+  expect(deleted.code, deleted.output).toBe(0);
+  expectNothingLeft();
 });
 
-for (const [name, signal] of [['failed', undefined], ['got Ctrl-C', 'SIGINT'], ['lost its terminal', 'SIGHUP'], ['was ended', 'SIGTERM'], ['was killed', 'SIGKILL']] as const) {
-  test(`E06_AC8 when kind ${name} and left its node, create starts from nothing and finishes`, async () => {
+/** Until the second command waits for the first one, or ended without that. */
+const untilItWaits = (run: Run): Promise<void> => expect.poll(() => run.output().includes(WAITS) || run.hasEnded(), {timeout: 30_000, intervals: [50]}).toBe(true);
+
+/** The same command, or the other one, at once after a signal that came while a program works, and before that program ends. */
+async function stopAndRun(command: string, at: RegExp, signal: NodeJS.Signals, second: string, when: 'before' | 'after' = 'after'): Promise<[Ended, Ended & {id: string}]> {
+  const first = machine.start(command, {fault: {at, does: 'hold', when}});
+  await machine.held(first);
+  if (signal === 'SIGHUP') {
+    // Nobody reads its output any more. A program that still writes there ends.
+    first.child.stdout!.destroy();
+    first.child.stderr!.destroy();
+  }
+  kill(first, signal);
+  // A node that the first command made keeps its port, whatever the slot is now.
+  const next = machine.start(second, command === 'create' ? {slot: '4321'} : {});
+  await untilItWaits(next);
+  machine.letGoOn(first);
+  const stopped = await first.ended;
+  expect(stopped.code, stopped.output).not.toBe(0);
+  if (signal === 'SIGINT') {
+    expect(stopped.code).toBe(130);
+  }
+  // A closed terminal shows nothing, and a kill -9 leaves no time to say something.
+  if (signal !== 'SIGHUP' && signal !== 'SIGKILL') {
+    expect(lastLine(stopped.errors)).toBe(command === 'create' ? LAST_LINE : LAST_LINE_OF_DELETE);
+  }
+  return [stopped, {id: next.id, ...await next.ended}];
+}
+
+const SIGNALS = [['Ctrl-C', 'SIGINT'], ['a closed terminal', 'SIGHUP'], ['an end', 'SIGTERM'], ['a kill', 'SIGKILL']] as const;
+
+// The node comes after the signal. In the third review Docker made it when kind was gone, and the next command had looked too early.
+for (const [name, signal] of SIGNALS) {
+  for (const second of ['create', 'delete']) {
+    test(`E06_AC8 kind ends its work after ${name}, and ${second} at once waits for it and ${second === 'create' ? 'goes on with that node' : 'deletes that node'}`, async () => {
+      machine.install(...PROGRAMS);
+      machine.publish();
+      machine.modes = {appearsAfter: 0};
+      const [, result] = await stopAndRun('create', KIND_CREATE, signal, second);
+      if (second === 'create') {
+        expectWorked(result);
+        expect(machine.node!.mark).toBe(machine.mark);
+        expect(result.stdout, 'the node is there').not.toContain(CREATES_NODE);
+        expect(machine.idFile).toBeDefined();
+      } else {
+        expect(result.code, result.output).toBe(0);
+        machine.pass(10);
+        expectNothingLeft();
+      }
+      expect(machine.changes().filter((call) => KIND_CREATE.test(call)), 'only the first one made a node').toHaveLength(1);
+      expect(linesOf(result.output, WAITS), result.output).toBe(1);
+    });
+  }
+}
+
+for (const [name, signal] of SIGNALS) {
+  test(`E06_AC8 docker ends the removal after ${name}, and create at once waits for it and makes a new cluster`, async () => {
     machine.install(...PROGRAMS);
     machine.publish();
-    const stopped = signal ? await machine.interrupt('create', KIND_CREATE, signal)
-      : await machine.run('create', {fault: {at: KIND_CREATE, does: 'fail', when: 'after'}});
-    expect(stopped.code, stopped.output).not.toBe(0);
-    const left = machine.node;
-    expect(left, 'the node that kind left').not.toBeNull();
-    // `stop` of harness.json deletes the cluster of a story only if this file is there.
-    const file = machine.idFile;
-    expectUnfinished(file, left);
-    // A closed terminal shows nothing, and a kill -9 leaves no time to say something.
-    if (signal !== 'SIGHUP' && signal !== 'SIGKILL') {
-      expect(lastLine(stopped.errors)).toBe(LAST_LINE);
-    }
-
-    // The new cluster gets the port of the node that was left, and not the one of the slot.
-    const again = await machine.run('create', {slot: '4321'});
-    expectWorked(again);
-    expect(again.stdout.split('\n')).toContain(
-      `An earlier create was stopped before the cluster ${NAME} was complete. It has no data, so it is deleted and created again.`);
-    expect(machine.clusterChanges(again.id)).toEqual(['kind delete', 'kind create']);
-    expect(machine.calls(again.id).find(({program, args}) => program === 'kind' && args[0] === 'delete')!.id).toBe(`${file}\ndeleting`);
-    expect(machine.node!.id).not.toBe(left!.id);
-    expect(machine.node!.try, 'each try has its own text').not.toBe(left!.try);
-    expect(machine.idFile).toBe(machine.node!.id);
+    withData();
+    const [, result] = await stopAndRun('delete', DOCKER_RM, signal, 'create', 'before');
+    expect(result.code, result.output).toBe(0);
+    expect(machine.clusterChanges(result.id)).toEqual(['kind create']);
+    expect(machine.node!.id).not.toBe(OURS);
   });
 }
+
+for (const [name, at, signal, isDone] of [
+  ['docker restart', /^docker (container )?restart\b/, 'SIGHUP', () => machine.node!.isRunning],
+  ['kind export kubeconfig', /^kind export kubeconfig/, 'SIGINT', () => existsSync(machine.local('kubeconfig'))],
+] as const) {
+  test(`E06_AC8 ${name} ends its work after ${signal}, and create at once waits for it and finishes`, async () => {
+    machine.install(...PROGRAMS);
+    withData({isRunning: false, isPublished: false});
+    rmSync(join(machine.checkout.path, '.local'), {recursive: true});
+    const stopped = await machine.interrupt('create', at, signal, 'before');
+    expect(stopped.code, stopped.output).not.toBe(0);
+    await machine.untilFree();
+    expect(isDone(), 'it was not cut in half').toBe(true);
+
+    machine.node = node({isRunning: false, isPublished: false});
+    machine.publish();
+    const [, result] = await stopAndRun('create', at, signal, 'create', 'before');
+    expect(result.code, result.output).toBe(0);
+    expect(lastLine(result.stdout)).toBe(address());
+    expect(machine.node.id).toBe(OURS);
+  });
+}
+
+// Without kind nobody ends its work. Docker makes the node all the same, just after the first look or some seconds later.
+for (const after of [0, 3]) {
+  test(`E06_AC8 delete leaves no node when kind itself was killed and its node appears ${after} s after the first look`, async () => {
+    machine.install(...PROGRAMS);
+    machine.modes = {appearsAfter: after};
+    const run = machine.start('create', {fault: {at: KIND_CREATE, does: 'hold', when: 'after'}});
+    await machine.held(run);
+    machine.killHeld(run);
+    const stopped = await run.ended;
+    expect(stopped.code, stopped.output).not.toBe(0);
+    expect(lastLine(stopped.errors)).toBe(LAST_LINE);
+    const result = await machine.run('delete');
+    expect(result.code, result.output).toBe(0);
+    machine.pass(10);
+    expectNothingLeft();
+    // Without a node, the test would prove nothing.
+    expect(machine.clusterChanges(result.id)).toEqual(['docker rm']);
+  });
+}
+
+for (const isOursThere of [false, true]) {
+  test(`E06_AC8 delete keeps the node of another checkout that appears while it ${isOursThere ? 'removes ours' : 'looks for ours'}`, async () => {
+    machine.install(...PROGRAMS);
+    const other = node({id: OTHER, mark: `/northgate-checkout-${'c'.repeat(40)}`});
+    if (isOursThere) {
+      withData();
+      machine.modes = {nextNode: other};
+    } else {
+      machine.remember(OURS);
+      machine.node = {...other, appears: {after: 0}};
+    }
+    const result = await machine.run('delete');
+    expect(result.code, result.output).toBe(0);
+    expect(machine.clusterChanges(result.id)).toEqual(isOursThere ? ['docker rm'] : []);
+    expect(machine.node?.id).toBe(OTHER);
+    expect(machine.localFiles).toEqual([]);
+  });
+}
+
+test('E06_AC8 create keeps the node of a kind that failed, and delete and then create work', async () => {
+  machine.install(...PROGRAMS);
+  machine.publish();
+  machine.modes = {isHalfMade: true};
+  const failed = await machine.run('create', {fault: {at: KIND_CREATE, does: 'fail', when: 'after'}});
+  expect(failed.code, failed.output).not.toBe(0);
+  expect(failed.errors, 'the error of kind').toContain('ERROR: the false kind failed');
+  expect(lastLine(failed.errors)).toBe(LAST_LINE);
+  machine.modes = {};
+  const left = machine.node;
+  expect(left, 'the node that kind left').not.toBeNull();
+
+  const again = await machine.run('create');
+  expect(again.code, again.output).toBe(1);
+  expect(lastLine(again.errors)).toBe(LAST_LINE);
+  // The two minutes for a node to get ready, and not the five of Helm.
+  expect(again.seconds).toBeGreaterThanOrEqual(115);
+  expect(again.seconds).toBeLessThan(150);
+  expect(machine.calls(again.id).filter(({program}) => program === 'helm')).toEqual([]);
+  expect(machine.node!.id).toBe(left!.id);
+
+  const deleted = await machine.run('delete');
+  expect(deleted.code, deleted.output).toBe(0);
+  expectNothingLeft();
+  expectWorked(await machine.run('create'));
+  expect(machine.node!.id).not.toBe(left!.id);
+});
+
+test('E06_AC8 a node never exists without its mark, also when Ctrl-C comes while its configuration is written', async () => {
+  machine.install(...PROGRAMS, 'sed');
+  machine.publish();
+  const run = machine.start('create', {fault: {at: /^sed .*HOST_PORT/, does: 'hold', when: 'before'}});
+  // A script that writes it in another way waits nowhere, and then this is the moment when kind has it.
+  const isWritten = () => existsSync(join(machine.state, `held-${run.id}.txt`)) || run.hasEnded();
+  await expect.poll(isWritten, {timeout: 30_000, intervals: [50]}).toBe(true);
+  kill(run, 'SIGINT');
+  await run.ended;
+  await machine.untilFree();
+  expect([null, machine.mark]).toContain(machine.node && machine.node.mark);
+  machine.uninstall('sed');
+  symlinkSync('/usr/bin/sed', join(machine.checkout.tools, 'sed'));
+  expectWorked(await machine.run('create'));
+  expect(machine.node!.mark).toBe(machine.mark);
+});
+
+test('E06_AC8 create downloads the image of the node first, and makes no node when that fails or gets Ctrl-C', async () => {
+  machine.install(...PROGRAMS);
+  machine.publish();
+  machine.modes = {hasNoNodeImage: true};
+  const PULL = /^docker (image )?pull\b/;
+  const failed = await machine.run('create', {fault: {at: PULL, does: 'fail', when: 'before'}});
+  expect(failed.code, failed.output).not.toBe(0);
+  expect(failed.errors, 'the error of the download').toContain('ERROR: the false docker failed');
+  expect(lastLine(failed.errors)).toBe(LAST_LINE);
+  // It ends at once, and does not wait for the download: nobody lets that go on.
+  const run = machine.start('create', {fault: {at: PULL, does: 'hold', when: 'before'}});
+  await machine.held(run);
+  kill(run, 'SIGINT');
+  const stopped = await run.ended;
+  expect(stopped.code, stopped.output).toBe(130);
+  expect(lastLine(stopped.errors)).toBe(LAST_LINE);
+  expect(machine.changes().filter((call) => KIND_CREATE.test(call))).toEqual([]);
+
+  const again = await machine.run('create');
+  expectWorked(again);
+  const [, image] = /^\s*image: (\S+)$/m.exec(read('deploy/overlays/local/kind.yaml'))!;
+  const pulls = machine.changes(again.id).filter((call) => PULL.test(call));
+  expect(pulls).toHaveLength(1);
+  expect(pulls[0]).toContain(image);
+  const order = machine.changes(again.id).map((call) => call.split(' ').slice(0, 2).join(' '));
+  expect(order.indexOf('docker pull')).toBeLessThan(order.indexOf('kind create'));
+  // The image is there now, and the network can be gone.
+  await machine.run('delete');
+  const offline = await machine.run('create');
+  expectWorked(offline);
+  expect(machine.changes(offline.id).filter((call) => PULL.test(call))).toEqual([]);
+});
 
 test('E06_AC8 the trace stays when kind fails and Docker does not answer', async () => {
   machine.install(...PROGRAMS);
@@ -229,10 +420,10 @@ test('E06_AC8 the trace stays when kind fails and Docker does not answer', async
   await machine.held(run);
   // kind ends with an error because Docker stopped, and nobody can ask if its node is there.
   machine.isDockerGone = true;
-  process.kill(Number(readFileSync(join(machine.state, `held-${run.id}.txt`), 'utf8')), 'SIGKILL');
+  machine.killHeld(run);
   const result = await run.ended;
   expect(result.code, result.output).not.toBe(0);
-  expectUnfinished(machine.idFile, machine.node);
+  expect(machine.idFile).toBeDefined();
   expect(lastLine(result.errors)).toBe(LAST_LINE);
 });
 
@@ -262,10 +453,10 @@ for (const [step, at, signal, isRemembered] of [
       expect(lastLine(stopped.errors)).toBe(LAST_LINE);
     }
     expectWorked(await machine.run('create'));
-    expect(machine.changes().filter((call) => /^kind (delete|create)/.test(call))).toEqual([]);
+    expect(machine.changes().filter((call) => /^(kind (delete|create)|docker (container )?rm)\b/.test(call))).toEqual([]);
     expect(machine.node!.id).toBe(OURS);
     expect(machine.cluster.objects[PASSWORDS] === passwords, 'the passwords of the first create').toBe(true);
-    expect(machine.idFile).toBe(OURS);
+    expect(machine.idFile).toBeDefined();
   });
 }
 
@@ -312,10 +503,11 @@ for (const isRemembered of [true, false]) {
     expectWorked(result);
     expect(machine.clusterChanges(result.id)).toEqual(['docker restart']);
     expect(machine.node!.id).toBe(OURS);
-    expect(machine.idFile).toBe(OURS);
+    expect(machine.idFile).toBeDefined();
     expect(statSync(machine.local('kubeconfig')).mode & 0o777).toBe(0o600);
     expect(machine.leftHomeAlone()).toBe(true);
-    expect(result.output, 'no command was stopped').not.toContain(WAITS);
+    const {args} = machine.calls(result.id).find(({program, args: all}) => program === 'docker' && all.includes('restart'))!;
+    expect(args).toContain(OURS);
   });
 }
 
@@ -409,7 +601,7 @@ test('E06_AC8 create never prints the address of another program that answers 20
     expect(result.stdout).not.toContain('Northgate Cover:');
     expect(result.errors).toContain(String(machine.port));
     expect(lastLine(result.errors)).toBe(LAST_LINE);
-    // It fails at once after ten answers, and does not wait for the 60 s that a slow gateway may need.
+    // It fails at once after ten answers, and does not wait for the 180 s that a slow login may need.
     expect(result.seconds).toBeLessThan(55);
   } finally {
     await other.stop();
@@ -421,8 +613,55 @@ test('E06_AC8 create never prints the address of another program that answers 20
   expect(machine.node!.id).toBe(OURS);
 });
 
-for (const [working, at] of [['create', KIND_CREATE], ['delete', /^kind delete cluster/]] as const) {
-  test(`E06_AC8 while ${working} runs, another create and delete are refused within 15 s and change nothing`, async () => {
+test('E06_AC8 create waits until the login answers too, which can be two minutes after the health', async () => {
+  machine.install(...PROGRAMS);
+  machine.publish();
+  const early = machine.skippedSeconds;
+  let asked = 0;
+  machine.status = (path) => {
+    asked += path === LOGIN ? 1 : 0;
+    return path === HEALTH || machine.skippedSeconds - early > 115 ? 200 : 503;
+  };
+  const result = await machine.run('create');
+  expectWorked(result);
+  expect(asked, 'the login was asked').toBeGreaterThan(1);
+  expect(result.seconds).toBeGreaterThan(115);
+});
+
+test('E06_AC8 create ends only when the health and the login answer 200 in the same round', async () => {
+  machine.install(...PROGRAMS);
+  machine.publish();
+  const asked = {[HEALTH]: 0, [LOGIN]: 0};
+  // One after another: the health works in the rounds 1 to 3, the login in 4 to 6, and both from 7.
+  machine.status = (path) => {
+    const round = ++asked[path];
+    return round > 6 || (path === HEALTH) === (round <= 3) ? 200 : 503;
+  };
+  expectWorked(await machine.run('create'));
+  expect(asked[HEALTH]).toBeGreaterThanOrEqual(7);
+  expect(asked[LOGIN]).toBeGreaterThanOrEqual(4);
+});
+
+for (const [name, path] of [['login', LOGIN], ['health', HEALTH]]) {
+  test(`E06_AC8 create fails after 180 s and names the port when the ${name} never answers 200`, async () => {
+    machine.install(...PROGRAMS);
+    machine.publish();
+    withData();
+    machine.status = (asked) => (asked === path ? 503 : 200);
+    const result = await machine.run('create');
+    expect(result.code, result.output).toBe(1);
+    expect(result.stdout).not.toContain('Northgate Cover:');
+    expect(result.errors).toContain(String(machine.port));
+    expect(lastLine(result.errors)).toBe(LAST_LINE);
+    expect(result.seconds).toBeGreaterThanOrEqual(180);
+    expect(result.seconds).toBeLessThan(195);
+    machine.status = () => 200;
+    expectWorked(await machine.run('create'));
+  });
+}
+
+for (const [working, at] of [['create', KIND_CREATE], ['delete', DOCKER_RM]] as const) {
+  test(`E06_AC8 while ${working} runs, another create and delete are refused after 30 s and change nothing`, async () => {
     machine.install(...PROGRAMS);
     machine.publish();
     if (working === 'delete') {
@@ -432,7 +671,10 @@ for (const [working, at] of [['create', KIND_CREATE], ['delete', /^kind delete c
     await machine.held(first);
     const before = machine.files();
     for (const refused of await Promise.all([machine.run('create'), machine.run('delete')])) {
-      expect(refused.seconds).toBeLessThan(15);
+      expect(refused.seconds).toBeGreaterThan(29);
+      expect(refused.seconds).toBeLessThan(45);
+      expect(linesOf(refused.output, WAITS), refused.output).toBe(1);
+      expect(lastLine(refused.errors)).toBe(REFUSED);
       expectRefused(refused, before);
     }
     expect(first.hasEnded(), 'the first one goes on').toBe(false);
@@ -443,35 +685,56 @@ for (const [working, at] of [['create', KIND_CREATE], ['delete', /^kind delete c
   });
 }
 
-test('E06_AC8 a delete waits for the programs of a create that is being killed, and then deletes everything', async () => {
-  machine.install(...PROGRAMS);
-  const first = machine.start('create', {fault: {at: KIND_CREATE, does: 'hold', when: 'after'}});
-  await machine.held(first);
-  const second = machine.start('delete');
-  // It waits 10 s for the first one, so after 3 s it cannot have ended.
-  await new Promise((done) => setTimeout(done, 3000));
-  expect(second.hasEnded(), second.hasEnded() ? (await second.ended).output : '').toBe(false);
-  kill(first, 'SIGKILL');
-  const ended = await second.ended;
-  expect(ended.code, ended.output).toBe(0);
-  expectNothingLeft();
-});
+for (const [name, stop] of [
+  ['only the script', (run: Run) => process.kill(run.child.pid!, 'SIGKILL')],
+  ['the script and its group', (run: Run) => kill(run, 'SIGKILL')],
+] as const) {
+  for (const second of ['create', 'delete']) {
+    test(`E06_AC8 after a kill of ${name}, ${second} waits while kind goes on, and works when that has ended`, async () => {
+      machine.install(...PROGRAMS);
+      machine.publish();
+      const first = machine.start('create', {fault: {at: KIND_CREATE, does: 'hold', when: 'after'}});
+      await machine.held(first);
+      const exited = new Promise((done) => first.child.once('exit', done));
+      const next = machine.start(second);
+      await untilItWaits(next);
+      stop(first);
+      await exited;
+      expect(next.hasEnded(), next.output()).toBe(false);
+      machine.letGoOn(first);
+      const result = await next.ended;
+      expect(result.code, result.output).toBe(0);
+      if (second === 'delete') {
+        expectNothingLeft();
+      } else {
+        expect(lastLine(result.stdout)).toBe(address());
+        expect(machine.changes().filter((call) => KIND_CREATE.test(call))).toHaveLength(1);
+      }
+    });
+  }
+}
 
-test('E06_AC8 after a kill of only the script, create is refused while its kind goes on, and works when that has ended', async () => {
+test('E06_AC8 after a kill of only the script, create and delete are refused while its helm goes on, and work when that has ended', async () => {
   machine.install(...PROGRAMS);
   machine.publish();
-  const first = machine.start('create', {fault: {at: KIND_CREATE, does: 'hold', when: 'after'}});
+  withData();
+  const first = machine.start('create', {fault: {at: /^helm .*\bupgrade\b/, does: 'hold', when: 'after'}});
   await machine.held(first);
   const exited = new Promise((done) => first.child.once('exit', done));
   process.kill(first.child.pid!, 'SIGKILL');
   await exited;
-  expect(first.hasEnded(), 'its kind goes on').toBe(false);
   const before = machine.files();
-  expectRefused(await machine.run('create'), before);
+  for (const refused of await Promise.all([machine.run('create'), machine.run('delete')])) {
+    expect(lastLine(refused.errors)).toBe(REFUSED);
+    expectRefused(refused, before);
+  }
   machine.letGoOn(first);
   await first.ended;
   expectWorked(await machine.run('create'));
-  expect(machine.idFile).toBe(machine.node!.id);
+  expect(machine.node!.id).toBe(OURS);
+  const deleted = await machine.run('delete');
+  expect(deleted.code, deleted.output).toBe(0);
+  expectNothingLeft();
 });
 
 for (const status of ['pending-install', 'pending-upgrade', 'pending-rollback']) {
@@ -535,6 +798,10 @@ for (const command of ['create', 'delete']) {
     expect(result.errors, 'the error of Docker').toContain('Cannot connect to the Docker daemon');
     expect(lastLine(result.errors)).toBe('Docker does not answer. Start it, or correct DOCKER_HOST, and run the command again. Nothing was changed.');
     expectRefused(result, before);
+    // Also no new file.
+    rmSync(join(machine.checkout.path, '.local'), {recursive: true});
+    const without = machine.files();
+    expectRefused(await machine.run(command), without);
   });
 }
 
@@ -574,26 +841,28 @@ test('E06_AC8 a command that does not exist changes nothing and says how the scr
 test('E06_AC8 a delete that fails says what to do next, and the same command finishes', async () => {
   machine.install(...PROGRAMS);
   withData();
-  const failed = await machine.run('delete', {fault: {at: /^kind delete cluster/, does: 'fail', when: 'before'}});
-  expect(failed.code, failed.output).not.toBe(0);
+  const failed = await machine.run('delete', {fault: {at: DOCKER_RM, does: 'fail', when: 'before'}});
+  expect(failed.code, failed.output).toBe(1);
+  expect(failed.errors, 'the answer of Docker').toContain('ERROR: the false docker failed');
   expect(lastLine(failed.errors)).toBe(LAST_LINE_OF_DELETE);
+  expect(machine.idFile).toBeDefined();
   const again = await machine.run('delete');
   expect(again.code, again.output).toBe(0);
   expect(again.output).not.toContain('did not finish');
   expectNothingLeft();
 });
 
-for (const [name, when, isNodeGone] of [['before it deleted the node', 'before', false], ['when the node was gone', 'after', true]] as const) {
+for (const [name, when] of [['before docker removed the node', 'before'], ['when the node was gone', 'after']] as const) {
   for (const [second, signal] of [['delete', 'SIGINT'], ['create', 'SIGKILL']] as const) {
     test(`E06_AC8 ${second} finishes after a delete that was stopped ${name}`, async () => {
       machine.install(...PROGRAMS);
       machine.publish();
       withData();
       machine.images = [IMAGE];
-      const stopped = await machine.interrupt('delete', /^kind delete cluster/, signal, when);
+      const stopped = await machine.interrupt('delete', DOCKER_RM, signal, when);
       expect(stopped.code, stopped.output).not.toBe(0);
-      expect(machine.node === null).toBe(isNodeGone);
-      expect(machine.idFile).toBe(`${OURS}\ndeleting`);
+      // `stop` of harness.json has to know that something may be left.
+      expect(machine.idFile).toBeDefined();
       // A kill -9 leaves no time to say something.
       if (signal !== 'SIGKILL') {
         expect(lastLine(stopped.errors)).toBe(LAST_LINE_OF_DELETE);
@@ -604,35 +873,200 @@ for (const [name, when, isNodeGone] of [['before it deleted the node', 'before',
         expectNothingLeft();
         return;
       }
-      expectWorked(result);
-      expect(machine.clusterChanges(result.id)).toEqual(isNodeGone ? ['kind create'] : []);
-      expect(machine.node!.id === OURS).toBe(!isNodeGone);
-      expect(machine.idFile).toBe(machine.node!.id);
+      expect(result.code, result.output).toBe(0);
+      expect(lastLine(result.stdout)).toBe(address());
+      expect(machine.clusterChanges(result.id)).toEqual(['kind create']);
+      expect(machine.node!.id).not.toBe(OURS);
+      expect(machine.idFile).toBeDefined();
     });
   }
 }
 
-/** The file and the node of a `delete` that was killed while Docker removed the node, or of a `create` whose kind did that. */
+for (const signal of ['SIGINT', 'SIGKILL'] as const) {
+  test(`E06_AC8 create goes on with the cluster and its data after a delete that got ${signal} before it asked Docker to remove the node`, async () => {
+    machine.install(...PROGRAMS);
+    machine.publish();
+    withData();
+    const passwords = machine.cluster.objects[PASSWORDS];
+    const stopped = await machine.interrupt('delete', /^docker (container )?inspect\b/, signal);
+    expect(stopped.code, stopped.output).not.toBe(0);
+    expect(machine.clusterChanges('1')).toEqual([]);
+    expectWorked(await machine.run('create'));
+    expect(machine.node!.id).toBe(OURS);
+    expect(machine.cluster.objects[PASSWORDS] === passwords, 'the same passwords').toBe(true);
+  });
+}
+
+test('E06_AC8 a delete whose Docker stops after the removal began does not say that nothing was changed, and works when Docker is back', async () => {
+  machine.install(...PROGRAMS);
+  withData();
+  machine.images = [IMAGE];
+  const run = machine.start('delete', {fault: {at: DOCKER_RM, does: 'hold', when: 'after'}});
+  await machine.held(run);
+  machine.isDockerGone = true;
+  machine.letGoOn(run);
+  const failed = await run.ended;
+  expect(failed.code, failed.output).toBe(1);
+  expect(failed.errors).toContain('Docker does not answer.');
+  expect(failed.output, 'the node is gone').not.toContain(NOTHING_CHANGED);
+  expect(lastLine(failed.errors)).toBe(LAST_LINE_OF_DELETE);
+  expect(machine.idFile).toBeDefined();
+  machine.isDockerGone = false;
+  const again = await machine.run('delete');
+  expect(again.code, again.output).toBe(0);
+  expectNothingLeft();
+});
+
+// The 60 s are for a Docker that does not remove the node, and not for one that needs long.
+for (const seconds of [58, 70]) {
+  test(`E06_AC8 delete works when docker needs ${seconds} s to remove the node`, async () => {
+    machine.install(...PROGRAMS);
+    withData();
+    machine.images = [IMAGE];
+    machine.modes = {removal: {running: seconds - 1, removing: 1, dead: 0}};
+    const result = await machine.run('delete');
+    expect(result.code, result.output).toBe(0);
+    expect(result.seconds).toBeGreaterThanOrEqual(seconds);
+    expect(result.output).not.toContain('Docker still shows');
+    expectNothingLeft();
+  });
+}
+
+const replaced = (path: string): void => {
+  cpSync(path, `${path}.new`, {recursive: true});
+  rmSync(path, {recursive: true});
+  renameSync(`${path}.new`, path);
+};
+// As a switch of the branch, an editor or `git clean` do it. In the draft `delete` ended with 0 and the cluster came after it.
+for (const [what, change] of [
+  ['kind.yaml is a new file', (path: string) => replaced(join(path, 'deploy/overlays/local/kind.yaml'))],
+  ['deploy/ is a new folder', (path: string) => replaced(join(path, 'deploy'))],
+  ['.local/ is gone', (path: string) => rmSync(join(path, '.local'), {recursive: true})],
+] as const) {
+  test(`E06_AC8 delete waits for a create that works, and leaves no node, also when ${what}`, async () => {
+    machine.install(...PROGRAMS);
+    machine.publish();
+    const first = machine.start('create', {fault: {at: KIND_CREATE, does: 'hold', when: 'before'}});
+    await machine.held(first);
+    change(machine.checkout.path);
+    const second = machine.start('delete');
+    await untilItWaits(second);
+    expect(second.hasEnded(), second.output()).toBe(false);
+    machine.letGoOn(first);
+    await first.ended;
+    const result = await second.ended;
+    expect(result.code, result.output).toBe(0);
+    await machine.untilFree();
+    machine.pass(10);
+    expect(machine.clusterChanges(second.id), 'the node was there').toEqual(['docker rm']);
+    expectNothingLeft();
+  });
+}
+
+test('E06_AC8 create makes .local/ again when it goes away during the download, and without its access file the next create finishes', async () => {
+  machine.install(...PROGRAMS);
+  machine.publish();
+  machine.modes = {hasNoNodeImage: true};
+  const removeWhile = async (at: RegExp): Promise<Ended> => {
+    const run = machine.start('create', {fault: {at, does: 'hold', when: 'before'}});
+    await machine.held(run);
+    rmSync(join(machine.checkout.path, '.local'), {recursive: true});
+    machine.letGoOn(run);
+    return run.ended;
+  };
+  expectWorked(await removeWhile(/^docker (image )?pull\b/));
+  const [id, passwords] = [machine.node!.id, machine.cluster.objects[PASSWORDS]];
+  const failed = await removeWhile(/^docker (buildx )?build\b/);
+  expect(failed.code, failed.output).not.toBe(0);
+  expect(lastLine(failed.errors)).toBe(LAST_LINE);
+  expectWorked(await machine.run('create'));
+  expect(machine.node!.id).toBe(id);
+  expect(machine.cluster.objects[PASSWORDS] === passwords, 'the same passwords').toBe(true);
+});
+
+// An editor writes in the same file, and Bash reads a file while it runs. Git makes a new one.
+for (const [command, at] of [['create', /^docker (buildx )?build\b/], ['delete', DOCKER_RM]] as const) {
+  test(`E06_AC8 ${command} ends as before when cluster.sh is written again in its place, and runs nothing of the new text`, async () => {
+    machine.install(...PROGRAMS);
+    machine.publish();
+    withData();
+    const file = join(machine.checkout.path, 'deploy/cluster.sh');
+    const {ino, size} = statSync(file);
+    const run = machine.start(command, {fault: {at, does: 'hold', when: 'before'}});
+    await machine.held(run);
+    // Short lines, and more of them than the old text had: wherever Bash goes on, it finds one.
+    writeFileSync(file, 'echo new-text\n'.repeat(size / 5));
+    expect(statSync(file).ino, 'the same file').toBe(ino);
+    machine.letGoOn(run);
+    const result = await run.ended;
+    expect(result.output).not.toContain('new-text');
+    if (command === 'create') {
+      expectWorked(result);
+    } else {
+      expect(result.code, result.output).toBe(0);
+      expectNothingLeft();
+    }
+  });
+}
+
+const [FIRST, LATER] = ['unix:///first/docker.sock', 'unix:///later/docker.sock'];
+/** The variables that each program got which talks to Docker, without the question for the context itself. */
+const dockersOf = (run: string): (string | undefined)[][] => {
+  const calls = machine.calls(run).filter(({program, args}) => ['docker', 'kind'].includes(program) && args[0] !== 'context');
+  expect(new Set(calls.map(({program}) => program)).size, 'programs that ask Docker').toBeGreaterThan(0);
+  return [...new Map(calls.map(({host, context}) => [JSON.stringify([host, context]), [host, context]])).values()];
+};
+
+for (const address of [FIRST, 'ssh://agent@first.example']) {
+  test(`E06_AC8 create and delete stay with the Docker of their start, ${address}, when another context becomes the active one`, async () => {
+    machine.install(...PROGRAMS);
+    machine.publish();
+    for (const command of ['create', 'delete']) {
+      machine.modes = {contexts: [address, LATER]};
+      const result = await machine.run(command, {env: {DOCKER_HOST: undefined}});
+      expect(result.code, result.output).toBe(0);
+      expect(dockersOf(result.id), command).toEqual([[address, undefined]]);
+    }
+    expectNothingLeft();
+  });
+}
+
+for (const [name, contexts, env, expected] of [
+  ['DOCKER_HOST is set', [FIRST], {DOCKER_HOST: LATER}, [LATER, undefined]],
+  ['DOCKER_CONTEXT is set', [FIRST], {DOCKER_HOST: undefined, DOCKER_CONTEXT: 'mine'}, [undefined, 'mine']],
+  ['the address is one with certificates', ['tcp://first.example:2376'], {DOCKER_HOST: undefined}, [undefined, undefined]],
+  ['the question for the context fails', undefined, {DOCKER_HOST: undefined}, [undefined, undefined]],
+] as const) {
+  test(`E06_AC8 create and delete change nothing of the choice of Docker when ${name}`, async () => {
+    machine.install(...PROGRAMS);
+    machine.publish();
+    machine.modes = {contexts: contexts && [...contexts]};
+    for (const command of ['create', 'delete']) {
+      const result = await machine.run(command, {env});
+      expect(result.code, result.output).toBe(0);
+      expect(dockersOf(result.id), command).toEqual([[...expected]]);
+    }
+    expectNothingLeft();
+  });
+}
+
+/** The node of a `delete` that was killed while Docker removed the node, or of a `create` whose kind did that. */
 async function stopWhileDockerRemoves(command: string, removal: Removal): Promise<Node> {
   machine.modes = {removal, createRemovesItsNode: command === 'create'};
   if (command === 'delete') {
     withData();
   }
   machine.images = [IMAGE];
-  await machine.interrupt(command, command === 'delete' ? /^kind delete cluster/ : KIND_CREATE, command === 'delete' ? 'SIGKILL' : 'SIGINT');
-  const left = machine.node;
-  expect(left, 'Docker still shows the node').not.toBeNull();
-  if (command === 'create') {
-    expectUnfinished(machine.idFile, left);
-  }
+  await machine.interrupt(command, command === 'delete' ? DOCKER_RM : KIND_CREATE, command === 'delete' ? 'SIGKILL' : 'SIGINT');
+  const left = machine.node ?? node();
   machine.modes = {};
-  return left!;
+  return left;
 }
 
 for (const [stopped, what, removal] of [
-  ['delete', 'was killed while Docker removed the node', {running: 4, removing: 2, dead: 2, name: 0}],
-  ['delete', 'was killed while Docker stopped its programs for 12 s', {running: 12, removing: 1, dead: 1, name: 0}],
-  ['create', 'was stopped while its kind removed the node', {running: 4, removing: 2, dead: 2, name: 0}],
+  ['delete', 'was killed while Docker removed the node', {running: 4, removing: 2, dead: 2}],
+  ['delete', 'was killed while Docker stopped its programs for 12 s', {running: 12, removing: 1, dead: 1}],
+  ['create', 'was stopped while its kind removed the node', {running: 4, removing: 2, dead: 2}],
 ] as const) {
   for (const second of ['delete', 'create']) {
     test(`E06_AC8 ${second} at once after a ${stopped} that ${what} waits and finishes the first time`, async () => {
@@ -640,49 +1074,18 @@ for (const [stopped, what, removal] of [
       machine.publish();
       const left = await stopWhileDockerRemoves(stopped, removal);
       const result = await machine.run(second);
-      expect(linesOf(result.stdout, WAITS), result.output).toBe(1);
+      expect(result.code, result.output).toBe(0);
       if (second === 'delete') {
-        expect(result.code, result.output).toBe(0);
         expectNothingLeft();
         return;
       }
-      expectWorked(result);
+      expect(lastLine(result.stdout)).toBe(address());
       expect(machine.clusterChanges(result.id)).toEqual(['kind create']);
       expect(machine.node!.id).not.toBe(left.id);
-      expect(machine.idFile).toBe(machine.node!.id);
+      expect(machine.idFile).toBeDefined();
     });
   }
 }
-
-for (const leavesLock of [false, true]) {
-  test(`E06_AC8 create tries kind again while Docker does not give the name of the removed node free${leavesLock ? ', also when that kind left its lock file' : ''}`, async () => {
-    machine.install(...PROGRAMS);
-    machine.publish();
-    await stopWhileDockerRemoves('delete', {running: 1, removing: 1, dead: 1, name: 7});
-    machine.modes = {leavesLock};
-    const result = await machine.run('create');
-    expectWorked(result);
-    const tries = machine.clusterChanges(result.id);
-    expect(tries.length, 'the first one failed').toBeGreaterThan(1);
-    expect(new Set(tries)).toEqual(new Set(['kind create']));
-    expect(machine.idFile).toBe(machine.node!.id);
-  });
-}
-
-test('E06_AC8 create ends after 30 s when the name of the removed node never gets free, and says what to do next', async () => {
-  machine.install(...PROGRAMS);
-  await stopWhileDockerRemoves('delete', {running: 1, removing: 1, dead: 1, name: 9999});
-  const result = await machine.run('create');
-  expect(result.code, result.output).toBe(1);
-  expect(lastLine(result.errors)).toBe(LAST_LINE);
-  // One every 5 s, until 30 s have passed since the first failure.
-  const tries = machine.clusterChanges(result.id).length;
-  expect(tries).toBeGreaterThanOrEqual(5);
-  expect(tries).toBeLessThanOrEqual(8);
-  expect(result.seconds).toBeGreaterThanOrEqual(28);
-  expect(result.seconds).toBeLessThan(50);
-  expect(machine.idFile, 'no node is there').toBeUndefined();
-});
 
 for (const [name, remembered] of [['there was no file', undefined], ['the file has an ID', OURS]] as const) {
   test(`E06_AC8 create tries kind only once when it fails without a node and ${name}`, async () => {
@@ -693,55 +1096,67 @@ for (const [name, remembered] of [['there was no file', undefined], ['the file h
     const result = await machine.run('create', {fault: {at: KIND_CREATE, does: 'fail', when: 'before'}});
     expect(result.code, result.output).toBe(1);
     expect(machine.clusterChanges(result.id)).toEqual(['kind create']);
-    expect(result.output).not.toContain(WAITS);
     expect(lastLine(result.errors)).toBe(LAST_LINE);
   });
 }
 
-/** After 60 s, and long before the test would stop it. */
-function expectGaveUp(ended: Ended & {id: string}, before: Record<string, string>, nodeBefore: Node | null, text: string): void {
-  expect(ended.code, ended.output).toBe(1);
-  expect(lastLine(ended.errors)).toBe(text);
-  expect(linesOf(ended.stdout, WAITS), ended.output).toBe(1);
-  expect(ended.seconds).toBeGreaterThanOrEqual(59);
-  expect(ended.seconds).toBeLessThan(75);
-  expectRefused(ended, before);
-  expect(machine.node).toEqual(nodeBefore);
-}
-
 for (const state of ['removing', 'dead'] as const) {
-  for (const command of ['create', 'delete']) {
-    test(`E06_AC8 ${command} ends after 60 s when Docker shows the node as ${state} all the time, and says how to remove it`, async () => {
+  // Docker 29.5.2 needed 6 s for an answer while it stopped a node, so 60 tries are not 60 s.
+  for (const inspectSeconds of state === 'removing' ? [undefined, 6] : [undefined]) {
+    const name = `Docker shows the node as ${state} all the time${inspectSeconds ? ` and needs ${inspectSeconds} s for each answer` : ''}`;
+    const start = (): [Record<string, string>, Node | null] => {
+      withData({removal: {running: 0, removing: 0, dead: 0, [state]: 9999, start: Date.now()}});
+      machine.modes = {inspectSeconds};
+      expect(machine.node).not.toBeNull();
+      return [machine.files(), machine.node];
+    };
+
+    test(`E06_AC8 create is refused at once when ${name}`, async () => {
       machine.install(...PROGRAMS);
-      withData({removal: {running: 0, removing: 0, dead: 0, name: 0, [state]: 9999, start: Date.now()}});
-      const [before, nodeBefore] = [machine.files(), machine.node];
-      expect(nodeBefore).not.toBeNull();
-      expectGaveUp(await machine.run(command), before, nodeBefore, `Docker still shows the old container ${NODE} as ${state} after 60 s. \
-Nothing was changed. Run the same command again. If it stays: docker rm --force --volumes ${NODE}`);
+      const [before, nodeBefore] = start();
+      const result = await machine.run('create');
+      expect(result.code, result.output).toBe(1);
+      expect(lastLine(result.errors)).toBe(`Docker is still removing the old cluster ${NAME}. Nothing was changed. Run the same command again. \
+If it stays so, this cluster has to be deleted.`);
+      expect(result.seconds).toBeLessThan(20);
+      expectRefused(result, before);
+      expect(machine.node).toEqual(nodeBefore);
+    });
+
+    test(`E06_AC8 delete ends after 60 s by the clock when ${name}, with the answer of Docker, and works when Docker has ended`, async () => {
+      machine.install(...PROGRAMS);
+      const [, nodeBefore] = start();
+      const result = await machine.run('delete');
+      expect(result.code, result.output).toBe(1);
+      expect(result.errors).toContain(`Docker still shows the container ${NODE}`);
+      expect(result.errors, 'the answer of Docker').toContain('is already in progress');
+      expect(lastLine(result.errors)).toBe(LAST_LINE_OF_DELETE);
+      expect(result.errors).not.toContain(NOTHING_CHANGED);
+      expect(result.seconds).toBeGreaterThanOrEqual(59);
+      expect(result.seconds).toBeLessThan(inspectSeconds ? 90 : 75);
+      expect(machine.node).toEqual(nodeBefore);
+      expect(machine.idFile).toBeDefined();
+      machine.node = null;
+      const again = await machine.run('delete');
+      expect(again.code, again.output).toBe(0);
+      expectNothingLeft();
     });
   }
 }
 
 for (const command of ['create', 'delete']) {
-  // Docker 29.5.2 needed 6 s for an answer while it stopped a node, so 60 tries are not 60 s.
-  test(`E06_AC8 ${command} ends after 60 s by the clock when Docker needs 6 s for each answer about the node`, async () => {
-    machine.install(...PROGRAMS);
-    withData({removal: {running: 0, removing: 9999, dead: 0, name: 0, start: Date.now()}});
-    machine.modes = {inspectSeconds: 6};
-    const [before, nodeBefore] = [machine.files(), machine.node];
-    expectGaveUp(await machine.run(command), before, nodeBefore, `Docker still shows the old container ${NODE} as removing after 60 s. \
-Nothing was changed. Run the same command again. If it stays: docker rm --force --volumes ${NODE}`);
-  });
-
-  test(`E06_AC8 ${command} ends after 60 s when Docker shows the node and never describes it, and does not say to remove it`, async () => {
+  test(`E06_AC8 ${command} changes nothing when Docker shows the node and never describes it, and does not say to remove it`, async () => {
     machine.install(...PROGRAMS);
     withData();
     machine.modes = {inspectFails: true};
     const [before, nodeBefore] = [machine.files(), machine.node];
     const result = await machine.run(command);
-    expectGaveUp(result, before, nodeBefore, `Docker does not describe the container ${NODE}. Nothing was changed. Run the same command again.`);
+    expect(result.code, result.output).toBe(1);
+    expect(lastLine(result.errors)).toBe(`Docker does not describe the container ${NODE}. Nothing was changed. Run the same command again.`);
+    expect(result.seconds).toBeLessThan(20);
     // This node can have data.
-    expect(result.output).not.toContain('docker rm');
+    expectRefused(result, before);
+    expect(machine.node).toEqual(nodeBefore);
   });
 
   test(`E06_AC8 ${command} works as without a node when the node goes away while the script looks at it`, async () => {
@@ -762,17 +1177,17 @@ Nothing was changed. Run the same command again. If it stays: docker rm --force 
     } else {
       expect(lastLine(result.stdout)).toBe(address());
       expect(machine.node!.id).not.toBe(OURS);
-      expect(machine.idFile).toBe(machine.node!.id);
+      expect(machine.idFile).toBeDefined();
     }
   });
 }
 
 // The first Docker has a stopped cluster with data, so its port does not stop the second one.
-for (const [name, stop, isTraceThere] of [
-  ['failed and left its node', {does: 'fail', when: 'after'}, true],
-  ['was killed', 'SIGKILL', true],
-  ['failed without a node', {does: 'fail', when: 'before'}, false],
-  ['worked', undefined, true],
+for (const [name, stop] of [
+  ['failed and left its node', {does: 'fail', when: 'after'}],
+  ['was killed', 'SIGKILL'],
+  ['failed without a node', {does: 'fail', when: 'before'}],
+  ['worked', undefined],
 ] as const) {
   test(`E06_AC8 a cluster keeps its data after a create on another Docker whose kind ${name}`, async () => {
     machine.install(...PROGRAMS);
@@ -786,7 +1201,7 @@ for (const [name, stop, isTraceThere] of [
     expect(other.code === 0, other.output).toBe(stop === undefined);
     expect(machine.clusterChanges('1'), 'create worked on the second Docker').toEqual(['kind create']);
     // `stop` of harness.json deletes the cluster of a story only if this file is there.
-    expect(machine.idFile !== undefined).toBe(isTraceThere);
+    expect(machine.idFile).toBeDefined();
 
     await machine.useDocker('state');
     const result = await machine.run('create');
@@ -794,14 +1209,14 @@ for (const [name, stop, isTraceThere] of [
     expect(machine.clusterChanges(result.id)).toEqual(['docker restart']);
     expect(machine.node!.id).toBe(OURS);
     expect(machine.cluster.objects[PASSWORDS] === passwords, 'the same passwords').toBe(true);
-    expect(machine.idFile).toBe(OURS);
+    expect(machine.idFile).toBeDefined();
   });
 }
 
-// Only the same try in the file and in the node proves that a node has no data.
+// No text in a file proves that a node has no data. The scripts before 2026-12-27 deleted it when the file had the try of the node.
 for (const [name, text] of [
   ['no file', undefined], ['an empty file', ''], ['the ID of another node', OTHER], ['another try', `unfinished ${OTHER_TRY}`],
-  ['the beginning of the try of the node', `unfinished ${TRY.slice(0, 16)}`], ['no text for the try', 'unfinished '],
+  ['the try of the node', `unfinished ${TRY}`], ['the beginning of the try of the node', `unfinished ${TRY.slice(0, 16)}`], ['no text for the try', 'unfinished '],
 ] as const) {
   // An empty file with that line is the same as no file with it.
   for (const isDeleting of text === '' ? [false] : [false, true]) {
@@ -821,22 +1236,38 @@ for (const [name, text] of [
       expect(machine.clusterChanges(result.id)).toEqual([]);
       expect(machine.node!.id).toBe(OURS);
       expect(machine.cluster.objects[PASSWORDS] === passwords, 'the same passwords').toBe(true);
-      expect(machine.idFile).toBe(OURS);
+      expect(machine.idFile).toBeDefined();
     });
   }
 }
 
-test('E06_AC8 create deletes the node of an unfinished try also when a command was stopped just before it deleted that node', async () => {
-  machine.install(...PROGRAMS);
-  machine.publish();
-  machine.node = node({try: mountOf(TRY)});
-  machine.remember(`unfinished ${TRY}\ndeleting`);
-  const result = await machine.run('create');
-  expectWorked(result);
-  expect(machine.clusterChanges(result.id)).toEqual(['kind delete', 'kind create']);
-  expect(machine.node.id).not.toBe(OURS);
-  expect(machine.idFile).toBe(machine.node.id);
-});
+for (const command of ['create', 'delete']) {
+  test(`E06_AC7 E06_AC8 ${command} knows the cluster of this folder by a link and with other upper and lower case, where the file system ignores that`, async () => {
+    machine.install(...PROGRAMS);
+    machine.publish();
+    const {path} = machine.checkout;
+    const link = join(dirname(path), 'link');
+    symlinkSync(path, link);
+    const other = join(dirname(path), 'CheckOut');
+    const isIgnored = existsSync(other);
+    expect(realpathSync(link)).toBe(path);
+    for (const typed of [link, ...isIgnored ? [other] : []]) {
+      withData();
+      const result = await machine.run(command, {path: typed});
+      expect(result.code, `${typed}: ${result.output}`).toBe(0);
+      if (command === 'delete') {
+        expectNothingLeft();
+        // And a cluster that was made with that path is the one of the real path.
+        expectWorked(await machine.run('create', {path: typed}));
+        expect(machine.node!.mark).toBe(machine.mark);
+      } else {
+        expectWorked(result);
+        expect(machine.clusterChanges(result.id)).toEqual([]);
+        expect(machine.node!.id).toBe(OURS);
+      }
+    }
+  });
+}
 
 test('E06_AC8 a refused command changes nothing, also not the lock file that a killed kind left', async () => {
   machine.install(...PROGRAMS);

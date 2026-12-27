@@ -1,5 +1,5 @@
 /*
- * docker, kind, kubectl and helm for script.spec.ts. The name of the file that starts it says which one it is. FAKE_STATE is a folder with
+ * docker, kind, kubectl and helm for script.spec.ts, and a `sed` that can wait and then does the work of the real one. The name of the file that starts it says which one it is. FAKE_STATE is a folder with
  * what "runs": node.json is the container of the node, and objects.json what is in the cluster. Every call is written down, with the
  * file of the ID as it was at that moment.
  *
@@ -8,9 +8,10 @@
  *
  * modes.json says what is different in this Docker: see `Modes` in false-machine.ts.
  */
-const {appendFileSync, chmodSync, existsSync, readFileSync, writeFileSync} = require('node:fs');
+const {spawnSync} = require('node:child_process');
+const {appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync} = require('node:fs');
 const {createHash} = require('node:crypto');
-const {basename, join} = require('node:path');
+const {basename, dirname, join} = require('node:path');
 const {look, now} = require('./false-state.cjs');
 
 const {FAKE_STATE: folder, FAKE_RUN: run, FAKE_ID: idFile, FAKE_AT: at, FAKE_DO: what, FAKE_WHEN: when, FAKE_NAME: NAME} = process.env;
@@ -28,6 +29,8 @@ const end = (code, text) => {
   process.exit(code);
 };
 
+appendFileSync(join(folder, 'pids.txt'), `${process.pid}\n`);
+
 // The words without the options and their values.
 const WITH_VALUE = {
   docker: ['--format', '-f', '--filter', '--label', '--tag', '-t', '--time', '--timeout', '--type'],
@@ -35,7 +38,7 @@ const WITH_VALUE = {
   kubectl: ['--kubeconfig', '--context', '--namespace', '-n', '--output', '-o', '--selector', '-l', '--filename', '-f', '--timeout', '--container', '-c', '--raw', '--tail',
     '--since', '--request-timeout', '--field-selector'],
   helm: ['--kubeconfig', '--kube-context', '--namespace', '-n', '--values', '-f', '--timeout', '--version'],
-}[program];
+}[program] ?? [];
 const words = args.filter((arg, i) => !arg.startsWith('-') && !WITH_VALUE.includes(args[i - 1]));
 const options = (...names) => args.flatMap((arg, i) => {
   if (names.includes(arg)) return [args[i + 1]];
@@ -50,7 +53,7 @@ const input = options('--config', '--filename', '-f').some((file) => ['-', '/dev
 const isSecret = /kind["']?:\s*["']?Secret\b/.test(input);
 const line = [program, ...args, ...(isSecret ? ['<Secret>'] : [])].join(' ');
 appendFileSync(join(folder, 'calls.txt'), `${JSON.stringify({
-  run, program, args, access: process.env.KUBECONFIG ?? '', id: existsSync(idFile) ? readFileSync(idFile, 'utf8').trim() : null,
+  run, program, args, host: process.env.DOCKER_HOST, context: process.env.DOCKER_CONTEXT, access: process.env.KUBECONFIG ?? '', id: existsSync(idFile) ? readFileSync(idFile, 'utf8').trim() : null,
 })}\n`);
 
 const isDockerGone = () => existsSync(join(folder, 'docker-gone'));
@@ -65,16 +68,22 @@ function needCluster() {
   }
 }
 
+/** The clock of false-clock.sh goes on for everybody while this program waits, so a wait of some seconds is short here. */
+const skip = (seconds) => appendFileSync(join(folder, 'skipped.txt'), `${run} ${seconds * 100}\n`);
+
 const refusesSecondRemoval = `Error response from daemon: removal of container ${NODE} is already in progress`;
 
 /** Docker removes the node at once, or goes on with it by itself, whoever asked for it. */
 function remove(node) {
-  const {removal} = load('modes.json');
-  save('node.json', removal ? {...node, removal: {...removal, start: now(folder)}} : null);
+  const {removal, nextNode} = load('modes.json');
+  save('node.json', removal ? {...node, removal: {...removal, start: now(folder)}} : nextNode ? {...nextNode, appears: {after: 0}} : null);
 }
 
 async function untilRemoved() {
-  while (look(folder).node?.removal) await new Promise((done) => setTimeout(done, 50));
+  while (look(folder).node?.removal) {
+    await new Promise((done) => setTimeout(done, 50));
+    skip(0.5);
+  }
 }
 
 /** The template of an answer of Docker, with the few fields that say something about a node or an image. */
@@ -91,7 +100,18 @@ function shown(template, fields) {
   return text;
 }
 
+/** The address of the active context, which another terminal can change: each question takes the next one. It needs no Docker. */
+function context() {
+  const {contexts, ...modes} = load('modes.json');
+  if (words[1] !== 'inspect' || !contexts?.length) end(1, 'the false docker has no context');
+  if (contexts.length > 1) save('modes.json', {...modes, contexts: contexts.slice(1)});
+  const all = {Name: 'colima', Endpoints: {docker: {Host: contexts[0]}}};
+  const format = option('--format', '-f');
+  say(format === undefined ? JSON.stringify([all]) : shown(format, all));
+}
+
 function docker() {
+  if (words[0] === 'context') return context();
   needDocker();
   const {node, state} = look(folder);
   const modes = load('modes.json');
@@ -103,7 +123,7 @@ function docker() {
   };
   const [command, target] = words[0] === 'container' ? words.slice(1) : words;
   const isFound = node && (target === NODE || (target?.length >= 12 && node.id.startsWith(target)));
-  if (command === 'inspect' && modes.inspectSeconds) appendFileSync(join(folder, 'skipped.txt'), `${run} ${modes.inspectSeconds * 100}\n`);
+  if (command === 'inspect' && modes.inspectSeconds) skip(modes.inspectSeconds);
   if (command === 'info') {
     const MemTotal = Number(readFileSync(join(folder, 'memory.txt'), 'utf8'));
     say(shown(option('--format', '-f') ?? 'Total Memory: {{.MemTotal}}', {MemTotal}));
@@ -126,13 +146,23 @@ function docker() {
       && filters.every((filter) => !filter.startsWith('status=') || filter === `status=${shownState}`);
     if (isShown) say(isQuiet ? fields.ID : shown(option('--format') ?? '{{.ID}} {{.Names}}', {...fields, State: shownState, Status: STATUS[shownState]}));
     if (isShown && modes.isGoneAfterPs) save('node.json', null);
+    const saved = load('node.json');
+    if (saved?.appears && saved.appears.start === undefined) save('node.json', {...saved, appears: {...saved.appears, start: now(folder)}});
   } else if (['restart', 'start', 'stop', 'rm'].includes(command)) {
     if (!isFound) end(1, `Error response from daemon: No such container: ${target}`);
     if (node.removal) end(1, command === 'rm' ? refusesSecondRemoval : `Error response from daemon: Cannot restart container ${NODE}: container is marked for removal and cannot be started`);
-    if (command === 'rm') return remove(node);
+    if (command === 'rm') {
+      save('cluster.json', EMPTY_CLUSTER);
+      return remove(node);
+    }
     // Only a start makes Docker listen at the port again.
     const isPublished = command === 'restart' || (command === 'start' && (!node.isRunning || node.isPublished));
     save('node.json', {...node, isRunning: command !== 'stop', isPublished});
+  } else if (command === 'pull') {
+    save('modes.json', {...modes, hasNoNodeImage: false});
+  } else if (command === 'image' && words[1] === 'inspect') {
+    if (modes.hasNoNodeImage && words[2]?.startsWith('kindest/node')) end(1, `Error response from daemon: No such image: ${words[2]}`);
+    say('[]');
   } else if (command === 'images' || (command === 'image' && ['ls', 'list'].includes(words[1]))) {
     // Docker shows only the images with the label of the cluster, or all of them without a filter.
     if (!filters.every((filter) => /label=/.test(filter) && filter.includes(NAME))) return;
@@ -153,6 +183,11 @@ const idOf = (image) => createHash('sha256').update(image).digest('hex').slice(0
 
 const EMPTY_CLUSTER = {objects: {}, releases: []};
 
+async function dockerEnds() {
+  const [command] = words[0] === 'container' ? words.slice(1) : words;
+  if (command === 'rm') await untilRemoved();
+}
+
 /** A kind that was killed leaves this file. Another one then does its work in Docker, and fails when it writes the access file. */
 function needNoLock(access) {
   if (existsSync(`${access}.lock`)) end(1, `ERROR: failed to lock config file: open ${access}.lock: file exists`);
@@ -162,6 +197,8 @@ function writeAccess(mode) {
   const access = option('--kubeconfig') ?? process.env.KUBECONFIG;
   if (!access) end(1, 'this kind writes no ~/.kube/config');
   needNoLock(access);
+  // As the real one, when somebody removed the folder.
+  mkdirSync(dirname(access), {recursive: true});
   writeFileSync(access, 'apiVersion: v1\nkind: Config\n');
   // As any program would leave a file that others can read.
   chmodSync(access, mode);
@@ -181,17 +218,17 @@ function kind() {
     save('cluster.json', EMPTY_CLUSTER);
   } else if (verb === 'create') {
     if (node) end(1, `ERROR: failed to create cluster: node(s) already exist for a cluster with the name "${NAME}"`);
-    if (!isNameFree && load('modes.json').leavesLock) writeFileSync(`${option('--kubeconfig')}.lock`, '');
     if (!isNameFree) end(1, `ERROR: failed to create cluster: command "docker run --name ${NODE}" failed with error: exit status 125\n\nCommand Output: docker: Error response from daemon: Conflict. The container name "/${NODE}" is already in use by container.`);
     const file = option('--config');
-    const configuration = input || (file ? readFileSync(file, 'utf8') : '');
+    // Without a text, kind makes its usual node all the same.
+    const configuration = input || (file && !['-', '/dev/stdin'].includes(file) ? readFileSync(file, 'utf8') : '');
     const created = {
       id: createHash('sha256').update(line + Date.now()).digest('hex'), isRunning: true, isPublished: true,
       mark: /containerPath:\s*["']?(\/northgate-checkout-[^\s"']+)/.exec(configuration)?.[1], port: Number(/hostPort:\s*(\d+)/.exec(configuration)?.[1]),
-      try: /containerPath:\s*["']?(\/northgate-try-[^\s"']+)/.exec(configuration)?.[1],
     };
-    if (load('modes.json').createRemovesItsNode) remove(created);
-    else save('node.json', created);
+    const {createRemovesItsNode, appearsAfter, isHalfMade} = load('modes.json');
+    if (createRemovesItsNode) remove(created);
+    else save('node.json', {...created, isHalfMade, appears: appearsAfter === undefined ? undefined : {after: appearsAfter}});
     save('cluster.json', EMPTY_CLUSTER);
   } else if (verb === 'export') {
     if (!node) end(1, `ERROR: could not locate any control plane nodes for cluster named '${NAME}'`);
@@ -206,6 +243,10 @@ async function kindEnds() {
   await untilRemoved();
   if (words[0] === 'delete' && option('--kubeconfig')) needNoLock(option('--kubeconfig'));
   if (words[0] !== 'create') return;
+  // As kind does while it works. A program whose terminal or pipe is gone ends here, and Docker makes the node all the same.
+  writeSync(2, ' ✓ Preparing nodes\n');
+  const {appears, ...made} = load('node.json') ?? {};
+  if (appears) save('node.json', made);
   if (!look(folder).node) end(1, 'ERROR: failed to create cluster: the false kind removed its node');
   writeAccess(0o600);
 }
@@ -233,7 +274,13 @@ function kubectl() {
   const key = `${type.replace(/s$/, '')}/${name}`;
   const isRelease = (release) => release.namespace === namespace && (selector ? selects(selector, release.labels) : [name, ...names].includes(release.name));
 
-  if (args.some((arg) => arg.includes('/readyz') || arg.includes('/livez'))) {
+  const isNodeReady = !look(folder).node.isHalfMade;
+  if (verb === 'wait' && isType('node') && !isNodeReady) {
+    skip(Number(/^(\d+)s$/.exec(option('--timeout') ?? '30s')?.[1] ?? 60));
+    end(1, `error: timed out waiting for the condition on nodes/${NODE}`);
+  } else if (verb === 'get' && isType('node') && !isNodeReady) {
+    say('False');
+  } else if (args.some((arg) => arg.includes('/readyz') || arg.includes('/livez'))) {
     say('ok');
   } else if (verb === 'get' && isType('secret') && (selector || !name)) {
     cluster.releases.filter(isRelease).forEach((release) => say(output === 'name' ? `secret/${release.name}` : release.name));
@@ -294,9 +341,14 @@ async function goWrong(moment) {
   }
 }
 
+/** With the real one, whose place false-machine.ts gives. */
+function sed() {
+  process.exitCode = spawnSync(process.env.FAKE_SED, args, {stdio: 'inherit'}).status ?? 1;
+}
+
 (async () => {
   await goWrong('before');
-  ({docker, kind, kubectl, helm: helmStarts})[program]();
+  ({docker, kind, kubectl, helm: helmStarts, sed})[program]();
   await goWrong('after');
-  await ({kind: kindEnds, helm: helmEnds})[program]?.();
+  await ({docker: dockerEnds, kind: kindEnds, helm: helmEnds})[program]?.();
 })();

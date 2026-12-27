@@ -20,15 +20,21 @@ export async function freePort(): Promise<number> {
   }
 }
 
-/** A web server of the test. Without `log` it is any other program that answers 200 to everything, also what the API says of its health. */
+/** The two addresses that `create` asks before it ends: the health of the API, and the login. */
+export const [HEALTH, LOGIN] = ['/api/v1/health', '/auth/realms/northgate/.well-known/openid-configuration'];
+
+/**
+ * A web server of the test. With `log` it is our gateway, and `status` says what it answers at HEALTH and LOGIN. Without `log` it is any other
+ * program that answers 200 to everything, also what the API says of its health.
+ */
 export class WebServer {
   private constructor(private readonly server: Server) {}
 
-  static async start(host: string, port: number, log?: (path: string) => void): Promise<WebServer> {
+  static async start(host: string, port: number, log?: (path: string) => void, status: (path: string) => number = () => 200): Promise<WebServer> {
     const server = createServer((request, response) => {
       const path = (request.url ?? '').split('?')[0];
-      const isHealth = path === '/api/v1/health';
-      response.writeHead(isHealth || !log ? 200 : 404, {'Content-Type': 'application/json'}).end(isHealth || !log ? '{"status":"UP"}' : '{"code":"NOT_FOUND"}');
+      const code = !log ? 200 : [HEALTH, LOGIN].includes(path) ? status(path) : 401;
+      response.writeHead(code, {'Content-Type': 'application/json'}).end(code === 200 ? '{"status":"UP"}' : `{"status":${code}}`);
       log?.(path);
     });
     await new Promise<void>((done, fail) => {

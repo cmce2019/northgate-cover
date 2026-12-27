@@ -17,16 +17,18 @@ function skipped(folder, run) {
 const now = (folder) => Date.now() + skipped(folder);
 
 /**
- * The container of the node with its state, or no node. `removal` has the seconds that it stays `running`, `removing` and `dead`, and
- * then the ones in which Docker shows no container but still refuses its name. Docker 29.5.2 was `running` for up to 7 s, and never `dead`
- * for `inspect`. Its name was free at once: the source of 28.5.2 allows a moment in between.
+ * The container of the node with its state, or no node. `removal` has the seconds that it stays `running`, `removing` and `dead`. Docker 29.5.2
+ * was `running` for up to 7 s, and never `dead` for `inspect`. `appears` is a node that Docker makes after the program that asked for it is
+ * gone: it is there `after` seconds from the first `docker ps` that did not show it, and until then only its name is taken.
  */
 function look(folder) {
-  const node = JSON.parse(readFileSync(join(folder, 'node.json'), 'utf8'));
+  const {appears, ...found} = JSON.parse(readFileSync(join(folder, 'node.json'), 'utf8')) ?? {};
+  const [node, nothing] = [found.id ? found : null, {node: null, state: ''}];
+  if (appears && (appears.start === undefined || now(folder) < appears.start + appears.after * 1000)) return {...nothing, isNameFree: false};
   if (!node?.removal) return {node, state: node?.isRunning ? 'running' : 'exited', isNameFree: !node};
-  const {start, running, removing, dead, name} = node.removal;
+  const {start, running, removing, dead} = node.removal;
   const seconds = (now(folder) - start) / 1000;
-  if (seconds >= running + removing + dead) return {node: null, state: '', isNameFree: seconds >= running + removing + dead + name};
+  if (seconds >= running + removing + dead) return {...nothing, isNameFree: true};
   const state = seconds < running ? 'running' : seconds < running + removing ? 'removing' : 'dead';
   return {node: {...node, isRunning: state === 'running'}, state, isNameFree: false};
 }
