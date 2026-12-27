@@ -223,7 +223,7 @@ delete() {
 
 # create keeps every node that is there: only delete removes one.
 create_cluster() {
-  local until image configuration
+  local until image configuration answer
   mkdir -p "$root/.local"
   # It says that this checkout may have a cluster, from before kind starts until delete has ended. Nothing reads what is in it.
   : >"$id_file"
@@ -244,9 +244,11 @@ kind could not create the cluster $name."
   undisturbed kind export kubeconfig --name "$name" --kubeconfig "$access" || fail "$(cat "$log")"
   chmod 600 "$access"
   # The node gets ready only with its network, which kind installs after the cluster answers. A half-made one never does.
+  # Never `>/dev/null` around a function: Bash 3.2 runs a trap inside that redirection, and Ctrl-C then loses the last line of create.
   until=$((SECONDS + 120))
-  until kube wait --for=condition=Ready --timeout=5s "node/$node" >/dev/null 2>&1; do
-    [ "$SECONDS" -lt "$until" ] || fail "The cluster $name does not get ready."
+  until answer=$(kube wait --for=condition=Ready --timeout=5s "node/$node" 2>&1); do
+    [ "$SECONDS" -lt "$until" ] || fail "$answer
+The cluster $name does not get ready."
     sleep 2
   done
 }
