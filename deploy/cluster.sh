@@ -35,8 +35,7 @@ CHART=oci://ghcr.io/nginx/charts/nginx-gateway-fabric
 CHART_DIGEST=sha256:d3d065faf571ca34f410de7857969ecbdfa0c129f0704dd99b2fd5b24747fcd3
 IMAGES='api:prueba/src/backend keycloak:prueba/src/keycloak web:prueba/src/frontend'
 # State, whether it runs, the port and the mounts of a node, in one question. port= stays empty for a node without that port.
-NODE_FACTS='{{.State.Status}} {{.State.Running}} port={{range index .HostConfig.PortBindings "30080/tcp"}}{{.HostPort}}{{end}} \
-{{range .Mounts}}{{.Destination}} {{end}}'
+NODE_FACTS='{{.State.Status}} {{.State.Running}} port={{range index .HostConfig.PortBindings "30080/tcp"}}{{.HostPort}}{{end}} {{range .Mounts}}{{.Destination}} {{end}}'
 NO_DOCKER='Docker does not answer. Start it, or correct DOCKER_HOST, and run the command again. Nothing was changed.'
 # What look_at_node found. The ID is empty when there is no node.
 node_found='' node_running='' node_port='' node_mounts='' was_stopped=''
