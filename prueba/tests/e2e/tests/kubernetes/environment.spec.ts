@@ -366,6 +366,21 @@ for (const [step, at, signal] of [
   });
 }
 
+// Bash 3.2, the one of a Mac, runs a trap inside the redirection of the function that runs. So a `kube wait … >/dev/null 2>&1` loses the last
+// line. A newer Bash does not, and then this test cannot fail for that reason.
+test('E09_AC8 create says how to go on after Ctrl-C while it waits for the node', async () => {
+  installAll();
+  machine.publish();
+  const stopped = await machine.interrupt('create', /^kubectl .*\bwait .*--for=condition=Ready .*\bnode\//, 'SIGINT', 'before', {args: ARGS});
+  expectFailed(stopped, 'create');
+  expect(stopped.code, stopped.output).toBe(130);
+  const first = machine.node!.id;
+  const again = await run('create');
+  expectWorked(again);
+  expect(machine.node!.id).toBe(first);
+  expect(machine.clusterChanges(again.id)).toEqual([]);
+});
+
 /** The second command at once after a signal that came while a program works, and before that program ends. */
 async function stopAndRun(command: keyof typeof LAST, at: RegExp, signal: NodeJS.Signals, second: string, when: 'before' | 'after'): Promise<Ended & {id: string}> {
   const first = machine.start(command, {args: ARGS, fault: {at, does: 'hold', when}});

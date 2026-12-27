@@ -32,6 +32,7 @@ Use and delete it in the folder that created it. If that folder is gone: "${LOST
 const USAGE = 'Usage: deploy/cluster.sh create|delete <name>';
 const PASSWORDS = 'secret/northgate-passwords';
 const MIB = 1024 ** 2;
+const WAITS_FOR_NODE = /^kubectl .*\bwait .*--for=condition=Ready .*\bnode\//;
 
 let machine: FalseMachine;
 test.beforeEach(async () => {
@@ -369,6 +370,21 @@ test('E06_AC8 create keeps the node of a kind that failed, and delete and then c
   expectNothingLeft();
   expectWorked(await machine.run('create'));
   expect(machine.node!.id).not.toBe(left!.id);
+});
+
+// Bash 3.2, the one of a Mac, runs a trap inside the redirection of the function that runs. So a `kube wait … >/dev/null 2>&1` loses the last
+// line. A newer Bash does not, and then this test cannot fail for that reason.
+test('E06_AC8 create says how to go on after Ctrl-C while it waits for the node', async () => {
+  machine.install(...PROGRAMS);
+  machine.publish();
+  const stopped = await machine.interrupt('create', WAITS_FOR_NODE, 'SIGINT', 'before');
+  expect(stopped.code, stopped.output).toBe(130);
+  expect(lastLine(stopped.errors)).toBe(LAST_LINE);
+  const first = machine.node!.id;
+  const again = await machine.run('create');
+  expectWorked(again);
+  expect(machine.node!.id).toBe(first);
+  expect(machine.clusterChanges(again.id)).toEqual([]);
 });
 
 test('E06_AC8 a node never exists without its mark, also when Ctrl-C comes while its configuration is written', async () => {
