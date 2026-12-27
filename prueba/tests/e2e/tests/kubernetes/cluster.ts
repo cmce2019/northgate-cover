@@ -27,7 +27,7 @@ export async function nodeId(): Promise<string | undefined> {
   return (await dockerLines('ps', '--all', '--quiet', '--no-trunc', '--filter', `name=^/?${NODE}$`))[0];
 }
 
-/** Runs `cluster.sh` with a home folder of its own, and writes down what it calls and which container it creates. */
+/** Runs `cluster.sh`, or `environment.sh`, with a home folder of its own, and writes down what it calls and which container it creates. */
 export class ClusterScript {
   private readonly folder = realpathSync(mkdtempSync(join(tmpdir(), 'northgate-cluster-')));
   private readonly tools = join(this.folder, 'tools');
@@ -38,9 +38,9 @@ export class ClusterScript {
   /** Everything that the script said, for the tests that look for a password. */
   output = '';
 
-  private constructor() {}
+  private constructor(private readonly path: string, private readonly args: string[]) {}
 
-  static async prepare(): Promise<ClusterScript> {
+  static async prepare(path = SCRIPT, args = [NAME]): Promise<ClusterScript> {
     const missing: string[] = [];
     const paths: Record<string, string> = {};
     for (const program of ['docker', ...PROGRAMS]) {
@@ -49,12 +49,12 @@ export class ClusterScript {
       missing.push(...(code === 0 ? [] : [program]));
     }
     expect(missing, 'programs that NORTHGATE_CLUSTER=1 needs and this machine does not have').toEqual([]);
-    expect(existsSync(SCRIPT), 'deploy/cluster.sh exists').toBe(true);
+    expect(existsSync(path), `${path} exists`).toBe(true);
     // Not ours, or left by a run that was killed. Nobody but a person can know, so nothing touches it.
     expect(await nodeId(), `a cluster "${NAME}" is already on this machine. If it is of this checkout and nobody uses it, \
 delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
 
-    const script = new ClusterScript();
+    const script = new ClusterScript(path, args);
     mkdirSync(script.tools);
     mkdirSync(join(script.home, '.kube'), {recursive: true});
     writeFileSync(join(script.home, '.kube/config'), TRAP);
@@ -69,7 +69,7 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
   }
 
   /** A time limit also stops the programs that the script started, so that nothing goes on while the cluster is deleted. */
-  async run(command: 'create' | 'delete', minutes: number, path = SCRIPT, slot = ownSlot): Promise<Result> {
+  async run(command: 'create' | 'delete', minutes: number, path = this.path, slot = ownSlot): Promise<Result> {
     return this.start(command, minutes, path, slot).ended;
   }
 
@@ -78,7 +78,7 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
    * changes the node, which is in a session of its own.
    */
   async interrupt(command: 'create' | 'delete', signal: 'SIGINT' | 'SIGKILL', minutes: number, state: string, isThere: () => Promise<boolean>): Promise<Result> {
-    const {child, ended} = this.start(command, minutes, SCRIPT, ownSlot);
+    const {child, ended} = this.start(command, minutes, this.path, ownSlot);
     let result: Result | undefined;
     void ended.then((one) => { result = one; }, () => undefined);
     while (!result && !await isThere()) {
@@ -102,7 +102,7 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
   }
 
   private start(command: string, minutes: number, path: string, slot: number): {child: ChildProcess; ended: Promise<Result>} {
-    const child = spawn(path, [command, NAME], {
+    const child = spawn(path, [command, ...this.args], {
       cwd: ROOT, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env, PATH: `${this.tools}${delimiter}${process.env['PATH']}`, HARNESS_SLOT: String(slot), KUBECONFIG: undefined,
@@ -167,7 +167,7 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
     try {
       this.running.forEach((child) => stop(child));
       const own = readFileSync(this.created, 'utf8').split('\n').filter((id) => /^[0-9a-f]{64}$/.test(id));
-      const result = existsSync(SCRIPT) && own.includes((await nodeId()) ?? '') ? await this.run('delete', 3) : undefined;
+      const result = existsSync(this.path) && own.includes((await nodeId()) ?? '') ? await this.run('delete', 3) : undefined;
       const left = (await dockerLines('ps', '--all', '--quiet', '--no-trunc')).filter((id) => own.includes(id));
       if (left.length > 0) {
         await docker('rm', '--force', '--volumes', ...left);
@@ -179,7 +179,7 @@ delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
       if (own.length > 0 && (await nodeId()) === undefined) {
         forgetFiles();
       }
-      expect({code: result?.code ?? 0, left, images}, `deploy/cluster.sh delete ${NAME} left something: ${result?.output}`)
+      expect({code: result?.code ?? 0, left, images}, `delete left something: ${result?.output}`)
         .toEqual({code: 0, left: [], images: []});
     } finally {
       rmSync(this.folder, {recursive: true, force: true});

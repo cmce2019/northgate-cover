@@ -6,15 +6,16 @@ import {expect, test} from '@playwright/test';
 import {docker, dockerLines, execute, ownSlot} from '../checkout';
 import {answersOf, BURST, useUpTheLimit, type HttpRequest} from '../errors/many-requests';
 import {expectProblem, type Answer} from '../errors/problem';
-import {DISCOVERY, login, OIDC} from '../login/login';
+import {DISCOVERY, OIDC} from '../login/login';
 import {day} from '../quotes/quotes';
 import {
   ACCESS, apply, ClusterScript, controlPod, forgetFiles, gatewayPod, get, imagesOf, isReady, kube, kubectl, list, localFiles, NAME, NODE, nodeId, passwords, podsOf, PORT, SCRIPT,
   URL_OF_CLUSTER,
 } from './cluster';
 import {WebServer} from './other-program';
+import {answer, asAgent, expectErrorOfCompose, expectWorks, hasUnfinishedHelm, runSql, send, statusOf} from './requests';
 import {
-  containersOf, errorsOfCompose, EXTENSIONS, GATEWAY_TAGS, gitCheckout, JWK_SET_URI, LOGIN_CLOSED, LOGIN_CLOSED_WITH_EXTENSION, LOGIN_OPEN,
+  containersOf, EXTENSIONS, GATEWAY_TAGS, gitCheckout, JWK_SET_URI, LOGIN_CLOSED, LOGIN_CLOSED_WITH_EXTENSION, LOGIN_OPEN,
   missingSettings, NAMESPACE, OWN_IMAGES, ROOT, type KubeObject,
 } from './manifests';
 
@@ -68,12 +69,12 @@ test.beforeAll(async () => {
   interrupted = [];
   for (const [signal, state, isThere] of [
     ['SIGINT', 'kind prepares the node', async () => the().hasCreatedNode() && the().calls().some(({program, args}) => program === 'docker' && args.includes('kubeadm'))],
-    ['SIGKILL', 'helm installs the gateway', hasUnfinishedHelm],
+    ['SIGKILL', 'helm installs the gateway', () => hasUnfinishedHelm('nginx-gateway')],
   ] as const) {
     const {code, output} = await script.interrupt('create', signal, CREATE_MINUTES / 2, state, isThere);
     interrupted.push({code, output, node: await nodeId(), mounts: await mountsOfNode(), hasTrace: existsSync(ID_FILE)});
   }
-  expect(await hasUnfinishedHelm(), 'helm did not end before it was killed').toBe(true);
+  expect(await hasUnfinishedHelm('nginx-gateway'), 'helm did not end before it was killed').toBe(true);
   first = await script.run('create', CREATE_MINUTES);
   expect(first.code, first.output).toBe(0);
   // At once and only one time: `create` ends when the first request works.
@@ -88,54 +89,6 @@ test.afterAll(async () => {
 
 /** Where the node has something of this machine. One of them says which checkout made it. */
 const mountsOfNode = (): Promise<string[]> => dockerLines('inspect', '--format', '{{range .Mounts}}{{println .Destination}}{{end}}', NODE);
-
-/** The Secret by which Helm knows its try. While it is there, Helm refuses every other one. */
-async function hasUnfinishedHelm(): Promise<boolean> {
-  const {code, stdout} = await kubectl('--namespace', 'nginx-gateway', 'get', 'secret', '--selector', 'owner=helm,status=pending-install', '--output', 'name');
-  return code === 0 && stdout.trim() !== '';
-}
-
-async function answer(path: string, seconds = 10, request: Partial<HttpRequest> = {}): Promise<Answer> {
-  const time = new Promise<never>((_, fail) => {
-    setTimeout(() => fail(new Error(`${request.method ?? 'GET'} ${path}: no answer in ${seconds} s`)), seconds * 1000).unref();
-  });
-  return (await Promise.race([answersOf(URL_OF_CLUSTER, [{method: 'GET', path, ...request}]), time]))[0];
-}
-
-/** Every address of the API needs a token, except the health. */
-async function asAgent(): Promise<Record<string, string>> {
-  const {access} = await login(URL_OF_CLUSTER, 'agent-a', (await passwords())['AGENT_A_PASSWORD']);
-  return {Authorization: `Bearer ${access}`};
-}
-
-/** A JSON request. The body of a failure is only shown when it is an answer of the API. */
-async function send(method: string, path: string, headers: Record<string, string>, body?: object, seconds = 10): Promise<Answer> {
-  const text = body === undefined ? undefined : JSON.stringify(body);
-  return answer(path, seconds, {method, body: text, headers: {
-    ...headers, ...(text === undefined ? {} : {'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(text))}),
-  }});
-}
-
-/** The answer has the texts that Nginx has with Compose, and an ID of the gateway in the body and the header. */
-function expectErrorOfCompose(found: Answer, status: number, code: string): void {
-  expectProblem(found, status, code);
-  const {correlationId, ...body} = JSON.parse(found.body) as Record<string, unknown>;
-  const {correlationId: _, ...expected} = errorsOfCompose().find((error) => error.body['code'] === code)!.body;
-  expect(body).toEqual(expected);
-  expect(correlationId).toBe(found.headers['x-correlation-id']);
-}
-
-const statusOf = (path: string, seconds: number): Promise<number> => answer(path, seconds).then(({status}) => status, () => 0);
-
-/** Until each address answers 200 this many times in a row: the gateway sends the requests to the pods in turn. */
-async function expectWorks(seconds: number, ...paths: string[]): Promise<void> {
-  let inARow = 0;
-  await expect.poll(async () => {
-    const statuses = await Promise.all(paths.map((path) => statusOf(path, 5)));
-    inARow = statuses.every((status) => status === 200) ? inARow + 1 : 0;
-    return inARow;
-  }, {message: `200 of ${paths.join(' and ')}`, timeout: seconds * 1000, intervals: [250]}).toBeGreaterThanOrEqual(6);
-}
 
 /** Without any pod of a Deployment, and afterwards with all of them again. */
 async function withoutPods(deployment: string, works: string, body: () => Promise<void>): Promise<void> {
@@ -563,8 +516,6 @@ clusterTest('E06_AC6 no log has a password, and the log of the gateway has the r
 /** Also in the form in which a Secret keeps it. */
 const isIn = (text: string, password: string): boolean =>
   [password, Buffer.from(password).toString('base64')].some((form) => text.includes(form));
-
-const runSql = (sql: string) => kube('exec', 'db-0', '--', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'northgate', '-d', 'northgate', '-Atc', sql);
 
 clusterTest('E06_AC5 when the migrations fail, create names the job, and the same API pods answer 200 the whole time', async () => {
   test.setTimeout((CREATE_MINUTES + 3) * 60_000);
