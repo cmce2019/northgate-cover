@@ -152,6 +152,15 @@ test('E09_AC3 a rollback that comes after a newer version is refused and changes
   expect(await onServer('show', 'deployed/prod:deploy/images.yaml')).toBe('images: 1');
 });
 
+test('E09_AC3 "Roll back" says first to cancel a run of release and to wait until it has ended, and only then come the commands', () => {
+  // A run that was cancelled can have written its version just before it ended, so an earlier `git fetch` does not show it.
+  const text = section(/roll back/i).replace(/\s+/g, ' ');
+  const places = [/\bcancel\b[^.]*\brelease\b/i, /\bwait\b[^.]*\bended\b/i, /git fetch origin/].map((words) => text.search(words));
+  expect(places.every((place) => place >= 0), `the three steps in: ${text}`).toBe(true);
+  expect(places).toEqual([...places].sort((a, b) => a - b));
+  expect(text, 'the run of the version that was taken back').toMatch(/\b(not|never) repeat\b[^.]*\brun\b/i);
+});
+
 test('E09_AC7 E09_AC8 the README has the parts that a failure names, and opens the page of Argo CD only from this machine', () => {
   expect(section(/when something goes wrong/i)).toContain('create');
   const readme = readFileSync(join(DEPLOY, 'README.md'), 'utf8');
