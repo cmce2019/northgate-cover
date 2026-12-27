@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 import type {Document} from 'yaml';
-import {deployJob, deployProblems, resultsOf, type JobResult} from './deploy';
+import {deployJob, deployProblems, preparationProblems, resultsOf, type JobResult} from './deploy';
 import {
   changed, parsed, pullRequest, push, readWorkflow, rightsProblems, stepProblems, triggerProblems, VERIFY, verifyStep, type Run, type Workflow,
 } from './workflows';
@@ -50,6 +50,11 @@ test('E28_AC1 deploy waits for publish, can only write the contents, has no chec
     ['no limit of time', (document) => document.deleteIn(['jobs', 'deploy', 'timeout-minutes']), 'deploy has timeout-minutes undefined, not 5'],
     ['too much time', inDeploy('timeout-minutes', 15), 'deploy has timeout-minutes 15, not 5'],
     ['a program that not every machine has', oneMore({run: 'gh api repos/a/b | jq -r .id'}), 'can run other code: | jq'],
+    ['perl', oneMore({run: "gh api repos/a/b | perl -ne 'print'"}), 'can run other code: | perl'],
+    ['ruby', oneMore({run: "id=$(ruby -e 'puts 1')"}), 'can run other code: (ruby'],
+    ['awk', oneMore({run: "gh api repos/a/b | awk '{print $1}'"}), 'can run other code: | awk'],
+    ['no name', (document) => document.deleteIn(['jobs', 'deploy', 'name']), 'deploy is called undefined, not deploy (deployed/prod)'],
+    ['an environment', inDeploy('environment', 'production'), 'deploy has an environment'],
     ['a machine of a person', inDeploy('runs-on', 'self-hosted'), 'does not run on ubuntu-24.04'],
   ], deployProblems);
 });
@@ -146,6 +151,16 @@ test('E28_AC3 the job verify-cluster is as strict as verify, and the tests with 
     ['an artifact', oneMoreStep({uses: `actions/upload-artifact@${'0'.repeat(40)}`, with: {name: 'x', path: '.'}}), 'of verify-cluster uses actions/upload-artifact'],
     ['another program of the machine', oneMoreStep({run: 'curl -L https://example.com/kind -o kind'}), 'of verify-cluster runs "curl'],
   ], stepProblems);
+  const without = (what: RegExp, id = 'verify-cluster') => (document: Document) => {
+    const steps = (document.toJS() as Workflow).jobs[id].steps ?? [];
+    document.deleteIn(['jobs', id, 'steps', steps.findIndex((step) => what.test(JSON.stringify(step)))]);
+  };
+  expectFound([
+    ['without Java', without(/setup-java/), 'step 2 is not the same'],
+    ['without the font', without(/fonts-roboto/), 'step 4 is not the same'],
+    ['without what Chromium needs', without(/install-deps/), 'step 5 is not the same'],
+    ['something that only verify installs', without(/fonts-roboto/, 'verify'), 'step 4 is not the same'],
+  ], preparationProblems);
   expectFound([
     ['another machine', inCluster('runs-on', 'ubuntu-latest'), 'the job verify-cluster does not run on ubuntu-24.04 itself'],
     ['a matrix', inCluster('strategy', {matrix: {part: [1, 2]}}), 'the job verify-cluster has a strategy'],

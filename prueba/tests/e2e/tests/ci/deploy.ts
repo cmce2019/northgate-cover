@@ -58,12 +58,30 @@ export function resultsOf(text: string, run: Run, ends: Record<string, JobResult
 }
 
 /** What could run code of the repository next to a token that can write in it. `gh` alone only reads and writes data. */
-const RUNS_CODE = /(?:^|[;|&({]|\b(?:then|do|else|exec)\b)\s*(?:(?:git|bash|sh|zsh|source|eval|chmod|node|python3?|npm|npx|docker|kubectl|jq)\s|\.\.?[\s/])/m;
+const RUNS_CODE = /(?:^|[;|&({]|\b(?:then|do|else|exec)\b)\s*(?:(?:git|bash|sh|zsh|source|eval|chmod|node|python3?|perl|ruby|awk|npm|npx|docker|kubectl|jq)\s|\.\.?[\s/])/m;
+
+/** E28_AC3: `verify-cluster` prepares its machine as `verify` does, so no test fails only because something is not installed. */
+export function preparationProblems(text: string): string[] {
+  const [first, second] = [['verify', './verify.sh'], ['verify-cluster', './verify.sh cluster']].map(([id, command]) => {
+    const steps = jobsOf(text)[id]?.steps ?? [];
+    return steps.slice(0, steps.findIndex(({run}) => run?.trim() === command)).map((step) => JSON.stringify(step));
+  });
+  return Array.from({length: Math.max(first.length, second.length)}, (_, index) => index).filter((index) => first[index] !== second[index])
+    .map((index) => `step ${index + 1} is not the same in verify and verify-cluster: ${first[index]} and ${second[index]}`);
+}
 
 /** E28_AC1 */
 export function deployProblems(text: string): string[] {
   const job = deployJob(text);
   const problems: string[] = [];
+  // The page of the run shows it.
+  if (job.name !== 'deploy (deployed/prod)') {
+    problems.push(`deploy is called ${job.name}, not deploy (deployed/prod)`);
+  }
+  // It could wait for an approval of its own, or bring secrets.
+  if ('environment' in job) {
+    problems.push('deploy has an environment');
+  }
   if (plain(job.if) !== DEPLOYS) {
     problems.push(`deploy has another condition: ${plain(job.if)}`);
   }
@@ -126,7 +144,7 @@ export type Deployed = Published & {calls: Call[]; pauses: Pause[]; forbidden: s
 /** The writes that the job needs. Everything else, such as another branch or a new run of a workflow, is one too many. */
 const WRITES = [/^POST git\/(trees|blobs|commits|refs)$/, /^PATCH git\/refs\/heads\/deployed\/prod$/];
 /** Programs with no place in this job. Not every machine of a developer has `jq`, so with it the step fails on all of them. */
-const FORBIDDEN = ['git', 'curl', 'wget', 'docker', 'kubectl', 'argocd', 'ssh', 'npm', 'npx', 'node', 'python3', 'jq', 'yq'];
+const FORBIDDEN = ['git', 'curl', 'wget', 'docker', 'kubectl', 'argocd', 'ssh', 'npm', 'npx', 'node', 'python3', 'perl', 'ruby', 'awk', 'jq', 'yq'];
 
 /** A bare repository in the place of the one of GitHub, and `gh` that asks it. */
 export class FalseGitHub {
