@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Creates or deletes a local kind cluster with the whole application. Must work with Bash 3.2 and any Docker.
 # After an error or a stop, the same command finishes the work: each step asks Docker or the cluster what is there.
-# The files of one cluster are .local/kind-<name>.kubeconfig, its access, and .local/kind-<name>.id, the ID of its node, or
-# what a create or delete that did not end has left there.
+# Only delete deletes: create has no command that removes a node. The node says which checkout created it, and no file does.
+# A step that changes the node runs to its end, also when the script is stopped, and holds the lock of the checkout until then.
+# The files of one cluster are in .local/: kind-<name>.kubeconfig is its access, kind-<name>.log the output of the last step that
+# runs to its end, and kind-<name>.id is empty. That one only tells `stop` of harness.json that there may be a cluster.
 set -euo pipefail
 
 usage() {
