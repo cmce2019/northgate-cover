@@ -353,6 +353,8 @@ test('E31_AC5 the copy is removed also when nobody reads the output any more', a
   // As in `./verify.sh 2>&1 | tee log`, where Ctrl-C also ends tee.
   run.stopReading();
   run.send('SIGINT');
+  // Bash ignores Ctrl-C if it comes just when the sleep in the loop of the false npx ends, and the loop would go on.
+  rmSync(join(state, 'browser-tests-wait'));
   expect((await run.ended).code).not.toBe(0);
   expect(removals()).toBe(2);
 });
