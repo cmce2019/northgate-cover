@@ -32,6 +32,12 @@ spec:
             default 1;
             "~^200 /api/v1/health(/|$)" 0;
         }
+        # Safari keeps no cookie marked Secure at http://localhost, and Keycloak marks all of its cookies so there: the login
+        # would fail. Nothing goes over a network there, so the mark protects nothing. At every other address it stays.
+        map $http_host $cookie_secure {
+            default "";
+            "~^localhost(:[0-9]+)?\z" nosecure;
+        }
         log_format request escape=json
             '{"@timestamp":"$time_iso8601","service.name":"nginx","event":"request","correlationId":"$answer_id",'
             '"method":"$request_method","path":"$log_path","status":$log_status,"durationSeconds":$request_time,'
@@ -144,6 +150,12 @@ spec:
         proxy_read_timeout 10s;
         # Replaces whatever the client sent.
         proxy_set_header X-Correlation-Id $request_id;
+        # Keycloak sends the wanted address back in a header, encoded twice: up to 16 kB for the longest search of the
+        # API, and Nginx accepts 4 kB. Without the second line Nginx does not start.
+        proxy_buffer_size 16k;
+        proxy_buffers 8 16k;
+        # Lax, because browsers refuse None without Secure, and enough: the page and Keycloak have one origin.
+        proxy_cookie_flags ~ samesite=lax $cookie_secure;
         # Without a pod this gateway answers 503 with a body of its own. These pages replace it.
         proxy_intercept_errors on;
         # Only these are replaced. With 400 or 405 here, the ones of the API and of Keycloak would be lost too. An error_page
