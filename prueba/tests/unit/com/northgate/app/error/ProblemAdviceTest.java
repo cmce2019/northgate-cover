@@ -7,6 +7,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.ViolationKind;
 import java.io.EOFException;
@@ -17,11 +21,14 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import org.hibernate.TransactionException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.CannotAcquireLockException;
@@ -146,6 +153,25 @@ class ProblemAdviceTest {
         return validator;
     }
 
+    /**
+     * The events of every logger, not the text on the console: a test that starts the application before this one, in
+     * the same JVM, leaves the console in JSON.
+     */
+    private final Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+
+    private final ListAppender<ILoggingEvent> logged = new ListAppender<>();
+
+    @BeforeEach
+    void capture() {
+        logged.start();
+        root.addAppender(logged);
+    }
+
+    @AfterEach
+    void release() {
+        root.detachAppender(logged);
+    }
+
     @Test
     void NFR2_AC1_a_field_of_a_rule_that_is_not_about_a_range_has_an_invalid_value() throws Exception {
         mvc.perform(get("/violation"))
@@ -214,14 +240,15 @@ class ProblemAdviceTest {
                 "/no-place | com.northgate.app.error.NoPlaceForSave | com.northgate.app.error.NoPlaceForSave: No place for a save",
                 "/no-reason | org.springframework.dao.DataAccessResourceFailureException | java.util.concurrent.TimeoutException"
             })
-    void S09_AC7_the_log_says_what_was_not_available_and_why(
-            String path, String what, String why, CapturedOutput output) throws Exception {
+    void S09_AC7_the_log_says_what_was_not_available_and_why(String path, String what, String why) throws Exception {
         mvc.perform(get(path)).andExpect(status().is(503));
 
-        assertThat(output.getAll().lines().filter(line -> line.contains("WARN")))
+        assertThat(logged.list.stream().filter(event -> event.getLevel() == Level.WARN))
                 .singleElement()
-                .asString()
-                .endsWith("Service unavailable (" + what + "): " + why);
+                .satisfies(warning -> {
+                    assertThat(warning.getFormattedMessage()).isEqualTo("Service unavailable (" + what + "): " + why);
+                    assertThat(warning.getThrowableProxy()).as("stack trace").isNull();
+                });
     }
 
     @Test
