@@ -33,6 +33,15 @@ else
 fi
 passwords=$root/.local/$project.env
 
+# From Compose 2.37.0 to 2.38.2 a build with Bake, the default there, has two faults: a start after a change of the code can
+# run the code of the build before and still end with 0, and reset leaves the images. 2.39.0 corrected both. Up to 2.40.3
+# the setting then only gives a warning, and from 5.0.0 Compose does not read it.
+export COMPOSE_BAKE=false
+# Where Docker stores images in containerd, as Docker 29 does, a build adds a description of itself with its time. With
+# Compose up to 2.40.3 the same code then gets another image ID, so every start replaces the containers and ends the
+# sessions. With 5.8.1 the containers stay.
+export BUILDX_NO_DEFAULT_ATTESTATIONS=1
+
 compose() {
   docker compose --project-name "$project" --file "$root/compose.yaml" "$@"
 }
