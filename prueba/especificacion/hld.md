@@ -341,7 +341,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `./verify.sh backend` | Format, likely bugs, length and complexity (E12), then all Java tests, and PIT on the project `domain` with at least 85% |
 | `./verify.sh frontend` | Generated types are current, format (E12), lint, production build, unit tests |
 | `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application |
-| `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
+| `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. A second `create` finishes one that was stopped, and keeps the data. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
 | `deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. It runs what the branch `deployed/prod` says, which CI writes from E28 on. A second `create` finishes one that was stopped. Only a person uses it. The tests use the same command with the cluster `northgate` |
 | `deploy/environment.sh create dev`, `… delete dev`, from E22 | The same for `northgate-dev`, at port 28180 + slot, with the branch `deployed/dev` |
 | `deploy/check-release.sh`, from E23 | Whether the last commit of `main` may enter `release`, and what it brings. Reads only the local copy of the branches |
@@ -350,7 +350,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `infra/check.sh`, from E20 | Format, `validate` and tests of Terraform with simulated providers, in Docker |
 
 The checks of the workflow (E05), the manifests (E06) and Terraform (E20) are Playwright files in `prueba/tests/e2e/tests/ci/`, `kubernetes/` and `terraform/`, so `./verify.sh` runs them without a change. Their tools run in containers with a fixed version: a reviewer needs only Docker, JDK 25 and Node 24.
-The tests with a cluster need up to 2.4 GiB more and 6 to 9 minutes, and with Argo CD about 3.1 GiB (E09), so they run only with `NORTHGATE_CLUSTER=1`. The harness sets it for the stories that change `deploy/` (`harness.json`). Without it each one is in the list of results as skipped, with the reason in its name.
+The tests with a cluster need up to 2.4 GiB more and 9 to 12 minutes, and with Argo CD about 3.1 GiB (E09), so they run only with `NORTHGATE_CLUSTER=1`. The harness sets it for the stories that change `deploy/` (`harness.json`). Without it each one is in the list of results as skipped, with the reason in its name.
 
 Stories are built at the same time, each in its own worktree. The harness gives each one `HARNESS_SLOT` (1 to 90) and
 `COMPOSE_PROJECT_NAME`, which contains the story ID. Without them the slot is 0 and `<name>` is `northgate`; with them `<name>` is
