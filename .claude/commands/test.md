@@ -4,7 +4,7 @@ argument-hint: "story <ID> | <TestClass[#method]> | e2e <file> | page | architec
 ---
 Run the tests `$ARGUMENTS`. Docker must run. From the root of your checkout or worktree:
 
-- a Java class: `(cd prueba/src/backend && find . -path '*/surefire-reports/*' -delete && ./mvnw -B -ntp test -Dtest='<TestClass>' -Dsurefire.failIfNoSpecifiedTests=false && ls */target/surefire-reports/TEST-*.xml)`. `ls` fails when no project has that class
+- a Java class: `(cd prueba/src/backend && ./mvnw -B -ntp test -Dtest='<TestClass>')`. It fails when no test has that name
 - `story` and an ID, such as `S29`: `bash .claude/scripts/story-tests.sh S29`. Every Java and browser test with the ID in its name, and complete the browser files whose tests need each other. It starts its own copy for the browser tests and deletes it. Not while `./verify.sh` runs
 - `e2e` and a file or folder of `prueba/tests/e2e/tests/`: `bash .claude/skills/steady-browser-test/browser-test.sh tests/<file>`. It starts its own copy and deletes it. While you write a test, `--keep` before the file makes the next run start sooner. Not while `./verify.sh` runs
 - `page`: `(cd prueba/src/frontend && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci; } && npm test)`
