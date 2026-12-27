@@ -27,6 +27,8 @@ const NGINX = 'docker.io/nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4
 const BASE_IMAGES = {[BACKEND]: [MAVEN, JAVA], [FRONTEND]: [NODE, NGINX]};
 
 const REFUSES_GITHUB = 'public.ecr.aws';
+/** The names of that registry. The chart of Argo CD has the second one. */
+const NAMES_OF_AMAZON = [REFUSES_GITHUB, 'ecr-public.aws.com'];
 /** Docker Hub is `docker.io`, also for a name without a registry. Another one is a decision: a story that needs it adds it here. */
 const REGISTRIES = ['docker.io', 'quay.io'];
 const DIGEST = `sha256:${'0123456789abcdef'.repeat(4)}`;
@@ -82,6 +84,13 @@ function nameProblems(files: Files): string[] {
   }
   return problems;
 }
+
+/** A browser test can start an image without a Dockerfile, and a cluster or a workflow names its images in YAML. */
+const namesImages = (path: string) => /\.ya?ml$/i.test(path) || (path.startsWith(BROWSER_TESTS) && path.endsWith('.ts') && path !== EXAMPLES);
+
+/** E30_AC1 */
+const amazonProblems = (files: Files): string[] => Object.entries(files)
+  .flatMap(([path, text]) => NAMES_OF_AMAZON.filter((name) => text.toLowerCase().includes(name)).map((name) => `${path} names ${name}`));
 
 /** E30_AC2 */
 function originProblems(files: Files): string[] {
@@ -193,6 +202,25 @@ test('E30_AC1 no Dockerfile and no Compose file names public.ecr.aws, also not i
     'docker-compose.yaml']) {
     expect(isDockerfile(path) || isCompose(path), path).toBe(true);
     expect(nameProblems({...files, [path]: `COPY --from=public.ecr.aws/a/b:1 /c /c\n`})).toEqual([`${path} names public.ecr.aws`]);
+  }
+});
+
+test('E30_AC1 no browser test and no YAML file names public.ecr.aws', () => {
+  const files = filesOfTheRepository(namesImages);
+  const some = [COMPOSE, '.github/workflows/verify.yaml', `${BROWSER_TESTS}checkout.ts`];
+  expect(Object.keys(files)).toEqual(expect.arrayContaining(some));
+  expect(amazonProblems(files)).toEqual([]);
+
+  for (const path of [...some, 'deploy/new/values.yml', `${BROWSER_TESTS}new/new.spec.ts`]) {
+    expect(namesImages(path), path).toBe(true);
+    for (const [text, name] of [
+      ['FROM public.ecr.aws/docker/library/alpine:3.22', 'public.ecr.aws'],
+      ["docker('run', 'public.ecr.aws/docker/library/alpine:3.22')", 'public.ecr.aws'],
+      ['image: {repository: ecr-public.aws.com/docker/library/redis}', 'ecr-public.aws.com'],
+      ['# Not Public.ECR.aws', 'public.ecr.aws'],
+    ]) {
+      expect(amazonProblems({...files, [path]: `${files[path] ?? ''}\n${text}\n`})).toEqual([`${path} names ${name}`]);
+    }
   }
 });
 
