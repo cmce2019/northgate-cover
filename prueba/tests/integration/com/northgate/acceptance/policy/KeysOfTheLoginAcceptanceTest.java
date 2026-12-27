@@ -11,10 +11,16 @@ import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -47,11 +53,15 @@ class KeysOfTheLoginAcceptanceTest {
         }
     }
 
-    /** What the login server does. A stopped one refuses the connection, a frozen one accepts it and says nothing. */
+    /**
+     * What the login server does. A stopped one refuses the connection, a frozen one accepts it and says nothing, and a dripping one
+     * sends a byte now and then without end. One whose address nobody finds is in {@link KeysWithoutAddressAcceptanceTest}.
+     */
     enum Fault {
         STOPPED(KeyServer::stop, KeyServer::startAgain),
         FROZEN(keys -> keys.becomes(Mode.FREEZES), keys -> keys.becomes(Mode.ANSWERS)),
-        FAILING(keys -> keys.becomes(Mode.FAILS), keys -> keys.becomes(Mode.ANSWERS));
+        FAILING(keys -> keys.becomes(Mode.FAILS), keys -> keys.becomes(Mode.ANSWERS)),
+        DRIPPING(keys -> keys.becomes(Mode.DRIPS), keys -> keys.becomes(Mode.ANSWERS));
 
         private final Consumer<KeyServer> begins;
         private final Consumer<KeyServer> ends;
@@ -64,7 +74,7 @@ class KeysOfTheLoginAcceptanceTest {
 
     @ParameterizedTest
     @EnumSource(Fault.class)
-    void E04_AC8_without_the_keys_it_starts_answers_503_in_5_seconds_and_works_again_by_itself(Fault fault, CapturedOutput output) {
+    void E04_AC8_E29_AC1_E29_AC3_without_the_keys_it_starts_answers_503_in_5_seconds_and_works_again_by_itself(Fault fault, CapturedOutput output) {
         try (var keys = new KeyServer()) {
             fault.begins.accept(keys);
             // It starts, although nobody gives it the keys.
@@ -97,7 +107,7 @@ class KeysOfTheLoginAcceptanceTest {
 
     @ParameterizedTest
     @EnumSource(Fault.class)
-    void E04_AC8_with_the_keys_already_read_tokens_work_without_the_login_server(Fault fault) {
+    void E04_AC8_E29_AC3_with_the_keys_already_read_tokens_work_without_the_login_server(Fault fault) {
         try (var keys = new KeyServer(); var running = start(keys)) {
             var api = new RawApi(running.getEnvironment().getProperty("local.server.port", Integer.class));
             ok(api.get("/api/v1/agent", "Authorization", AGENT), 200);
@@ -112,6 +122,97 @@ class KeysOfTheLoginAcceptanceTest {
             claims.put("aud", "account");
             problem(api.get("/api/v1/agent", "Authorization", Tokens.bearer(Tokens.sign(claims))), 401, "UNAUTHENTICATED");
         }
+    }
+
+    @Test
+    void E29_AC1_a_reading_without_end_is_given_up_after_3_seconds_and_its_connection_is_closed() throws Exception {
+        try (var keys = new KeyServer(); var senders = Executors.newVirtualThreadPerTaskExecutor()) {
+            keys.becomes(Mode.DRIPS);
+            try (var running = start(keys)) {
+                Future<Answer> sent = senders.submit(() -> timed(api(running), "/api/v1/agent", "Authorization", AGENT));
+                await(() -> keys.dripping() == 1, Duration.ofSeconds(10), "the API reads the keys");
+
+                Answer answer = sent.get();
+
+                problem(answer.response(), 503, "SERVICE_UNAVAILABLE");
+                // Not earlier either: a login server that needs 2 s in total is slow, not broken. A clock may be a little early.
+                assertThat(answer.time()).isBetween(Duration.ofMillis(2_900), LIMIT);
+                // Without this every try would leave a connection and a thread behind.
+                await(() -> keys.dripping() == 0, Duration.ofSeconds(5), "the API closes the connection that it gave up");
+            }
+        }
+    }
+
+    @Test
+    void E29_AC2_ten_requests_at_once_each_get_503_in_5_seconds_and_meanwhile_the_health_check_is_200() throws Exception {
+        try (var keys = new KeyServer(); var senders = Executors.newVirtualThreadPerTaskExecutor()) {
+            keys.becomes(Mode.DRIPS);
+            try (var running = start(keys)) {
+                var api = api(running);
+                List<Future<Answer>> sent = IntStream.range(0, 10)
+                        .mapToObj(i -> senders.submit(() -> timed(api, "/api/v1/agent", "Authorization", AGENT))).toList();
+                await(() -> keys.dripping() > 0, Duration.ofSeconds(10), "the API reads the keys");
+
+                Answer health = timed(api, "/api/v1/health");
+
+                assertThat(sent).as("the requests still wait after the health check").anyMatch(request -> !request.isDone());
+                ok(health.response(), 200);
+                assertThat(health.time()).isLessThan(LIMIT);
+                for (Future<Answer> request : sent) {
+                    Answer answer = request.get();
+                    problem(answer.response(), 503, "SERVICE_UNAVAILABLE");
+                    assertThat(answer.time()).isLessThan(LIMIT);
+                }
+            }
+        }
+    }
+
+    @Test
+    void E29_AC3_with_the_keys_already_read_known_tokens_get_their_answer_while_a_new_reading_hangs() throws Exception {
+        String unknown = Tokens.bearer(Tokens.signWithUnknownKey(Tokens.claims("agent-a", "Agent A")));
+        try (var keys = new KeyServer(); var senders = Executors.newVirtualThreadPerTaskExecutor(); var running = start(keys)) {
+            var api = api(running);
+            ok(api.get("/api/v1/agent", "Authorization", AGENT), 200);
+            keys.becomes(Mode.DRIPS);
+            // Only a key that the API does not know makes it read them again.
+            Future<Answer> hanging = senders.submit(() -> timed(api, "/api/v1/agent", "Authorization", unknown));
+            await(() -> keys.dripping() == 1, Duration.ofSeconds(10), "the API reads the keys again");
+
+            Answer known = timed(api, "/api/v1/agent", "Authorization", AGENT);
+
+            assertThat(hanging.isDone()).as("the reading still hangs after the known token").isFalse();
+            ok(known.response(), 200);
+            ok(api.get("/api/v1/health"), 200);
+            Answer given = hanging.get();
+            problem(given.response(), 503, "SERVICE_UNAVAILABLE");
+            assertThat(given.time()).isLessThan(LIMIT);
+
+            keys.becomes(Mode.ANSWERS);
+
+            // It has read the keys again: only now it can say that this one is of nobody.
+            problem(api.get("/api/v1/agent", "Authorization", unknown), 401, "UNAUTHENTICATED");
+            ok(api.get("/api/v1/agent", "Authorization", AGENT), 200);
+        }
+    }
+
+    private record Answer(HttpResponse<String> response, Duration time) {}
+
+    private static Answer timed(RawApi api, String path, String... headers) {
+        long start = System.nanoTime();
+        HttpResponse<String> response = api.get(path, headers);
+        return new Answer(response, Duration.ofNanos(System.nanoTime() - start));
+    }
+
+    private static void await(BooleanSupplier state, Duration limit, String what) throws InterruptedException {
+        long end = System.nanoTime() + limit.toNanos();
+        while (!state.getAsBoolean()) {
+            assertThat(System.nanoTime()).as("%s, within %s", what, limit).isLessThan(end);
+            Thread.sleep(20);
+        }
+    }
+
+    private static RawApi api(ConfigurableApplicationContext running) {
+        return new RawApi(running.getEnvironment().getRequiredProperty("local.server.port", Integer.class));
     }
 
     private static ConfigurableApplicationContext start(KeyServer keys) {

@@ -9,15 +9,21 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
-/** Publishes the public key of {@link Tokens} as the login server does. It can also be stopped, freeze, or fail. */
+/** Publishes the public key of {@link Tokens} as the login server does. It can also be stopped, freeze, fail, or never finish. */
 public final class KeyServer implements AutoCloseable {
 
-    /** What it does with a request. */
-    public enum Mode { ANSWERS, FREEZES, FAILS }
+    /**
+     * What it does with a request. {@code DRIPS} answers 200 and then sends a space, which JSON allows, each 500 ms without end: no
+     * single read is slow. An answer that has begun goes on so after another mode, until the API closes its connection or this is closed.
+     */
+    public enum Mode { ANSWERS, FREEZES, FAILS, DRIPS }
 
     private final InetSocketAddress address;
     private final CountDownLatch closed = new CountDownLatch(1);
+    private final AtomicInteger dripping = new AtomicInteger();
     private HttpServer server;
     private volatile Mode mode = Mode.ANSWERS;
 
@@ -33,6 +39,11 @@ public final class KeyServer implements AutoCloseable {
 
     public void becomes(Mode next) {
         mode = next;
+    }
+
+    /** The answers of {@code DRIPS} that somebody is reading now. After a reader has gone, it takes about a second to notice. */
+    public int dripping() {
+        return dripping.get();
     }
 
     /** From now on nothing listens on its port. */
@@ -69,6 +80,10 @@ public final class KeyServer implements AutoCloseable {
                 closed.await();
                 return;
             }
+            if (mode == Mode.DRIPS) {
+                drip(exchange);
+                return;
+            }
             byte[] body = (mode == Mode.FAILS ? "{\"error\":\"unknown_error\"}" : Tokens.publicKeys())
                     .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -76,6 +91,21 @@ public final class KeyServer implements AutoCloseable {
             exchange.getResponseBody().write(body);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Ends with an {@code IOException} when the reader has closed its connection. */
+    private void drip(HttpExchange exchange) throws IOException, InterruptedException {
+        dripping.incrementAndGet();
+        try {
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, 0);
+            do {
+                exchange.getResponseBody().write(' ');
+                exchange.getResponseBody().flush();
+            } while (!closed.await(500, TimeUnit.MILLISECONDS));
+        } finally {
+            dripping.decrementAndGet();
         }
     }
 }
