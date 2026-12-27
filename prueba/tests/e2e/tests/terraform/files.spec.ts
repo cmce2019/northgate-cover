@@ -754,6 +754,17 @@ test('E13_AC12 "Delete" names what Terraform does not know: the applications in 
   expect(['Entra ID', 'terraform.tfvars', '.tfplan', 'infra/page/.env'].filter((word) => !remove.includes(word)), 'not in "Delete"').toEqual([]);
 });
 
+test('E13_AC12 the README of the page says why a login that works can end at once, and why the page does not start', () => {
+  const readme = readFileSync(join(ROOT, 'infra/page/README.md'), 'utf8');
+  const ended = pointsOf(readme).filter((point) => point.includes('Your session has ended'));
+  expect(ended, 'the point about the session').toHaveLength(1);
+  expect(['requestedAccessTokenVersion', 'login_audience', 'login_issuer'].filter((name) => !ended[0].includes(name)), 'not in that point').toEqual([]);
+  expect(['invalid host in upstream', '3 minutes', '--rmi local'].filter((word) => !readme.replace(/\s+/g, ' ').includes(word)), 'not in infra/page/README.md').toEqual([]);
+  // The address that somebody opens goes there with the login, also the name of a business in it.
+  const sentences = pointsOf(readme).flatMap((point) => point.split(/(?<=[.:]) /));
+  expect(sentences.filter((text) => /\bMicrosoft\b/.test(text) && /\bsearch\b/.test(text)), 'that the text of a search goes to Microsoft').not.toEqual([]);
+});
+
 test('E13_AC12 "Risks" says that only Azure shows if its administrator may create the tables and the extension', () => {
   const points = section(readFileSync(README, 'utf8'), /risks/i).split(/\n(?=- )/).map((point) => point.replace(/\s+/g, ' '));
   expect(points.filter((point) => /administrator/i.test(point) && /extension/i.test(point) && /tables/i.test(point))).toHaveLength(1);

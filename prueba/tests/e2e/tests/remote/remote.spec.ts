@@ -8,7 +8,7 @@ import {type Answer, expectProblem} from '../errors/problem';
 import {byName} from '../order';
 import {git} from '../terraform/repository';
 import {ADDRESS, atTheLogin, EntraId, LOGIN, logIn, LOGOUT, NAME} from './entra';
-import {API, compose, configuration, FOLDER, type Host, HOSTS, ISSUER, PAGE, RemotePages, SHOP, TENANT} from './remote-page';
+import {API, compose, configuration, FOLDER, type Host, HOSTS, ISSUER, PAGE, RemotePages, SHOP, SILENT, TENANT} from './remote-page';
 
 /*
  * infra/page: the page of this machine with a backend and a login server at other addresses (E13). Both are simulated, and no
@@ -86,6 +86,8 @@ test('E13_AC4 the API gets each request over TLS with its own name, the ID of Ng
   const got = (await pages.received()).filter(({url}) => url === '/api/v1/policies?q=remote-text');
   expect(got).toHaveLength(1);
   expect(got[0]).toMatchObject({servername: HOSTS.right, method: 'GET', headers: {host: HOSTS.right, 'x-correlation-id': answer.headers['x-correlation-id'], authorization: token}});
+  // Nothing in the API reads the address of the client or of the page, so it stays on this machine.
+  expect(Object.keys(got[0].headers).filter((name) => ['x-forwarded-for', 'x-forwarded-proto'].includes(name))).toEqual([]);
   // The error of the API passes unchanged.
   expectProblem(answer, 401, 'UNAUTHENTICATED');
   expect((JSON.parse(answer.body) as {detail: string}).detail).toBe('From the simulated backend.');
@@ -170,6 +172,38 @@ test('E13_AC4 the access log has the fields of ./run.sh, without the query, the 
   expect(all).not.toContain('invented-for-the-log');
   // Docker has asked for the health since the start.
   expect((await pages.lines('right')).filter(({path, status}) => path === '/api/v1/health' && status === 200)).toEqual([]);
+});
+
+test('E13_AC4 nothing that Nginx writes has the text of a search when the backend cannot be reached', async () => {
+  for (const host of ['closed', 'wrongName'] as const) {
+    const asked = async (marker: string) => {
+      const answer = await ask(host, 'GET', `/api/v1/policies?q=${marker}-asked`, {Referer: `${pages.url(host)}/policies?q=${marker}-referer`});
+      expectProblem(answer, 503, 'SERVICE_UNAVAILABLE');
+      return answer.headers['x-correlation-id'];
+    };
+    // Nginx writes the error of a request before its line. With the line of the second one, all of the first one is there.
+    const ids = [await asked('text-of-a-search'), await asked('another-search')];
+    let output = '';
+    await expect.poll(async () => {
+      output = await pages.output(host);
+      return ids.map((id) => output.split('\n').some((line) => line.includes(id) && line.includes('"status":503')));
+    }, {message: `the lines of ${host}`}).toEqual([true, true]);
+    expect(output.split('\n').filter((line) => /text-of-a-search|another-search/.test(line)), `lines of ${host} with the text`).toEqual([]);
+  }
+});
+
+test('E13_AC4 a backend that does not answer gives 503 after about 10 s', async () => {
+  const start = Date.now();
+  const answer = await ask('right', 'GET', SILENT);
+  const seconds = (Date.now() - start) / 1000;
+  expectProblem(answer, 503, 'SERVICE_UNAVAILABLE');
+  expect(seconds).toBeGreaterThanOrEqual(9);
+  expect(seconds).toBeLessThanOrEqual(15);
+  // It was there and took the request, once.
+  expect((await pages.received()).filter(({url}) => url === SILENT)).toHaveLength(1);
+  // infra/page/README.md says what this number means.
+  await expect.poll(async () => (await pages.lines('right')).find(({correlationId}) => correlationId === answer.headers['x-correlation-id']))
+    .toMatchObject({path: SILENT, status: 503, upstreamStatus: '504'});
 });
 
 test('E13_AC4 the command of the README names why the backend cannot be reached, without a token', async () => {

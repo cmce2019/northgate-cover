@@ -5,7 +5,7 @@
 const {createServer} = require('node:https');
 const {createSecureContext} = require('node:tls');
 
-const {certificates, issuer, audience, policy} = JSON.parse(process.env.REMOTE);
+const {certificates, issuer, audience, policy, silent} = JSON.parse(process.env.REMOTE);
 const contexts = Object.fromEntries(Object.entries(certificates).map(([name, one]) => [name, createSecureContext(one)]));
 const write = (line) => console.log(JSON.stringify(line));
 
@@ -52,6 +52,10 @@ const server = createServer({SNICallback: (name, done) => done(null, contexts[na
   const {method, url, headers, socket} = request;
   request.resume().on('end', () => {
     write({event: 'request', servername: socket.servername || null, method, url, headers});
+    // As a backend that is frozen: it took the request, and nobody gets an answer.
+    if (url === silent) {
+      return;
+    }
     const [status, body] = answerTo(method, url.split('?')[0], headers.authorization);
     const id = headers['x-correlation-id'] ?? 'none';
     response.writeHead(status, {

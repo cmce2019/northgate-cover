@@ -27,6 +27,8 @@ export const API = '00000000-0000-0000-0000-00000000000b';
 export const PAGE = '00000000-0000-0000-0000-00000000000c';
 export const ISSUER = `https://login.microsoftonline.com/${TENANT}/v2.0`;
 export const SHOP = 'Remote Shop';
+/** The simulated backend takes a request for this path and never answers. */
+export const SILENT = '/api/v1/never-answered';
 const POLICY = {
   id: '019b4a5e-7c00-7abc-8def-ba9876543210', number: 'NC-000123', businessName: SHOP, businessType: 'RETAIL_SHOP', status: 'ACTIVE',
   termStart: '2026-12-23', termEnd: '2027-12-23',
@@ -97,7 +99,7 @@ export class RemotePages {
     services.local = {image, pull_policy: 'never', read_only: true, tmpfs: ['/tmp'], ports: [`${this.ports.local}:8080`]};
 
     const node = readFileSync(join(ROOT, 'prueba/src/frontend/Dockerfile'), 'utf8').match(/^FROM (?:--\S+ )?(\S*node:\S+) AS build$/m)![1];
-    const remote = JSON.stringify({certificates, issuer: ISSUER, audience: API, policy: POLICY});
+    const remote = JSON.stringify({certificates, issuer: ISSUER, audience: API, policy: POLICY, silent: SILENT});
     // Compose reads a $ as the start of a variable.
     const text = (value: string) => value.replaceAll('$', '$$$$');
     services.remote = {
@@ -138,6 +140,15 @@ export class RemotePages {
   /** The lines of JSON that a container has written. */
   async lines(service: Host | 'local' | 'remote'): Promise<Record<string, unknown>[]> {
     return (await dockerLines('logs', await this.containerOf(service))).filter((line) => line.startsWith('{')).map((line) => JSON.parse(line) as Record<string, unknown>);
+  }
+
+  /** Everything that a container has written, to both outputs. Nginx writes its errors to the other one, and not as JSON. */
+  async output(service: Host | 'local'): Promise<string> {
+    const result = await execute('docker', ['logs', await this.containerOf(service)]);
+    if (result.code !== 0) {
+      throw new Error(result.output);
+    }
+    return result.output;
   }
 
   async delete(): Promise<void> {
