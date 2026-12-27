@@ -2,8 +2,9 @@
 
 - `deploy/cluster.sh create northgate` runs the whole application in a local `kind` cluster, and prints its address.
 - `deploy/cluster.sh delete northgate` deletes the cluster and its images. The data ends with it.
-- `deploy/environment.sh create prod` runs the version that the branch `deployed/prod` names, with Argo CD. To go back: "Roll
-  back" below. For local use only: one node, one database, no HTTPS.
+- `deploy/environment.sh create dev` and `deploy/environment.sh create prod` run the version that the branch `deployed/dev`
+  or `deployed/prod` names, with Argo CD. To go back: "Roll back" below. For local use only: one node, one database, no HTTPS.
+- Delivering for the first time? Do [The first delivery](#the-first-delivery), from its first step to its last.
 
 ## What is needed
 
@@ -75,6 +76,232 @@ the certificate is one that Argo CD made itself. The user is `admin`, and the se
 kubectl --kubeconfig .local/kind-northgate-prod.kubeconfig --context kind-northgate-prod -n argocd port-forward service/argocd-server 8443:443
 kubectl --kubeconfig .local/kind-northgate-prod.kubeconfig --context kind-northgate-prod -n argocd get secret argocd-initial-admin-secret -o 'jsonpath={.data.password}' | base64 -d
 ```
+
+## The first delivery
+
+Ten steps, in this order. Each one says what has to be seen, and what to do if it is not. Run every block in a terminal at
+the root folder of the clone. Nobody has done these steps on GitHub yet.
+
+**Before:** a new clone of the repository on GitHub, not a worktree. Only the folder that creates a cluster can delete it, so
+keep this folder. Do not turn on the Git hooks in it: with them, each `git push` first runs `./verify.sh`, which takes long.
+
+```bash
+git remote get-url origin
+git rev-parse --git-dir
+git config --get core.hooksPath
+echo "HARNESS_SLOT: ${HARNESS_SLOT:-not set}"
+```
+
+To see: the address of the repository on GitHub, `.git`, no line for the third command, and `HARNESS_SLOT: not set`. If not:
+make a new clone, or run `unset HARNESS_SLOT`. [What is needed](#what-is-needed) names the programs.
+
+1. **The rules.** On GitHub, in "Settings", "Rules", "Rulesets": add the required check `verify-cluster` to the rules of
+   `main` and of `release`. In "Settings", "Actions", "General": turn on "Require approval for all external contributors",
+   recommended. Never require `verify-arm64`, `publish` or `deploy (deployed/*)`: a pull request skips them, and GitHub counts
+   that as passed.
+
+   To see: both rules list `verify-cluster`. If GitHub does not offer it: it does so after its first run, so come back during
+   step 2. If there are no rules at all: the table of "A person does this" in [E28](../prueba/especificacion/stories/E28.md)
+   has them.
+
+2. **Development gets its version.** Wait until the run of `main` on GitHub is green, also its job `deploy (deployed/*)`,
+   about 70 minutes, calculated. Then look at what it wrote:
+
+   ```bash
+   git fetch origin
+   git log -1 --format='%h %s' origin/deployed/dev
+   git ls-tree --name-only origin/deployed/dev
+   git diff --stat origin/main:deploy origin/deployed/dev:deploy
+   ```
+
+   To see: `Deploy` with the commit of that run, then only `deploy`, then only `overlays/dev/images/kustomization.yaml`.
+
+   If not: stop, and create no cluster. If a job is red, read its message, which says the way out. If `main` got a newer
+   commit meanwhile, wait for its run and look again. If the run is green and `publish` was skipped, the repository is not
+   public.
+
+3. **Start development.** The command takes some minutes and ends with the address.
+
+   ```bash
+   deploy/environment.sh create dev
+   ```
+
+   ```bash
+   deploy/environment.sh agents dev
+   ```
+
+   To see: `Northgate Cover: http://localhost:28180`, then one line for `agent-a` and one for `agent-b`, each with its
+   password. Open the address and log in as `agent-a`. The header says `Working as Alba Marsh`.
+
+   If `create` fails, its message says why. Correct that and run it again: it goes on. If it says that Git did not answer and
+   `origin` uses a name of your own SSH settings, add `--repository` with the `https` address. More in
+   [When something goes wrong](#when-something-goes-wrong).
+
+   This is the first time that anybody starts a published image. Compare each image of our three with the digest in Git:
+
+   ```bash
+   kubectl --kubeconfig .local/kind-northgate-dev.kubeconfig --context kind-northgate-dev -n northgate get pods -o 'custom-columns=POD:.metadata.name,IMAGE:.spec.containers[0].image'
+   git show origin/deployed/dev:deploy/overlays/dev/images/kustomization.yaml
+   ```
+
+   To see: the text after `@` of `api`, `web` and `keycloak` is the `digest` of the same name in the file. The pod of
+   `migrations` has the one of `api`. If not: do not go on. Run `git fetch origin` and both commands again, in case a new
+   version just arrived. If it stays different, something else wrote in the cluster or in the branch.
+
+4. **The first release.** Ask if `main` may go into `release`:
+
+   ```bash
+   git fetch origin
+   deploy/check-release.sh
+   ```
+
+   To see: `Commits of this release:` and a list, sometimes with new migrations.
+
+   If not: `Refused:` says what to do. `Nothing to release` means that `release` has it already: go on with step 5.
+
+   Only if it says `Refused: there is no origin/release`, GitHub has no branch `release` yet. Then run this, which is the
+   first release, without a pull request. Go on with step 5, and add the check `release` in step 7. If a rule refuses the
+   push: step 1 of "A person does this" in [E28](../prueba/especificacion/stories/E28.md).
+
+   ```bash
+   git push origin 'origin/main:refs/heads/release'
+   ```
+
+   Else open a pull request on GitHub from `main` into `release`, and wait for `verify`, `verify-cluster` and `release`. Add
+   the check `release` to the rules of `release`. Merge with "Create a merge commit": **this is the approval.** Until then
+   merge nothing into `main`. If a check is red, read its log, and do not merge.
+
+5. **Production gets its version.** Wait until the run of `release` is green, also its job `deploy (deployed/*)`. Then the
+   same look:
+
+   ```bash
+   git fetch origin
+   git log -1 --format='%h %s' origin/deployed/prod
+   git ls-tree --name-only origin/deployed/prod
+   git diff --stat origin/release:deploy origin/deployed/prod:deploy
+   ```
+
+   To see: `Deploy` with the merge commit of `release`, only `deploy`, and only `overlays/prod/images/kustomization.yaml`.
+
+   If not: stop, and create no cluster. If a job is red, read its message.
+
+6. **Start production.**
+
+   ```bash
+   deploy/environment.sh create prod
+   ```
+
+   ```bash
+   deploy/environment.sh agents prod
+   ```
+
+   To see: `Northgate Cover: http://localhost:28280` and the two passwords. Open it in a private window, because both
+   environments share the cookies of the browser. Log in as `agent-a`. Then compare the images:
+
+   ```bash
+   kubectl --kubeconfig .local/kind-northgate-prod.kubeconfig --context kind-northgate-prod -n northgate get pods -o 'custom-columns=POD:.metadata.name,IMAGE:.spec.containers[0].image'
+   git show origin/deployed/prod:deploy/overlays/prod/images/kustomization.yaml
+   ```
+
+   To see: the same digests, as in step 3. If `create` or the look fails: as in step 3. If Docker has too little memory for
+   both, [When something goes wrong](#when-something-goes-wrong) says what to do.
+
+7. **A second release, with a small change.** In `README.md`, "Run on Kubernetes", the sentence with *To complete by the
+   person who delivers* becomes what you have seen. Start a branch:
+
+   ```bash
+   git fetch origin
+   git switch -c seen origin/main
+   ```
+
+   Change the sentence, save the file, and run:
+
+   ```bash
+   git commit -am 'README: what was seen on GitHub' && git push -u origin seen
+   ```
+
+   Open a pull request from `seen` into `main`, and merge it when its checks are green. Development gets it without anybody
+   doing something. Then steps 4 and 5 again. Production gets it by itself.
+
+   To save a run, open the pull request into `release` at once. Only its check `release` is red, with
+   `deployed/dev does not have`, until development has the version. Then "Re-run failed jobs" of that check.
+
+   To see, after each of the two runs: `Deploy` with the new commit, first for `dev` and then for `prod`.
+
+   ```bash
+   git fetch origin
+   git log -1 --format='%h %s' origin/deployed/dev
+   git log -1 --format='%h %s' origin/deployed/prod
+   ```
+
+   If not: as in steps 2 and 5.
+
+8. **Roll back once,** with [Roll back](#roll-back), the first block. The list has two versions now: take the second line.
+
+   To see: the newest line of `deployed/prod` is `Roll back to` and that commit, and some minutes later the images of the pods
+   of production are the ones of that version (the two commands of step 6).
+
+   Then bring the version back: on GitHub, in the last run of `release`, "Re-run" of the job `deploy` alone. If the page does
+   not offer it, "Re-run all jobs". Nobody has tried either on GitHub.
+
+   ```bash
+   git fetch origin
+   git log -1 --format='%h %s' origin/deployed/prod
+   ```
+
+   To see: `Deploy` with the commit of that run. If not: the job says why.
+
+9. **What must be refused.** First a push into `release`, here of a commit without a change:
+
+   ```bash
+   git fetch origin
+   commit=$(git commit-tree 'origin/release^{tree}' -p origin/release -m 'Try a push without a pull request') && git push origin "${commit}:refs/heads/release"
+   ```
+
+   To see: an error of GitHub about its rules. If the push is accepted, the rules are wrong: correct them, and cancel the run
+   that it started.
+
+   Then a commit that is not in `main`, on a branch of its own:
+
+   ```bash
+   git fetch origin
+   commit=$(git commit-tree 'origin/main^{tree}' -p origin/main -m 'Try a commit that is not in main') && git push origin "${commit}:refs/heads/try-release"
+   ```
+
+   Open a pull request from `try-release` into `release`. To see: the check `release` is red with `is not in main`. If it is
+   green, do not merge: the check does not work. In both cases close the pull request without a merge, and delete the branch:
+
+   ```bash
+   git push origin --delete try-release
+   ```
+
+10. **The tag.** The rules let nobody move or delete it, so look before the last block:
+
+    ```bash
+    git fetch origin
+    git log -1 --format='%h %s' origin/release
+    git tag --list v3.0
+    ```
+
+    To see: the merge commit that you want to name, and no line for the last command. If it shows `v3.0`, there is a tag
+    already: look at it with `git log -1 v3.0`, and if only this clone has it, `git tag -d v3.0` removes it.
+
+    ```bash
+    git tag -a v3.0 origin/release -m 'v3.0'
+    git push origin v3.0
+    ```
+
+    To see: `[new tag]`. If the push is refused, the message of GitHub says which rule.
+
+**Time:** each run takes about 70 minutes, calculated and not measured. One after another there are six runs, 7 hours: one in
+step 2, one each in steps 4 and 5, and three in step 7. With each pull request into `release` opened at once after its merge
+into `main`, the first one already during step 2, there are four, under 5 hours. After step 6 both environments work, about
+2.5 to 3.5 hours after the last merge: steps 7 to 9 can come later. If the tag has to be there before them, it goes on the
+first release.
+
+**If there is time:** restart Docker with both environments, and look at `docker stats --no-stream`. Run
+`deploy/environment.sh delete dev`, which deletes the data of development, after which production still answers with its data.
+Cancel a run while its job `deploy` works ("A person does this" in [E28](../prueba/especificacion/stories/E28.md), step 5).
 
 ## Roll back
 
