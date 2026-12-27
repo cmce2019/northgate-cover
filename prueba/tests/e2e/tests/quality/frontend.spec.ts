@@ -155,6 +155,36 @@ export const routes: Routes = [];
   }
 });
 
+test('S36_AC6 the address of the API written by hand fails, and in the one file for it, the client and the tests it does not', async () => {
+  const forbidden = {
+    'features/alpha/written-address.ts': `export const address = '/api/v1/quotes';\n`,
+    'features/alpha/written-template.ts': `export const address = (id: string) => \`/api/v1/quotes/\${id}\`;\n`,
+    'features/alpha/written-end.ts': `export const address = (host: string) => \`\${host}/api/v1/quotes\`;\n`,
+    'features/alpha/later-version.ts': `export const address = '/api/v2/quotes';\n`,
+    'shared/written-address.ts': `export const address = '/api/v1/quotes';\n`,
+    'core/written-address.ts': `export const address = '/api/v1/health';\n`,
+  };
+  const allowed = {
+    'features/alpha/used-address.ts': `import { API } from '../../core/api-address';\n\nexport const address = \`\${API}/quotes\`;\n`,
+    'features/alpha/written-address.spec.ts': `export const address = '/api/v1/quotes';\n`,
+    'api/written-address.ts': `export const address = '/api/v1/quotes';\n`,
+  };
+  for (const [file, text] of Object.entries({...forbidden, ...allowed})) {
+    add(file, text);
+  }
+  const result = await project.verify('frontend');
+  for (const [file, text] of Object.entries(forbidden)) {
+    expect.soft(problems(result, file), `${file}\n${result.output}`).toEqual([
+      {line: lineOf(text, '/api/v'), rule: 'no-restricted-syntax'},
+    ]);
+  }
+  for (const file of [...Object.keys(allowed), 'core/api-address.ts']) {
+    expect.soft(problems(result, file), file).toEqual([]);
+  }
+  expect(project.read(`${APP}/core/api-address.ts`)).toContain(`export const API = '/api/v1';`);
+  expect(result.code, result.output).not.toBe(0);
+});
+
 test('E12_AC5 E12_AC6 Angular code with another format fails, the documented command corrects it and then everything passes', async () => {
   const files = {
     'shared/broken-format.ts': [`export const label = "label"\n`, `export const label = 'label';\n`],
