@@ -1,0 +1,21 @@
+# The label northgate.dev/step says when cluster.sh applies an object: setup, database, migrations and then application.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: northgate
+resources:
+  - namespace.yaml
+  - network-policies.yaml
+  - db.yaml
+  - migrations.yaml
+  - api.yaml
+  - keycloak.yaml
+  - web.yaml
+  - gateway.yaml
+  - snippets.yaml
+configMapGenerator:
+  - name: web
+    files:
+      - default.conf=web.conf
+    options:
+      labels:
+        northgate.dev/step: application

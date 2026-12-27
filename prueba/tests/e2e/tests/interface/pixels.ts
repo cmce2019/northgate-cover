@@ -3,17 +3,27 @@ import type {Page} from '@playwright/test';
 export type Area = {x: number; y: number; width: number; height: number};
 type Pixels = {width: number; height: number; data: number[]};
 
-/** What the page draws in this area, as red, green, blue and alpha. An empty page of its own reads the picture. */
+/**
+ * What the page draws in this area, as red, green, blue and alpha. An empty page of its own reads the picture and gives the numbers
+ * back as one text: Playwright handles a list one number at a time, which took seconds for the millions of numbers of a large area.
+ */
 export async function pixels(page: Page, clip: Area): Promise<Pixels> {
   const picture = await page.screenshot({clip, scale: 'css', caret: 'hide'});
   const reader = await page.context().newPage();
   try {
-    return await reader.evaluate(async (source) => {
+    const {width, height, bytes} = await reader.evaluate(async (source) => {
       const image = await createImageBitmap(new Blob([Uint8Array.from(atob(source), (letter) => letter.charCodeAt(0))]));
       const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
       context.drawImage(image, 0, 0);
-      return {width: image.width, height: image.height, data: Array.from(context.getImageData(0, 0, image.width, image.height).data)};
+      const packed = new FileReader();
+      packed.readAsDataURL(new Blob([context.getImageData(0, 0, image.width, image.height).data]));
+      await new Promise((resolve, reject) => {
+        packed.onload = resolve;
+        packed.onerror = reject;
+      });
+      return {width: image.width, height: image.height, bytes: (packed.result as string).split(',')[1]};
     }, picture.toString('base64'));
+    return {width, height, data: Array.from(Buffer.from(bytes, 'base64'))};
   } finally {
     await reader.close();
   }

@@ -1,0 +1,80 @@
+# Only for local use. It keeps nothing: its database is in memory, and each start reads the realm of its image.
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  labels: {northgate.dev/step: application}
+spec:
+  selector: {app.kubernetes.io/name: keycloak}
+  ports:
+    - {port: 8080, targetPort: 8080}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  labels: {northgate.dev/step: application}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: keycloak}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: keycloak}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 0
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: keycloak
+          image: northgate-keycloak
+          env:
+            # The address of the browser, which the tokens have as their issuer.
+            - name: KC_HOSTNAME
+              valueFrom:
+                configMapKeyRef: {name: northgate-address, key: KC_HOSTNAME}
+            - name: NORTHGATE_URL
+              valueFrom:
+                configMapKeyRef: {name: northgate-address, key: NORTHGATE_URL}
+            - name: AGENT_A_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: northgate-passwords, key: AGENT_A_PASSWORD}
+            - name: AGENT_B_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: northgate-passwords, key: AGENT_B_PASSWORD}
+          startupProbe:
+            httpGet: {path: /auth/realms/northgate, port: 8080}
+            periodSeconds: 2
+            failureThreshold: 150
+          readinessProbe:
+            httpGet: {path: /auth/realms/northgate, port: 8080}
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: 8080}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          lifecycle:
+            preStop:
+              sleep: {seconds: 5}
+          resources:
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: data-tmp, mountPath: /opt/keycloak/data/tmp}
+            # Without it Keycloak starts too, but 30 s later.
+            - {name: transaction-logs, mountPath: /opt/keycloak/data/transaction-logs}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        - {name: data-tmp, emptyDir: {}}
+        - {name: transaction-logs, emptyDir: {}}

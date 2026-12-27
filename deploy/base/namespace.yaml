@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: northgate
+  labels:
+    northgate.dev/step: setup
+    pod-security.kubernetes.io/enforce: restricted

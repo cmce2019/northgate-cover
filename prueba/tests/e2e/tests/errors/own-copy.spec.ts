@@ -5,7 +5,7 @@ import { expect, test as base, type APIRequestContext, type APIResponse, type Pa
 import { day } from '../quotes/quotes';
 import { answerOf, expectProblem, UNAVAILABLE_MESSAGE, type Answer } from './problem';
 import { logTests } from './own-copy-logs';
-import { answersOf } from './many-requests';
+import { answersOf, BURST, useUpTheLimit } from './many-requests';
 import {
   AGENTS, authorization, CLIENT, DISCOVERY, expectDiscovery, expectLoginForm, forgetTokens, logIn, login, OIDC, passwordsOf, typeLogin, userName, type Agent,
 } from '../login/login';
@@ -19,7 +19,6 @@ const ROOT = join(__dirname, '../../../../..');
 const SLOT = Number(process.env['HARNESS_SLOT'] ?? '0') + 300;
 const URL_OF_COPY = `http://localhost:${8080 + SLOT}`;
 const LIMIT_PER_SECOND = 50;
-const BURST = 100;
 
 /** A login of its own: a test may have replaced Keycloak, or used up the limit of the login a moment before. */
 async function newToken(agent?: Agent): Promise<{ Authorization: string }> {
@@ -143,18 +142,20 @@ test.afterAll(() => {
 test('E02_AC1 S14_AC8 more requests than the limit get 429 in the same format', async () => {
   const total = 600;
   const headers = await newToken();
+  const send = (length: number) =>
+    answersOf(URL_OF_COPY, Array.from({ length }, () => ({ method: 'GET', path: '/api/v1/nothing', headers })));
   const started = performance.now();
-  const answers: Answer[] = await answersOf(
-    URL_OF_COPY, Array.from({ length: total }, () => ({ method: 'GET', path: '/api/v1/nothing', headers })),
-  );
+  // However slow the application is, a burst is accepted, and a request after more than the burst is not.
+  const burst = await send(BURST);
+  const between = await useUpTheLimit(URL_OF_COPY, '/api/v1');
+  const answers = await send(total);
   const seconds = (performance.now() - started) / 1000;
 
+  expect(burst.map((answer) => answer.status).filter((status) => status !== 404), 'answers in the burst').toEqual([]);
   const limited = answers.filter((answer) => answer.status === 429);
   const accepted = answers.filter((answer) => answer.status === 404);
   expect(limited.length + accepted.length).toBe(total);
-  expect(accepted.length).toBeGreaterThanOrEqual(BURST);
-  // One more than the burst at once, and then 50 for each second that passed.
-  expect(accepted.length).toBeLessThanOrEqual(BURST + 1 + Math.ceil(LIMIT_PER_SECOND * seconds));
+  expectAccepted([...burst, ...between, ...answers], seconds);
   expect(limited.length).toBeGreaterThan(0);
   for (const answer of limited) {
     expectProblem(answer, 429, 'RATE_LIMITED');
@@ -162,6 +163,14 @@ test('E02_AC1 S14_AC8 more requests than the limit get 429 in the same format', 
   const ids = new Set(answers.map((answer) => answer.headers['x-correlation-id']));
   expect(ids.size, 'each response has its own correlation ID').toBe(total);
 });
+
+/** All the requests of `seconds` to one limit that was unused before. */
+function expectAccepted(all: Answer[], seconds: number): void {
+  const accepted = all.filter((answer) => answer.status !== 429).length;
+  expect(accepted, 'accepted requests').toBeGreaterThanOrEqual(BURST);
+  // One more than the burst at once, and then 50 for each second that passed.
+  expect(accepted, 'accepted requests').toBeLessThanOrEqual(BURST + 1 + Math.ceil(LIMIT_PER_SECOND * seconds));
+}
 
 test('E02_AC1 S14_AC8 the limit is only for /api/', async () => {
   const total = 600;
@@ -174,12 +183,16 @@ test('E02_AC1 S14_AC8 the limit is only for /api/', async () => {
 
 /** Uses up one limit, and at once sends requests that count for the other one. Both must be unused before. */
 async function expectOwnLimit(used: string, other: string): Promise<void> {
+  const send = (length: number) => answersOf(URL_OF_COPY, Array.from({ length }, () => ({ method: 'GET', path: used })));
   const started = performance.now();
-  const answers = await answersOf(URL_OF_COPY, Array.from({ length: 600 }, () => ({ method: 'GET', path: used })));
+  const burst = await send(BURST);
+  const between = await useUpTheLimit(URL_OF_COPY, used.startsWith('/api/') ? '/api/v1' : '/auth/resources/x');
+  const answers = await send(600);
   const seconds = (performance.now() - started) / 1000;
   // They would need seconds to be accepted again if the ones before had counted.
   const others = await answersOf(URL_OF_COPY, Array.from({ length: 50 }, () => ({ method: 'GET', path: other })));
 
+  expect(burst.map((answer) => answer.status).filter((status) => status !== 200), `the burst of ${used}`).toEqual([]);
   const limited = answers.filter((answer) => answer.status === 429);
   const accepted = answers.filter((answer) => answer.status === 200);
   expect(limited.length).toBeGreaterThan(0);
@@ -187,8 +200,7 @@ async function expectOwnLimit(used: string, other: string): Promise<void> {
     expectProblem(answer, 429, 'RATE_LIMITED');
   }
   expect(limited.length + accepted.length, 'answers with 200 or 429').toBe(answers.length);
-  expect(accepted.length).toBeGreaterThanOrEqual(BURST);
-  expect(accepted.length).toBeLessThanOrEqual(BURST + 1 + Math.ceil(LIMIT_PER_SECOND * seconds));
+  expectAccepted([...burst, ...between, ...answers], seconds);
   expect(others.map((answer) => answer.status).filter((status) => status !== 200), other).toEqual([]);
 }
 
@@ -307,14 +319,22 @@ test('E18_AC8 requests to the API never use up the limit of the login', async ()
 // Nginx takes the type of an answer from the extension of the address, if nothing else says it.
 const WITH_AN_EXTENSION = ['x.css', 'x.js', 'x.png'];
 
-for (const folder of ['/auth/resources/x', '/api/v1']) {
+for (const folder of ['/auth/resources/x', '/api/v1'] as const) {
   test(`E18_AC8 the 429 has the standard format for ${folder}/x.css and other addresses with an extension`, async () => {
     const headers = await newToken();
+    const ask = async (name: string) =>
+      (await answersOf(URL_OF_COPY, [{ method: 'GET', path: `${folder}/${name}`, headers }]))[0].status;
+    // Nothing is there, which each address says when the limit accepts it. A test before can have used it up.
+    for (const name of WITH_AN_EXTENSION) {
+      await expect.poll(() => ask(name), { message: `${folder}/${name} under the limit` }).toBe(404);
+    }
+    await useUpTheLimit(URL_OF_COPY, folder);
     const answers = await answersOf(
       URL_OF_COPY, Array.from({ length: 600 }, (_, i) => ({ method: 'GET', path: `${folder}/${WITH_AN_EXTENSION[i % 3]}`, headers })),
     );
-    // Nothing else is there. The type first: of all of them, so that a failure names each one that is wrong.
-    expect([...new Set(answers.map((answer) => answer.status))].sort()).toEqual([404, 429]);
+    // The type first: of all of them, so that a failure names each one that is wrong.
+    const statuses = new Set(answers.map((answer) => answer.status));
+    expect([...statuses].filter((status) => status !== 404)).toEqual([429]);
     const limited = answers.filter((answer) => answer.status === 429);
     expect([...new Set(limited.map((answer) => answer.headers['content-type']))]).toEqual(['application/problem+json']);
     for (const answer of limited) {

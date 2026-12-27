@@ -1,0 +1,68 @@
+# All traffic from outside comes in here. The program of the gateway makes its pod and its Service from this.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: northgate
+  labels: {northgate.dev/step: application}
+spec:
+  gatewayClassName: nginx
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces: {from: Same}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: api
+  labels: {northgate.dev/step: application}
+spec:
+  parentRefs:
+    - name: northgate
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /api/}
+      filters:
+        - type: ExtensionRef
+          extensionRef: {group: gateway.nginx.org, kind: SnippetsFilter, name: api}
+      backendRefs:
+        - {name: api, port: 8080}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: login
+  labels: {northgate.dev/step: application}
+spec:
+  parentRefs:
+    - name: northgate
+  rules:
+    # Exactly the addresses of nginx/default.conf, without its ^, which this gateway adds itself. A new one gives 404.
+    - matches:
+        - path:
+            type: RegularExpression
+            value: /auth/(realms/northgate/(\.well-known/openid-configuration|protocol/openid-connect/(auth|token|certs|logout|logout/logout-confirm)|login-actions/(authenticate|restart))|resources/[A-Za-z0-9._/-]+)\z
+      filters:
+        - type: ExtensionRef
+          extensionRef: {group: gateway.nginx.org, kind: SnippetsFilter, name: keycloak}
+      backendRefs:
+        - {name: keycloak, port: 8080}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web
+  labels: {northgate.dev/step: application}
+spec:
+  parentRefs:
+    - name: northgate
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /}
+      filters:
+        - type: ExtensionRef
+          extensionRef: {group: gateway.nginx.org, kind: SnippetsFilter, name: web}
+      backendRefs:
+        - {name: web, port: 8080}
