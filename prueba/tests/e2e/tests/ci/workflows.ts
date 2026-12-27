@@ -43,8 +43,8 @@ export const isCoverage = (step: Step) => String(step.with?.name).startsWith('co
 
 export type Step = {
   id?: string; name?: string;
-  uses?: string; run?: string; if?: unknown; with?: Record<string, unknown> | null; env?: unknown; shell?: string; 'continue-on-error'?: unknown;
-  'working-directory'?: string;
+  uses?: string; run?: string; if?: unknown; with?: Record<string, string | number | boolean> | null; env?: unknown; shell?: string;
+  'continue-on-error'?: unknown; 'working-directory'?: string;
 };
 type Concurrency = string | {group: string; 'cancel-in-progress'?: boolean | string};
 type Defaults = {run?: {shell?: string}};

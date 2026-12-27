@@ -232,7 +232,7 @@ export class Registry {
       return [];
     }
     expectRight(answer.ok, `the tags of ${repository}: ${answer.status}`);
-    return ((await answer.json()) as {tags: string[] | null}).tags?.sort(byName) ?? [];
+    return ((await answer.json()) as {tags: string[] | null}).tags?.toSorted(byName) ?? [];
   }
 
   async manifest(repository: string, reference: string): Promise<{digest: string; manifest: Manifest}> {

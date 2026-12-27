@@ -46,6 +46,24 @@ function artifactOf(id: keyof typeof MACHINES, upload: Step, run: Run): string {
 /** Of the images. The reports for `sonar` are in `sonar.ts`. */
 const uploadsOf = (job: Job | undefined) => (job?.steps ?? []).filter((step) => actionOf(step) === UPLOAD && !isCoverage(step));
 
+/** One step that uploads: exactly the three images of this folder, for one day. */
+function uploadProblems(id: string, upload: Step, folder: string): string[] {
+  const problems: string[] = [];
+  const {name: _, path, 'compression-level': __, ...rules} = upload.with ?? {};
+  const paths = String(path).trim().split('\n').map((line) => line.trim().replace(/\/$/, ''));
+  const all = [[folder], [`${folder}/*.tar`], [`${folder}/northgate-*.tar`], TARS.map((tar) => `${folder}/${tar}`)];
+  if (!all.some((right) => right.length === paths.length && right.every((one) => paths.includes(one)))) {
+    problems.push(`${id} does not upload exactly the three images: ${paths.join(', ')}`);
+  }
+  const right: typeof rules = {'retention-days': 1, 'if-no-files-found': 'error', overwrite: true};
+  for (const key of new Set([...Object.keys(right), ...Object.keys(rules)])) {
+    if (String(rules[key]) !== String(right[key])) {
+      problems.push(`the upload of ${id} has ${key} ${rules[key]}, not ${right[key]}`);
+    }
+  }
+  return problems;
+}
+
 /** E08_AC1, E08_AC2: what the two machines leave for `publish`. */
 export function artifactProblems(text: string, run: Run): string[] {
   const jobs = jobsOf(text);
@@ -64,21 +82,8 @@ export function artifactProblems(text: string, run: Run): string[] {
       problems.push(`${id} has ${uploads.length} steps that upload, not 1`);
     }
     for (const upload of uploads) {
-      const {name: _, path, ...settings} = upload.with ?? {};
       names.push(artifactOf(id, upload, run));
-      const paths = String(path).trim().split('\n').map((line) => line.trim().replace(/\/$/, ''));
-      const all = [[folder], [`${folder}/*.tar`], [`${folder}/northgate-*.tar`], TARS.map((tar) => `${folder}/${tar}`)];
-      if (!all.some((right) => right.length === paths.length && right.every((one) => paths.includes(one)))) {
-        problems.push(`${id} does not upload exactly the three images: ${paths.join(', ')}`);
-      }
-      const {'compression-level': __, ...rules} = settings;
-      const right = {'retention-days': 1, 'if-no-files-found': 'error', overwrite: true};
-      for (const key of new Set([...Object.keys(right), ...Object.keys(rules)])) {
-        const [is, wanted] = [rules[key], (right as Record<string, unknown>)[key]];
-        if (String(is) !== String(wanted)) {
-          problems.push(`the upload of ${id} has ${key} ${is}, not ${wanted}`);
-        }
-      }
+      problems.push(...uploadProblems(id, upload, folder));
     }
   }
   if (new Set(names).size !== names.length) {
@@ -200,7 +205,7 @@ function download(step: Step, artifacts: Map<string, string>, folder: string, va
     cpSync(from, into, {recursive: true});
     return;
   }
-  const wanted = new RegExp(`^${value(pattern ?? '*').replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
+  const wanted = new RegExp(`^${value(pattern ?? '*').replaceAll(/[.+?^${}()|[\]\\]/g, String.raw`\$&`).replaceAll('*', '.*')}$`);
   for (const [one, from] of artifacts) {
     if (wanted.test(one)) {
       cpSync(from, value(together ?? false) === 'true' ? into : join(into, one), {recursive: true});

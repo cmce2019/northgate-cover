@@ -168,8 +168,8 @@ test('S44_AC9 a function of the state with a value, without brackets, with other
   expect(answerTo('success()', all)).toEqual({value: 'true'});
   const rows: [expression: string, named: string][] = [
     [`success('a')`, 'success'], [`failure('')`, 'failure'], ['always(true)', 'always'], ['cancelled(success())', 'cancelled'],
-    [`true || success('a')`, 'success'], ['success(', 'end'], ['success', 'success'], [`success == ''`, 'success'], ['!cancelled', 'cancelled'], [`format('{0}', always)`, 'always'],
-    ['success.name', 'success.name'], ['Always()', 'Always'], ['SUCCESS()', 'SUCCESS'],
+    [`true || success('a')`, 'success'], ['success(', 'end'], ['success', 'success'], [`success == ''`, 'success'], ['!cancelled', 'cancelled'],
+    [`format('{0}', always)`, 'always'], ['success.name', 'success.name'], ['Always()', 'Always'], ['SUCCESS()', 'SUCCESS'],
   ];
   for (const [expression, named] of rows) {
     expectRefused(expression, named, all);
