@@ -1,9 +1,9 @@
-diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/persistence/entity/EvalEntity.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/persistence/entity/EvalEntity.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/entity/EvalEntity.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/entity/EvalEntity.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/infrastructure/persistence/entity/EvalEntity.java
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/entity/EvalEntity.java
 @@ -0,0 +1,16 @@
-+package com.northgate.evalviolation.infrastructure.persistence.entity;
++package com.northgate.evalviolation.entity;
 +
 +import jakarta.persistence.Entity;
 +import jakarta.persistence.Id;

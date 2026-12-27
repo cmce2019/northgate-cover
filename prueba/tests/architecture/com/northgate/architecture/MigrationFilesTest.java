@@ -1,4 +1,4 @@
-package architecture;
+package com.northgate.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;

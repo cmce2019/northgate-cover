@@ -1,4 +1,4 @@
-package architecture;
+package com.northgate.architecture;
 
 import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.base.DescribedPredicate.not;
@@ -47,10 +47,26 @@ final class ArchitectureRules {
     private static final Set<String> NOT_MODULES = Set.of("", "app", "shared");
     private static final String SPRING_DATA_REPOSITORY = "org.springframework.data.repository.Repository";
 
+    /**
+     * The layer of each folder of a module (S37). {@code service} is the only one of two layers: see {@link #layerOf}. A folder
+     * that is not here is in no layer, and breaks ARC-1. {@link ProjectLayoutTest} keeps every folder in the project of its layer.
+     */
+    private static final Map<String, String> LAYER_OF_FOLDER = Map.ofEntries(
+            Map.entry("model", "domain"), Map.entry("error", "domain"), Map.entry("repository", "domain"),
+            Map.entry("review", "domain"),
+            Map.entry("contract", "contract"),
+            Map.entry("command", "application"), Map.entry("result", "application"), Map.entry("port", "application"),
+            Map.entry("entity", "persistence"), Map.entry("jpa", "persistence"),
+            Map.entry("controller", "web"), Map.entry("request", "web"), Map.entry("response", "web"),
+            Map.entry("validation", "web"),
+            Map.entry("configuration", "configuration"));
+    /** The layers outside {@code application}. */
+    private static final String[] OUTSIDE = {"persistence", "web", "configuration"};
+
     static final Map<String, List<ArchRule>> BY_ID = Map.ofEntries(
             Map.entry("ARC-1", dependenciesPointInward()),
             Map.entry("ARC-2", domainWithoutFrameworks()),
-            Map.entry("ARC-3", modulesUseOnlyApis()),
+            Map.entry("ARC-3", modulesUseOnlyContracts()),
             Map.entry("ARC-4", controllersWithoutRepositories()),
             Map.entry("ARC-5", transactionsInApplication()),
             Map.entry("ARC-6", timeFromClock()),
@@ -63,12 +79,13 @@ final class ArchitectureRules {
     private ArchitectureRules() {}
 
     private static List<ArchRule> dependenciesPointInward() {
+        String[] notDomain = {"application", "persistence", "web", "configuration"};
         return List.of(
-                noClasses().that(inLayer("domain")).should().dependOnClassesThat(inLayer("application", "infrastructure")),
-                noClasses().that(inLayer("application")).should().dependOnClassesThat(inLayer("infrastructure")),
-                noClasses().that(inLayer("api")).should().dependOnClassesThat(inLayer("application", "infrastructure")),
+                noClasses().that(inLayer("domain")).should().dependOnClassesThat(inLayer(notDomain)),
+                noClasses().that(inLayer("application")).should().dependOnClassesThat(inLayer(OUTSIDE)),
+                noClasses().that(inLayer("contract")).should().dependOnClassesThat(inLayer(notDomain)),
                 classes().that(describe("are in a module", c -> isModule(c) && !c.getSimpleName().equals("package-info")))
-                        .should(be("in one of the four layers", inLayer("api", "domain", "application", "infrastructure"))));
+                        .should(be("in a folder of a layer", describe("in a folder of a layer", c -> !layerOf(c).isEmpty()))));
     }
 
     private static List<ArchRule> domainWithoutFrameworks() {
@@ -77,7 +94,7 @@ final class ArchitectureRules {
                 "com.fasterxml.jackson..", "tools.jackson..")));
     }
 
-    private static List<ArchRule> modulesUseOnlyApis() {
+    private static List<ArchRule> modulesUseOnlyContracts() {
         return List.of(
                 classes().that().resideInAPackage(ROOT + "..").should(useOtherModulesOnlyAsAllowed()),
                 slices().matching(ROOT + ".(*)..").should().beFreeOfCycles());
@@ -86,7 +103,7 @@ final class ArchitectureRules {
     private static List<ArchRule> controllersWithoutRepositories() {
         DescribedPredicate<JavaClass> web = describe("are controllers or web classes", c ->
                 c.isMetaAnnotatedWith("org.springframework.stereotype.Controller")
-                        || c.getPackageName().matches("com\\.northgate\\.\\w+\\.infrastructure\\.web(\\..*)?"));
+                        || inLayer("web").test(c));
         DescribedPredicate<JavaClass> repository = describe("are repositories or persistence classes", c ->
                 c.getSimpleName().endsWith("Repository") || c.isAssignableTo(SPRING_DATA_REPOSITORY)
                         || inPersistence().test(c));
@@ -119,7 +136,7 @@ final class ArchitectureRules {
     }
 
     private static List<ArchRule> noFloatingPoint() {
-        return List.of(classes().that(inLayer("domain", "application", "api")).should(notUseFloatingPoint()));
+        return List.of(classes().that(inLayer("domain", "application", "contract")).should(notUseFloatingPoint()));
     }
 
     private static List<ArchRule> constructorInjection() {
@@ -154,9 +171,9 @@ final class ArchitectureRules {
     }
 
     private static List<ArchRule> immutableCollections() {
-        DescribedPredicate<JavaClass> givesItsState = describe("are records, in domain or api, or implement a port", c ->
-                !c.isInterface() && (c.isRecord() || inLayer("domain", "api").test(c)
-                        || c.getAllRawInterfaces().stream().anyMatch(inLayer("domain", "application", "api"))));
+        DescribedPredicate<JavaClass> givesItsState = describe("are records, in domain or contract, or implement a port", c ->
+                !c.isInterface() && (c.isRecord() || inLayer("domain", "contract").test(c)
+                        || c.getAllRawInterfaces().stream().anyMatch(inLayer("domain", "application", "contract"))));
         return List.of(
                 classes().that(describe("are records", JavaClass::isRecord)).should(keepOnlyCopiesOfCollections()),
                 classes().that(givesItsState).should(returnOnlyImmutableCollections()));
@@ -178,9 +195,17 @@ final class ArchitectureRules {
         return !NOT_MODULES.contains(moduleOf(c));
     }
 
-    private static String layerOf(JavaClass c) {
+    /** Empty for a class that is in no module, or in a folder of no layer. */
+    static String layerOf(JavaClass c) {
         String[] s = segments(c);
-        return isModule(c) && s.length > 1 ? s[1] : "";
+        if (!isModule(c) || s.length < 2) {
+            return "";
+        }
+        // Only rating calculates without an aggregate. In the other modules a service is a use case.
+        if (s[1].equals("service")) {
+            return s[0].equals("rating") ? "domain" : "application";
+        }
+        return LAYER_OF_FOLDER.getOrDefault(s[1], "");
     }
 
     private static DescribedPredicate<JavaClass> inLayer(String... layers) {
@@ -188,14 +213,13 @@ final class ArchitectureRules {
     }
 
     private static DescribedPredicate<JavaClass> inPersistence() {
-        return describe("in infrastructure/persistence of a module", c ->
-                layerOf(c).equals("infrastructure") && segments(c).length > 2 && segments(c)[2].equals("persistence"));
+        return inLayer("persistence");
     }
 
     // Conditions
 
     private static ArchCondition<JavaClass> useOtherModulesOnlyAsAllowed() {
-        return new ArchCondition<>("use another module only through its api, and never app") {
+        return new ArchCondition<>("use another module only through its contract, and never app") {
             @Override
             public void check(JavaClass origin, ConditionEvents events) {
                 for (Dependency d : origin.getDirectDependenciesFromSelf()) {
@@ -208,8 +232,8 @@ final class ArchitectureRules {
                     boolean allowed = switch (from) {
                         case "shared" -> false;
                         // The composition root may implement application ports.
-                        case "app" -> to.equals("shared") || Set.of("api", "application").contains(layerOf(target));
-                        default -> to.equals("shared") || layerOf(target).equals("api");
+                        case "app" -> to.equals("shared") || Set.of("contract", "application").contains(layerOf(target));
+                        default -> to.equals("shared") || layerOf(target).equals("contract");
                     };
                     if (!allowed) {
                         events.add(SimpleConditionEvent.violated(origin, d.getDescription()));
@@ -370,7 +394,7 @@ final class ArchitectureRules {
     private static boolean asksTheProduct(JavaAccess<?> access) {
         JavaClass owner = access.getTargetOwner();
         return owner.getPackageName().startsWith(ROOT) && !owner.equals(access.getOriginOwner())
-                && (owner.isRecord() || inLayer("domain", "application", "api").test(owner))
+                && (owner.isRecord() || inLayer("domain", "application", "contract").test(owner))
                 && access.getTarget() instanceof CodeUnitAccessTarget target && isCollection(target.getRawReturnType());
     }
 

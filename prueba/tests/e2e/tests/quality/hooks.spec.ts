@@ -2,16 +2,17 @@ import {accessSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, 
 import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {execute, type Result} from '../checkout';
-import {BACKEND, FRONTEND, Project} from './project';
+import {BACKEND, FRONTEND, Project, TESTS} from './project';
 
 /*
  * The hooks in a repository of their own in a temporary folder, made from the files of this checkout. This repository and
  * its configuration are never used, and nothing is pushed: the test of pre-push runs the hook as Git does.
  */
 const JAVA = `${BACKEND}/domain/src/main/java/com/northgate/shared/Example.java`;
-const JAVA_TEST = `${BACKEND}/domain/src/test/java/com/northgate/shared/ExampleTest.java`;
-const WEB = `${BACKEND}/presentation/src/main/java/com/northgate/app/web/validation/Example.java`;
-const WEB_TEST = `${BACKEND}/presentation/src/test/java/com/northgate/app/web/validation/ExampleTest.java`;
+const JAVA_TEST = `${TESTS}/unit/com/northgate/shared/ExampleTest.java`;
+const WEB = `${BACKEND}/presentation/src/main/java/com/northgate/app/validation/Example.java`;
+const WEB_TEST = `${TESTS}/unit/com/northgate/app/validation/ExampleTest.java`;
+const INTEGRATION_TEST = `${TESTS}/integration/com/northgate/shared/ExampleTest.java`;
 const SHARED = `${FRONTEND}/src/app/shared`;
 const GOOD_JAVA = `package com.northgate.shared;
 
@@ -59,7 +60,7 @@ const REJECTED: [string, string, string][] = [
   ['an import that is not allowed', `${SHARED}/example.ts`, `export { Navigation } from '../core/layout/navigation';\n`],
 ];
 
-const inWeb = (text: string) => text.replace('com.northgate.shared', 'com.northgate.app.web.validation');
+const inWeb = (text: string) => text.replace('com.northgate.shared', 'com.northgate.app.validation');
 const REJECTED_IN_PRESENTATION: [string, string, string][] = [
   ['S21_AC5 a Java file of presentation with another format', WEB, inWeb(BAD_JAVA)],
   ['S21_AC5 a Java test of presentation with another format', WEB_TEST, inWeb(BAD_JAVA.replace('class Example', 'class ExampleTest'))],
@@ -68,6 +69,7 @@ const REJECTED_IN_PRESENTATION: [string, string, string][] = [
 for (const [name, file, text] of [
   ...REJECTED.map(([name, file, text]) => [`E12_AC7 ${name}`, file, text]),
   ...REJECTED_IN_PRESENTATION,
+  ['S37_AC8 a Java test of integration with another format', INTEGRATION_TEST, BAD_JAVA.replace('class Example', 'class ExampleTest')],
 ]) {
   test(`${name} is rejected and nothing changes`, async () => {
     project.write(file, text);
@@ -162,10 +164,12 @@ test('E12_AC7 removed files are not checked', async () => {
   await expectAccepted(await commit());
 });
 
-test('E12_AC7 generated code and the tests of the verifier are not checked', async () => {
+test('E12_AC7 S37_AC8 generated code and the tests of the verifier are not checked', async () => {
   const schema = `${FRONTEND}/src/app/api/schema.ts`;
   project.write(schema, `${project.read(schema)}export type Example   = any\n`);
-  project.write('prueba/tests/backend/com/northgate/acceptance/Example.java', BAD_JAVA);
+  project.write(`${TESTS}/integration/com/northgate/acceptance/Example.java`, BAD_JAVA);
+  project.write(`${TESTS}/integration/com/northgate/acceptance/policy/Example.java`, BAD_JAVA);
+  project.write(`${TESTS}/architecture/com/northgate/architecture/Example.java`, BAD_JAVA);
   project.write('prueba/tests/e2e/tests/example.ts', BAD_TS);
   await git('add', '--all');
   await expectAccepted(await commit());

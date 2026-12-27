@@ -1,4 +1,4 @@
-package architecture;
+package com.northgate.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -21,6 +21,9 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -75,6 +78,30 @@ class ArchitectureTest {
             }
         }
         assertThat(notSeen).as("classes that no rule checks").isEmpty();
+    }
+
+    /** The rules know a layer by its folders. A class that they put in no layer, or in another one, would be checked by fewer rules. */
+    @Test
+    void S37_AC3_the_rules_put_every_class_in_the_layer_of_its_project() throws IOException {
+        Map<String, Set<String>> layers = Map.of(
+                "domain", Set.of("domain", "contract"), "application", Set.of("application"), "persistence", Set.of("persistence"),
+                "presentation", Set.of("web"), "bootstrap", Set.of("configuration"));
+        List<String> wrong = new ArrayList<>();
+        Set<String> seen = new TreeSet<>();
+        for (String file : ProjectLayoutTest.files(ProjectLayoutTest.BACKEND, ".java")) {
+            Matcher source = SOURCE.matcher(file);
+            if (!source.matches() || source.group(1).matches("com/northgate/(app|shared)/.*")) {
+                continue;
+            }
+            String layer = ArchitectureRules.layerOf(PRODUCT.get(source.group(1).replace('/', '.')));
+            seen.add(layer);
+            if (!layers.getOrDefault(file.substring(0, file.indexOf('/')), Set.of()).contains(layer)) {
+                wrong.add(file + " is in the layer \"" + layer + "\"");
+            }
+        }
+
+        assertThat(wrong).isEmpty();
+        assertThat(seen).containsExactly("application", "configuration", "contract", "domain", "persistence", "web");
     }
 
     /** The harness adds each patch to the product. This is the fast version of that proof, on every run. */

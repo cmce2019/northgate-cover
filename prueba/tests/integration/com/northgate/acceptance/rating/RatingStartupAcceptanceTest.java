@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.northgate.acceptance.Postgres;
 import com.northgate.app.NorthgateApplication;
-import com.northgate.rating.api.BusinessType;
-import com.northgate.rating.api.PremiumRating;
+import com.northgate.rating.contract.BusinessType;
+import com.northgate.rating.contract.PremiumRating;
 import com.northgate.shared.Money;
 import java.net.URI;
 import java.net.http.HttpClient;

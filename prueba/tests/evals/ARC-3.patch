@@ -1,18 +1,18 @@
-diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalother/domain/model/EvalOther.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalother/domain/model/EvalOther.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalother/model/EvalOther.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalother/model/EvalOther.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalother/domain/model/EvalOther.java
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalother/model/EvalOther.java
 @@ -0,0 +1,3 @@
-+package com.northgate.evalother.domain.model;
++package com.northgate.evalother.model;
 +
 +public record EvalOther(String value) {}
-diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/model/EvalAggregate.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/model/EvalAggregate.java
+diff --git a/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/model/EvalAggregate.java b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/model/EvalAggregate.java
 new file mode 100644
 --- /dev/null
-+++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/domain/model/EvalAggregate.java
++++ b/prueba/src/backend/bootstrap/src/main/java/com/northgate/evalviolation/model/EvalAggregate.java
 @@ -0,0 +1,5 @@
-+package com.northgate.evalviolation.domain.model;
++package com.northgate.evalviolation.model;
 +
-+import com.northgate.evalother.domain.model.EvalOther;
++import com.northgate.evalother.model.EvalOther;
 +
 +public record EvalAggregate(EvalOther other) {}

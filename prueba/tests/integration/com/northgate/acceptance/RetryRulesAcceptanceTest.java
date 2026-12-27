@@ -19,8 +19,9 @@ class RetryRulesAcceptanceTest {
 
     private static final Path BACKEND = Path.of("").toAbsolutePath();
     private static final Path ROOT = BACKEND.resolve("../../..").normalize();
-    private static final Path TESTS = Path.of("src/test/java");
-    private static final Path FACTORY = Path.of("bootstrap/src/test/java/com/northgate/support/PostgresContainers.java");
+    private static final Path TESTS = ROOT.resolve("prueba/tests");
+    private static final List<String> JAVA_FOLDERS = List.of("unit", "integration", "architecture");
+    private static final Path FACTORY = Path.of("integration/com/northgate/support/PostgresContainers.java");
 
     // In two parts, or this file would break its own rule.
     private static final String IMAGE_PROPERTY = "postgres" + ".image";
@@ -33,11 +34,11 @@ class RetryRulesAcceptanceTest {
 
     @Test
     void E15_AC5_only_the_factory_creates_a_postgresql_container() throws IOException {
-        Path acceptanceTests = ROOT.resolve("prueba/tests/backend");
-
-        assertThat(BACKEND.resolve(FACTORY)).isRegularFile();
-        assertThat(filesWithOwnDatabase(BACKEND, testsOfEveryProject(BACKEND))).as("must use PostgresContainers").isEmpty();
-        assertThat(filesWithOwnDatabase(acceptanceTests, files(acceptanceTests))).as("must use Postgres").isEmpty();
+        assertThat(TESTS.resolve(FACTORY)).isRegularFile();
+        for (String folder : JAVA_FOLDERS) {
+            assertThat(files(TESTS.resolve(folder))).as(folder).isNotEmpty();
+        }
+        assertThat(filesWithOwnDatabase(TESTS, javaTests(TESTS))).as("must use PostgresContainers, or Postgres in acceptance").isEmpty();
     }
 
     @ParameterizedTest
@@ -48,17 +49,20 @@ class RetryRulesAcceptanceTest {
     })
     void E15_AC5_another_file_with_its_own_database_is_named(String line, @TempDir Path folder) throws IOException {
         write(folder.resolve(FACTORY), line);
-        write(folder.resolve("domain/src/test/java/com/northgate/policy/PolicyTest.java"), line);
-        write(folder.resolve("domain/src/test/java/com/northgate/policy/GoodTest.java"),
-                "var database = PostgresContainers.create();");
+        List<String> wrong = List.of("architecture/com/northgate/architecture/RulesTest.java",
+                "integration/com/northgate/acceptance/policy/PolicyAcceptanceTest.java", "unit/com/northgate/policy/model/PolicyTest.java");
+        for (String file : wrong) {
+            write(folder.resolve(file), line);
+        }
+        write(folder.resolve("unit/com/northgate/policy/model/GoodTest.java"), "var database = PostgresContainers.create();");
 
-        assertThat(filesWithOwnDatabase(folder, testsOfEveryProject(folder)))
-                .containsExactly("domain/src/test/java/com/northgate/policy/PolicyTest.java");
+        assertThat(filesWithOwnDatabase(folder, javaTests(folder))).containsExactlyInAnyOrderElementsOf(wrong);
     }
 
     @Test
     void E15_AC6_no_test_is_retried() throws IOException {
-        List<Path> files = new ArrayList<>(List.of(BACKEND.resolve("pom.xml"), ROOT.resolve("verify.sh")));
+        List<Path> files = new ArrayList<>(
+                List.of(BACKEND.resolve("pom.xml"), TESTS.resolve("pom.xml"), ROOT.resolve("verify.sh")));
         for (Path project : projects(BACKEND)) {
             files.add(project.resolve("pom.xml"));
         }
@@ -90,12 +94,10 @@ class RetryRulesAcceptanceTest {
         }
     }
 
-    private static List<Path> testsOfEveryProject(Path backend) throws IOException {
+    private static List<Path> javaTests(Path tests) throws IOException {
         List<Path> found = new ArrayList<>();
-        try (Stream<Path> folders = Files.list(backend)) {
-            for (Path tests : folders.map(folder -> folder.resolve(TESTS)).filter(Files::isDirectory).sorted().toList()) {
-                found.addAll(files(tests));
-            }
+        for (String folder : JAVA_FOLDERS) {
+            found.addAll(files(tests.resolve(folder)));
         }
         return found;
     }
