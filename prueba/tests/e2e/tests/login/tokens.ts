@@ -145,8 +145,17 @@ export function requestWith(request: Request, tokens: Given[]): string {
   const {origin, pathname} = new URL(request.url());
   const sent = request.headers()['authorization'];
   const index = tokens.findIndex(({access}) => sent === `Bearer ${access}`);
-  const what = sent === undefined ? 'no token' : index < 0 ? 'another Authorization' : `access token ${index + 1}`;
-  return `${request.method()} ${origin}${pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '<id>')}: ${what}`;
+  return `${request.method()} ${origin}${pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '<id>')}: ${tokenName(sent, index)}`;
+}
+
+function tokenName(sent: string | undefined, index: number): string {
+  if (sent === undefined) {
+    return 'no token';
+  }
+  if (index < 0) {
+    return 'another Authorization';
+  }
+  return `access token ${index + 1}`;
 }
 
 /** Changes the claims of the ID token, signed with a key of the test that the page gets from the login server as its own. */

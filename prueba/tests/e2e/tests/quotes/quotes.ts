@@ -108,7 +108,7 @@ export class QuoteForm {
 
 /** The value next to a term of a description list. */
 export function detail(page: Page, term: string): Locator {
-  return page.getByRole('term').filter({hasText: new RegExp(`^\\s*${term}\\s*$`)}).locator('xpath=following-sibling::dd[1]');
+  return page.getByRole('term').filter({hasText: new RegExp(String.raw`^\s*${term}\s*$`)}).locator('xpath=following-sibling::dd[1]');
 }
 
 const STATUS_TEXTS = ['Ready', 'Waiting for review', 'Rejected', 'Expired', 'Start date passed', 'Issued', 'Active', 'Cancelled'];
@@ -123,8 +123,15 @@ export function titleStatus(page: Page): Locator {
 /** The first text after the status: the business name of a quote, or the name and the type of a policy (S22_AC3). */
 export const titleName = (page: Page): Locator => titleStatus(page).locator('xpath=following::*[normalize-space()][1]');
 
-const valueOf = (page: Page, term: string): Locator =>
-  term === 'Status' ? titleStatus(page) : term === 'Business name' ? titleName(page) : detail(page, term);
+function valueOf(page: Page, term: string): Locator {
+  if (term === 'Status') {
+    return titleStatus(page);
+  }
+  if (term === 'Business name') {
+    return titleName(page);
+  }
+  return detail(page, term);
+}
 
 export async function expectDetails(page: Page, details: Record<string, string>): Promise<void> {
   await expect(page.getByRole('heading', {name: 'Quote', exact: true})).toBeVisible();

@@ -181,9 +181,9 @@ export async function place(element: Locator): Promise<Place> {
       top: tenth(box.top), bottom: tenth(box.bottom), left: tenth(box.left), right: tenth(box.right), height: tenth(box.height),
       first: tenth(Math.min(...middles)), last: tenth(Math.max(...middles)), lines: new Set(middles.map(Math.round)).size,
       textLeft: tenth(textLeft), textRight: tenth(textRight), textWidth: tenth(textRight - textLeft),
-      paddings: [style.paddingLeft, style.paddingRight].map(parseFloat), radius: parseFloat(style.borderTopLeftRadius),
-      fontSize: parseFloat(text.fontSize), weight: Number(text.fontWeight), tabular: text.fontVariantNumeric.includes('tabular-nums'),
-      letterSpacing: parseFloat(text.letterSpacing) || 0,
+      paddings: [style.paddingLeft, style.paddingRight].map(Number.parseFloat), radius: Number.parseFloat(style.borderTopLeftRadius),
+      fontSize: Number.parseFloat(text.fontSize), weight: Number(text.fontWeight), tabular: text.fontVariantNumeric.includes('tabular-nums'),
+      letterSpacing: Number.parseFloat(text.letterSpacing) || 0,
     };
   });
 }
