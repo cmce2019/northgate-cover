@@ -235,6 +235,17 @@ for (const {name, label, open} of FORMS) {
     // The opposite: another field of the page is leaving.
     await leave(field);
     await expect(field).toHaveValue('6,050.00');
+
+    // Commas that the agent typed are not the ones of the page, so they stay too.
+    for (const text of ['600,000', '600,000.00']) {
+      await type(field, text);
+      expect(await otherWindow()).toBe(true);
+      await expect(field).toHaveValue(text);
+      await back();
+      await page.keyboard.press('ArrowLeft');
+      await expect(field).toHaveValue(text);
+      expect(await selection(field)).toEqual({cursor: text.length - 1});
+    }
   });
 
   test(`S39_AC2 S39_AC3 ${name}: an amount that the browser fills by itself gets its format and is sent`, async ({page}) => {
@@ -256,7 +267,11 @@ for (const {name, label, open} of FORMS) {
       ['600,000.00', '600,000.00', '600000.00'],
       ['€600,000.00', '600,000.00', '600000.00'],
       ['€600000', '600,000.00', '600000.00'],
+      ['€ 600,000.00', '600,000.00', '600000.00'],
+      ['600,000.00 €', '600,000.00', '600000.00'],
       ['1,234,567.8', '1,234,567.80', '1234567.80'],
+      // Not corrected: the API takes it as it was typed.
+      ['0600000', '0600000', '0600000'],
       ['  600000 ', '600,000.00', '600000.00'],
       // The spaces that cannot break a line, the wide one and the narrow one.
       ['\u00a0600,000.00\u202f', '600,000.00', '600000.00'],
@@ -288,7 +303,7 @@ for (const {name, label, open} of FORMS) {
     const form = await open(page);
     form.answer(rejected('insuredValue'));
     for (const text of ['600.000,00', '600000,00', '600 000', '60,0000', '1,23', '10.000', '600000.123', '-600000', '600000.', '1e6', '€',
-      ' 10.000 ', '6000,000', '1,23,456', ',600', '600,000,00', '€€600000', '600,000.123']) {
+      ' 10.000 ', '6000,000', '1,23,456', ',600', '600,000,00', '€€600000', '€600,000.00 €', '600,000.123']) {
       await type(form.field, text);
       await expect(page.getByText(WRONG_AMOUNT, {exact: true}), text).toHaveCount(0);
       await leave(form.field);
@@ -340,6 +355,19 @@ for (const {name, label, open} of FORMS) {
     await page.keyboard.type('9');
     await expect(error).toHaveCount(0);
     await expect(form.field).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  test(`S39_AC5 ${name}: after Enter and an error the text stays as it was typed, until leaving`, async ({page}) => {
+    const form = await open(page);
+    for (const text of ['600000', '600,000.00']) {
+      await type(form.field, text);
+      await expectSent(form, '600000.00', () => form.field.press('Enter'));
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(form.field).toBeFocused();
+      await expect(form.field).toHaveValue(text);
+      await leave(form.field);
+      await expect(form.field).toHaveValue('600,000.00');
+    }
   });
 
   test(`S39_AC6 ${name}: a click puts the cursor at the same digit`, async ({page}) => {
@@ -399,6 +427,18 @@ for (const {name, label, open} of FORMS) {
     expect(await selection(field), 'the mouse from the middle to the end').toEqual({selected: '567.89'});
     await page.keyboard.type('0');
     await expect(field).toHaveValue('12340');
+
+    // Backwards, from after `1,234,567.` to after `1,2`. The text does not move under the pointer before the button is released.
+    await type(field, '1234567.89');
+    await leave(field);
+    await expect(field).toHaveValue('1,234,567.89');
+    const [end, start] = [await after(field, 10), await after(field, 3)];
+    await page.mouse.move(end.x, end.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x, start.y, {steps: 10});
+    await page.mouse.up();
+    await expect(field).toHaveValue('1234567.89');
+    expect(await selection(field), 'the mouse backwards').toEqual({selected: '34567.'});
   });
 
   test(`S39_AC6 ${name}: only the digit that is replaced changes, and undo takes the last step back`, async ({page}) => {
@@ -431,6 +471,20 @@ test('S39_AC5 new quote: after an error the amount has its format at once, and t
   await page.reload();
   await expect(form.send).toBeEnabled();
   await expect(form.field).toHaveValue('');
+});
+
+test('S39_AC5 endorse policy: after Enter and an error of the amount, which keeps the focus, the text stays as it was typed', async ({page}) => {
+  const form = await FORMS[1].open(page);
+  form.answer(problem(422, 'INSURED_VALUE_OUT_OF_RANGE', {min: '10000.00', max: '2000000.00'}, {insuredValue: 'OUT_OF_RANGE'}));
+  for (const text of ['9999.99', '9,999.99']) {
+    await type(form.field, text);
+    await expectSent(form, '9999.99', () => form.field.press('Enter'));
+    await expect(form.field).toHaveAttribute('aria-invalid', 'true');
+    await expect(form.field).toBeFocused();
+    await expect(form.field).toHaveValue(text);
+    await leave(form.field);
+    await expect(form.field).toHaveValue('9,999.99');
+  }
 });
 
 test('S39_AC5 endorse policy: the closed question and Reload policy keep the amount with its format, a saved change empties it', async ({page}) => {
