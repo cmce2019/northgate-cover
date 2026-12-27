@@ -15,9 +15,13 @@ const ACTIONLINT = 'rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47e
 
 /** What a job may have in addition to reading the code, by file and by job. A story that needs more adds it here. */
 type Exceptions = Record<string, Record<string, {permissions?: Record<string, string>; secrets?: string[]}>>;
-export const EXCEPTIONS: Exceptions = {[VERIFY]: {publish: {permissions: {packages: 'write'}, secrets: ['github.token']}}};
+export const EXCEPTIONS: Exceptions = {[VERIFY]: {
+  publish: {permissions: {packages: 'write'}, secrets: ['github.token']},
+  // Only an identity, for Sonar (E14).
+  sonar: {permissions: {'id-token': 'write'}},
+}};
 /** Jobs of `verify.yaml` that are not the verification, for example one that publishes after it. */
-export const OTHER_JOBS: string[] = ['publish'];
+export const OTHER_JOBS: string[] = ['publish', 'sonar'];
 /** Names that `env` may set for the job that runs `./verify.sh`. Any other one can leave out tests, for example `MAVEN_ARGS`. */
 export const ENVIRONMENT: string[] = ['NORTHGATE_IMAGES'];
 /** When CI publishes. With `github.ref`, because a tag can also be called `release`. The same text in every place that needs it (E08). */
@@ -29,6 +33,12 @@ export const VERIFICATIONS: Record<string, {machine: string; condition?: string}
   'verify-arm64': {machine: 'ubuntu-24.04-arm', condition: PUBLISHES},
 };
 export const UPLOAD = 'actions/upload-artifact';
+/** When CI sends the analysis to Sonar: a push to `main`, or a pull request into it from this repository. `format` makes a text of nothing (E14). */
+export const SENDS = "vars.SONAR_PROJECT_KEY != '' && ((github.event_name == 'push' && github.ref == 'refs/heads/main')"
+  + " || (github.event_name == 'pull_request' && github.base_ref == 'main'"
+  + " && format('{0}', github.event.pull_request.head.repo.full_name) == github.repository))";
+/** The artifact with the two reports, for the job `sonar`. The other one has the images, for `publish`. */
+export const isCoverage = (step: Step) => String(step.with?.name).startsWith('coverage');
 
 export type Step = {
   id?: string; name?: string;
@@ -338,7 +348,7 @@ export function stepProblems(text: string, others = OTHER_JOBS, environment = EN
   shell('the workflow', workflow.defaults?.run?.shell);
   for (const [id, job] of Object.entries(workflow.jobs).filter(([name]) => !others.includes(name))) {
     let verifications = 0;
-    let uploads = 0;
+    const uploads = {images: 0, coverage: 0};
     hides(`the job ${id}`, job, VERIFICATIONS[id]?.condition);
     shell(`the job ${id}`, job.defaults?.run?.shell);
     if (job.uses !== undefined) {
@@ -350,9 +360,10 @@ export function stepProblems(text: string, others = OTHER_JOBS, environment = EN
     (job.steps ?? []).forEach((step, index) => {
       const where = `step ${index + 1} of ${id}`;
       const action = step.uses?.split('@')[0];
-      // What a failed check leaves must never be published, so only after it, and once.
-      const upload = action === UPLOAD && id in VERIFICATIONS && verifications === 1 && ++uploads === 1;
-      hides(where, step, upload ? PUBLISHES : undefined);
+      // What a failed check leaves must never be published or sent, so only after it, and each one once.
+      const upload = action === UPLOAD && id in VERIFICATIONS && verifications === 1 && ++uploads[isCoverage(step) ? 'coverage' : 'images'] === 1;
+      const condition = isCoverage(step) ? SENDS : PUBLISHES;
+      hides(where, step, upload ? condition : undefined);
       shell(where, step.shell);
       if (action !== undefined && !upload && !GETS_OR_INSTALLS.includes(action)) {
         problems.push(`${where} uses ${step.uses}`);
