@@ -15,6 +15,8 @@ import java.util.concurrent.Future;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -37,10 +39,13 @@ class LoginKeysTest {
 
     private record Answer(int status, Duration time) {}
 
-    @Test
-    void E04_AC8_ten_requests_at_once_without_keys_each_get_503_within_5_seconds() throws Exception {
+    /** Says nothing, or sends a byte now and then without end. */
+    @ParameterizedTest
+    @EnumSource(names = {"FREEZES", "DRIPS"})
+    void E04_AC8_E29_AC2_ten_requests_at_once_without_keys_each_get_503_within_5_seconds(KeyServer.Mode mode)
+            throws Exception {
         try (var keys = new KeyServer()) {
-            keys.becomes(KeyServer.Mode.FREEZES);
+            keys.becomes(mode);
             try (var running = start(keys);
                     var senders = Executors.newVirtualThreadPerTaskExecutor()) {
                 var api = api(running);
