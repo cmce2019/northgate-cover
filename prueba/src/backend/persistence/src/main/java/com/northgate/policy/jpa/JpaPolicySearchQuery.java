@@ -2,6 +2,8 @@ package com.northgate.policy.jpa;
 
 import com.northgate.policy.model.PolicyStatus;
 import com.northgate.policy.port.PolicySearchQuery;
+import com.northgate.policy.port.PolicySort;
+import com.northgate.policy.port.SortDirection;
 import com.northgate.policy.result.PolicyPage;
 import com.northgate.policy.result.PolicySummary;
 import jakarta.persistence.EntityManager;
@@ -28,7 +30,14 @@ class JpaPolicySearchQuery implements PolicySearchQuery {
     }
 
     @Override
-    public PolicyPage find(String text, PolicyStatus status, LocalDate today, int page, int size) {
+    public PolicyPage find(
+            String text,
+            PolicyStatus status,
+            PolicySort sort,
+            SortDirection direction,
+            LocalDate today,
+            int page,
+            int size) {
         var conditions = new ArrayList<String>();
         var values = new HashMap<String, Object>();
         if (text != null) {
@@ -50,9 +59,8 @@ class JpaPolicySearchQuery implements PolicySearchQuery {
         if (first >= total) {
             return new PolicyPage(List.of(), page, size, total);
         }
-        String newestFirst = " order by p.createdAt desc, p.id desc";
         List<PolicySummary> items = with(
-                        entities.createQuery(SELECT + where + newestFirst, PolicySearchRow.class), values)
+                        entities.createQuery(SELECT + where + orderBy(sort, direction), PolicySearchRow.class), values)
                 .setFirstResult(Math.toIntExact(first))
                 .setMaxResults(size)
                 .getResultList()
@@ -60,6 +68,32 @@ class JpaPolicySearchQuery implements PolicySearchQuery {
                 .map(row -> row.toSummary(today))
                 .toList();
         return new PolicyPage(items, page, size, total);
+    }
+
+    /**
+     * One fixed text for each order, so that nothing of a request becomes part of a query. The ID goes in the direction
+     * of the column: one index of the two then serves both directions. A number is never equal, so it needs no ID.
+     */
+    private static String orderBy(PolicySort sort, SortDirection direction) {
+        if (sort == null) {
+            return " order by p.createdAt desc, p.id desc";
+        }
+        return switch (sort) {
+            case NUMBER -> either(direction, " order by p.number asc", " order by p.number desc");
+            case BUSINESS_NAME ->
+                either(
+                        direction,
+                        " order by lower(p.businessName) asc, p.id asc",
+                        " order by lower(p.businessName) desc, p.id desc");
+            case TERM_START ->
+                either(direction, " order by p.termStart asc, p.id asc", " order by p.termStart desc, p.id desc");
+            case TERM_END ->
+                either(direction, " order by p.termEnd asc, p.id asc", " order by p.termEnd desc, p.id desc");
+        };
+    }
+
+    private static String either(SortDirection direction, String ascending, String descending) {
+        return direction == SortDirection.ASC ? ascending : descending;
     }
 
     private static <T> TypedQuery<T> with(TypedQuery<T> query, Map<String, Object> values) {

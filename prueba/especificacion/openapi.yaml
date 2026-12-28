@@ -109,12 +109,17 @@ paths:
     get:
       tags: [quotes]
       operationId: listQuotes
-      summary: List quotes, newest first (R07)
+      summary: List quotes, newest first without sort (R07)
       parameters:
         - name: status
           in: query
           description: All statuses when missing
           schema: {$ref: '#/components/schemas/QuoteStatus'}
+        - name: sort
+          in: query
+          description: The column to sort by, then the ID in the same direction. Newest first when missing or empty
+          schema: {$ref: '#/components/schemas/QuoteSort'}
+        - $ref: '#/components/parameters/Direction'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
       responses:
@@ -211,7 +216,7 @@ paths:
     get:
       tags: [policies]
       operationId: searchPolicies
-      summary: Search policies, newest first (R06)
+      summary: Search policies, newest first without sort (R06)
       parameters:
         - name: q
           in: query
@@ -221,6 +226,11 @@ paths:
           in: query
           description: All statuses when missing
           schema: {$ref: '#/components/schemas/PolicyStatus'}
+        - name: sort
+          in: query
+          description: The column to sort by, then the ID in the same direction. Newest first when missing or empty
+          schema: {$ref: '#/components/schemas/PolicySort'}
+        - $ref: '#/components/parameters/Direction'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
       responses:
@@ -413,6 +423,11 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    Direction:
+      name: direction
+      in: query
+      description: Of the order of sort. Ascending when missing or empty. Without sort it changes nothing
+      schema: {$ref: '#/components/schemas/SortDirection'}
     Page:
       name: page
       in: query
@@ -491,6 +506,16 @@ components:
     PolicyStatus:
       type: string
       enum: [ACTIVE, CANCELLED, EXPIRED]
+    QuoteSort:
+      type: string
+      enum: [BUSINESS_NAME, INSURED_VALUE, ANNUAL_PREMIUM, START_DATE, VALID_UNTIL]
+    PolicySort:
+      type: string
+      enum: [NUMBER, BUSINESS_NAME, TERM_START, TERM_END]
+    SortDirection:
+      type: string
+      enum: [ASC, DESC]
+      default: ASC
     MovementType:
       type: string
       enum: [ISSUE, ENDORSEMENT, CANCELLATION]

@@ -13,7 +13,11 @@ class Elsewhere {}
 
 describe('PolicySearchPage', () => {
   beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    // The grid leaves timers behind, which must not run with the real clock in a later test.
+    vi.runAllTimers();
+    vi.useRealTimers();
+  });
 
   /** Waits this long, with the clock of the test. */
   const wait = (milliseconds = 0) => vi.advanceTimersByTimeAsync(milliseconds);
@@ -259,5 +263,49 @@ describe('PolicySearchPage', () => {
       (link) => link.textContent?.trim() === 'First page',
     );
     expect(first?.getAttribute('href')).toBe('/policies');
+  });
+
+  const header = (page: HTMLElement, name: string) =>
+    Array.from(page.querySelectorAll<HTMLElement>('[role=columnheader]')).find(
+      (candidate) => candidate.querySelector('.ag-header-cell-text')?.textContent?.trim() === name,
+    ) as HTMLElement;
+  const clickHeader = async (page: HTMLElement, name: string) => {
+    (header(page, name).querySelector('.ag-header-cell-label') as HTMLElement).click();
+    await wait(100);
+  };
+
+  it('S19_AC3_a_click_on_a_header_sorts_from_the_first_page_and_the_new_grid_has_its_focus', async () => {
+    const { router, page, answer, button } = await found('/policies?status=ACTIVE&page=1');
+
+    await clickHeader(page(), 'Term end');
+    expect(router.url).toBe('/policies?status=ACTIVE&sort=TERM_END&direction=ASC');
+    await answer();
+    await wait(100);
+
+    expect(header(page(), 'Term end').getAttribute('aria-sort')).toBe('ascending');
+    expect(document.activeElement).toBe(header(page(), 'Term end'));
+
+    button('Next')?.click();
+    await wait();
+    await answer();
+    await wait(100);
+
+    expect(router.url).toBe('/policies?status=ACTIVE&sort=TERM_END&direction=ASC&page=2');
+    expect(header(page(), 'Term end').getAttribute('aria-sort')).toBe('ascending');
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('S19_AC3_a_new_text_and_a_new_status_ask_with_the_same_order', async () => {
+    const { router, type, choose, asked } = await open('/policies?sort=NUMBER&direction=DESC');
+    expect(asked()).toBe('sort=NUMBER&direction=DESC');
+
+    type('corner');
+    await wait(300);
+    expect(asked()).toBe('q=corner&sort=NUMBER&direction=DESC');
+    choose('EXPIRED');
+    await wait();
+
+    expect(asked()).toBe('q=corner&status=EXPIRED&sort=NUMBER&direction=DESC');
+    expect(router.url).toBe('/policies?sort=NUMBER&direction=DESC&q=corner&status=EXPIRED');
   });
 });

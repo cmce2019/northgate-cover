@@ -1,6 +1,6 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import type { ReferenceData } from '../../../core/reference-data/reference-data';
-import type { GridColumn } from '../../../shared/data-grid/columns';
+import type { GridColumn, SortClick, SortOrder } from '../../../shared/data-grid/columns';
 import { DataGrid } from '../../../shared/data-grid/data-grid';
 import { formatDay } from '../../../shared/day.pipe';
 import type { PolicySearchResult } from '../policies-api';
@@ -15,12 +15,22 @@ type Row = PolicySearchResult['items'][number];
     @if (grid.swipeable()) {
       <p class="swipe">Swipe the table for the business type and term start.</p>
     }
-    <app-data-grid #grid [rows]="policies()" [columns]="columns()" />
+    <app-data-grid
+      #grid
+      [rows]="policies()"
+      [columns]="columns()"
+      [order]="order()"
+      [focusHeader]="focusHeader()"
+      (sorted)="sorted.emit($event)"
+    />
   `,
 })
 export class PolicyTable {
   readonly policies = input.required<PolicySearchResult['items']>();
   readonly businessTypes = input.required<ReferenceData['businessTypes']>();
+  readonly order = input.required<SortOrder>();
+  readonly focusHeader = input.required<string | null>();
+  readonly sorted = output<SortClick>();
 
   /** `grow` is the width of each column in the picture, so a wide list shares its room as there. */
   protected readonly columns = computed((): GridColumn<Row>[] => {
@@ -30,13 +40,20 @@ export class PolicyTable {
     return [
       {
         header: 'Policy number',
+        sort: 'NUMBER',
         text: (policy) => policy.number,
         link: (policy) => ['/policies', policy.id],
         first: true,
         minRem: 7.5,
         grow: 162,
       },
-      { header: 'Business name', text: (policy) => policy.businessName, grow: 345, below: true },
+      {
+        header: 'Business name',
+        sort: 'BUSINESS_NAME',
+        text: (policy) => policy.businessName,
+        grow: 345,
+        below: true,
+      },
       {
         header: 'Business type',
         text: (policy) => typeNames.get(policy.businessType) ?? policy.businessType,
@@ -50,8 +67,19 @@ export class PolicyTable {
         minRem: 6.375,
         grow: 149,
       },
-      { header: 'Term start', text: (policy) => formatDay(policy.termStart), grow: 162 },
-      { header: 'Term end', text: (policy) => formatDay(policy.termEnd), grow: 160, first: true },
+      {
+        header: 'Term start',
+        sort: 'TERM_START',
+        text: (policy) => formatDay(policy.termStart),
+        grow: 162,
+      },
+      {
+        header: 'Term end',
+        sort: 'TERM_END',
+        text: (policy) => formatDay(policy.termEnd),
+        grow: 160,
+        first: true,
+      },
     ];
   });
 }

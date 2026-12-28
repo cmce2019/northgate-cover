@@ -4,13 +4,14 @@ import { MatInput } from '@angular/material/input';
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { combineLatest, forkJoin, map, startWith, Subject, switchMap } from 'rxjs';
+import { combineLatest, forkJoin, map, of, startWith, Subject, switchMap } from 'rxjs';
 import { ErrorAlert } from '../../../core/errors/error-alert';
 import { loaded, type Loaded } from '../../../core/loading/loaded';
 import {
   ReferenceDataService,
   type ReferenceData,
 } from '../../../core/reference-data/reference-data';
+import type { SortClick } from '../../../shared/data-grid/columns';
 import { QuoteTable } from './quote-table';
 import { QuotesApi, type QuotePage } from '../quotes-api';
 import { STATUS_TEXTS } from '../status-texts';
@@ -18,9 +19,11 @@ import { STATUS_TEXTS } from '../status-texts';
 interface Data {
   quotes: QuotePage;
   reference: ReferenceData;
+  /** The header that the agent used to ask for these rows, or `null`. */
+  focus: string | null;
 }
 
-/** The filter and the page are in the address, so that a reload and the back button keep them. */
+/** The filter, the order and the page are in the address, so that a reload and the back button keep them. */
 @Component({
   selector: 'app-quote-list-page',
   imports: [ErrorAlert, MatButton, MatFormField, MatInput, QuoteTable, RouterLink],
@@ -61,6 +64,9 @@ interface Data {
             <app-quote-table
               [quotes]="quotes.items"
               [businessTypes]="page.data.reference.businessTypes"
+              [order]="asked()"
+              [focusHeader]="page.data.focus"
+              (sorted)="sortBy($event)"
             />
             <div class="pager">
               <button
@@ -105,34 +111,57 @@ export class QuoteListPage {
   protected readonly statuses = Object.entries(STATUS_TEXTS);
   protected readonly retry = new Subject<void>();
 
+  /** The header just used. Only the request that it starts takes the focus back to it. */
+  private pressed: string | null = null;
+
   private readonly query = this.route.queryParamMap.pipe(
-    map((params) => ({ status: params.get('status'), page: params.get('page') })),
+    map((params) => ({
+      status: params.get('status'),
+      page: params.get('page'),
+      sort: params.get('sort'),
+      direction: params.get('direction'),
+    })),
   );
   protected readonly asked = toSignal(this.query, {
-    initialValue: { status: null, page: null },
+    initialValue: { status: null, page: null, sort: null, direction: null },
   });
   /** `switchMap` cancels the request before, so a slow older answer never replaces a newer one. */
   protected readonly state = toSignal(
     combineLatest([this.query, this.retry.pipe(startWith(undefined))]).pipe(
-      switchMap(([{ status, page }]) =>
-        loaded(forkJoin({ quotes: this.api.list(status, page), reference: this.references.get() })),
-      ),
+      switchMap(([{ status, page, ...order }]) => {
+        const focus = this.pressed;
+        this.pressed = null;
+        return loaded(
+          forkJoin({
+            quotes: this.api.list(status, page, order),
+            reference: this.references.get(),
+            focus: of(focus),
+          }),
+        );
+      }),
     ),
     { initialValue: { state: 'loading' } as Loaded<Data> },
   );
 
   /** A new filter starts at the first page. */
   protected filterBy(status: string): void {
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: status ? { status } : {},
-    });
+    this.change({ status: status || null, page: null });
+  }
+
+  /** A new order starts at the first page, and keeps the filter. */
+  protected sortBy({ header, order }: SortClick): void {
+    this.pressed = header;
+    this.change({ sort: order?.sort ?? null, direction: order?.direction ?? null, page: null });
   }
 
   protected show(page: number): void {
+    this.change({ page: page || null });
+  }
+
+  private change(queryParams: Record<string, string | number | null>): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { page: page || null },
+      queryParams,
       queryParamsHandling: 'merge',
     });
   }
