@@ -26,6 +26,7 @@ import com.northgate.rating.contract.PremiumRating;
 import com.northgate.rating.contract.RatedPremium;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.Money;
+import com.northgate.shared.ViolationKind;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -61,7 +62,7 @@ class EndorsePolicyTest {
     private final PolicyRepository policies = new PolicyRepository() {
         @Override
         public Optional<Policy> findById(PolicyId id) {
-            return Optional.ofNullable(stored.get(id));
+            return Optional.ofNullable(stored.get(id)).map(found -> revised(found, found.revision()));
         }
 
         @Override
@@ -126,7 +127,8 @@ class EndorsePolicyTest {
                 policy.businessType(),
                 policy.term(),
                 policy.createdAt());
-        return Policy.restore(header, null, policy.versions(), policy.movements(), revision);
+        return Policy.restore(
+                header, policy.cancelledFrom().orElse(null), policy.versions(), policy.movements(), revision);
     }
 
     @BeforeEach
@@ -162,7 +164,7 @@ class EndorsePolicyTest {
 
         assertThat(changed.replayed()).isFalse();
         assertThat(changed.details().policy().revision()).isEqualTo(1);
-        assertThat(changed.details().policy()).isSameAs(stored.get(policy.id()));
+        assertThat(changed.details().policy()).usingRecursiveComparison().isEqualTo(stored.get(policy.id()));
         assertThat(changed.details().inForce()).contains(policy.versions().getFirst());
         assertThat(changed.details().policy().movements().getLast().recordedBy())
                 .isEqualTo(new Agent("agent-b", "Agent B"));
@@ -184,8 +186,12 @@ class EndorsePolicyTest {
 
     @Test
     void R03_AC4_another_revision_is_rejected_and_stores_nothing() {
-        assertThatThrownBy(() -> endorsePolicy.endorse(command(KEY, 9))).isInstanceOf(PolicyChanged.class);
-        assertThatThrownBy(() -> endorsePolicy.endorse(command(KEY, -1))).isInstanceOf(PolicyChanged.class);
+        for (long revision : List.of(9L, -1L)) {
+            BusinessRuleViolation violation = rejected(command(KEY, revision));
+            assertThat(violation).isInstanceOf(PolicyChanged.class);
+            assertThat(violation.code()).isEqualTo("POLICY_CHANGED");
+            assertThat(violation.kind()).isEqualTo(ViolationKind.STALE);
+        }
 
         assertThat(records).isEmpty();
         assertThat(calls).doesNotContain("save");
@@ -198,7 +204,7 @@ class EndorsePolicyTest {
         Changed repeated = endorsePolicy.endorse(command(KEY, 0));
 
         assertThat(repeated.replayed()).isTrue();
-        assertThat(repeated.details().policy()).isSameAs(stored.get(policy.id()));
+        assertThat(repeated.details().policy()).usingRecursiveComparison().isEqualTo(stored.get(policy.id()));
         assertThat(repeated.details().policy().versions()).hasSize(2);
     }
 
@@ -220,7 +226,10 @@ class EndorsePolicyTest {
         endorsePolicy.endorse(command(KEY, 0));
         var unknown = new EndorsePolicyCommand(UUID.randomUUID(), Money.of("600000.00"), LATER, "New stock", KEY, 0);
 
-        assertThatThrownBy(() -> endorsePolicy.endorse(unknown)).isInstanceOf(PolicyNotFound.class);
+        BusinessRuleViolation violation = rejected(unknown);
+        assertThat(violation).isInstanceOf(PolicyNotFound.class);
+        assertThat(violation.code()).isEqualTo("POLICY_NOT_FOUND");
+        assertThat(violation.kind()).isEqualTo(ViolationKind.NOT_FOUND);
     }
 
     @Test
@@ -233,11 +242,21 @@ class EndorsePolicyTest {
         assertThat(rejected(command(KEY, 0)).code()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
     }
 
+    /** As a request with the same key and values that ends while this one waits, on another instance. */
     @Test
-    void R03_AC8_a_repeated_unique_key_without_a_record_stays_the_error() {
-        keyFailure = new DuplicateKeyException("something else");
+    void R03_AC8_the_same_request_that_won_meanwhile_gives_its_policy() {
+        endorsePolicy.endorse(command(KEY, 0));
+        IdempotencyRecord winner = records.remove("agent-b" + KEY);
+        log.lines.clear();
+        keyFailure = new DuplicateKeyException("taken");
+        beforeKeyFailure = () -> records.put("agent-b" + KEY, winner);
+        stored.put(policy.id(), policy);
 
-        assertThatThrownBy(() -> endorsePolicy.endorse(command(KEY, 0))).isSameAs(keyFailure);
+        Changed repeated = endorsePolicy.endorse(command(KEY, 0));
+
+        assertThat(repeated.replayed()).isTrue();
+        assertThat(repeated.details().policy().id()).isEqualTo(policy.id());
+        assertThat(log.lines).containsExactly(line(""), line(" replayed"));
     }
 
     private String line(String rest) {
@@ -317,11 +336,20 @@ class EndorsePolicyTest {
 
     @Test
     void S23_AC3_a_preview_takes_no_lock_reads_no_key_and_saves_nothing() {
-        previewEndorsement.preview(proposal(0));
+        EndorsementPreview preview = previewEndorsement.preview(proposal(0));
 
+        assertThat(preview.amount()).isEqualTo(Money.of("376.96"));
         assertThat(calls).isEmpty();
         assertThat(records).isEmpty();
         assertThat(log.lines).isEmpty();
+        assertThat(stored.get(policy.id()).versions()).hasSize(1);
+
+        endorsePolicy.endorse(command(KEY, 0));
+
+        assertThat(calls).containsExactly("lock", "key", "save");
+        assertThat(records).hasSize(1);
+        assertThat(log.lines).hasSize(1);
+        assertThat(stored.get(policy.id()).versions()).hasSize(2);
     }
 
     @Test

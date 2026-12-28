@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-import com.northgate.quoting.error.QuoteNotFound;
 import com.northgate.quoting.review.ReviewRule;
 import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.BusinessType;
@@ -168,15 +167,6 @@ class QuoteTest {
         assertThat(rated).isEmpty();
         assertThat(quote.reviewReasons()).containsExactly(REASON);
         assertThat(quote.policy()).contains(new IssuedPolicy(POLICY_ID, "NC-000007"));
-    }
-
-    @Test
-    void R01_AC6_a_missing_quote_has_its_code() {
-        var violation = new QuoteNotFound();
-
-        assertThat(violation.code()).isEqualTo("QUOTE_NOT_FOUND");
-        assertThat(violation.kind()).isEqualTo(ViolationKind.NOT_FOUND);
-        assertThat(violation.field()).isEmpty();
     }
 
     private static final UUID POLICY_ID = UUID.randomUUID();

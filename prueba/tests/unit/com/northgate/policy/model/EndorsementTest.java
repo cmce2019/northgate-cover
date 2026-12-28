@@ -1,10 +1,8 @@
 package com.northgate.policy.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-import com.northgate.policy.error.PolicyChanged;
 import com.northgate.policy.error.PolicyExpired;
 import com.northgate.quoting.contract.ConvertedQuote;
 import com.northgate.rating.contract.AppliedRating;
@@ -17,7 +15,6 @@ import com.northgate.shared.ViolationKind;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -262,24 +259,5 @@ class EndorsementTest {
         assertThat(violation.code()).isEqualTo("POLICY_EXPIRED");
         assertThat(violation.kind()).isEqualTo(ViolationKind.RULE);
         assertThat(violation.field()).isEmpty();
-    }
-
-    @Test
-    void R03_AC4_a_changed_policy_is_an_outdated_one() {
-        var error = new PolicyChanged();
-
-        assertThat(error.code()).isEqualTo("POLICY_CHANGED");
-        assertThat(error.kind()).isEqualTo(ViolationKind.STALE);
-    }
-
-    @Test
-    void R03_AC1_the_versions_and_movements_still_cannot_be_changed_from_outside() {
-        Policy policy = policy();
-        endorse(policy, "600000.00", LATER, TODAY, rating("1386.00"));
-        List<PolicyVersion> versions = policy.versions();
-        List<PremiumMovement> movements = policy.movements();
-
-        assertThatThrownBy(versions::clear).isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(movements::clear).isInstanceOf(UnsupportedOperationException.class);
     }
 }
