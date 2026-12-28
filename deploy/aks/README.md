@@ -104,7 +104,7 @@ Open the address that it prints. Log in, quote, issue, endorse, cancel and `Log 
 
 ### 4. A merge arrives by itself
 
-Merge anything into `main` and wait for its run, about 65 minutes. The pod `api` then has the image `main-` with the commit of that merge, and nobody typed a command:
+Merge anything into `main` and wait for its run, about 75 minutes. The pod `api` then has the image `main-` with the commit of that merge, and nobody typed a command:
 
 ```sh
 kubectl --kubeconfig .local/kind-northgate-aks-dev.kubeconfig --context kind-northgate-aks-dev -n northgate-dev get pods -o 'custom-columns=POD:.metadata.name,IMAGE:.spec.containers[0].image'
@@ -163,6 +163,12 @@ Then do "Delete" of [infra/aks/README.md](../../infra/aks/README.md): both group
 rm .local/aks.env .local/aks.kubeconfig
 ```
 
+If nobody needs the page of step 2 any more, delete its image and its settings:
+
+```sh
+docker compose --file infra/page/compose.yaml down --rmi local && rm infra/page/.env
+```
+
 ## The access
 
 - `create` makes two accounts in `northgate-dev`: `argocd` may change the kinds of the backend and only read pods, volume claims and replica sets. `page` may only read, and open a connection to a pod. Neither gets a `Secret` from the API of Kubernetes.
@@ -177,6 +183,7 @@ The page opens, and moving in it works. `/api/` answers `503` `SERVICE_UNAVAILAB
 
 | Limit | What to do |
 |---|---|
+| In the first minute after the API was replaced, many requests at the same moment can wait 10 s and then get `503`, and others can get `503` for about 10 s more | Try again |
 | The access ends 24 hours after `create`, or earlier if AKS gives less. Then no new version reaches either half, and what runs goes on | `create` |
 | The access has ended and the tunnel breaks, or its pod is replaced: `503` | `create` |
 | Your own internet address changed: as when the access has ended | Correct `allowed_addresses` ([infra/aks/README.md](../../infra/aks/README.md)) |
