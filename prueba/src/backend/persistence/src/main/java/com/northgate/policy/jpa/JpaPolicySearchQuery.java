@@ -78,16 +78,22 @@ class JpaPolicySearchQuery implements PolicySearchQuery {
         if (sort == null) {
             return " order by p.createdAt desc, p.id desc";
         }
-        boolean up = direction == SortDirection.ASC;
         return switch (sort) {
-            case NUMBER -> up ? " order by p.number asc" : " order by p.number desc";
+            case NUMBER -> either(direction, " order by p.number asc", " order by p.number desc");
             case BUSINESS_NAME ->
-                up
-                        ? " order by lower(p.businessName) asc, p.id asc"
-                        : " order by lower(p.businessName) desc, p.id desc";
-            case TERM_START -> up ? " order by p.termStart asc, p.id asc" : " order by p.termStart desc, p.id desc";
-            case TERM_END -> up ? " order by p.termEnd asc, p.id asc" : " order by p.termEnd desc, p.id desc";
+                either(
+                        direction,
+                        " order by lower(p.businessName) asc, p.id asc",
+                        " order by lower(p.businessName) desc, p.id desc");
+            case TERM_START ->
+                either(direction, " order by p.termStart asc, p.id asc", " order by p.termStart desc, p.id desc");
+            case TERM_END ->
+                either(direction, " order by p.termEnd asc, p.id asc", " order by p.termEnd desc, p.id desc");
         };
+    }
+
+    private static String either(SortDirection direction, String ascending, String descending) {
+        return direction == SortDirection.ASC ? ascending : descending;
     }
 
     private static <T> TypedQuery<T> with(TypedQuery<T> query, Map<String, Object> values) {

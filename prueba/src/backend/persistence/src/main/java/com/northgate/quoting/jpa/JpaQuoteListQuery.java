@@ -57,19 +57,28 @@ class JpaQuoteListQuery implements QuoteListQuery {
         if (sort == null) {
             return " order by q.createdAt desc, q.id desc";
         }
-        boolean up = direction == SortDirection.ASC;
         return switch (sort) {
             case BUSINESS_NAME ->
-                up
-                        ? " order by lower(q.businessName) asc, q.id asc"
-                        : " order by lower(q.businessName) desc, q.id desc";
+                either(
+                        direction,
+                        " order by lower(q.businessName) asc, q.id asc",
+                        " order by lower(q.businessName) desc, q.id desc");
             case INSURED_VALUE ->
-                up ? " order by q.insuredValue asc, q.id asc" : " order by q.insuredValue desc, q.id desc";
+                either(direction, " order by q.insuredValue asc, q.id asc", " order by q.insuredValue desc, q.id desc");
             case ANNUAL_PREMIUM ->
-                up ? " order by q.annualPremium asc, q.id asc" : " order by q.annualPremium desc, q.id desc";
-            case START_DATE -> up ? " order by q.startDate asc, q.id asc" : " order by q.startDate desc, q.id desc";
-            case VALID_UNTIL -> up ? " order by q.validUntil asc, q.id asc" : " order by q.validUntil desc, q.id desc";
+                either(
+                        direction,
+                        " order by q.annualPremium asc, q.id asc",
+                        " order by q.annualPremium desc, q.id desc");
+            case START_DATE ->
+                either(direction, " order by q.startDate asc, q.id asc", " order by q.startDate desc, q.id desc");
+            case VALID_UNTIL ->
+                either(direction, " order by q.validUntil asc, q.id asc", " order by q.validUntil desc, q.id desc");
         };
+    }
+
+    private static String either(SortDirection direction, String ascending, String descending) {
+        return direction == SortDirection.ASC ? ascending : descending;
     }
 
     private static <T> TypedQuery<T> withToday(TypedQuery<T> query, String where, LocalDate today) {
