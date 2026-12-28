@@ -422,6 +422,50 @@ describe('PolicyPage when another agent changes the policy', () => {
       expect(values()).toEqual(typed);
     });
 
+    /** What a browser does with a mouse press: Chromium and Firefox give the button the focus. */
+    const press = (button: HTMLElement) => {
+      button.focus();
+      button.click();
+    };
+
+    it('S11_AC2_after_a_mouse_press_on_Reload_policy_the_agent_is_back_in_the_field', async () => {
+      const { fill, field, comeBackTo, buttons, answer, fixture } = open();
+      fill();
+      field('reason').focus();
+      comeBackTo(ENDORSED, '"1"');
+
+      press(buttons('Reload policy')[0]);
+      answer(ENDORSED, '"1"');
+      await vi.advanceTimersByTimeAsync(0);
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(field('reason'));
+    });
+
+    it('S11_AC2_gives_no_focus_after_a_mouse_press_that_gives_the_button_none', async () => {
+      const { fill, field, comeBackTo, buttons, answer, fixture } = open();
+      const loaded = async (etag: string) => {
+        answer(ENDORSED, etag);
+        await vi.advanceTimersByTimeAsync(0);
+        await fixture.whenStable();
+      };
+      fill();
+      field('reason').focus();
+      comeBackTo(ENDORSED, '"1"');
+      press(buttons('Reload policy')[0]);
+      await loaded('"1"');
+      expect(document.activeElement).toBe(field('reason'));
+      comeBackTo(ENDORSED, '"2"');
+
+      // WebKit: the press takes the focus from the field and gives it to nothing.
+      field('reason').blur();
+      (buttons('Reload policy')[0] as HTMLButtonElement).click();
+      await loaded('"2"');
+
+      expect(buttons('Reload policy')).toHaveLength(0);
+      expect(document.activeElement).toBe(document.body);
+    });
+
     it('S11_AC1_stays_and_says_why_when_its_Reload_policy_fails', () => {
       const { comeBackTo, click, fail, notice, buttons, alert } = open();
       comeBackTo(ENDORSED, '"1"');
