@@ -282,10 +282,13 @@ export async function expectLoginForm(page: Page): Promise<void> {
 /**
  * Waits until the application has started. It does that only when its login has ended, also when that failed. Before, the page is empty and
  * stands still, and then the browser leaves it for the login server and comes back: each load does this again, also with a session.
- * Like `expectLoginForm`, a failure must not list the addresses that the page went to.
+ * Like `expectLoginForm`, a failure must not list the addresses that the page went to. With `orLoginPage` the login page is right too: without
+ * a session the login ends only when somebody types it.
  */
-export async function loginEnded(page: Page): Promise<void> {
-  const hasStarted = await page.locator('[ng-version]').waitFor({state: 'attached', timeout: 15_000}).then(() => true, () => false);
+export async function loginEnded(page: Page, {orLoginPage = false} = {}): Promise<void> {
+  const application = page.locator('[ng-version]');
+  const awaited = orLoginPage ? application.or(userName(page)).first() : application;
+  const hasStarted = await awaited.waitFor({state: 'attached', timeout: 15_000}).then(() => true, () => false);
   expect(hasStarted, 'the application has started, so its login has ended').toBe(true);
 }
 
@@ -353,6 +356,8 @@ async function listenToPolicy(browser: Browser, use: (browser: Browser) => Promi
  * renews, logs out or ends a session has its own with `testWithOwnSession`, or the ones after it would lose theirs.
  * It fails when the security policy of a page blocked something (S40_AC6). A test that wants that takes it out of `blocked`.
  * Without a trace, which would have the cookies and the tokens of each request.
+ * `goto` and `reload` of its page end when the login has ended, or at the login page. So the 5 s of the next `expect` are not for the login too,
+ * which can take longer without a fault of the application (E36). A page of another address has no login.
  */
 export const test = base.extend<{blocked: string[]}, {sharedSession: Session}>({
   browser: [async ({browser}, use) => listenToPolicy(browser, use), {scope: 'worker'}],
@@ -373,8 +378,17 @@ export const test = base.extend<{blocked: string[]}, {sharedSession: Session}>({
   },
   page: async ({page}, use) => {
     const [goto, reload] = [page.goto.bind(page), page.reload.bind(page)];
-    page.goto = async (...options) => takeTurn().then(() => goto(...options));
-    page.reload = async (...options) => takeTurn().then(() => reload(...options));
+    const own = new URL(process.env['BASE_URL']!);
+    const open = async (address: string, load: () => ReturnType<Page['reload']>) => {
+      await takeTurn();
+      const answer = await load();
+      if (new URL(address, own).origin === own.origin) {
+        await loginEnded(page, {orLoginPage: true});
+      }
+      return answer;
+    };
+    page.goto = (address, options) => open(address, () => goto(address, options));
+    page.reload = (options) => open(page.url(), () => reload(options));
     await use(page);
   },
   trace: ['off', {scope: 'worker'}],
