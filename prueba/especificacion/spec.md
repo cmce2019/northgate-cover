@@ -305,10 +305,10 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E23 | E28. Beside E21 and E22 | Nobody |
 | E22 | E28 and E21, which refuses the cluster of the other environment (E21_AC6) | E14, E28: `verify.yaml`. E21, E27: `deploy/README.md` |
 | S46, the style that Sonar found | S44, E14. Only when none of E09, E28, E21, E22, E23 and E13 waits for the same place | S45: `shared/amount.pipe.ts` |
-| S47, what Sonar reads | E14, S44 and S46. Only when none of E09, E28, E21, E22, E23, E27 and E13 waits for the same place | Nobody |
+| S47, what Sonar reads | On `main` since 2026-12-28 | Nobody |
 | E34, the backend of development on AKS | At once: AKS accepted the token of a service account on 2026-12-28, which was its condition. Without a cluster in its checks | Nobody. Its rehearsal never shares a Docker with the tests with a cluster |
 | S45, the page | S47, and E34 or its first missed moment. S42, S44, S46 and E13 are on `main` | S47: `sonar-project.properties` |
-| S48, GitHub is red since E13 | At once. Without a cluster | Nobody |
+| S48, GitHub was red since E13 | On `main`, and all checks are green on GitHub since 2026-12-28 | Nobody |
 | S49, a rare `500` of a locked policy | At once. Without a cluster | S17: `ProblemAdvice` |
 | E27 | S48, for its first step on GitHub. E21, E22, E23, E28, and E13, for three corrections in the READMEs of `infra/`. Without a cluster, on any machine. Its tests and texts can be written before, on a copy with the four | Every story with `README.md`. With E13 there is no conflict in Git |
 
@@ -324,12 +324,13 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E06: 2026-12-28, 13:00 | Ask the person who delivers again: E22 and E23 stay by decision, the list below has no story of this path, and so it does not make it shorter |
 | E09: 2026-12-28, 18:00 | The same |
 | S42, S44 and E14: 2026-12-28, 20:00. After them come S46 and then S45. S43 waits for none of them | The person who delivers decides with the list below |
-| Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub, in one list in [E27](stories/E27.md), "The first delivery": until both environments work, three runs of 65 minutes one after another, or two if the first pull request into `release` is opened at once. The second release adds three or four. 64 were measured in the first release on 2026-12-27 (E28) |
+| Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub, in one list in [E27](stories/E27.md), "The first delivery": until both environments work, three runs of about 75 minutes one after another, or two if the first pull request into `release` is opened at once. The second release adds three or four. 64 were measured in the first release on 2026-12-27, and about 75 for `main` on 2026-12-28 (E28) |
 
 - **E34 has moments of its own,** in [its story](stories/E34.md#order-and-moments-to-stop). It is merged by 2026-12-29, 09:00, and only before step 2 or after step 6 of the first delivery, or it stays on its branch. At its first missed moment S45 no longer waits for it. That is not in the `depends_on` of S45, because a parked E34 would block S45.
 - **Three complete checks at a time,** since 2026-12-27: the two Docker machines of the Mac and the second computer. The Mac takes the ones with a cluster, one on each Docker machine: E06, E09, then E21 and E28, then E22. The second computer takes only checks without a cluster.
 - **GitHub has Docker 28.0.4, our computers 29.x.** If a story uses something of Docker that no test used before (a mount, a network, an option), its reviewer runs its tests once with 28.0.4, as [E05](stories/E05.md) describes. Since 2026-12-27, because of [S48](stories/S48.md).
 - **What Sonar found in E06** needs no new story, decided on 2026-12-27: S44 corrects one finding, the draft of E09 one more, and the others are accepted in [E06](stories/E06.md), "What Sonar found".
+- **What Sonar found after S47** needs no story before the delivery, recommended on 2026-12-28: 13 new findings, all with a reason to accept them, in [S47](stories/S47.md), "What came back".
 - A merge makes every other story that is being verified repeat its complete check. So merge what is approved before the next complete check starts.
 - **A draft of tests** is written in a copy, before the story before is merged. It is not sealed. When the last story of "Sealed after" is merged, the verifier prepares the story as usual, takes over the draft and compares the last column:
 
@@ -361,6 +362,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 
 - **E32, repeat failed browser tests once:** agreed on 2026-12-27, but only a draft that is not on `main`. Before or after the delivery is that person's decision.
 - **Outdated sentences in `.claude/rules/`:** only that person changes them. The exact words are in [S40](stories/S40.md), "A person does this, never an agent", and in [E04](stories/E04.md#proposals-for-the-person-who-delivers).
+- **The quality gate of Sonar is red:** only that person sets the status of the two bugs and the seven vulnerabilities that cause it. The reasons are in [S47](stories/S47.md) and [S44](stories/S44.md).
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. Until S40 the README says what is not in `v1.0`. From then on it says how to see what is done, and names what has left the plan. A later story changes it only if it makes one of its sentences
 false (`stories/S08.md`).
