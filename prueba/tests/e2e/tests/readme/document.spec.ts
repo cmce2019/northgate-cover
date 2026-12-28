@@ -311,6 +311,27 @@ test('S51_AC3 "How to run the tests" has a part about Azure after Kubernetes, wi
   expect(text).not.toMatch(/^[\s>*-]*(?:```|~~~)|<pre\b/m);
 });
 
+test('E35_AC6 it says in one statement that nobody has seen production on AKS', () => {
+  const words = [/\bproduction\b/i, /\bAKS\b/, /\b(?:not|never|nobody)\b/i, /\b(?:seen|tried)\b/i];
+  expect(visible(readme()).filter((text) => words.every((word) => word.test(text))), `statements with ${words.join(' and ')}`).not.toEqual([]);
+});
+
+test('E35_AC6 the row of AKS is production with the version of release and Terraform first, and the local production is the way back', () => {
+  const rows = readme().split('\n').filter((line) => line.startsWith('|'));
+  const onAks = rows.filter((row) => row.includes('deploy/aks/aks.sh create'));
+  expect(onAks, 'rows with the command that delivers to AKS').toHaveLength(1);
+  expect(onAks[0]).toMatch(/\bproduction\b/i);
+  expect(onAks[0]).toMatch(/\breleased?\b/i);
+  expect(onAks[0]).not.toMatch(/\bdevelopment\b/i);
+  const terraform = onAks[0].indexOf('infra/aks');
+  expect(terraform, 'infra/aks in the row').toBeGreaterThan(-1);
+  expect(terraform, 'before aks.sh create').toBeLessThan(onAks[0].indexOf('deploy/aks/aks.sh create'));
+  const local = rows.filter((row) => row.includes('deploy/environment.sh create prod'));
+  expect(local, 'rows with the local production').toHaveLength(1);
+  expect(local[0]).toMatch(/\bway back\b/i);
+  expect(local[0]).toMatch(/\bAKS\b/);
+});
+
 /** The types of the blocks of a PNG, in their order. Text, the place and the time of a picture have blocks of their own. */
 function pngBlocks(image: Buffer): string[] {
   const types: string[] = [];

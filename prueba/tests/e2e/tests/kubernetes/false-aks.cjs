@@ -46,7 +46,7 @@ const READS = {
   argocd: ['Service', 'Deployment', 'StatefulSet', 'Job', 'NetworkPolicy', 'CiliumNetworkPolicy', 'Pod', 'PersistentVolumeClaim', 'ReplicaSet'], page: ['Pod', 'Service', 'Deployment'],
 };
 const EMPTY = {objects: {}, applications: {}};
-const [BACKEND, PAGE] = ['northgate-dev', 'northgate'];
+const [BACKEND, PAGE] = ['northgate-prod', 'northgate'];
 
 module.exports = function aks({args, words, option, options, has, input, load, save, say, end, skip, selects, needCluster, folder, run, name: NAME, program}) {
   const here = local(NAME);
