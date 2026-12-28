@@ -962,3 +962,24 @@ app-status-label {
 app-policy-table app-data-grid.narrow .ag-header-cell:not(:first-child) {
   --ag-cell-horizontal-padding: 0.75rem;
 }
+
+/* Only a column that can be sorted looks so: AG Grid puts `aria-sort` on no other. */
+.ag-header-cell[aria-sort] * {
+  cursor: pointer;
+}
+
+/*
+ * The sign of the order is out of the flow, where it would cut a header: small, above the text and at the side that the
+ * text leaves free.
+ */
+.ag-header-cell .ag-sort-indicator-container {
+  position: absolute;
+  top: 0;
+  right: 0;
+  --ag-icon-size: 0.625rem;
+}
+
+.ag-header-cell.amount-header .ag-sort-indicator-container {
+  right: auto;
+  left: 0;
+}

@@ -181,4 +181,16 @@ describe('DataGrid', () => {
 
     await vi.waitFor(() => expect(document.activeElement).toBe(header('Name')));
   });
+
+  it('S19_AC3_leaves_the_focus_where_the_agent_has_put_it', async () => {
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    elsewhere.focus();
+
+    const { header } = await renderSortable({ sort: 'NAME', direction: 'ASC' }, 'Name');
+    await vi.waitFor(() => expect(header('Name').getAttribute('aria-sort')).toBe('ascending'));
+    await new Promise((done) => setTimeout(done, 100));
+
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
 });
