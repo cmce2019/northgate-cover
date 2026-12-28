@@ -41,6 +41,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.dao.UncategorizedDataAccessException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -174,6 +175,11 @@ class ProblemAdviceTest {
         @GetMapping("/no-reason")
         void noReason() {
             throw new DataAccessResourceFailureException(" ", new TimeoutException());
+        }
+
+        @GetMapping("/cancelled")
+        void cancelled() {
+            throw new QueryTimeoutException("canceling statement due to user request");
         }
 
         @GetMapping("/lost")
@@ -347,8 +353,8 @@ class ProblemAdviceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/no-place", "/no-transaction", "/no-resource", "/lost"})
-    void S13_AC4_S13_AC5_S13_AC6_a_wait_that_ends_is_service_unavailable(String path, CapturedOutput output)
+    @ValueSource(strings = {"/no-place", "/no-transaction", "/no-resource", "/lost", "/cancelled"})
+    void S13_AC4_S13_AC5_S13_AC6_S49_AC1_a_wait_that_ends_is_service_unavailable(String path, CapturedOutput output)
             throws Exception {
         mvc.perform(get(path))
                 .andExpect(status().is(503))

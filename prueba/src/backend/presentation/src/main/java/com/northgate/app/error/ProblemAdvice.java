@@ -19,6 +19,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.dao.UncategorizedDataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -107,14 +108,15 @@ class ProblemAdvice extends ResponseEntityExceptionHandler {
     /**
      * No place for a save, or no connection: in time, but without a result. A failed commit ends here or below, also
      * when the change was stored and only the answer was lost. Every repository writes in its save, so a commit only
-     * confirms and each of its failures means "try again". The last one: the keys of the login server cannot be read,
-     * so nobody knows whether the token is good.
+     * confirms and each of its failures means "try again". A cancelled statement, too: PostgreSQL can report a lock
+     * limit in this way. Keys of the login server that cannot be read: nobody knows whether the token is good.
      */
     @ExceptionHandler({
         AuthenticationServiceException.class,
         NoPlaceForSave.class,
         CannotCreateTransactionException.class,
-        DataAccessResourceFailureException.class
+        DataAccessResourceFailureException.class,
+        QueryTimeoutException.class
     })
     ResponseEntity<Object> unavailable(Exception failure, WebRequest request) {
         // Texts only: an exception as the last argument would print its stack trace.
