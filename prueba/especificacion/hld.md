@@ -56,7 +56,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured with `/load-test`. S10 is not in this delivery |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | S09, S14, S15. E07 is not in this delivery |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
-| RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27 |
+| RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27, S51 |
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12, E14, S27, S36, S38, S40, S42, S43, S44, S45, S46, S47 |
 | RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, E29, E30, E31, E33, E36, S07, S14 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
@@ -179,7 +179,7 @@ A version 2 of one endpoint is one more method, with `version = "2"`, and `"2"` 
 - `Policy.cancel(date, ...)` adds one movement for each endorsement dated after `date`, newest first: type `ENDORSEMENT`, the opposite amount, the
   same effective date. Then it adds the `CANCELLATION` movement, from the premium of `versionInForceOn(date)`. It never recalculates the
   reversed amounts, and never removes a version or movement. All of it is one change of the aggregate and one transaction.
-- `policy_version.reversed` is stored. A cancellation sets it for the versions it reverses, and so does undoing an endorsement (S12).
+- `policy_version.reversed` is stored. A cancellation sets it for the versions it reverses, and so would undoing an endorsement (S12, not in this delivery).
   `versionInForceOn` ignores reversed versions from S05, and the date of the latest endorsement from S12. A version is never reversed twice.
 - Proportional amounts start from annual premiums already rounded to two decimals. They multiply first and divide once: `amount x days remaining / days in term`, `HALF_UP`, two decimals.
 - The expected amounts are in the tests of the domain: `PremiumCalculatorTest`, `TermTest`, `EndorsementTest` and `CancellationTest`.
@@ -506,6 +506,9 @@ flowchart LR
   E13 --> E27
   E10 --> E34
   E27 --> E34 --> S50
+  E34 --> S51
+  S09 --> S51
+  S11 --> S51
   E22 --> E26
   E19 --> E26
   E18 --> E20 --> E10 --> E11
@@ -533,7 +536,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
-start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. S31, S17 and S19 change the contract, the web layer or the lists after them, and S19 and S32 the queries that S31 changes. S11 changes the forms that S29 touches and has to know a session that ended. S12 and S32 are specified only after the stories before them are built. E04, E05, E06, E08, E09, E10, E13, E14, E18, E19, E20, E21, E22, E23, E25, E27, E28, E34, S09, S11, S12, S17, S19, S27, S29, S31 and S32 are level 2, E07, E26, S10 and S30 level 3, E11, E24, S33, S34 and S35 level 4: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. S31, S17 and S19 change the contract, the web layer or the lists after them, and S19 and S32 the queries that S31 changes. S11 changes the forms that S29 touches and has to know a session that ended. S12 and S32 are specified only after the stories before them are built. The level of each story is in [spec.md](spec.md#priorities): the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
@@ -587,8 +590,8 @@ flowchart LR
 
 The database user and the tables must exist before the backend starts, so a person creates it in three steps: what the migrations need, the migrations, the backend. The budget counts both resource groups, ours and the one where Azure puts the load balancer and its address (E20). The image is the one of CI, so a person first checks that it can be read without a login (E13). A folder of its own, `infra/page/`, starts the local page with the login of Entra ID, so `./run.sh` does not change (E13).
 
-AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/aks/` creates the cluster, and Argo CD fills it from
-`deploy/overlays/aks`. They never manage the same thing. A person creates and deletes it with the commands of `infra/aks/README.md` (E10). Both Azure environments keep their state in the group `northgate-state`, so it is deleted only when both are gone.
+AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/aks/` creates only the cluster, and Argo CD what
+runs in it. They never manage the same thing. Only the backend of development is prepared for it, in `deploy/aks/overlays/`, with an Argo CD on the Mac (E34, below). The complete application inside AKS, with an overlay of its own, is E11, which is not built. A person creates and deletes it with the commands of `infra/aks/README.md` (E10). Both Azure environments keep their state in the group `northgate-state`, so it is deleted only when both are gone.
 
 From E34 development can also run in two halves ([ADR-007](adr/007-gitops.md), "Development with its backend on AKS"). An Argo CD on the Mac follows `deployed/dev` and gives the page to a local cluster and the backend to AKS. Two pods in the local cluster carry `/api/` to the API of Kubernetes on AKS, so there is no public entry and no CORS. Everything is in `deploy/aks/`, and the two local environments do not know it. It is tested without AKS, and nobody has seen it there yet:
 
@@ -626,6 +629,7 @@ flowchart LR
 | With Entra ID, after `Log out` or without the role, a token that was copied works up to 91 minutes and not 6. A tab that was already open can renew its token for up to 24 hours | Only a policy of the tenant makes a token shorter. It is a demonstration with invented data, open to a few addresses. In production it is the first thing to decide (E13) |
 | With Entra ID, the address that somebody opens goes to Microsoft with the login, also the text of a search, which can be the name of a business | Only invented data is used, and the database is in Azure too. Before real data: keep the address in the browser and send a random value (E13) |
 | Nothing can run in Azure until CI has published an image that has E13. The images can be read without a login since 2026-12-27, but no published one has been started yet | Azure reads them without a password. A token of a person or a registry in Azure would avoid the wait, and neither is used (E13) |
+| A scheduled endorsement cannot be undone. Until its date it blocks every change dated before it, and only a cancellation is possible | An assumption about the order of changes (A9), not a requirement. The amounts stay right. S12 has the design |
 | Endorsements above the review thresholds are not reviewed | R07 covers quotes. Declared in the README |
 | Nobody proved the author of rows from before E04 | They keep the configured agent, and any agent who logs in can review such a quote (A28) |
 | Criteria that need another date, such as an expired quote, are tested through the API and in component tests, not in the browser | `testing.md` asks for the browser. A way to change the date of the running application would be a bigger risk |
@@ -661,7 +665,7 @@ flowchart LR
 | Nginx holds about 4,000 connections at once. With 4,000 new ones it drops about 1 in 10, without an answer. 2,000 were all answered (S14) | A browser opens about 6. The limit of requests does not count connections. A limit per address would also affect an office behind one address |
 | With Colima, all copies together share about 1,000 connections, and more are dropped | Only tests open so many. S14 makes them use 50 |
 | Agents behind one internet address share the limit of 50 requests per second | Enough for normal use of one office. After E04 the limit can be per agent |
-| While one policy is stuck, saves of other policies on the same API instance may get `SERVICE_UNAVAILABLE` for a few seconds | Reads keep working, nothing is lost, and the same request can be sent again. A queue per policy would be more complex |
+| While one policy is stuck, saves of other policies on the same API instance may get `SERVICE_UNAVAILABLE` for a few seconds. So may the preview of a change, which saves nothing (S38_AC1) | Reads keep working, nothing is lost, and the same request can be sent again. A queue per policy would be more complex |
 | A frozen API instance costs one request in about 10 s up to 10 s. A `GET` then goes to the other instance, a `POST` gets 503 | Nginx cannot know that it is frozen without asking. A `POST` is never sent twice (S13) |
 | The total of a list and its rows are read one after the other. If something changes in between, they can differ by that change (E25) | Each row is right, no amount is involved, and the next load corrects it |
 | Search with `%text%` uses a trigram index, and pages use `OFFSET` | Fine for thousands of policies. Change to keyset pages if deep pages get slow |
