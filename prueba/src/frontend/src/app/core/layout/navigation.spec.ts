@@ -17,7 +17,7 @@ describe('Navigation', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: Session, useValue: { name: signal(null) } },
+        { provide: Session, useValue: { name: signal(null), environment: signal(null) } },
         provideRouter([
           {
             path: 'quotes',
@@ -52,8 +52,12 @@ describe('Navigation', () => {
     expect(await currentAt(url)).toEqual(expected);
   });
 
-  function renderHeader(name: string | null) {
-    const session = { name: signal(name), logOut: vi.fn() };
+  function renderHeader(name: string | null, environment: string | null = null) {
+    const session = {
+      name: signal(name),
+      environment: signal(environment),
+      logOut: vi.fn(),
+    };
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -103,5 +107,33 @@ describe('Navigation', () => {
     session.name.set(null);
 
     expect(text()).toBe('Northgate Cover Policies Quotes');
+  });
+
+  it('E26_AC1_says_the_environment_next_to_Northgate_Cover_with_and_without_a_session', () => {
+    const { session, text } = renderHeader('Alba Marsh', 'Development');
+
+    expect(text()).toBe(
+      'Northgate Cover Development Policies Quotes Working as Alba Marsh Log out',
+    );
+    session.name.set(null);
+    expect(text()).toBe('Northgate Cover Development Policies Quotes');
+  });
+
+  it('E26_AC2_says_nothing_more_without_an_environment', () => {
+    const { session, header, text } = renderHeader(null, 'Development');
+    expect(text()).toBe('Northgate Cover Development Policies Quotes');
+    const elements = header.querySelectorAll('.brand *').length;
+
+    session.environment.set(null);
+
+    expect(text()).toBe('Northgate Cover Policies Quotes');
+    expect(header.querySelectorAll('.brand *').length).toBe(elements - 1);
+  });
+
+  it('E26_AC2_shows_the_environment_as_text_never_as_HTML', () => {
+    const { header, text } = renderHeader(null, '<b>x</b>');
+
+    expect(text()).toBe('Northgate Cover <b>x</b> Policies Quotes');
+    expect(header.querySelector('b')).toBeNull();
   });
 });
