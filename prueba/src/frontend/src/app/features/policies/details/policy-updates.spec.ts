@@ -553,13 +553,15 @@ describe('PolicyPage when another agent changes the policy', () => {
     it('S11_AC3_shows_it_also_after_a_confirmed_change_and_joins_it_to_the_field', () => {
       const { fill, toQuestion, click, fail, answer, lines, field, page } = open();
       fill();
+      const describedBy = () => String(field('insuredValue').getAttribute('aria-describedby'));
+      expect(describedBy()).toBe('insuredValue-hint');
       toQuestion();
       click('Confirm change');
       fail(ENDORSE_URL, 412, 'POLICY_CHANGED');
       answer(ENDORSED, '"1"');
 
       expect(lines('endorse')).toEqual(['Current value: 600,000.00']);
-      const described = String(field('insuredValue').getAttribute('aria-describedby'))
+      const described = describedBy()
         .split(' ')
         .map((id) =>
           (page().querySelector(`#${id}`) as HTMLElement).innerHTML.replace(/\s+/g, ' ').trim(),
@@ -653,6 +655,19 @@ describe('PolicyPage when another agent changes the policy', () => {
       expect(alert()).toBe('This policy is cancelled.');
       expect(notice()).toBe(1);
       expect(forms()).toBe(2);
+    });
+
+    it('S11_AC5_removes_the_value_of_now_when_the_policy_is_over_and_cannot_be_loaded', () => {
+      const { fill, reject, answer, fail, lines } = open();
+      fill();
+      reject(412, 'POLICY_CHANGED');
+      answer(ENDORSED, '"1"');
+      expect(lines('endorse')).toHaveLength(1);
+
+      reject(409, 'POLICY_CANCELLED');
+      fail(URL, 503, 'SERVICE_UNAVAILABLE');
+
+      expect(lines('endorse')).toEqual([]);
     });
 
     const OVER = [

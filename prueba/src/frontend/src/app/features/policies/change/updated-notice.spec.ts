@@ -1,6 +1,6 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { UpdatedNotice } from './updated-notice';
+import { isBehindNotice, UpdatedNotice } from './updated-notice';
 
 /* The window around the notice (S11_AC2). jsdom has no layout, so the places are given here. */
 
@@ -115,6 +115,7 @@ describe('UpdatedNotice', () => {
 
     await set('shown', true);
     expect(padding()).toBe('max(4rem, 80px + 0.5rem)');
+    expect((Sizes.last as Sizes).observed).toBe(true);
     height = 120;
     (Sizes.last as Sizes).changed();
     expect(padding()).toBe('max(4rem, 120px + 0.5rem)');
@@ -135,6 +136,16 @@ describe('UpdatedNotice', () => {
     behind.focus();
 
     expect(scrolled).toEqual([behind]);
+  });
+
+  it('S11_AC2_has_nothing_behind_it_while_it_is_not_shown', async () => {
+    const { set, element } = await render();
+    const low = element('input', 900);
+    expect(isBehindNotice(low)).toBe(false);
+
+    await set('shown', true);
+
+    expect(isBehindNotice(low)).toBe(true);
   });
 
   it('S11_AC2_leaves_alone_what_is_in_the_notice_or_in_the_question', async () => {
