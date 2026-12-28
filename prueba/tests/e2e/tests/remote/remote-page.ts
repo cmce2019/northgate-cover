@@ -57,7 +57,8 @@ export async function configuration(settings: Record<string, string> = settingsF
 /**
  * The service `web` of infra/page/compose.yaml, once for each name in HOSTS, and `local`, the same image with the settings of `./run.sh`.
  * In the same network a simulated backend. Docker can be on another machine, which does not see our files: so what
- * Compose mounts from a folder comes from a volume with the same content here, at the same place.
+ * Compose mounts from a folder comes from a volume with the same content here, at the same place. `nocopy`, because Docker 28 otherwise
+ * copies what the image has at that place into the volume, and with a single file it then fails.
  */
 export class RemotePages {
   private readonly project = `${projectPrefix}-remote-${randomBytes(3).toString('hex')}`;
@@ -90,9 +91,9 @@ export class RemotePages {
           throw new Error(`Another kind of mount than a file of infra/page: ${type}`);
         }
         writeFileSync(join(content, `mount-${index}`), readFileSync(source));
-        return {type: 'volume', source: 'files', target, read_only: true, volume: {subpath: `mount-${index}`}};
+        return {type: 'volume', source: 'files', target, read_only: true, volume: {subpath: `mount-${index}`, nocopy: true}};
       });
-      mounts.push({type: 'volume', source: 'files', target: '/etc/ssl/certs/ca-certificates.crt', read_only: true, volume: {subpath: 'ca-certificates.crt'}});
+      mounts.push({type: 'volume', source: 'files', target: '/etc/ssl/certs/ca-certificates.crt', read_only: true, volume: {subpath: 'ca-certificates.crt', nocopy: true}});
       services[name] = {...web, image, build: undefined, pull_policy: 'never', volumes: mounts};
     }
     this.ports.local = await freePort();
