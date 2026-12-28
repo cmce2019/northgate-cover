@@ -69,7 +69,7 @@ export function artifactProblems(text: string, run: Run): string[] {
   const jobs = jobsOf(text);
   const problems: string[] = [];
   const names: string[] = [];
-  for (const id of Object.keys(VERIFICATIONS) as (keyof typeof MACHINES)[]) {
+  for (const id of Object.keys(MACHINES) as (keyof typeof MACHINES)[]) {
     const verify = jobs[id]?.steps?.find((step) => step.run?.trim() === './verify.sh');
     const env = {...(jobs[id]?.env as object), ...(verify?.env as object)} as Record<string, string>;
     const folder = String(env.NORTHGATE_IMAGES ?? '').replace(/\/$/, '');
@@ -95,7 +95,7 @@ export function artifactProblems(text: string, run: Run): string[] {
 /** E08_AC3: a difference between the two jobs would be a check that only one machine has. The names of the artifacts must be different. */
 export function differentSteps(text: string): string[] {
   const jobs = jobsOf(text);
-  const [first, second] = Object.keys(VERIFICATIONS).map((id) => {
+  const [first, second] = Object.keys(MACHINES).map((id) => {
     const {'runs-on': _, if: __, name: ___, steps, ...job} = jobs[id] ?? {};
     const same = (steps ?? []).map((step) => (actionOf(step) === UPLOAD ? {...step, with: {...step.with, name: ''}} : step));
     return [...same, job].map((one) => JSON.stringify(one));
@@ -119,8 +119,8 @@ export function publishProblems(text: string): string[] {
     problems.push(`publish has another condition: ${plain(job.if)}`);
   }
   const needs = [job.needs ?? []].flat().map(String).sort(byName);
-  if (needs.join() !== 'verify,verify-arm64') {
-    problems.push(`publish needs ${needs.join(' and ') || 'nothing'}, not both machines`);
+  if (needs.join() !== Object.keys(VERIFICATIONS).sort(byName).join()) {
+    problems.push(`publish needs ${needs.join(' and ') || 'nothing'}, not every job that verifies`);
   }
   if (JSON.stringify(job.permissions) !== '{"packages":"write"}') {
     problems.push(`the permissions of publish are ${JSON.stringify(job.permissions)}, not only packages: write`);
@@ -219,29 +219,46 @@ function download(step: Step, artifacts: Map<string, string>, folder: string, va
  * @param images the folder with the three files that each machine left
  * @param env    the settings of Docker of the test. Nothing else of this machine reaches a step
  */
-export async function runPublish(text: string, {run, images, registry, env, temp}: {
+export function runPublish(text: string, {run, images, registry, env, temp}: {
   run: Run; images: Record<Arch, string>; registry: string; env: Record<string, string>; temp: string;
 }): Promise<Published> {
-  const workflow = parsed(text).toJS() as Workflow;
-  const job = publishJob(text);
-  const home = mkdtempSync(join(temp, 'publish-'));
-  const [work, runnerTemp] = [join(home, 'work'), join(home, 'temp')];
-  mkdirSync(work);
-  mkdirSync(runnerTemp);
-
+  const {jobs} = parsed(text).toJS() as Workflow;
   const artifacts = new Map<string, string>();
   for (const id of Object.keys(MACHINES) as (keyof typeof MACHINES)[]) {
-    for (const upload of uploadsOf(workflow.jobs[id])) {
+    for (const upload of uploadsOf(jobs[id])) {
       artifacts.set(artifactOf(id, upload, run), images[MACHINES[id].arch]);
     }
   }
+  return runJob(text, 'publish', {run, artifacts, registry, env, temp});
+}
+
+/**
+ * The steps of a job, as GitHub executes them.
+ *
+ * @param artifacts the folder of each artifact of this run, by its name
+ * @param needs     the outputs of the jobs that ended before
+ * @param env       what a step gets of this machine, and nothing else
+ */
+export async function runJob(text: string, id: string, {run, artifacts = new Map(), needs = {}, registry = REGISTRY, env, temp}: {
+  run: Run; artifacts?: Map<string, string>; needs?: Record<string, {outputs: Record<string, string>}>; registry?: string;
+  env: Record<string, string>; temp: string;
+}): Promise<Published> {
+  const workflow = parsed(text).toJS() as Workflow;
+  const job = workflow.jobs[id];
+  if (job === undefined) {
+    throw new Error(`verify.yaml has no job ${id}`);
+  }
+  const home = mkdtempSync(join(temp, `${id}-`));
+  const [work, runnerTemp] = [join(home, 'work'), join(home, 'temp')];
+  mkdirSync(work);
+  mkdirSync(runnerTemp);
 
   const github = {
     ...run, repository: REPOSITORY, repository_owner: REPOSITORY.split('/')[0], actor: 'some-person', triggering_actor: 'some-person',
     token: TOKEN, workspace: work, server_url: 'https://github.example',
   };
   const steps: Record<string, {outputs: Record<string, string>}> = {};
-  const contexts: Record<string, unknown> = {runner: {temp: runnerTemp, arch: 'X64', os: 'Linux'}, steps, env: {}};
+  const contexts: Record<string, unknown> = {runner: {temp: runnerTemp, arch: 'X64', os: 'Linux'}, steps, needs, env: {}};
   const value = (one: unknown) => evaluate(String(one), github, contexts);
   // Only here the test changes something: the address.
   const settings = (all: unknown) => Object.fromEntries(Object.entries((all ?? {}) as object)
@@ -266,7 +283,7 @@ export async function runPublish(text: string, {run, images, registry, env, temp
     writeFileSync(script, value(step.run));
     const shell = step.shell ?? job.defaults?.run?.shell ?? workflow.defaults?.run?.shell;
     const result = await execute('bash', shell === undefined ? ['-e', script] : ['--noprofile', '--norc', '-eo', 'pipefail', script], {
-      cwd: resolve(work, value(step['working-directory'] ?? '.')),
+      cwd: resolve(work, value(step['working-directory'] ?? '.')), canBeStopped: true,
       env: {
         HOME: home, CI: 'true', GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: REPOSITORY, GITHUB_REPOSITORY_OWNER: github.repository_owner,
         GITHUB_ACTOR: github.actor, GITHUB_REF: String(run.ref), GITHUB_REF_NAME: String(run.ref_name), GITHUB_SHA: String(run.sha),

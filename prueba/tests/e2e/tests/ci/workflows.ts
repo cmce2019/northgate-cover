@@ -20,19 +20,24 @@ export const EXCEPTIONS: Exceptions = {[VERIFY]: {
   publish: {permissions: {packages: 'write'}, secrets: ['github.token']},
   // Only an identity, for Sonar (E14).
   sonar: {permissions: {'id-token': 'write'}},
+  deploy: {permissions: {contents: 'write'}, secrets: ['github.token']},
 }};
 /** Jobs of `verify.yaml` that are not the verification, for example one that publishes after it. */
-export const OTHER_JOBS: string[] = ['publish', 'sonar'];
+export const OTHER_JOBS: string[] = ['publish', 'deploy', 'sonar'];
 /** Names that `env` may set for the job that runs `./verify.sh`. Any other one can leave out tests, for example `MAVEN_ARGS`. */
 export const ENVIRONMENT: string[] = ['NORTHGATE_IMAGES'];
 /** When CI publishes. With `github.ref`, because a tag can also be called `release`. The same text in every place that needs it (E08). */
 export const PUBLISHES = "github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release')"
   + ' && !github.event.repository.private';
-/** The jobs that run `./verify.sh`, each one once. Only `verify` runs always: a skipped check does not block a merge. */
-export const VERIFICATIONS: Record<string, {machine: string; condition?: string}> = {
-  verify: {machine: 'ubuntu-24.04'},
-  'verify-arm64': {machine: 'ubuntu-24.04-arm', condition: PUBLISHES},
+type Verification = {machine: string; condition?: string; command?: string; leavesImages: boolean};
+/** The jobs that run `./verify.sh`, each one once. Only the one for arm64 has a condition: a skipped check does not block a merge. */
+export const VERIFICATIONS: Record<string, Verification> = {
+  verify: {machine: 'ubuntu-24.04', leavesImages: true},
+  'verify-arm64': {machine: 'ubuntu-24.04-arm', condition: PUBLISHES, leavesImages: true},
+  // The tests that `verify` shows as skipped (E28).
+  'verify-cluster': {machine: 'ubuntu-24.04', command: './verify.sh cluster', leavesImages: false},
 };
+const commandOf = (id: string) => VERIFICATIONS[id]?.command ?? './verify.sh';
 export const UPLOAD = 'actions/upload-artifact';
 /** When CI sends the analysis to Sonar: a push to `main`, or a pull request into it from this repository. `format` makes a text of nothing (E14). */
 export const SENDS = "vars.SONAR_PROJECT_KEY != '' && ((github.event_name == 'push' && github.ref == 'refs/heads/main')"
@@ -240,9 +245,9 @@ export function triggerProblems(text: string): string[] {
     }
   }
 
-  const verifying = Object.entries(workflow.jobs).filter(([, {steps}]) => steps?.some(({run}) => run?.trim() === './verify.sh'));
+  const verifying = Object.entries(workflow.jobs).filter(([id, {steps}]) => steps?.some(({run}) => run?.trim() === commandOf(id)));
   for (const id of Object.keys(VERIFICATIONS).filter((name) => !verifying.some(([one]) => one === name))) {
-    problems.push(`no job ${id} runs ./verify.sh without an argument`);
+    problems.push(`no job ${id} runs exactly ${commandOf(id)}`);
   }
   for (const [id, job] of verifying) {
     const {machine} = VERIFICATIONS[id] ?? VERIFICATIONS.verify;
@@ -365,14 +370,14 @@ export function stepProblems(text: string, others = OTHER_JOBS, environment = EN
       const where = `step ${index + 1} of ${id}`;
       const action = step.uses?.split('@')[0];
       // What a failed check leaves must never be published or sent, so only after it, and each one once.
-      const upload = action === UPLOAD && id in VERIFICATIONS && verifications === 1 && ++uploads[isCoverage(step) ? 'coverage' : 'images'] === 1;
+      const upload = action === UPLOAD && VERIFICATIONS[id]?.leavesImages === true && verifications === 1 && ++uploads[isCoverage(step) ? 'coverage' : 'images'] === 1;
       const condition = isCoverage(step) ? SENDS : PUBLISHES;
       hides(where, step, upload ? condition : undefined);
       shell(where, step.shell);
       if (action !== undefined && !upload && !GETS_OR_INSTALLS.includes(action)) {
         problems.push(`${where} uses ${step.uses}`);
       }
-      if (step.run?.trim() === './verify.sh') {
+      if (step.run?.trim() === commandOf(id)) {
         verifications++;
         return;
       }
@@ -385,7 +390,7 @@ export function stepProblems(text: string, others = OTHER_JOBS, environment = EN
     });
     const expected = id in VERIFICATIONS ? 1 : 0;
     if (verifications !== expected) {
-      problems.push(`./verify.sh runs ${verifications} times alone in its step of ${id}, not ${expected}`);
+      problems.push(`${commandOf(id)} runs ${verifications} times alone in its step of ${id}, not ${expected}`);
     }
   }
   problems.push(...Object.keys(VERIFICATIONS).filter((id) => !(id in workflow.jobs)).map((id) => `there is no job ${id}`));
@@ -479,12 +484,12 @@ export function changed(text: string, change: (document: Document) => void): str
   return document.toString({lineWidth: 0});
 }
 
-/** The path of the step of a job that runs `./verify.sh`, to break something in it or next to it. */
+/** The path of the step of a job that runs its checks, to break something in it or next to it. */
 export function verifyStep(document: Document, id = 'verify'): [string, string, string, number] {
   const {steps} = (document.toJS() as Workflow).jobs[id] ?? {};
-  const index = (steps ?? []).findIndex(({run}) => run?.trim() === './verify.sh');
+  const index = (steps ?? []).findIndex(({run}) => run?.trim() === commandOf(id));
   if (index < 0) {
-    throw new Error(`no step of the job ${id} runs ./verify.sh`);
+    throw new Error(`no step of the job ${id} runs ${commandOf(id)}`);
   }
   return ['jobs', id, 'steps', index];
 }

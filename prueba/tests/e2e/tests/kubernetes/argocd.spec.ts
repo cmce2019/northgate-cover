@@ -11,7 +11,7 @@ import {day} from '../quotes/quotes';
 import {ACCESS, ClusterScript, get, isReady, kube, kubectl, list, NAME, NODE, nodeId, podsOf, PORT, URL_OF_CLUSTER} from './cluster';
 import {reference, type Version} from './deployed';
 import {containersOf, DEPLOY, NAMESPACE, passwordCommand, type KubeObject} from './manifests';
-import {anotherWebConf, ReleaseServers} from './release';
+import {anotherWebConf, ReleaseServers, type Published} from './release';
 import {answer, asAgent, expectBothAgentsWork, expectErrorOfCompose, expectWorks, hasUnfinishedHelm, runSql, send, statusOf} from './requests';
 
 /*
@@ -23,11 +23,12 @@ test.describe.configure({mode: 'serial', timeout: 8 * 60_000});
 // A trace would keep the password and the token of each request.
 test.use({trace: 'off'});
 
+/** By the tag `verify.sh cluster` finds them. */
 function clusterTest(title: string, body: () => Promise<void>): void {
   if (HAS_CLUSTER) {
-    test(title, body);
+    test(title, {tag: '@cluster'}, body);
   } else {
-    test.skip(`${title} (needs NORTHGATE_CLUSTER=1)`, body);
+    test.skip(`${title} (needs NORTHGATE_CLUSTER=1)`, {tag: '@cluster'}, body);
   }
 }
 
@@ -40,6 +41,8 @@ const LAST_LINE = `Northgate Cover: ${URL_OF_CLUSTER}`;
 let script: ClusterScript | undefined;
 let servers: ReleaseServers | undefined;
 let versions: Record<'one' | 'two' | 'three' | 'four', Version>;
+/** Version 2, which the steps of `publish` and `deploy` bring (E28). */
+let published: Published;
 /** The commits of deployed/prod. */
 let [commitOfOne, commitOfFour] = ['', ''];
 let killed: {node: string | undefined; passwords: string};
@@ -161,10 +164,10 @@ test.beforeAll(async () => {
 
   await servers.start();
   const one = await servers.checkout();
-  const two = await servers.others('2', await servers.api('2', one, {
+  published = await servers.publishAsCI(await servers.others('2', await servers.api('2', one, {
     // Earlier than the last one of the checkout, as after stories that were built side by side.
     migration: {file: 'V202612100000__test_of_version_two.sql', sql: 'CREATE TABLE of_version_two (id int);'},
-  }));
+  })));
   const three = await servers.api('3', one, {
     // The job works. The API listens at a port that no probe asks.
     settings: {SERVER_PORT: '8099'}, migration: {file: 'V209901010000__test_of_version_three.sql', sql: 'CREATE TABLE of_version_three (id int);'},
@@ -172,7 +175,7 @@ test.beforeAll(async () => {
   const four = await servers.api('4', one, {
     migration: {file: 'V209901020000__test_of_version_four.sql', sql: 'ALTER TABLE rows_of_the_test ADD CONSTRAINT only_positive CHECK (id > 0);'},
   });
-  versions = {one, two, three, four};
+  versions = {one, two: published.version, three, four};
   commitOfOne = await servers.publish('Version 1', one);
   first = await create();
   expect(first.code, first.output).toBe(0);
@@ -339,12 +342,22 @@ clusterTest('E09_AC2 a version with other images runs within 5 minutes, with exa
 
   await whileItAnswers(async () => {
     const started = performance.now();
-    const commit = await servers!.publish('Version 2', versions.two);
+    const commit = await servers!.deployAsCI(published);
     await until('version 2', 5 * MINUTE, isAt(commit));
     await expectRuns(versions.two, 5 * MINUTE - (performance.now() - started));
   });
   expect(await runSql("select to_regclass('of_version_two')")).toBe('of_version_two');
   expect(await readPolicy()).toEqual(policy);
+});
+
+clusterTest('E28_AC2 E28_AC1 the pods and the job have the digests that publish gave, and in the node they are the images that were tested', async () => {
+  const image = (await get('job', 'migrations')).spec.template.spec.containers[0].image as string;
+  // The digests and nothing else came from the outputs of the job.
+  expect([...await running(), `job ${image}`]).toEqual([...expected(published.version), `job ${published.outputs.api}`]);
+  for (const [name, {newName, digest}] of Object.entries(published.version)) {
+    const {status} = JSON.parse(await docker('exec', NODE, 'crictl', 'inspecti', '--output', 'json', `${newName}@${digest}`)) as {status: {id: string}};
+    expect(status.id, name).toBe(published.imageIds[name]);
+  }
 });
 
 /** The version of the checkout again, as "Roll back" does it. */
