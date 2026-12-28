@@ -165,7 +165,7 @@ export class EndorseForm {
       const [whole, decimals = ''] = value.split('.');
       const plain = `${whole}.${decimals.padEnd(2, '0')}`;
       const inGroups = plain.replace(/\B(?=(\d{3})+\.)/g, ',');
-      await expect(this.value).toHaveValue(new RegExp(`^(${plain}|${inGroups})$`.replaceAll('.', '\\.')));
+      await expect(this.value).toHaveValue(new RegExp(`^(${plain}|${inGroups})$`.replaceAll('.', String.raw`\.`)));
     } else {
       await expect(this.value).toHaveValue(value);
     }

@@ -5,7 +5,7 @@ set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 found=$(docker ps --quiet --filter "label=com.docker.compose.project.config_files=$root/compose.yaml" \
   --filter label=com.docker.compose.service=db)
-if [ -z "$found" ]; then
+if [[ -z "$found" ]]; then
   echo "No copy of $root is running. Start it with ./run.sh" >&2
   exit 1
 fi
