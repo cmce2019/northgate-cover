@@ -536,7 +536,7 @@ test('E10_AC7 the README of infra/ names both environments before the storage or
   expect(between).toMatch(/\bfalse\b/);
 });
 
-test('S44_AC8 the READMEs of infra/ say what was seen in Azure, and nowhere that nothing was applied', async () => {
+test('S44_AC8 S53_AC4 the READMEs of infra/ say what was seen in Azure, and nowhere that nothing was applied', async () => {
   // Without the marks of code, which do not change what a person reads.
   const readmes = Object.fromEntries((await filesInGit(ROOT, 'infra/*README.md'))
     .map((file) => [file, readFileSync(join(ROOT, file), 'utf8').replaceAll('`', '').replace(/\s+/g, ' ')]));
@@ -547,9 +547,13 @@ test('S44_AC8 the READMEs of infra/ say what was seen in Azure, and nowhere that
 
   const missing = (file: string, ...sentences: string[]) => sentences.filter((sentence) => !readmes[file].includes(sentence));
   expect(missing('infra/README.md',
-    '**container-apps/ has not been applied to Azure yet.** aks/ was created and deleted once, on 2026-12-26.')).toEqual([]);
+    // Without the full stop: that it was deleted again can follow.
+    '**container-apps/ has not been applied to Azure yet.** aks/ was created and deleted twice, on 2026-12-26 and on 2026-12-28, '
+      + 'and created once more on 2026-12-28 for the application')).toEqual([]);
   expect(missing('infra/aks/README.md',
-    '**Tried once in Azure, on 2026-12-26:** created in 5 min 23 s, a second plan without changes, deleted in 5 min 59 s.',
+    '**Tried twice in Azure.** On 2026-12-26: created in 5 min 23 s, a second plan without changes, deleted in 5 min 59 s. '
+      + 'On 2026-12-28, to try an access token ([E34](../../prueba/especificacion/stories/E34.md)): created in 6 minutes, deleted in 5. '
+      + 'The same day once more, for the application: created in 4 min 54 s',
     'It takes 5 to 10 minutes.',
     'two groups, and both are expected: northgate-state, which container-apps uses too, and NetworkWatcherRG, which Azure creates by itself and which costs nothing.',
     'Also the registered services,',
@@ -559,8 +563,12 @@ test('S44_AC8 the READMEs of infra/ say what was seen in Azure, and nowhere that
     'pods then find no names until a rule opens port 53 of the machine: see "Names" in the story',
     '](../../prueba/especificacion/stories/E11.md)')).toEqual([]);
   // What these sentences replace.
-  const old = ['It takes some minutes.', 'perhaps the group NetworkWatcherRG', 'Only Azure can show if the budget accepts'];
-  expect(old.filter((sentence) => readmes['infra/aks/README.md'].includes(sentence)), 'is still there').toEqual([]);
+  const old = [
+    'It takes some minutes.', 'perhaps the group NetworkWatcherRG', 'Only Azure can show if the budget accepts',
+    'aks/ was created and deleted once, on 2026-12-26.', '**Tried once in Azure, on 2026-12-26:**',
+  ];
+  const still = ['infra/README.md', 'infra/aks/README.md'].flatMap((file) => old.filter((sentence) => readmes[file].includes(sentence)).map((sentence) => `${file}: ${sentence}`));
+  expect(still, 'is still there').toEqual([]);
 });
 
 test('E10_AC7 the README of aks never deletes the group of the state', () => {
