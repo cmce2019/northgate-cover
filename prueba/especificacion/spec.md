@@ -263,7 +263,7 @@ None of these is in the requirements. **High** impact means a different answer c
 
 | Level | Content | Stories |
 |---|---|---|
-| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S22-S26, S28, S49 |
+| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S22-S26, S28, S49, S52 |
 | 2 Should | OAuth 2.0 (E18, E19, E04), the version of the API in one place, errors and amounts that are easy to read, security headers, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure, the backend there, and development with its backend on AKS, tested without AKS | All on `main`, except S45. E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S36, S40, S29, S39, S31, S09, S42, S43, S46, S47, E34, S45. Beside them E25, E05, E08, E13, E14, E06, E09, E28, E20, E10, E22, E23. E30, the registry of the base images, as soon as possible, and E31 after E08. E33, a slow Keycloak, before every story that has not started. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10, and S46, its findings of style, after S44 and E14. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
 | 3 Could | The label of development, names that look empty, two agents on one policy, what the review of E34 left, a slow login that fails a test, what the README does not say, sorted lists | E26, S17, E36, S11, S50, in this order ([After E34](#after-e34)), then S51 and S19 ([S19 comes back](#s19-comes-back)). S51 is of this level only because it needs S11, and a story of a higher level would stop the start of S19: it is not left out, because `ENUNCIADO.md` asks for its first criterion |
 | 4 Not in this delivery | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended`. Since 2026-12-28 also: quote numbers and search, undoing a scheduled endorsement, approval of large changes, clearer code, repeated code, scanning and metrics, load test | E11, E24, S33, S34, S35, S32, S12, S30, S38, S27, E07, S10 |
@@ -397,6 +397,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S19 | At once, also while S11 is checked | Nobody |
 | S51, the README | At once. Without a cluster | Nobody. Not merged during the complete check of S19 |
 | S48, GitHub was red since E13 | On `main`, and all checks are green on GitHub since 2026-12-28 | Nobody |
+| S52, GitHub is red since S11 | At once. Without a cluster. Merged after S51 and before the complete check of S19 | Nobody |
 | S49, a rare `500` of a locked policy | At once. Without a cluster | S17: `ProblemAdvice` |
 | E27 | S48, for its first step on GitHub. E21, E22, E23, E28, and E13, for three corrections in the READMEs of `infra/`. Without a cluster, on any machine. Its tests and texts can be written before, on a copy with the four | Every story with `README.md`. With E13 there is no conflict in Git |
 
@@ -466,7 +467,7 @@ false (`stories/S08.md`).
 The login comes before the changes of the pages. Its tests are written or planned for the pages of today, and each later story is then built and tested once, with two real agents (S31_AC4). The price: S31 takes one screenshot again and changes the steps of the README that E04 writes.
 E05, E08, E14, E06 and E09 were of type `story`, and E10 of level 3, until E19 failed three reviews on 2026-12-26: the harness builds no story while an enabler of its level is open, so they waited for a login that they do not need. They are now enablers of level 2, with E20, the part of E13 that needs no login, and are built beside it. E21 then adds the login to the cluster. Since the same day a story waits only for what is in its `depends_on`, not for every enabler of its level: S29 for the login, and S31, S11 and S09 also for S36, so that the later pages start with the new folders and version. A person confirms the first run of E05 and E14, and everything in Azure, afterwards. For E14 the coverage was seen on 2026-12-27 (E14_AC5).
 
-S09, S11, S17, S19, S31, S36, S39, S40, S42, S43, S44, S45, S46, S47, S50, S51, E26, E34 and E36 go in the first version after they are done, and so do the stories of level 4, if somebody builds them after the delivery. Next, not planned: the page in the cloud, with a public domain.
+S09, S11, S17, S19, S31, S36, S39, S40, S42, S43, S44, S45, S46, S47, S50, S51, S52, E26, E34 and E36 go in the first version after they are done, and so do the stories of level 4, if somebody builds them after the delivery. Next, not planned: the page in the cloud, with a public domain.
 
 Concurrency tests are part of S02, S03, S04 and S07. S13 adds ten agents at once and a save that gets stuck. S11 only helps the agent: the data is already safe without it. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
 in the README.
