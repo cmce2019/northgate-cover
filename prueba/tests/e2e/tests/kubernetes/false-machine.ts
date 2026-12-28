@@ -289,8 +289,11 @@ export class FalseMachine {
     return this.lines('operations.txt');
   }
 
-  /** The Deployments that the script started again, each with how many operations it had started before that. */
-  restarts(): {name: string; operations: number}[] {
+  /**
+   * The Deployments that the script started again, each with how many operations it had started before that. For aks.sh also the run of the script,
+   * and the run that made the access of the page that was in the local cluster at that moment.
+   */
+  restarts(): {name: string; operations: number; run?: string; accessOf?: string}[] {
     return this.lines('restarts.txt');
   }
 

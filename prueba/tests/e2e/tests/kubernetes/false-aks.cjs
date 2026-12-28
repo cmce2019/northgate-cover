@@ -379,11 +379,17 @@ module.exports = function aks({args, words, option, options, has, input, load, s
     }
   }
 
+  /** The run of the script that asked for the token in the access of the page, as a pod that starts now reads it. */
+  function runOfAccess() {
+    const text = Object.values(valuesOf(world().objects[`${PAGE}/Secret/northgate-backend-access`] ?? {})).join();
+    return load('aks.json').tokens.find(({token}) => text.includes(token))?.run;
+  }
+
   function rollout() {
     const list = asked(words.slice(2));
     for (const {kind, name} of list.flatMap((one) => (one.name ? [one] : objectsOf(one.kind, namespaceOf()).map(({metadata}) => ({kind: one.kind, name: metadata.name}))))) {
       if (!objectsOf(kind, namespaceOf()).some(({metadata}) => metadata.name === name)) end(1, notFound(kind, name));
-      if (words[1] === 'restart') appendFileSync(join(folder, 'restarts.txt'), `${JSON.stringify({name, operations: 0})}\n`);
+      if (words[1] === 'restart') appendFileSync(join(folder, 'restarts.txt'), `${JSON.stringify({name, operations: 0, run, accessOf: runOfAccess()})}\n`);
     }
   }
 
@@ -410,6 +416,7 @@ module.exports = function aks({args, words, option, options, has, input, load, s
       const one = verb === 'create' && options('--filename', '-f').length === 0 ? madeOfWords() ?? end(64, `The false kubectl does not know create ${words[1]}`) : undefined;
       return (one ? [one] : sent()).forEach((object) => put(object, verb));
     }
+    if (verb === 'logs' && load('modes.json').isLogEmpty) return;
     if (verb === 'logs') return process.stdout.write(readFileSync(join(folder, 'gateway-log.txt'), 'utf8'));
     const verbs = {get, wait, patch, delete: remove, rollout, annotate: () => mark('annotations'), label: () => mark('labels')};
     if (!verbs[verb]) end(64, `The false kubectl does not know ${verb}`);
