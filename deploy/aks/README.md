@@ -26,7 +26,7 @@ browser -> localhost:28380                                AKS, namespace northga
 | A rollback of development | Tried on 2026-12-28. Both halves were healthy again, and the policy and its endorsement stayed |
 | A rollback over a new migration, a cancellation, a renewal of the login, the message that somebody else changed the policy, the sleep of the Mac and the end of the 24 hours | **Not tried** |
 
-These three points are confirmed by a person on AKS. Nobody has confirmed them for production. Write the date here after step 7.
+A person confirms these three points on AKS after step 7. So far only E34_AC9 was seen completely, with development. Write the date here.
 
 | What | Date |
 |---|---|
@@ -92,7 +92,7 @@ Run every block at the root folder of the clone. It takes about 2 hours 40 of yo
 
 ### Before the first use
 
-This folder delivered development before. First delete its local cluster `northgate-aks-dev`, in the folder that created it, and then AKS ("Delete" of [infra/aks/README.md](../../infra/aks/README.md)). While it runs, it has the port 28380, and AKS goes on costing money. That folder deletes it with its own script. The script of this folder deletes it too: `deploy/aks/aks.sh delete --rehearsal --cluster northgate-aks-dev`.
+This folder delivered development before. First delete its local cluster `northgate-aks-dev`, in the folder that created it, and then AKS ("Delete" of [infra/aks/README.md](../../infra/aks/README.md)). While it runs, it has the port 28380, and AKS goes on costing money. That folder deletes it with its own script. In that same folder, the script of this version deletes it too: `deploy/aks/aks.sh delete --rehearsal --cluster northgate-aks-dev`. In any other folder it refuses. If the folder that created it is gone: ["The folder that created the cluster is gone"](../README.md#the-folder-that-created-the-cluster-is-gone).
 
 ### 1. Entra ID
 
@@ -133,6 +133,15 @@ kubectl --kubeconfig .local/kind-northgate-aks-prod.kubeconfig --context kind-no
 
 ### 5. Say yes to the cost, then create AKS
 
+Before you say yes, look that the last release has this folder in `deployed/prod`:
+
+```sh
+git fetch origin
+git ls-tree --name-only origin/deployed/prod deploy/aks/overlays/
+```
+
+To see: two lines, one of them `deploy/aks/overlays/prod`. Without that line, do the release of step 3 first. Else `create` of step 6 waits 15 minutes and ends with what Argo CD says.
+
 **From here AKS costs 0.26 to 0.31 USD an hour, until step 9.** Each time that AKS is created, it needs a new yes of the person who pays for it. Delete the rehearsal first:
 
 ```sh
@@ -142,15 +151,6 @@ deploy/aks/aks.sh delete
 Then create AKS and do "See" of [infra/aks/README.md](../../infra/aks/README.md), which writes `.local/aks.kubeconfig`. To see: one machine that is `Ready`.
 
 ### 6. Deliver to AKS
-
-Look first that the last release has this folder in `deployed/prod`:
-
-```sh
-git fetch origin
-git ls-tree --name-only origin/deployed/prod deploy/aks/overlays/
-```
-
-To see: two lines, one of them `deploy/aks/overlays/prod`. Without that line, do the release of step 3 first. Else `create` waits 15 minutes and ends with what Argo CD says. Then:
 
 ```sh
 deploy/aks/aks.sh create
