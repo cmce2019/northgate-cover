@@ -1,0 +1,1181 @@
+import {chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname, join, normalize} from 'node:path';
+import {expect, test} from '@playwright/test';
+import {parse} from 'yaml';
+import {docker, execute} from '../checkout';
+import {byName} from '../order';
+import {commandBlocks, prose, relativeTargets, statements} from '../readme/readme';
+import {shellErrors, SHELLS} from '../readme/terminal';
+import {imagesFile, madeUp, reference} from './deployed';
+import {local} from './false-aks.cjs';
+import {FalseMachine, NAME, PROGRAMS, type ArgoStatus, type Aks, type Ended, type Node, type Sent, type Steps, type World} from './false-machine';
+import {
+  containersOf, DEPLOY, filesOfDeploy, missingSettings, objectsIn, ofKind, read, render, ROOT, valuesIn, workload, workloads, type Container, type KubeObject, type PodSpec,
+} from './manifests';
+import {allows, namespaceLabels, pod, type Place} from './policies';
+
+/*
+ * deploy/aks/: the script, the two halves, the tunnel and the README. No test here needs a cluster, a network or Azure.
+ *
+ * aks.sh runs with false programs: see false-machine.ts, and false-aks.cjs for its two clusters. What it shares with the other two scripts is
+ * tested in script.spec.ts. The tunnel and the Nginx of the page run in containers without a network.
+ */
+test.describe.configure({mode: 'parallel', timeout: 3 * 60_000});
+
+const CLUSTER = 'northgate-aks-dev';
+const FIRST_PORT = 28380;
+const BACKEND = 'northgate-dev';
+const ADDRESS = 'https://github.example/somebody/something';
+/** A repository that only the pods can reach. */
+const OF_THE_TESTS = 'http://git-of-the-tests/northgate.git';
+const BRANCH = {'refs/heads/deployed/dev': 'c0'.repeat(20), 'refs/heads/main': 'c1'.repeat(20)};
+const IN_CLUSTER = 'https://kubernetes.default.svc';
+
+/** Invented. */
+const IDS = {
+  LOGIN_TENANT: '11111111-aaaa-4bbb-8ccc-222222222222', WEB_CLIENT_ID: '33333333-dddd-4eee-9fff-444444444444', API_CLIENT_ID: '55555555-abcd-4abc-8abc-666666666666',
+};
+type Setting = keyof typeof IDS;
+const SETTINGS = Object.keys(IDS) as Setting[];
+const linesOf = (values: Partial<Record<Setting, string>>): string => Object.entries(values).map(([name, value]) => `${name}=${value}\n`).join('');
+
+const aksAt = (name: string): Pick<Aks, 'server' | 'ca'> => ({server: `https://${name}.hcp.nowhere.example:443`, ca: Buffer.from(`authority of ${name}`).toString('base64')});
+const [AKS, OTHER_AKS] = [aksAt('northgate-first'), aksAt('northgate-second')];
+/** As `az aks get-credentials` and `kubelogin` write it. */
+const accessOf = ({server, ca}: Pick<Aks, 'server' | 'ca'>): string => `apiVersion: v1
+clusters:
+- cluster:
+    certificate-authority-data: ${ca}
+    server: ${server}
+  name: northgate
+contexts:
+- context:
+    cluster: northgate
+    user: clusterUser_northgate-aks_northgate
+  name: northgate
+current-context: northgate
+kind: Config
+preferences: {}
+users:
+- name: clusterUser_northgate-aks_northgate
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1beta1
+      args: [get-token, --login, azurecli, --server-id, false-server]
+      command: kubelogin
+      env: null
+`;
+
+const WORKS: ArgoStatus = {sync: 'Synced', health: 'Healthy', phase: 'Succeeded', message: 'successfully synced'};
+const BUSY: ArgoStatus = {sync: 'OutOfSync', health: 'Progressing', phase: 'Running', message: 'waiting for completion of hook'};
+const after = (milliseconds: number, status = WORKS): Steps => [{after: 0, status: BUSY}, {after: milliseconds, status}];
+
+const machines: FalseMachine[] = [];
+test.afterEach(async () => {
+  const all = machines.splice(0);
+  const forbidden = all.flatMap((machine) => machine.forbiddenCalls());
+  await Promise.all(all.map((machine) => machine.delete()));
+  expect(forbidden, 'only delete deletes a node, and always by its ID').toEqual([]);
+});
+
+/** A machine with everything that a person prepares, and no cluster. */
+async function prepare(): Promise<FalseMachine> {
+  const machine = await FalseMachine.start('aks.sh');
+  machine.name = CLUSTER;
+  machine.origin = `${ADDRESS}.git`;
+  machine.remote = {refs: BRANCH};
+  machine.halves = {backend: {afterCreate: after(600)}, page: {afterCreate: after(1200)}};
+  // Five hours and some minutes, and not the 24 hours that the script asks for: AKS can give less.
+  machine.aks = {...AKS, tokens: [], tokensEnd: new Date(Date.now() + 317 * 60_000).toISOString().replace(/\.\d+Z$/, 'Z')};
+  mkdirSync(join(machine.checkout.path, '.local'), {recursive: true});
+  writeFileSync(settingsOf(machine), linesOf(IDS), {mode: 0o600});
+  writeFileSync(personOf(machine), accessOf(AKS), {mode: 0o600});
+  machine.install(...PROGRAMS, 'git');
+  machine.publish();
+  return machine;
+}
+async function start(): Promise<FalseMachine> {
+  const machine = await prepare();
+  machines.push(machine);
+  return machine;
+}
+const settingsOf = ({checkout}: FalseMachine): string => join(checkout.path, '.local/aks.env');
+const personOf = ({checkout}: FalseMachine): string => join(checkout.path, '.local/aks.kubeconfig');
+
+type Options = NonNullable<Parameters<FalseMachine['run']>[1]>;
+/** The clock of the script is in UTC, so a time that it prints can be compared. */
+const withPort = (machine: FalseMachine, args: string[] = [], options: Options = {}): Options => ({args, slot: String(machine.port - FIRST_PORT), ...options, env: {TZ: 'UTC', ...options.env}});
+const run = (machine: FalseMachine, command: string, args: string[] = [], options: Options = {}) => machine.run(command, withPort(machine, args, options));
+
+const lastLine = (text: string): string | undefined => text.trimEnd().split('\n').at(-1);
+
+function expectWorked(machine: FalseMachine, ended: Ended): void {
+  expect(ended.code, ended.output).toBe(0);
+  expect(ended.stdout.split('\n')).toContain(`Northgate Cover: http://localhost:${machine.node!.port}`);
+  expect(ended.output).toContain(machine.aks.tokensEnd.slice(11, 16));
+  expect(ended.output).not.toContain('did not finish');
+}
+
+/** Nothing begins: not in Docker, in none of the two clusters and in no file. */
+function expectNothingChanged(machine: FalseMachine, ended: Ended & {id: string}, before: Before): void {
+  expect(ended.code, ended.output).not.toBe(0);
+  expect(ended.stdout).not.toContain('Northgate Cover:');
+  expect(machine.changes(ended.id)).toEqual([]);
+  expect(now(machine)).toEqual(before);
+}
+type Before = {files: Record<string, string>; aks: Aks; local: World; node: Node | null};
+const now = (machine: FalseMachine): Before => ({files: machine.files(), aks: machine.aks, local: machine.inLocal, node: machine.node});
+
+const inAks = (machine: FalseMachine): World => machine.aks.world ?? {objects: {}, applications: {}};
+const valuesOf = ({data = {}}: Sent): Record<string, string> => Object.fromEntries(Object.entries(data).map(([key, value]) => [key, Buffer.from(value, 'base64').toString('utf8')]));
+const TOKEN = /[\w-]{10,}\.[\w-]{20,}\.[\w-]{10,}/g;
+/** Every token of an account that a Secret of the local cluster has, by its place. */
+const tokensIn = ({objects}: World): string[] => Object.values(objects).filter(({kind}) => kind === 'Secret').flatMap((secret) => Object.values(valuesOf(secret)).flatMap((value) => value.match(TOKEN) ?? []));
+const passwordsOf = (world: World): Record<string, string> => valuesOf(world.objects[`${BACKEND}/Secret/northgate-passwords`] ?? {});
+
+/** What a first `create` leaves, once for each worker. */
+type Created = {ended: Ended; aks: Aks; inAks: World; inLocal: World; calls: ReturnType<FalseMachine['calls']>; files: Record<string, string>; port: number; node: Node};
+let created: Promise<Created> | undefined;
+const firstCreate = (): Promise<Created> => created ??= (async () => {
+  const machine = await prepare();
+  try {
+    const before = readFileSync(join(machine.checkout.path, 'deploy/aks/applications.yaml'), 'utf8');
+    const ended = await run(machine, 'create');
+    expectWorked(machine, ended);
+    expect(machine.leftHomeAlone()).toBe(true);
+    expect(readFileSync(join(machine.checkout.path, 'deploy/aks/applications.yaml'), 'utf8'), 'the address is in no file of Git').toBe(before);
+    return {ended, aks: machine.aks, inAks: inAks(machine), inLocal: machine.inLocal, calls: machine.calls(), files: machine.files(), port: machine.port, node: machine.node!};
+  } finally {
+    await machine.delete();
+  }
+})();
+
+test('E34_AC1 create makes the local cluster at port 28380 plus HARNESS_SLOT, and both halves follow deployed/dev', async () => {
+  const {ended, calls, inLocal, port, node} = await firstCreate();
+  expect(node.port).toBe(port);
+  expect(ended.stdout.split('\n')).toContain(`Northgate Cover: http://localhost:${port}`);
+  const creates = calls.filter(({program, args}) => program === 'kind' && args[0] === 'create').map(({args}) => args.join(' '));
+  expect(creates).toEqual([expect.stringMatching(new RegExp(`--name[= ]${CLUSTER}( |$)`))]);
+  const halves = Object.values(inLocal.applications).map(({spec: {source, destination}}) => ({...source, repoURL: source.repoURL.replace(/\.git$/, ''), ...destination}));
+  expect(halves.toSorted((one, other) => one.path.localeCompare(other.path))).toEqual([
+    {repoURL: ADDRESS, targetRevision: 'deployed/dev', path: 'deploy/aks/overlays/dev/backend', server: AKS.server, namespace: BACKEND},
+    {repoURL: ADDRESS, targetRevision: 'deployed/dev', path: 'deploy/aks/overlays/dev/page', server: IN_CLUSTER, namespace: 'northgate'},
+  ]);
+});
+
+test('E34_AC1 E34_AC5 the namespace of the backend is restricted, and AKS gets only that, the two accounts, the passwords and the address', async () => {
+  const {inAks: {objects}} = await firstCreate();
+  expect(objects[`/Namespace/${BACKEND}`].metadata.labels?.['pod-security.kubernetes.io/enforce']).toBe('restricted');
+  // Above all no CustomResourceDefinition, which would replace the one of AKS, and nothing of the page or of Argo CD.
+  expect(Object.keys(objects).sort()).toEqual([
+    `/Namespace/${BACKEND}`, `${BACKEND}/ConfigMap/northgate-address`,
+    ...['Role', 'RoleBinding', 'ServiceAccount'].flatMap((kind) => ['argocd', 'page'].map((name) => `${BACKEND}/${kind}/${name}`)),
+    `${BACKEND}/Secret/northgate-passwords`,
+  ].sort());
+  const {DB_PASSWORD, DB_APP_PASSWORD} = valuesOf(objects[`${BACKEND}/Secret/northgate-passwords`]);
+  const are = {long: [DB_PASSWORD, DB_APP_PASSWORD].every((one) => one?.length >= 20), different: DB_PASSWORD !== DB_APP_PASSWORD};
+  expect(are).toEqual({long: true, different: true});
+});
+
+test('E34_AC2 create gives the API the three values of the login, and the page its login.json', async () => {
+  const {inAks: backend, inLocal} = await firstCreate();
+  const login = `https://login.microsoftonline.com/${IDS.LOGIN_TENANT}`;
+  expect(backend.objects[`${BACKEND}/ConfigMap/northgate-address`].data).toEqual({
+    OIDC_ISSUER_URI: `${login}/v2.0`, OIDC_AUDIENCE: IDS.API_CLIENT_ID, OIDC_JWK_SET_URI: `${login}/discovery/v2.0/keys`,
+  });
+  const text = inLocal.objects['northgate/ConfigMap/northgate-address'].data?.['login.json'];
+  expect(JSON.parse(text ?? '')).toEqual({issuer: `${login}/v2.0`, clientId: IDS.WEB_CLIENT_ID, scope: `openid profile offline_access api://${IDS.API_CLIENT_ID}/access`});
+  expect(text?.trim()).toBe(loginOfTemplate());
+});
+
+/** The text of /login.json that `infra/page/` answers with these settings. */
+function loginOfTemplate(): string {
+  const [, text] = /return 200 '(\{"issuer".*?\})';/.exec(read('infra/page/default.conf.template'))!;
+  return text.replace(/\$\{(\w+)\}/g, (_, name: Setting) => IDS[name]);
+}
+
+test('E34_AC5 Argo CD gets the token of its account, only for the namespace northgate-dev of AKS and for nothing without a namespace', async () => {
+  const {inLocal, aks} = await firstCreate();
+  const clusters = Object.values(inLocal.objects).filter(({kind, metadata}) => kind === 'Secret' && metadata.labels?.['argocd.argoproj.io/secret-type'] === 'cluster');
+  expect(clusters.map(({metadata}) => metadata.namespace)).toEqual(['argocd']);
+  const {server, namespaces, clusterResources, config} = valuesOf(clusters[0]);
+  expect({server, namespaces, clusterResources}).toEqual({server: AKS.server, namespaces: BACKEND, clusterResources: 'false'});
+  const {bearerToken, tlsClientConfig, ...more} = JSON.parse(config) as {bearerToken: string; tlsClientConfig: object};
+  expect(more).toEqual({});
+  expect({insecure: false, ...tlsClientConfig}).toEqual({insecure: false, caData: AKS.ca});
+  expect(bearerToken === aks.tokens.findLast(({account}) => account === 'argocd')?.token, 'the token of the account argocd').toBe(true);
+});
+
+test('E34_AC5 the tunnel and the job of the page find the token of the account page, and the address of AKS, in the file that they read', async () => {
+  const objects = await render('aks/overlays/dev/page');
+  const {inLocal, aks} = await firstCreate();
+  for (const [kind, name] of [['Deployment', 'tunnel'], ['Job', 'backend-ready']]) {
+    const {pod: {containers, initContainers = [], volumes = []}} = workload(objects, kind, name);
+    for (const {name: container, env, args = [], command = [], volumeMounts = []} of [...initContainers, ...containers]) {
+      const option = /--kubeconfig[= ](\S+)/.exec([...command, ...args].join(' '))?.[1];
+      const file = option ?? env?.find((one) => one.name === 'KUBECONFIG')?.value ?? '';
+      const mount = volumeMounts.find(({mountPath}) => file.startsWith(`${mountPath}/`));
+      const {secret} = (volumes.find((one) => one.name === mount?.name) ?? {}) as {secret?: {secretName: string; items?: {key: string; path: string}[]}};
+      expect(secret, `${name}/${container}: the Secret with ${file || 'KUBECONFIG'}`).toBeDefined();
+      const inside = file.slice(mount!.mountPath.length + 1);
+      const found = inLocal.objects[`northgate/Secret/${secret!.secretName}`];
+      expect(found, `the Secret ${secret!.secretName} of the local cluster`).toBeDefined();
+      const text = valuesOf(found)[secret!.items?.find(({path}) => path === inside)?.key ?? inside];
+      const config = parse(text ?? '') as {clusters: {cluster: object}[]; contexts: {context: {namespace?: string}}[]; users: {user: {token: string}}[]};
+      expect(config.clusters.map(({cluster}) => cluster)).toEqual([{server: AKS.server, 'certificate-authority-data': AKS.ca}]);
+      expect(config.contexts[0].context.namespace ?? /(?:--namespace|-n)[= ](\S+)/.exec([...command, ...args].join(' '))?.[1]).toBe(BACKEND);
+      expect(config.users.map(({user}) => user.token === aks.tokens.findLast(({account}) => account === 'page')?.token), 'the token of the account page').toEqual([true]);
+    }
+  }
+});
+
+test('E34_AC5 create asks for tokens of 24 hours, prints until when AKS says that they are valid, and asks AKS with each one', async () => {
+  const {aks, calls, ended} = await firstCreate();
+  const durations = aks.tokens.map(({account, namespace, where, duration = ''}) => {
+    const hours = [...duration.matchAll(/(\d+)([hms])/g)].reduce((sum, [, amount, unit]) => sum + Number(amount) / {h: 1, m: 60, s: 3600}[unit]!, 0);
+    return `${where} ${namespace} ${account} ${hours}`;
+  });
+  expect(durations.sort()).toEqual([`aks ${BACKEND} argocd 24`, `aks ${BACKEND} page 24`]);
+  expect(ended.output).toContain(aks.tokensEnd.slice(11, 16));
+  expect(calls.filter(({marks = []}) => marks.includes('@aks') && marks.includes('@token')).length, 'questions with a token').toBeGreaterThanOrEqual(2);
+});
+
+/** What nobody may read in an argument, an output or a file: the tokens, the passwords and the three settings, also in Base64. */
+function secretsOf(aks: Aks, ids: string[] = Object.values(IDS)): string[] {
+  const all = [...aks.tokens.map(({token}) => token), ...Object.values(passwordsOf(aks.world ?? {objects: {}, applications: {}})), ...ids];
+  return all.flatMap((secret) => [secret, Buffer.from(secret).toString('base64').replace(/=+$/, '')]);
+}
+/** Not the secret itself: a failure would show it. */
+const placesOf = (secrets: string[], texts: Record<string, string>): string[] => Object.entries(texts).filter(([, text]) => secrets.some((secret) => text.includes(secret))).map(([place]) => place);
+
+test('E34_AC2 E34_AC5 no token, password or setting is in the output or stays in a file of the checkout', async () => {
+  const {ended, aks, files} = await firstCreate();
+  expect(secretsOf(aks), 'two tokens, two passwords and three settings, each in two forms').toHaveLength(14);
+  expect(placesOf(secretsOf(aks), {'the output': ended.output})).toEqual([]);
+  // Only the file of the person has the settings.
+  expect(placesOf(secretsOf(aks), files).map((file) => file.replace(/^.*\/checkout\//, ''))).toEqual(['.local/aks.env']);
+});
+
+test('E34_AC2 E34_AC5 no token, password or setting is an argument of any program', async () => {
+  const machine = await start();
+  const file = join(machine.checkout.tools, '../arguments.txt');
+  const programs = ['awk', 'base64', 'cat', 'curl', 'cut', 'date', 'env', 'grep', 'head', 'jq', 'mktemp', 'openssl', 'perl', 'printf', 'python3', 'ruby', 'sed', 'sh', 'tee', 'tr', 'xargs'];
+  for (const program of programs) {
+    const real = [`/usr/bin/${program}`, `/bin/${program}`].find((one) => existsSync(one));
+    if (real) {
+      const place = join(machine.checkout.tools, program);
+      rmSync(place, {force: true});
+      writeFileSync(place, `#!/bin/bash\nprintf '%s ' ${program} "$@" >>'${file}'\necho >>'${file}'\nexec ${real} "$@"\n`);
+      chmodSync(place, 0o755);
+    }
+  }
+  expectWorked(machine, await run(machine, 'create'));
+  const texts = {ours: machine.calls().map(({program, args}) => `${program} ${args.join(' ')}`).join('\n'), system: readFileSync(file, 'utf8')};
+  expect(texts.ours).toMatch(/^kubectl .*create token/m);
+  expect(texts.system).toMatch(/^curl /m);
+  expect(secretsOf(machine.aks)).toHaveLength(14);
+  expect(placesOf(secretsOf(machine.aks), texts)).toEqual([]);
+});
+
+test('E34_AC1 create installs the gateway of common.sh and Argo CD with the chart of environment.sh, and with the values of deploy/aks/ after the ones of deploy/argocd/', async () => {
+  const {calls} = await firstCreate();
+  // Without the gateway nothing answers at the port. The false one of these tests answers always.
+  const common = read('deploy/common.sh');
+  const [gateway, ofGateway] = ['CHART', 'CHART_DIGEST'].map((name) => new RegExp(`^${name}=(\\S+)$`, 'm').exec(common)![1]);
+  expect(calls.filter(({program, args}) => program === 'helm' && args.includes(`${gateway}@${ofGateway}`))).toHaveLength(1);
+  expect(calls.filter(({program, args}) => program === 'kubectl' && args.some((arg) => arg.endsWith('gateway/standard-install.yaml')))).toHaveLength(1);
+  const charts = calls.filter(({program, args}) => program === 'helm' && args.some((arg) => arg.includes('argo-helm'))).map(({args}) => args);
+  expect(charts).toHaveLength(1);
+  const environment = read('deploy/environment.sh');
+  const [, chart] = /^ARGOCD_CHART=(\S+)$/m.exec(environment)!;
+  const [, digest] = /^ARGOCD_DIGEST=(\S+)$/m.exec(environment)!;
+  expect(charts[0]).toContain(`${chart}@${digest}`);
+  const values = charts[0].flatMap((arg, i) => (['--values', '-f'].includes(arg) ? [charts[0][i + 1]] : /^(?:--values|-f)=(.*)$/.exec(arg)?.slice(1) ?? [])).flatMap((one) => one.split(','));
+  expect(values.map((one) => one.replace(/^.*\/deploy\/(aks\/\.\.\/)?/, ''))).toEqual(['argocd/values.yaml', 'aks/argocd-values.yaml']);
+});
+
+test('E34_AC1 E34_AC5 a second create keeps the node, the data and the passwords, and replaces both tokens', async () => {
+  const machine = await start();
+  expectWorked(machine, await run(machine, 'create'));
+  const first = {node: machine.node!, passwords: passwordsOf(inAks(machine)), tokens: machine.aks.tokens.map(({token}) => token)};
+  expect(tokensIn(machine.inLocal).every((token) => first.tokens.includes(token))).toBe(true);
+  const later = new Date(Date.parse(machine.aks.tokensEnd) + 61 * 60_000).toISOString().replace(/\.\d+Z$/, 'Z');
+  machine.aks = {...machine.aks, tokensEnd: later};
+
+  const second = await run(machine, 'create');
+  expectWorked(machine, second);
+  expect(machine.node).toEqual(first.node);
+  expect(machine.clusterChanges(second.id)).toEqual([]);
+  expect(JSON.stringify(passwordsOf(inAks(machine))) === JSON.stringify(first.passwords), 'the same passwords').toBe(true);
+  const newest = ['argocd', 'page'].map((account) => machine.aks.tokens.findLast((one) => one.account === account && one.run === second.id)?.token);
+  expect(newest.every((token) => token !== undefined)).toBe(true);
+  const kept = tokensIn(machine.inLocal);
+  expect({hasTheNewOnes: newest.every((token) => kept.includes(token!)), hasAnOldOne: kept.some((token) => first.tokens.includes(token))}).toEqual({hasTheNewOnes: true, hasAnOldOne: false});
+});
+
+const change = (machine: FalseMachine, values: Partial<Record<Setting, string>>) => writeFileSync(settingsOf(machine), linesOf(values));
+
+test('E34_AC1 without the access, the settings or the branch create changes nothing and names what is missing, and then it works', async () => {
+  const machine = await start();
+  const refused = async (reason: RegExp) => {
+    const before = now(machine);
+    const ended = await run(machine, 'create');
+    expect(ended.output).toMatch(reason);
+    expect(ended.output).not.toMatch(/command not found|unbound variable|No such file/);
+    expectNothingChanged(machine, ended, before);
+  };
+  rmSync(personOf(machine));
+  await refused(/\.local\/aks\.kubeconfig/);
+  writeFileSync(personOf(machine), accessOf(AKS), {mode: 0o600});
+
+  rmSync(settingsOf(machine));
+  await refused(/\.local\/aks\.env/);
+  for (const name of SETTINGS) {
+    const {[name]: _, ...others} = IDS;
+    change(machine, others);
+    await refused(new RegExp(`\\b${name}\\b`));
+    change(machine, {...IDS, [name]: ''});
+    await refused(new RegExp(`\\b${name}\\b`));
+  }
+  change(machine, IDS);
+
+  machine.remote = {refs: {'refs/heads/main': 'c1'.repeat(20), 'refs/tags/deployed/dev': 'c2'.repeat(20)}};
+  await refused(/deployed\/dev/);
+  machine.remote = {refs: BRANCH, isGone: true};
+  await refused(/\bGit\b/);
+  machine.remote = {refs: BRANCH};
+  expectWorked(machine, await run(machine, 'create'));
+});
+
+test('E34_AC1 a setting that is no ID changes nothing, and the message names it without its value', async () => {
+  const machine = await start();
+  const marker = join(machine.checkout.path, 'ran');
+  const id = IDS.WEB_CLIENT_ID;
+  for (const [index, value] of ['somebody.onmicrosoft.example', `${id}x`, `x${id}`, id.replaceAll('-', ''), `${id}","scope":"other`, `$(touch ${marker})`, `${id}; touch ${marker}`, id.slice(0, -1)].entries()) {
+    const name = SETTINGS[index % SETTINGS.length];
+    change(machine, {...IDS, [name]: value});
+    const before = now(machine);
+    const ended = await run(machine, 'create');
+    expect(ended.output, value).toMatch(new RegExp(`\\b${name}\\b`));
+    for (const other of SETTINGS.filter((one) => one !== name)) {
+      expect(ended.output, `only ${name} is wrong`).not.toMatch(new RegExp(`\\b${other}\\b`));
+    }
+    expect(ended.output.includes(value), `the value ${value} in the message`).toBe(false);
+    expectNothingChanged(machine, ended, before);
+    expect(existsSync(marker), 'the file with the settings ran').toBe(false);
+  }
+});
+
+test('E34_AC1 create reads only the three lines of .local/aks.env and never runs the file', async () => {
+  const machine = await start();
+  const marker = join(machine.checkout.path, 'ran');
+  writeFileSync(settingsOf(machine), `# My settings\ntouch '${marker}'\nPATH=/nowhere\nOTHER="$(touch '${marker}')"\n${linesOf(IDS)}`);
+  expectWorked(machine, await run(machine, 'create'));
+  expect(existsSync(marker), 'the file with the settings ran').toBe(false);
+  expect(inAks(machine).objects[`${BACKEND}/ConfigMap/northgate-address`].data?.OIDC_AUDIENCE).toBe(IDS.API_CLIENT_ID);
+});
+
+for (const account of ['argocd', 'page']) {
+  test(`E34_AC1 when AKS refuses the token of ${account}, create says so and Argo CD gets nothing, and later it finishes`, async () => {
+    const machine = await start();
+    machine.aks = {...machine.aks, refuses: [account]};
+    const refused = await run(machine, 'create');
+    expect(refused.code, refused.output).not.toBe(0);
+    expect(refused.stdout).not.toContain('Northgate Cover:');
+    expect(refused.output).toMatch(/refuse|accept|Unauthorized/i);
+    expect(refused.output).toMatch(/token/i);
+    expect(machine.aks.tokens.some((one) => one.account === account), 'it asked for the token').toBe(true);
+    expect({tokens: tokensIn(machine.inLocal).length, applications: Object.keys(machine.inLocal.applications)}).toEqual({tokens: 0, applications: []});
+    expect(placesOf(secretsOf(machine.aks, []), {'the output': refused.output})).toEqual([]);
+
+    machine.aks = {...machine.aks, refuses: []};
+    expectWorked(machine, await run(machine, 'create'));
+  });
+}
+
+test('E34_AC1 when AKS was created again, create changes nothing and says that delete comes first, and after delete it works', async () => {
+  const machine = await start();
+  expectWorked(machine, await run(machine, 'create'));
+  machine.aks = {...machine.aks, ...OTHER_AKS, world: undefined, tokens: []};
+  writeFileSync(personOf(machine), accessOf(OTHER_AKS));
+  const before = now(machine);
+  const refused = await run(machine, 'create');
+  expect(refused.output).toMatch(/aks\.sh delete/);
+  expectNothingChanged(machine, refused, before);
+
+  expect((await run(machine, 'delete')).code).toBe(0);
+  expectWorked(machine, await run(machine, 'create'));
+  expect(Object.values(machine.inLocal.applications).map(({spec}) => spec.destination.server).sort()).toEqual([IN_CLUSTER, OTHER_AKS.server].sort());
+});
+
+test('E34_AC1 the rehearsal and AKS never share a cluster: create for the other one changes nothing and says that delete comes first', async () => {
+  const machine = await start();
+  for (const [first, second] of [[['--rehearsal'], []], [[], ['--rehearsal']]]) {
+    expectWorked(machine, await run(machine, 'create', first));
+    const before = now(machine);
+    const refused = await run(machine, 'create', second);
+    expect(refused.output).toMatch(/aks\.sh delete/);
+    expectNothingChanged(machine, refused, before);
+    expect((await run(machine, 'delete')).code).toBe(0);
+  }
+});
+
+test('E34_AC1 create does not touch a cluster of another checkout', async () => {
+  const machine = await start();
+  machine.node = {id: 'a1'.repeat(32), mark: `/northgate-checkout-${'c'.repeat(40)}`, isRunning: true, isPublished: true, port: machine.port};
+  for (const command of ['create', 'delete']) {
+    const before = now(machine);
+    const refused = await run(machine, command);
+    expect(refused.output).toContain(CLUSTER);
+    expectNothingChanged(machine, refused, before);
+  }
+  machine.node = null;
+  expectWorked(machine, await run(machine, 'create'));
+});
+
+// The moments between two steps. A create after them has to finish, whatever is there.
+for (const [moment, at, signal] of [
+  ['the accounts are made', /^kubectl .*@aks.*<ServiceAccount>/, 'SIGKILL'],
+  ['the passwords are made', /^kubectl .*@aks.*<Secret>/, 'SIGKILL'],
+  ['it has a token', /^kubectl .*\bcreate token\b/, 'SIGINT'],
+  ['a token is in the local cluster', /^kubectl .*@local.*<Secret>/, 'SIGKILL'],
+  ['Argo CD is installed', /^helm .*argo-helm\/argo-cd/, 'SIGKILL'],
+  ['both halves have begun', /^kubectl .*<Application>/, 'SIGTERM'],
+] as const) {
+  test(`E34_AC1 create finishes after ${signal} when ${moment}, with one password and one cluster`, async () => {
+    const machine = await start();
+    const stopped = await machine.interrupt('create', at, signal, 'after', withPort(machine));
+    expect(stopped.code, stopped.output).not.toBe(0);
+    expect(stopped.stdout).not.toContain('Northgate Cover:');
+    const [node, passwords] = [machine.node!, passwordsOf(inAks(machine))];
+    const finished = await run(machine, 'create');
+    expectWorked(machine, finished);
+    expect(machine.node!.id).toBe(node.id);
+    expect(machine.changes().filter((call) => call.startsWith('kind create cluster'))).toHaveLength(1);
+    expect(Object.keys(passwordsOf(inAks(machine))).sort()).toEqual(['DB_APP_PASSWORD', 'DB_PASSWORD']);
+    expect(Object.entries(passwords).every(([name, value]) => passwordsOf(inAks(machine))[name] === value), 'the same passwords').toBe(true);
+    expect(machine.cluster.releases.filter(({labels}) => labels.status !== 'deployed')).toEqual([]);
+    expect(Object.keys(machine.inLocal.applications)).toHaveLength(2);
+    const newest = machine.aks.tokens.filter((one) => one.run === finished.id).map(({token}) => token);
+    expect(tokensIn(machine.inLocal).filter((token) => !newest.includes(token)), 'tokens of the create that was stopped').toHaveLength(0);
+  });
+}
+
+/** Some minutes of the script pass with each question, so 15 of them need few. */
+const ANSWER_SECONDS = 20;
+const [MINUTES, FAILED] = [60_000, 'Job has reached the specified backoff limit (reason-of-argo-cd)'];
+
+test('E34_AC1 create waits for both halves: it works when the page needs 13 minutes', async () => {
+  const machine = await start();
+  machine.halves = {backend: {afterCreate: after(6 * MINUTES)}, page: {afterCreate: after(13 * MINUTES)}, answerSeconds: ANSWER_SECONDS};
+  const ended = await run(machine, 'create');
+  expectWorked(machine, ended);
+  expect(ended.seconds).toBeGreaterThanOrEqual(13 * 60);
+});
+
+for (const [half, other, status] of [
+  ['page', 'backend', {...BUSY, message: `waiting for completion of hook batch/Job/backend-ready (${FAILED})`}],
+  ['backend', 'page', {sync: 'OutOfSync', health: 'Healthy', phase: 'Failed', message: `one or more tasks failed: ${FAILED}`}],
+] as [string, string, ArgoStatus][]) {
+  test(`E34_AC1 create ends after 15 minutes at most for both halves together, with what Argo CD says of the ${half}, and the cluster stays`, async () => {
+    const machine = await start();
+    machine.halves = {
+      ...{backend: {}, page: {}}, [half]: {afterCreate: [{after: 0, status}]}, [other]: {afterCreate: after(9 * MINUTES)}, answerSeconds: ANSWER_SECONDS,
+    };
+    const ended = await run(machine, 'create');
+    expect(ended.code, ended.output).not.toBe(0);
+    expect(ended.stdout).not.toContain('Northgate Cover:');
+    expect(ended.output).toContain(FAILED);
+    // Some questions more than the 15 minutes.
+    expect(ended.seconds).toBeLessThan(15 * 60 + 8 * ANSWER_SECONDS);
+    expect(machine.node?.isRunning).toBe(true);
+    expect(Object.keys(machine.inLocal.applications)).toHaveLength(2);
+  });
+}
+
+test('E34_AC1 the rehearsal plays the part of AKS in the local cluster, with the same accounts and tokens, and asks nothing of AKS', async () => {
+  const machine = await start();
+  machine.name = NAME;
+  rmSync(personOf(machine));
+  machine.remote = {refs: {}, isGone: true};
+  const ended = await run(machine, 'create', ['--rehearsal', '--cluster', NAME, '--repository', OF_THE_TESTS]);
+  expectWorked(machine, ended);
+  expect(machine.calls(ended.id).filter(({program}) => program === 'git'), 'questions to Git').toEqual([]);
+  // Rule 10 of kubernetes.md.
+  const contexts = machine.calls(ended.id).filter(({program}) => program === 'kubectl').filter(({marks = []}) => !marks.includes('@token')).map(({args}) => /--context[= ](\S+)/.exec(args.join(' '))?.[1]);
+  expect([...new Set(contexts)]).toEqual([`kind-${NAME}`]);
+
+  const {objects, applications} = machine.inLocal;
+  const {inside} = local(NAME);
+  expect(machine.aks.world).toBeUndefined();
+  expect(machine.aks.tokens.map(({where, account}) => `${where} ${account}`).sort()).toEqual(['local argocd', 'local page']);
+  expect(objects['/CustomResourceDefinition/ciliumnetworkpolicies.cilium.io']).toBeDefined();
+  expect(Object.keys(passwordsOf(machine.inLocal)).sort()).toEqual(['DB_APP_PASSWORD', 'DB_PASSWORD']);
+  expect(Object.values(applications).map(({spec}) => `${spec.source.repoURL} ${spec.destination.server}`).sort()).toEqual([`${OF_THE_TESTS} ${inside}`, `${OF_THE_TESTS} ${IN_CLUSTER}`].sort());
+  const [cluster] = Object.values(objects).filter(({metadata}) => metadata.labels?.['argocd.argoproj.io/secret-type'] === 'cluster');
+  expect(valuesOf(cluster).server).toBe(inside);
+});
+
+test('E34_AC1 --cluster and --repository without --rehearsal, and words that are no command, say how to use the script and change nothing', async () => {
+  const machine = await start();
+  const before = now(machine);
+  for (const [command, ...args] of [['create', '--cluster', NAME], ['create', '--repository', OF_THE_TESTS], ['create', '--rehearsal', '--cluster'], ['create', 'dev'], ['delete', '--repository', OF_THE_TESTS], ['agents'], ['']]) {
+    const refused = await run(machine, command, args);
+    expect(refused.output, [command, ...args].join(' ')).toMatch(/usage/i);
+    expectNothingChanged(machine, refused, before);
+  }
+});
+
+test('E34_AC1 --cluster never takes the cluster of an environment', async () => {
+  const machine = await start();
+  for (const name of ['northgate-dev', 'northgate-prod']) {
+    const before = now(machine);
+    const refused = await run(machine, 'create', ['--rehearsal', '--cluster', name]);
+    expect(refused.output).toContain(name);
+    expectNothingChanged(machine, refused, before);
+  }
+});
+
+test('E34_AC1 delete deletes only the local cluster, also without the access to AKS, and says that AKS stays, costs money and how to delete it', async () => {
+  const machine = await start();
+  expectWorked(machine, await run(machine, 'create'));
+  const {aks} = machine;
+  rmSync(personOf(machine));
+  rmSync(settingsOf(machine));
+  const deleted = await run(machine, 'delete');
+  expect(deleted.code, deleted.output).toBe(0);
+  expect(machine.node).toBeNull();
+  expect(machine.localFiles).toEqual([]);
+  expect(machine.aks).toEqual(aks);
+  expect(machine.calls(deleted.id).filter(({program}) => ['kubectl', 'helm'].includes(program))).toEqual([]);
+  expect(deleted.stdout).toMatch(/\bAKS\b/);
+  expect(deleted.stdout).toMatch(/\bcosts?\b/i);
+  expect(deleted.stdout).toMatch(/infra\/aks\/README\.md/);
+  expect(read('infra/aks/README.md')).toMatch(/^## Delete$/m);
+  expect(lastLine(deleted.output)).not.toContain('did not finish');
+});
+
+
+// The two halves, as Kustomize makes them.
+
+type Half = 'page' | 'backend';
+const HALVES = {page: 'aks/overlays/dev/page', backend: 'aks/overlays/dev/backend'} as const;
+const renders = new Map<string, Promise<KubeObject[]>>();
+/** One render for all tests of a worker. A failure is the one of the test that asks for it. */
+function objectsOf(half: Half | 'overlays/dev'): Promise<KubeObject[]> {
+  const folder = half === 'overlays/dev' ? half : HALVES[half];
+  const made = renders.get(folder) ?? render(folder);
+  renders.set(folder, made);
+  return made;
+}
+
+const withoutHash = (name: string): string => name.replace(/-[0-9a-z]{10}$/, '');
+const nameOf = ({kind, metadata: {name}}: KubeObject): string => `${kind}/${kind === 'ConfigMap' ? withoutHash(name) : name}`;
+const annotation = ({metadata: {annotations = {}}}: KubeObject, name: string): string | undefined => annotations[`argocd.argoproj.io/${name}`];
+const waveOf = (object: KubeObject): number => Number(annotation(object, 'sync-wave') ?? 0);
+const policies = (...names: string[]): string[] => names.map((name) => `NetworkPolicy/${name}`);
+const OBJECTS: Record<Half, string[]> = {
+  page: [
+    'Namespace/northgate', 'Service/api', 'Service/web', 'Deployment/web', 'ConfigMap/web', 'Gateway/northgate', 'HTTPRoute/api', 'HTTPRoute/web', 'SnippetsFilter/api',
+    'SnippetsFilter/web', 'SnippetsPolicy/northgate', ...policies('deny-all', 'dns', 'gateway', 'api', 'web'),
+    'Deployment/tunnel', 'ConfigMap/tunnel', 'Job/backend-ready', ...policies('backend'),
+  ],
+  backend: [
+    'Service/api', 'Deployment/api', 'Service/db', 'StatefulSet/db', 'Job/migrations', ...policies('deny-all', 'dns', 'api', 'db', 'migrations'),
+    'CiliumNetworkPolicy/dns-of-the-machine', ...policies('keys-of-the-login'),
+  ],
+};
+
+for (const [half, namespace, count] of [['page', 'northgate', 20], ['backend', BACKEND, 12]] as const) {
+  test(`E34_AC6 the ${half} has exactly its ${count} objects, all in ${namespace}, and none that opens a public entry`, async () => {
+    const objects = await objectsOf(half);
+    expect(OBJECTS[half]).toHaveLength(count);
+    expect(objects.map(nameOf).sort(byName)).toEqual(OBJECTS[half].toSorted(byName));
+    expect(objects.filter(({kind, metadata}) => kind !== 'Namespace' && metadata.namespace !== namespace).map(nameOf)).toEqual([]);
+    const services = ofKind(objects, 'Service');
+    expect(services.filter(({spec}) => !['ClusterIP', undefined].includes(spec.type) || (spec.externalIPs ?? []).length > 0).map(nameOf)).toEqual([]);
+    const open = workloads(objects).filter(({pod: spec}) => (spec as {hostNetwork?: boolean}).hostNetwork
+      || containersOf(spec).some((one) => ((one as {ports?: {hostPort?: number}[]}).ports ?? []).some(({hostPort}) => hostPort)));
+    expect(open.map(({name}) => name), 'ports of the machine').toEqual([]);
+  });
+
+  test(`E34_AC6 every container of the ${half} has the settings of E06, and every image has a digest, also one that is a volume`, async () => {
+    const all = workloads(await objectsOf(half));
+    expect(all.flatMap(({kind, name, pod: spec}) => missingSettings(name, spec, kind === 'Job'))).toEqual([]);
+    expect(all.filter(({pod: spec}) => spec.automountServiceAccountToken !== false).map(({name}) => name), 'with a token of its own cluster').toEqual([]);
+    expect(all.filter(({pod: spec}) => spec.enableServiceLinks !== false).map(({name}) => name)).toEqual([]);
+    const volumes = all.flatMap(({pod: {volumes: found = []}}) => (found as {image?: {reference: string}}[]).flatMap(({image}) => image?.reference ?? []));
+    const images = [...all.flatMap(({pod: spec}) => containersOf(spec).map(({image}) => image)), ...volumes];
+    expect(images.filter((image) => !/^[^\s@]+@sha256:[0-9a-f]{64}$/.test(image))).toEqual([]);
+    expect(volumes).toEqual(half === 'page' ? [expect.stringMatching(/^registry\.k8s\.io\/kubectl[:@]/)] : []);
+  });
+}
+
+/** The settings of the login, which the API of AKS reads from another place. */
+const LOGIN = ['OIDC_ISSUER_URI', 'OIDC_AUDIENCE', 'OIDC_JWK_SET_URI'];
+type Volume = {name: string; configMap?: {name: string; items?: {key: string; path: string}[]}; secret?: object; image?: object};
+const volumesOf = ({volumes = []}: PodSpec): Volume[] => volumes;
+
+/** An object without what the halves change: the namespace, the three settings of the login, and the configuration of the page. */
+function common(object: KubeObject): unknown {
+  const copy = JSON.parse(JSON.stringify(object)) as KubeObject;
+  delete copy.metadata.namespace;
+  for (const {name, pod: spec} of workloads([copy])) {
+    if (name === 'api') {
+      spec.containers.forEach((one) => { one.env = one.env?.filter((variable) => !LOGIN.includes(variable.name)); });
+    }
+    if (name === 'web') {
+      const added = volumesOf(spec).filter(({configMap}) => configMap?.name === 'northgate-address').map((one) => one.name);
+      spec.volumes = volumesOf(spec).filter((one) => !added.includes(one.name)).map((one) => (one.configMap ? {...one, configMap: {...one.configMap, name: withoutHash(one.configMap.name)}} : one));
+      spec.containers.forEach((one) => { one.volumeMounts = one.volumeMounts?.filter((mount) => !added.includes(mount.name)); });
+    }
+  }
+  return copy;
+}
+
+test('E34_AC6 what both halves take from deploy/base is as in the local dev, except the login and the configuration of the page', async () => {
+  const dev = new Map((await objectsOf('overlays/dev')).map((object) => [nameOf(object), object]));
+  const NEW = ['Deployment/tunnel', 'ConfigMap/tunnel', 'Job/backend-ready', 'NetworkPolicy/backend', 'CiliumNetworkPolicy/dns-of-the-machine', 'NetworkPolicy/keys-of-the-login'];
+  for (const half of ['page', 'backend'] as const) {
+    const shared = (await objectsOf(half)).filter((object) => !NEW.includes(nameOf(object)) && nameOf(object) !== 'ConfigMap/web');
+    expect(shared).toHaveLength(OBJECTS[half].length - (half === 'page' ? 5 : 2));
+    expect(shared.map(common)).toEqual(shared.map((object) => common(dev.get(nameOf(object))!)));
+  }
+});
+
+test('E34_AC2 the API takes the three settings of the login from northgate-address, and no file of deploy/aks/ has an ID or an address of AKS', async () => {
+  const [api] = workload(await objectsOf('backend'), 'Deployment', 'api').pod.containers;
+  const settings = (api.env ?? []).filter(({name}) => name.startsWith('OIDC_')).map(({name, value, valueFrom}) => ({name, value, from: valueFrom?.configMapKeyRef}));
+  expect(settings.toSorted((one, other) => byName(one.name, other.name))).toEqual(LOGIN.toSorted(byName).map((name) => ({name, value: undefined, from: {name: 'northgate-address', key: name}})));
+
+  const files = filesOfDeploy().filter((file) => file.startsWith('deploy/aks/'));
+  expect(files).toContain('deploy/aks/aks.sh');
+  // The example of a README has only zeros.
+  const ids = /\b(?!0{8}-)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\.azmk8s\.io/gi;
+  expect(files.flatMap((file) => (read(file).match(ids) ?? []).map(() => file))).toEqual([]);
+});
+
+/** The words of a command with the variables of the container in their places, as Kubernetes writes them. */
+const wordsOf = ({command = [], args = [], env = []}: Container): string =>
+  [...command, ...args].join(' ').replace(/\$\((\w+)\)/g, (all, name: string) => env.find((one) => one.name === name)?.value ?? all);
+const secondsOf = (words: string): number => {
+  const [, amount, unit] = /--timeout[= ](\d+)(s|m)\b/.exec(words) ?? [];
+  return Number(amount) * (unit === 'm' ? 60 : 1);
+};
+
+test('E34_AC3 a new version is in the API, in its migrations and in the job of the page, which waits for exactly this image', async () => {
+  expect(existsSync(join(DEPLOY, HALVES.page)), `deploy/${HALVES.page} exists`).toBe(true);
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'northgate-aks-')));
+  try {
+    const deploy = join(folder, 'deploy');
+    cpSync(DEPLOY, deploy, {recursive: true});
+    const version = madeUp('a version of both halves');
+    const [api, web] = [reference(version['northgate-api']), reference(version['northgate-web'])];
+    writeFileSync(join(deploy, 'overlays/dev/images/kustomization.yaml'), imagesFile(version));
+    const [page, backend] = await Promise.all([render(HALVES.page, deploy), render(HALVES.backend, deploy)]);
+    const imagesOf = (objects: KubeObject[], kind: string, name: string) => containersOf(workload(objects, kind, name).pod).map(({image}) => image);
+    expect({api: imagesOf(backend, 'Deployment', 'api'), migrations: imagesOf(backend, 'Job', 'migrations'), web: imagesOf(page, 'Deployment', 'web')})
+      .toEqual({api: [api], migrations: [api], web: [web]});
+
+    const {pod: spec} = workload(page, 'Job', 'backend-ready');
+    const steps = containersOf(spec).map(wordsOf);
+    expect(steps).toEqual([
+      expect.stringMatching(/\bwait\b.*--for[= ]create\b/), expect.stringMatching(/\bwait\b.*--for[= ]jsonpath=/), expect.stringMatching(/\brollout status\b/),
+    ]);
+    expect(steps.filter((words) => !/\bdeploy(ment)?s?(\.apps)?[/ ]api\b/.test(words)), 'steps for something else than the API').toEqual([]);
+    expect(/--for[= ]jsonpath=["']?\{\.spec\.template\.spec\.containers\[[^\]]+\]\.image\}["']?=["']?([^\s"']+)/.exec(steps[1])?.[1]).toBe(api);
+    expect(steps.map(secondsOf), 'the limits of the three steps').toEqual([180, 180, 300]);
+  } finally {
+    rmSync(folder, {recursive: true, force: true});
+  }
+});
+
+test('E34_AC3 the page changes nothing that runs before its job has seen the backend, and the backend changes its API after the migrations', async () => {
+  const hooks = {hook: 'Sync', policy: 'BeforeHookCreation', wave: 1};
+  const hookOf = (object: KubeObject) => ({hook: annotation(object, 'hook'), policy: annotation(object, 'hook-delete-policy'), wave: waveOf(object)});
+  for (const [half, job] of [['page', 'backend-ready'], ['backend', 'migrations']] as const) {
+    const objects = await objectsOf(half);
+    expect(ofKind(objects, 'Job').map((object) => ({name: object.metadata.name, ...hookOf(object)}))).toEqual([{name: job, ...hooks}]);
+    // The policies and a new ConfigMap change nothing that runs: its name has the hash of what is in it.
+    const before = objects.filter((object) => waveOf(object) < 1).map(nameOf);
+    const harmless = half === 'page' ? ['ConfigMap/tunnel', 'ConfigMap/web', 'Namespace/northgate'] : ['Service/db', 'StatefulSet/db'];
+    expect(before.filter((name) => !/^(Cilium)?NetworkPolicy\//.test(name)).sort(byName)).toEqual(harmless);
+    expect(ofKind(objects, 'ConfigMap').filter(({metadata: {name}}) => withoutHash(name) === name).map(nameOf), 'without a hash').toEqual([]);
+  }
+  // A failed try ends the job for good, and the next one is a new job.
+  const {spec, pod: {restartPolicy}} = workload(await objectsOf('page'), 'Job', 'backend-ready');
+  expect({restartPolicy, backoffLimit: spec.backoffLimit}).toEqual({restartPolicy: 'Never', backoffLimit: 0});
+  expect(spec.activeDeadlineSeconds ?? Infinity, 'the three steps together need 11 minutes').toBeGreaterThanOrEqual(660);
+  // The page has another configuration only with a version, so a rollback of the branch also takes it back.
+  const web = workload(await objectsOf('page'), 'Deployment', 'web');
+  const names = ofKind(await objectsOf('page'), 'ConfigMap').map(({metadata}) => metadata.name);
+  expect(volumesOf(web.pod).flatMap(({configMap}) => configMap?.name ?? []).filter((name) => names.includes(name))).toHaveLength(1);
+});
+
+const group = ({apiVersion}: KubeObject): string => (apiVersion.includes('/') ? apiVersion.split('/')[0] : '');
+const kindsOf = (objects: KubeObject[]): string[] => [...new Set(objects.map((object) => `${group(object)}/${object.kind}`))].sort(byName);
+const applications = () => objectsIn('aks/applications.yaml');
+
+test('E34_AC3 both halves follow deployed/dev with the options of the local dev, and only the page tries again for ever', async () => {
+  const all = ofKind(await applications(), 'Application');
+  const [dev] = ofKind(await objectsIn('argocd/dev.yaml'), 'Application');
+  expect(all.map(({metadata}) => metadata.namespace)).toEqual(['argocd', 'argocd']);
+  for (const half of ['page', 'backend'] as const) {
+    const found = all.filter(({spec: {source}}) => source.path === `deploy/${HALVES[half]}`);
+    expect(found, half).toHaveLength(1);
+    const {source, syncPolicy: {retry, ...options}} = found[0].spec;
+    expect(source).toEqual({repoURL: dev.spec.source.repoURL, targetRevision: 'deployed/dev', path: `deploy/${HALVES[half]}`});
+    const {retry: ofDev, ...optionsOfDev} = dev.spec.syncPolicy;
+    expect({...options, syncOptions: options.syncOptions.toSorted(byName)}).toEqual({...optionsOfDev, syncOptions: optionsOfDev.syncOptions.toSorted(byName)});
+    if (half === 'backend') {
+      // Each try runs the migrations.
+      expect(retry).toEqual(ofDev);
+    } else {
+      expect(retry).toMatchObject({limit: -1, refresh: true});
+      expect(['60s', '1m', '1m0s', '30s'], 'the longest pause').toContain(retry.backoff.maxDuration);
+    }
+  }
+});
+
+test('E34_AC5 each project allows only this repository, its own namespace and exactly the kinds of its half', async () => {
+  const objects = await applications();
+  expect([ofKind(objects, 'AppProject').length, ofKind(objects, 'Application').length, objects.length]).toEqual([2, 2, 4]);
+  const servers: Record<string, string> = {};
+  for (const [half, namespace, wide] of [['page', 'northgate', [{group: '', kind: 'Namespace', name: 'northgate'}]], ['backend', BACKEND, []]] as const) {
+    const {spec} = ofKind(objects, 'Application').find(({spec: {source}}) => source.path === `deploy/${HALVES[half]}`)!;
+    const project = ofKind(objects, 'AppProject').find(({metadata}) => metadata.name === spec.project)!;
+    expect(project, `the project of the ${half}`).toBeDefined();
+    // Argo CD does not compare the name of a cluster here, only its address.
+    expect(spec.destination).toEqual({server: spec.destination.server, namespace});
+    expect(project.spec.destinations).toEqual([spec.destination]);
+    expect(project.spec.sourceRepos).toEqual([spec.source.repoURL]);
+    expect(project.spec.clusterResourceWhitelist ?? []).toEqual(wide);
+    const allowed = (project.spec.namespaceResourceWhitelist as {group: string; kind: string}[]).map((one) => `${one.group}/${one.kind}`);
+    const rendered = (await objectsOf(half)).filter(({kind}) => kind !== 'Namespace');
+    expect(allowed.sort(byName)).toEqual(kindsOf(rendered));
+    servers[half] = spec.destination.server;
+  }
+  expect(servers.page).toBe(IN_CLUSTER);
+  expect(servers.backend).not.toBe(IN_CLUSTER);
+  // aks.sh writes the address in place of a word.
+  expect(servers.backend).toMatch(/^[A-Z_]+$/);
+});
+
+type RuleOfRole = {apiGroups: string[]; resources: string[]; verbs: string[]; resourceNames?: string[]};
+/** `group/resource verb` of each permission. */
+const permissions = (rules: RuleOfRole[]): string[] => rules.flatMap(({apiGroups, resources, verbs}) =>
+  apiGroups.flatMap((one) => resources.flatMap((resource) => verbs.map((verb) => `${one}/${resource} ${verb}`)))).sort(byName);
+const PLURALS: Record<string, string> = {
+  Service: 'services', Deployment: 'deployments', StatefulSet: 'statefulsets', Job: 'jobs', NetworkPolicy: 'networkpolicies', CiliumNetworkPolicy: 'ciliumnetworkpolicies',
+};
+
+test('E34_AC5 on AKS Argo CD changes only the kinds of the backend, the page only opens a connection to a pod, and nobody reads a Secret', async () => {
+  const objects = await objectsIn('aks/access.yaml');
+  expect(objects.map(nameOf).sort(byName)).toEqual([
+    `Namespace/${BACKEND}`, ...['Role', 'RoleBinding', 'ServiceAccount'].flatMap((kind) => ['argocd', 'page'].map((name) => `${kind}/${name}`)),
+  ].sort(byName));
+  expect(objects.filter(({kind, metadata}) => kind !== 'Namespace' && metadata.namespace !== BACKEND).map(nameOf)).toEqual([]);
+  expect(objects.find(({kind}) => kind === 'Namespace')!.metadata.labels?.['pod-security.kubernetes.io/enforce']).toBe('restricted');
+  const role = (name: string) => permissions((objects.find((object) => nameOf(object) === `Role/${name}`) as KubeObject & {rules: RuleOfRole[]}).rules);
+
+  const reads = (...resources: string[]) => resources.flatMap((resource) => ['get', 'list', 'watch'].map((verb) => `${resource} ${verb}`));
+  const changed = kindsOf(await objectsOf('backend')).map((name) => name.split('/')).map(([one, kind]) => `${one}/${PLURALS[kind] ?? `an unknown kind ${kind}`}`);
+  const [onlyRead, all] = [['/pods', '/persistentvolumeclaims', 'apps/replicasets'], role('argocd')];
+  expect(all).toEqual([...reads(...changed, ...onlyRead), ...changed.flatMap((resource) => ['create', 'update', 'patch', 'delete'].map((verb) => `${resource} ${verb}`))].sort(byName));
+  expect(role('page')).toEqual([...reads('/pods', '/services', 'apps/deployments'), '/pods/portforward create'].sort(byName));
+
+  for (const name of ['argocd', 'page']) {
+    const {roleRef, subjects} = objects.find((object) => nameOf(object) === `RoleBinding/${name}`) as unknown as {roleRef: object; subjects: object[]};
+    expect(roleRef).toEqual({apiGroup: 'rbac.authorization.k8s.io', kind: 'Role', name});
+    expect(subjects).toEqual([{kind: 'ServiceAccount', name, namespace: BACKEND}]);
+  }
+});
+
+test('E34_AC5 Argo CD accepts that it may not list every kind on AKS', async () => {
+  const file = 'aks/argocd-values.yaml';
+  expect(existsSync(join(DEPLOY, file)), `deploy/${file} exists`).toBe(true);
+  const values = await valuesIn(file);
+  expect(values.configs?.cm?.['resource.respectRBAC']).toBe('normal');
+});
+
+const INTERNET: Place = {name: 'the internet', address: '203.0.113.10'};
+const PRIVATE = ['10.0.0.1', '10.224.0.4', '172.16.0.9', '172.31.255.1', '192.168.1.1', '169.254.169.254', '100.64.0.1'].map((address): Place => ({name: address, address}));
+
+test('E34_AC6 on AKS only the API leaves the namespace, to port 443 of the internet and to no private address, and the names are found', async () => {
+  const objects = await objectsOf('backend');
+  const places = Object.fromEntries((['api', 'db', 'migrations'] as const).map((name) =>
+    [name, pod(name, workloads(objects).find((one) => one.name === name)!.labels, BACKEND)]));
+  const reached = (from: Place) => [INTERNET, ...PRIVATE, ...Object.values(places)].flatMap((to) => [80, 443, 5432, 6443, 8080]
+    .filter((port) => to !== from && allows(objects, from, to, port, 'TCP', BACKEND)).map((port) => `${to.name} ${port}`));
+  expect(reached(places.api)).toEqual(['the internet 443', 'db 5432']);
+  expect(reached(places.migrations)).toEqual(['db 5432']);
+  expect(reached(places.db)).toEqual([]);
+  const [names] = ofKind(objects, 'CiliumNetworkPolicy');
+  const port = (protocol: string) => ({port: '53', protocol});
+  // The rule that was tried on AKS (E11, "Names").
+  expect(names.spec).toEqual({endpointSelector: {}, egress: [{toEntities: ['host'], toPorts: [{ports: [port('UDP'), port('TCP')]}]}]});
+});
+
+test('E34_AC6 in the local cluster only the tunnel and the job of the page reach the API of Kubernetes, and only the gateway reaches the tunnel', async () => {
+  const objects = await objectsOf('page');
+  const of = (kind: string, name: string) => pod(name, workload(objects, kind, name).labels);
+  const [tunnel, job, web] = [of('Deployment', 'tunnel'), of('Job', 'backend-ready'), of('Deployment', 'web')];
+  const gateway = pod('gateway', {'gateway.networking.k8s.io/gateway-name': 'northgate'});
+  const ports = (from: Place, to: Place) => [22, 80, 443, 5432, 6443, 8080].filter((port) => allows(objects, from, to, port));
+  expect({tunnel: ports(tunnel, INTERNET), job: ports(job, INTERNET), web: ports(web, INTERNET), gateway: ports(gateway, INTERNET)})
+    .toEqual({tunnel: [443, 6443], job: [443, 6443], web: [], gateway: []});
+  // The Service of the API finds the tunnel by its label.
+  const [service] = ofKind(objects, 'Service').filter(({metadata}) => metadata.name === 'api');
+  expect(workload(objects, 'Deployment', 'tunnel').labels).toMatchObject(service.spec.selector);
+  expect({gateway: ports(gateway, tunnel), web: ports(web, tunnel), job: ports(job, tunnel)}).toEqual({gateway: [8080], web: [], job: []});
+  const dns: Place = {name: 'DNS', labels: {'k8s-app': 'kube-dns'}, namespace: namespaceLabels('kube-system')};
+  expect([tunnel, job].map((from) => allows(objects, from, dns, 53, 'UDP'))).toEqual([true, true]);
+  // The service of the gateway finds only the tunnel there, and never the pod of the job.
+  expect(workload(objects, 'Job', 'backend-ready').labels).not.toMatchObject(service.spec.selector);
+});
+
+// What runs in a container: the Nginx of the page and the tunnel.
+
+const DOCKERFILE = read('prueba/src/frontend/Dockerfile');
+const [, NGINX] = /^FROM (\S*nginx\S*)$/m.exec(DOCKERFILE)!;
+
+type Files = Record<string, {text: string; mode?: number}>;
+/** The files that a container of this pod gets from the ConfigMaps of the list, or from `others`, by the name of the ConfigMap. */
+function mounted(objects: KubeObject[], spec: PodSpec, {volumeMounts = []}: Container, others: Record<string, Record<string, string>> = {}): Files {
+  const maps = {...Object.fromEntries(ofKind(objects, 'ConfigMap').map(({metadata, data = {}}) => [metadata.name, data])), ...others};
+  return Object.fromEntries((volumeMounts as {name: string; mountPath: string; subPath?: string}[]).flatMap(({name, mountPath, subPath}) => {
+    const map = volumesOf(spec).find((one) => one.name === name)?.configMap;
+    if (!map) {
+      return [];
+    }
+    const data = maps[map.name];
+    expect(data, `the ConfigMap ${map.name}`).toBeDefined();
+    const items = map.items ?? Object.keys(data).map((key) => ({key, path: key}));
+    return items.filter(({path}) => subPath === undefined || path === subPath).map(({key, path}) => [subPath === undefined ? join(mountPath, path) : mountPath, {text: data[key], mode: 0o644}]);
+  }));
+}
+
+/** Runs one container of the image of Nginx without a network. Its files are copied: a mount does not work where the evals run. */
+async function withContainer(files: Files, {env = [], command = []}: {env?: string[]; command?: string[]}, body: (inside: (...words: string[]) => Promise<string>, id: string) => Promise<void>): Promise<void> {
+  const folder = mkdtempSync(join(tmpdir(), 'northgate-aks-'));
+  chmodSync(folder, 0o755);
+  const id = await docker('create', '--init', '--network', 'none', ...env.flatMap((one) => ['--env', one]), NGINX, ...command);
+  try {
+    for (const [index, [place, {text, mode}]] of Object.entries(files).entries()) {
+      // One tree for each file, so that no folder of the image gets the permissions of ours.
+      const tree = join(folder, String(index));
+      mkdirSync(dirname(join(tree, place)), {recursive: true, mode: 0o755});
+      writeFileSync(join(tree, place), text);
+      chmodSync(join(tree, place), mode ?? 0o644);
+      await docker('cp', `${tree}/.`, `${id}:/`);
+    }
+    await docker('start', id);
+    await body((...words) => docker('exec', id, ...words), id);
+  } finally {
+    await docker('rm', '--force', '--volumes', id);
+    rmSync(folder, {recursive: true, force: true});
+  }
+}
+
+const HEADERS = ['content-type', 'cache-control', 'content-security-policy', 'x-content-type-options', 'referrer-policy'];
+type Page = {status: number; headers: Record<string, string | undefined>; body: string};
+
+/** The answers of an Nginx with these files, for `METHOD path`. */
+async function answers(files: Files, questions: string[]): Promise<Page[]> {
+  const found: Page[] = [];
+  const others = [...DOCKERFILE.matchAll(/^COPY (nginx\/\S+) (\S+)$/gm)].filter(([, file]) => file !== 'nginx/default.conf');
+  const all: Files = {'/etc/nginx/conf.d/default.conf': {text: ''}, ...Object.fromEntries(others.map(([, file, place]) => [place, {text: read(`prueba/src/frontend/${file}`)}])), ...files};
+  await withContainer(all, {}, async (inside, id) => {
+    await expect.poll(async () => (await docker('inspect', '--format', '{{.State.Running}}', id)) === 'true'
+      ? inside('curl', '-s', '-o', '/dev/null', 'http://127.0.0.1:8080/').then(() => 'answers', () => 'starts')
+      : execute('docker', ['logs', id]).then(({output}) => `ended: ${output}`), {message: 'Nginx', timeout: 30_000}).toBe('answers');
+    for (const [method, path] of questions.map((question) => question.split(' '))) {
+      const [head, ...body] = (await inside('curl', '-s', '-i', '--max-time', '10', '-X', method, `http://127.0.0.1:8080${path}`)).split(/\r?\n\r?\n/);
+      const [first, ...lines] = head.split(/\r?\n/);
+      const headers = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf(':')).toLowerCase(), line.slice(line.indexOf(':') + 1).trim()]));
+      found.push({status: Number(first.split(' ')[1]), headers: Object.fromEntries(HEADERS.map((name) => [name, headers[name]])), body: body.join('\n\n').trim()});
+    }
+  });
+  return found;
+}
+
+test('E34_AC2 the Nginx of the page answers /login.json and every address of the page as the one of infra/page/', async () => {
+  const objects = await objectsOf('page');
+  const {pod: spec} = workload(objects, 'Deployment', 'web');
+  const login = loginOfTemplate();
+  const ours = mounted(objects, spec, spec.containers[0], {'northgate-address': {'login.json': login}});
+  const template = read('infra/page/default.conf.template').replace(/\$\{(\w+)\}/g, (_, name: string) => ({...IDS, API_HOST: 'backend.example'} as Record<string, string>)[name]);
+  const questions = ['GET /login.json', 'GET /login.json?again=1', 'GET /', 'GET /policies', 'GET /policies/1?text=a', 'GET /50x.html'];
+  const [found, expected] = await Promise.all([answers(ours, [...questions, 'POST /login.json']), answers({'/etc/nginx/conf.d/default.conf': {text: template}}, [...questions, 'POST /login.json'])]);
+  // First what the other one says, by hand.
+  expect(expected[0]).toMatchObject({status: 200, headers: {'content-type': 'application/json', 'cache-control': 'no-store'}, body: login});
+  expect(expected[2].headers['content-security-policy']).toContain("connect-src 'self' https://login.microsoftonline.com;");
+  expect(found.slice(0, -1).map((answer, index) => ({question: questions[index], ...answer}))).toEqual(expected.slice(0, -1).map((answer, index) => ({question: questions[index], ...answer})));
+  expect([found.at(-1)!.status, expected.at(-1)!.status]).toEqual([405, 405]);
+});
+
+test('E34_AC4 the tunnel has two pods in place of the API, is ready only when the API answers through it, and never by its liveness', async () => {
+  const objects = await objectsOf('page');
+  const {spec, pod: {containers}} = workload(objects, 'Deployment', 'tunnel');
+  expect(spec.replicas).toBe(2);
+  expect(String(spec.strategy?.rollingUpdate?.maxUnavailable)).toMatch(/^0%?$/);
+  expect(containers).toHaveLength(1);
+  // The same Nginx as the page, so there is no new image.
+  expect(containers[0].image.split('@')[1]).toBe(NGINX.split('@')[1]);
+  expect(containers[0].readinessProbe?.httpGet).toEqual({path: '/api/v1/health/liveness', port: 8080});
+  expect(containers[0].livenessProbe?.httpGet, 'a question to the backend').toBeUndefined();
+});
+
+/*
+ * The real script of the tunnel, with a false kubectl and a false wget. Both do what /control says at this moment. /control/starts gets each start of
+ * kubectl: the seconds since the start of the machine, how many questions wget had asked before, and the arguments. The answer of the question N is
+ * the line N of /control/answers, or the last one. One that `hangs` needs the time that the script gives it, or never ends.
+ */
+const FALSE_KUBECTL = `#!/bin/sh
+echo "$(cut -d' ' -f1 /proc/uptime) $(wc -l </control/asked) $*" >>/control/starts
+case $(cat /control/kubectl) in
+  ends) exit 0 ;;
+  fails) echo 'Unable to connect to the server: dial tcp: i/o timeout' >&2; exit 1 ;;
+esac
+while :; do sleep 1; done
+`;
+const FALSE_WGET = `#!/bin/sh
+cut -d' ' -f1 /proc/uptime >>/control/asked
+number=$(wc -l </control/asked)
+answer=$(sed -n "\${number}p" /control/answers)
+[ -n "$answer" ] || answer=$(tail -n 1 /control/answers)
+limit=''
+while [ $# -gt 0 ]; do
+  case $1 in
+    -T | -m | --timeout | --max-time) limit=$2; shift ;;
+    -T* | -m*) limit=\${1#-?} ;;
+    --timeout=* | --max-time=*) limit=\${1#*=} ;;
+  esac
+  shift
+done
+case $answer in
+  works) exit 0 ;;
+  hangs) if [ -n "$limit" ]; then sleep "$limit"; else sleep 1000; fi ;;
+esac
+exit 1
+`;
+type Start = {at: number; asked: number; words: string};
+type Tunnel = {
+  set: (kubectl: 'ends' | 'fails' | 'stays', ...answers: ('works' | 'refuses' | 'hangs')[]) => Promise<void>;
+  starts: () => Promise<Start[]>; asked: () => Promise<number[]>; isAlive: () => Promise<boolean>; stopLoop: () => Promise<void>;
+};
+
+async function withTunnel(kubectl: 'ends' | 'stays', body: (tunnel: Tunnel) => Promise<void>, ...first: ('works' | 'refuses' | 'hangs')[]): Promise<void> {
+  const objects = await objectsOf('page');
+  const {pod: spec} = workload(objects, 'Deployment', 'tunnel');
+  const [container] = spec.containers;
+  const {env = [], command = [], args = [], volumeMounts = [], livenessProbe} = container;
+  const placeOf = (kind: 'image' | 'secret') => volumeMounts.find(({name}) => volumesOf(spec).find((one) => one.name === name)?.[kind])?.mountPath;
+  const place = placeOf('image');
+  expect(place, 'the place of kubectl, an image as a volume').toBeDefined();
+  const program = {mode: 0o755};
+  const control = {mode: 0o666};
+  const files: Files = {
+    ...mounted(objects, spec, container),
+    [`${place}/bin/kubectl`]: {text: FALSE_KUBECTL, ...program}, '/usr/local/bin/wget': {text: FALSE_WGET, ...program}, '/usr/local/bin/curl': {text: FALSE_WGET, ...program},
+    '/control/kubectl': {text: `${kubectl}\n`, ...control}, '/control/answers': {text: `${first.join('\n')}\n`, ...control},
+    '/control/starts': {text: '', ...control}, '/control/asked': {text: '', ...control},
+    ...(placeOf('secret') ? {[`${placeOf('secret')}/kubeconfig`]: {text: 'kind: Config\n'}} : {}),
+  };
+  const variables = env.filter(({value}) => value !== undefined).map(({name, value}) => `${name}=${value}`);
+  await withContainer(files, {env: variables, command: [...command, ...args]}, async (inside, id) => {
+    const lines = async (file: string) => (await inside('cat', `/control/${file}`)).split('\n').filter(Boolean);
+    const probe = (livenessProbe as {exec?: {command: string[]}} | undefined)?.exec?.command;
+    expect(probe, 'the command of the liveness probe').toBeDefined();
+    try {
+      await body({
+        set: async (mode, ...all) => {
+          // The answers count from the first question, and what was asked is past.
+          await inside('sh', '-c', 'printf "%s\\n" "$2" >/control/answers; echo "$1" >/control/kubectl', 'sh', mode, all.join('\n'));
+        },
+        starts: async () => (await lines('starts')).map((line) => {
+          const [at, asked, ...words] = line.split(' ');
+          return {at: Number(at), asked: Number(asked), words: words.join(' ')};
+        }),
+        asked: async () => (await lines('asked')).map(Number),
+        isAlive: async () => (await execute('docker', ['exec', id, ...probe!])).code === 0,
+        // Every program of the script stops, and a long time passes for the files that it wrote.
+        stopLoop: async () => {
+          await inside('sh', '-c', 'for one in /proc/[0-9]*; do one=${one#/proc/}; [ "$one" = 1 ] || [ "$one" = $$ ] || kill -STOP "$one"; done; find /tmp -type f -exec touch -d "@$(($(date +%s) - 600))" {} +');
+        },
+      });
+    } catch (error) {
+      const {output} = await execute('docker', ['logs', '--tail', '20', id]);
+      throw new Error(`${(error as Error).message}\nThe tunnel said: ${output}`, {cause: error});
+    }
+  });
+}
+
+/** How many starts in a row came less than 2 s after the one before, the longest row. A machine that is busy for a moment only begins a new row. */
+function soonInARow(starts: Start[]): number {
+  let [longest, row] = [0, 0];
+  starts.slice(1).forEach(({at}, index) => {
+    row = at - starts[index].at < 2 ? row + 1 : 0;
+    longest = Math.max(longest, row);
+  });
+  return longest;
+}
+const WAIT = {timeout: 60_000, intervals: [500]};
+
+test('E34_AC4 the tunnel starts again in less than 2 s, ten times in a row, when it ends and also when it fails for a long time, and then it stays open', async () => {
+  await withTunnel('ends', async ({set, starts, asked, isAlive}) => {
+    await expect.poll(async () => soonInARow(await starts()), {message: 'starts in a row after an end', ...WAIT}).toBeGreaterThanOrEqual(10);
+    const [{words}] = await starts();
+    expect(words).toMatch(/\bport-forward\b/);
+    expect(words).toMatch(/\b(service|svc|deployment|deploy)\/api\b/);
+    // The gateway comes from another pod.
+    expect(words).toMatch(/--address[= ](\S*,)?0\.0\.0\.0(,\S*)?( |$)/);
+    expect(words).toMatch(/(^| )8080(:8080)?( |$)/);
+
+    await set('fails', 'refuses');
+    const before = {starts: (await starts()).length, asked: (await asked()).length};
+    // Long enough for the watch to look more than three times.
+    await expect.poll(async () => (await asked()).length - before.asked, {message: 'questions while it fails', ...WAIT}).toBeGreaterThanOrEqual(5);
+    await expect.poll(async () => soonInARow((await starts()).slice(before.starts)), {message: 'starts in a row while it fails', ...WAIT}).toBeGreaterThanOrEqual(10);
+    // The backend is gone, and a new pod would not help.
+    expect(await isAlive()).toBe(true);
+
+    await set('stays', 'works');
+    // The start of a moment before can still be one that fails.
+    const settled = async (): Promise<boolean> => {
+      const [first, questions] = [(await starts()).length, (await asked()).length];
+      await expect.poll(async () => (await asked()).length - questions, {message: 'questions through the tunnel', ...WAIT}).toBeGreaterThanOrEqual(3);
+      return (await starts()).length === first;
+    };
+    await expect.poll(settled, {message: 'the tunnel stays open', ...WAIT}).toBe(true);
+  }, 'works');
+});
+
+test('E34_AC4 a tunnel that is open and answers nothing is ended after three failures in a row and not after two, within 30 s, and its liveness sees only a loop that stopped', async () => {
+  await withTunnel('stays', async ({starts, asked, isAlive, stopLoop}) => {
+    await expect.poll(async () => (await starts()).length, {message: 'starts of kubectl', timeout: 60_000, intervals: [500]}).toBe(2);
+    const [[, second], questions] = [await starts(), await asked()];
+    // Questions 2 and 3 fail, and 4 works. Then 5, 6 and 7 hang. Nothing is started before the third of them.
+    expect(second.asked).toBeGreaterThanOrEqual(7);
+    expect(second.at - questions[4], 'seconds from the first question without an answer').toBeLessThan(30);
+    await expect.poll(async () => (await asked()).length, WAIT).toBeGreaterThanOrEqual(10);
+    expect(await starts()).toHaveLength(2);
+
+    expect(await isAlive()).toBe(true);
+    await stopLoop();
+    expect(await isAlive()).toBe(false);
+  }, 'works', 'refuses', 'refuses', 'works', 'hangs', 'hangs', 'hangs', 'works');
+});
+
+// The README. A person pastes its blocks into zsh.
+
+const README = 'deploy/aks/README.md';
+function manual(): string {
+  expect(existsSync(join(ROOT, README)), `${README} exists`).toBe(true);
+  return read(README);
+}
+const LOCAL_ACCESS = `.local/kind-${CLUSTER}.kubeconfig`;
+const PERSONAL_ACCESS = '.local/aks.kubeconfig';
+
+/** What a program got, when a person pastes a block in the root folder of a clone. */
+async function paste(block: string, shell: string): Promise<{output: string; calls: string[]; settings: string}> {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'northgate-aks-')));
+  try {
+    const [root, tools, calls] = [join(folder, 'clone'), join(folder, 'tools'), join(folder, 'calls')];
+    [root, tools, join(root, '.local'), join(root, 'deploy/aks'), join(root, 'infra/aks'), join(root, 'infra/page')].forEach((one) => mkdirSync(one, {recursive: true}));
+    writeFileSync(calls, '');
+    const programs = ['kubectl', 'kind', 'docker', 'helm', 'az', 'terraform', 'kubelogin', 'open', 'curl', 'gh'].map((name) => join(tools, name));
+    for (const file of [...programs, join(root, 'deploy/aks/aks.sh'), join(root, 'run.sh')]) {
+      // In one line for each call, with one space between two arguments.
+      writeFileSync(file, `#!/bin/bash\nline="$(basename "$0") $*"\nprintf '%s\\n' "\${line//$'\\n'/ }" >>'${calls}'\n`);
+      chmodSync(file, 0o755);
+    }
+    for (const file of ['aks.env', 'aks.kubeconfig']) {
+      writeFileSync(join(root, '.local', file), '');
+    }
+    writeFileSync(join(root, 'infra/page/.env'), '');
+    const env = {HOME: folder, PATH: `${tools}:/usr/bin:/bin`, LC_ALL: 'C', TERM: 'dumb', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1'};
+    expect((await execute('git', ['init', '--quiet', root], {env})).code).toBe(0);
+    const zsh = shell.endsWith('zsh');
+    // Interactive, because only there zsh takes a # as a word.
+    const input = `${zsh ? 'PS1= PS2= RPS1=\nunsetopt prompt_sp prompt_cr\n' : ''}${block}\n`;
+    const {output} = await execute(shell, zsh ? ['-f', '-i'] : ['--norc', '--noprofile', '-s'], {cwd: root, env, input});
+    const settings = join(root, '.local/aks.env');
+    return {output, calls: readFileSync(calls, 'utf8').split('\n').filter(Boolean), settings: existsSync(settings) ? readFileSync(settings, 'utf8') : ''};
+  } finally {
+    rmSync(folder, {recursive: true, force: true});
+  }
+}
+
+test('E34_AC7 every block of deploy/aks/README.md can be pasted into zsh and into Bash, and each call names its cluster', async () => {
+  const blocks = commandBlocks(manual());
+  expect(blocks.length).toBeGreaterThan(0);
+  const all: string[] = [];
+  for (const shell of SHELLS) {
+    for (const block of blocks) {
+      const {output, calls} = await paste(block.replace(/<[^<>\n]+>/g, 'name'), shell);
+      expect(shellErrors(output), `${shell}: ${block}\n${output}`).toEqual([]);
+      all.push(...calls);
+    }
+  }
+  const scripts = all.filter((call) => call.startsWith('aks.sh '));
+  expect([...new Set(scripts)].sort(byName)).toEqual(['aks.sh create', 'aks.sh create --rehearsal', 'aks.sh delete']);
+  // Else it asks the cluster that is active on the machine of the person.
+  const asked = all.filter((call) => call.startsWith('kubectl '));
+  expect(asked.filter((call) => ![LOCAL_ACCESS, PERSONAL_ACCESS].some((file) => new RegExp(`--kubeconfig[= ](\\S*/)?${file.replaceAll('.', '\\.')}( |$)`).test(call)))).toEqual([]);
+  // The API reads the login only when it starts.
+  expect(asked.filter((call) => call.includes(PERSONAL_ACCESS) && /(-n|--namespace)[= ]northgate-dev\b/.test(call) && /\brollout restart deploy(ment)?[/ ]api\b/.test(call)), 'the command that starts the API again').not.toEqual([]);
+});
+
+test('E34_AC7 the README leads through the rehearsal, its end, AKS and the end of everything, and names the cost before AKS', () => {
+  const text = manual();
+  const commands = commandBlocks(text).flatMap((block) => block.split('\n')).flatMap((line) => /\baks\.sh (create --rehearsal|create|delete)\b/.exec(line)?.[1] ?? []);
+  // In this order, with others between them.
+  const left = ['create --rehearsal', 'delete', 'create', 'delete'];
+  commands.forEach((command) => { if (command === left[0]) left.shift(); });
+  expect(left, `what is missing of the four steps in ${commands.join(', ')}`).toEqual([]);
+  const lastCreate = [...text.matchAll(/^.*aks\.sh create[ \t]*$/gm)].at(-1)!.index;
+  expect(text.slice(0, lastCreate)).toMatch(/\bUSD\b/);
+  // The first real login, the settings, the creation and the deletion of AKS, and the place of the evidence.
+  for (const place of ['infra/page', '.local/aks.env', ...SETTINGS, 'infra/aks/README.md', '.local/aks.kubeconfig', 'docs/aks']) {
+    expect(text).toContain(place);
+  }
+  expect(text).toMatch(/\bmerge/i);
+});
+
+test('E34_AC7 the README says that nobody has tried it on AKS, and names each limit in one statement', () => {
+  const text = manual();
+  const all = statements(text);
+  const says = (...words: RegExp[]): boolean => all.some((one) => words.every((word) => word.test(one)));
+  // A date in the place of this sentence comes with E34_AC8 to E34_AC10.
+  expect(says(/\b(not|never|nobody|nothing)\b/i, /\b(tried|seen|run)\b/i, /\bAKS\b/), 'not tried on AKS').toBe(true);
+  const limits: Record<string, RegExp[]> = {
+    'the access ends after 24 hours at most, and create renews it': [/24 hours/, /aks\.sh create|`create`/],
+    'it works only while the Mac is awake': [/\b(Mac|computer|machine)\b/, /\b(awake|sleeps?|slept)\b/],
+    'the page follows a rollback up to 5 minutes later': [/roll(ed)? ?back/i, /5 minutes/],
+    'a version from before this folder changes nothing here': [/roll(ed)? ?back|before|older|earlier/i, /deploy\/aks/, /nothing/i],
+    'after the merge of this story, wait for the job deploy': [/wait/i, /job `?deploy/i],
+    'another internet address': [/allowed_addresses/],
+    'who has the token of Argo CD has the database': [/token/i, /Argo CD/, /database|Secret/],
+    'the backend of Container Apps accepts the same tokens': [/Container Apps|container-apps/, /tokens?/i],
+    'only invented data': [/invented/i],
+    'environment.sh and cluster.sh wait and are refused in the same folder': [/environment\.sh/, /cluster\.sh/, /30 s/],
+    'AKS costs money until it is deleted': [/\bcosts?\b/i, /delete/i, /\bAKS\b/],
+    'Docker or the Mac starts again': [/Docker/, /(re)?starts?( again|ed)?/i, /`?create`?/],
+    'a corrected setting needs create again and a new start of the API': [/setting|aks\.env/i, /create/, /again/i],
+  };
+  expect(Object.entries(limits).filter(([, words]) => !says(...words)).map(([limit]) => limit), 'limits that no statement names').toEqual([]);
+});
+
+test('E34_AC7 every file and link that the README names is there', () => {
+  const text = manual();
+  const targets = relativeTargets(text).map((target) => target.split('#')[0]).filter(Boolean);
+  expect(targets.length).toBeGreaterThan(0);
+  expect(targets.filter((target) => !existsSync(join(ROOT, dirname(README), target)))).toEqual([]);
+  // Also in a command. What a person makes is not there: .local/, .env and docs/aks/ before the first evidence.
+  const paths = [...text.matchAll(/(?<![\w/.<-])(?:deploy|infra|prueba)\/[\w/-]+(?:\.[\w-]+)*/g)].map(([path]) => normalize(path));
+  expect(paths).toContain('deploy/aks/aks.sh');
+  expect(paths.filter((path) => !path.endsWith('.env') && !existsSync(join(ROOT, path)))).toEqual([]);
+  expect(prose(text)).toMatch(/^# /m);
+});
