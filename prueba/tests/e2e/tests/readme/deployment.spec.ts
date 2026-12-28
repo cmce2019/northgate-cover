@@ -50,6 +50,14 @@ function blocks(markdown: string): string[] {
 /** `git config --get` answers 1 for a setting that nobody made, which is no error. */
 const failed = (calls: Call[]) => calls.filter(({program, args, code}) =>
   code !== 0 && !(code === 1 && `${program} ${args}`.startsWith('git config --get ')));
+/** What a person reads as one sentence, without marks for bold text. */
+const sentences = (markdown: string) => prose(markdown).replaceAll('**', '').split(/(?<=[.!?:])\s+|\n\s*\n|\n(?=\s*- )/).map(inOneLine);
+/** Whether a part of the sentence forbids it: "never merge it", but not "if there is not one, merge it". */
+const forbids = (sentence: string, what: RegExp) =>
+  sentence.split(/[,;:]/).some((clause) => new RegExp(`(\\b(not|never|no|avoid|instead of|in place of)\\b|n't\\b).*${what.source}`, 'i').test(clause));
+/** The text of each step, with its blocks. The first one is what comes before the steps. */
+const stepsOf = (markdown: string) => markdown.split(/^(?=\d+\. )/m);
+
 /** Makes the branch `release` on a GitHub that does not have it. */
 const FIRST_PUSH = /^git push origin .*origin\/\S+:refs\/heads\/release\b/;
 const texts = (calls: Call[]) => calls.map(({program, args}) => `${program} ${args}`);
@@ -173,6 +181,67 @@ test('E27_AC2 the first delivery is one list, and each step comes after what it 
   // The rules come before anything runs, and the approval before production.
   expect(text.search(/verify-cluster/)).toBeLessThan(text.search(/environment\.sh create dev\b/));
   expect(text.search(/Create a merge commit/)).toBeLessThan(text.search(/environment\.sh create prod\b/));
+});
+
+test('E27_AC2 before the first step a person asks the right Docker, and only then makes a new clone, which they never do when production exists', async () => {
+  const [before] = stepsOf(part(deployment(), 'The first delivery'));
+  const asks: string[] = [];
+  let end = -1;
+  for (const block of blocks(before)) {
+    const calls = texts((await terminal.paste(block)).calls).filter((call) => /^docker (info|ps|container ls)\b/.test(call));
+    if (calls.length > 0) {
+      asks.push(...calls);
+      // Behind the marks that close it, which would else open a block of the text after it.
+      end = before.indexOf('```', before.indexOf(block.split('\n').at(-1)!)) + 3;
+    }
+  }
+  expect(asks.filter((call) => /^docker info\b/.test(call)).length, `the machine and its memory: ${asks.join('\n')}`).toBeGreaterThan(0);
+  const lists = asks.filter((call) => /^docker (ps|container ls)\b/.test(call));
+  expect(lists.length, 'the clusters that are there').toBeGreaterThan(0);
+  for (const list of lists) {
+    // Docker shows a node that is stopped only then.
+    expect(list).toMatch(/ (--all|-a)\b/);
+    const [, name = ''] = /name=(\S+)/.exec(list) ?? [];
+    expect('northgate-prod-control-plane', list).toMatch(new RegExp(name));
+  }
+  const docker = before.indexOf('DOCKER_HOST');
+  expect(docker, 'which Docker, before the question').toBeGreaterThanOrEqual(0);
+  expect(docker).toBeLessThan(before.indexOf('docker info'));
+
+  const clone = /\b((new|fresh) clone|git clone)\b/i;
+  const [first, after] = [before.slice(0, end), before.slice(end)].map(sentences);
+  const makes = (all: string[]) => all.filter((text) => clone.test(text) && !forbids(text, clone));
+  expect(makes(first), 'a new clone before the question').toEqual([]);
+  expect(makes(after).length, 'a new clone after it').toBeGreaterThan(0);
+  // In another folder every command about that cluster fails, and the way out of that message deletes its data.
+  expect(after.filter((text) => forbids(text, clone)).length, 'no new clone when production exists').toBeGreaterThan(0);
+  expect(after.filter((text) => forbids(text, /\b(delet|remov)\w*/)).length, 'no delete of that cluster').toBeGreaterThan(0);
+});
+
+test('E27_AC2 the warnings of the first delivery stand before what cannot be taken back, and it says where a person can stop', () => {
+  const steps = stepsOf(part(deployment(), 'The first delivery'));
+  /** The step with this command, in two: what a person has read before it, and the rest. */
+  const around = (command: RegExp): [string, string] => {
+    const found = steps.filter((step) => blocks(step).some((block) => command.test(block)));
+    expect(found.length, `a step with ${command}`).toBeGreaterThan(0);
+    const place = found[0].search(command);
+    return [found[0].slice(0, place), found[0].slice(place)];
+  };
+
+  const [, started] = around(/environment\.sh create prod\b/);
+  expect(sentences(started).filter((text) => /\b(can|may)\b.*\b(stop|pause|rest|later|another day|tomorrow)\b/i.test(text)).length,
+    'after the start of production: a person can stop').toBeGreaterThan(0);
+
+  // If the rules are wrong, GitHub accepts this push, and production gets a version that nobody approved.
+  const [refused, afterwards] = around(/git push origin "\$\{commit\}:refs\/heads\/release"/);
+  const warning = sentences(refused).join(' ');
+  expect(warning, 'look at the rules before the push').toMatch(/\brule/i);
+  expect(warning, 'what happens if they are wrong').toMatch(/\b(cannot|can't|can not|never|undone?|production)\b/i);
+  expect(sentences(refused + afterwards).filter((text) => forbids(text, /\bmerg/)).length, 'never merge the pull request of the trial').toBeGreaterThan(0);
+
+  const [tag] = around(/git push origin \S*v3\.0/);
+  expect(sentences(tag).filter((text) => /\b(cannot|can't|can not|never|nobody|no one)\b.*\b(undo|undone|move|delete|remove|change|taken? back)\b/i.test(text)).length,
+    'before the push of the tag: it stays').toBeGreaterThan(0);
 });
 
 for (const shell of SHELLS) {
@@ -334,6 +403,37 @@ test('E27_AC2 each block of "Roll back" is followed by the way for a person whom
   expect(after).toHaveLength(2);
   for (const text of after) {
     expect(text).toMatch(/if the job deploy fails/i);
+  }
+});
+
+test('E27_AC2 before each block of "Roll back" a person reads to take the short commit, because the long one brings every file of the repository', async () => {
+  const text = part(deployment(), 'Roll back');
+  const before = text.split(/^```\w+\n[\s\S]*?^```$/m).slice(0, 2);
+  const commands = blocks(text);
+  expect(commands).toHaveLength(2);
+  await afterTheDelivery();
+  const goBack = terminal.remember();
+  for (const [index, environment] of (['prod', 'dev'] as const).entries()) {
+    const all = sentences(before[index]);
+    const short = /\b(short|first word)\b/i;
+    expect(all.some((sentence) => sentence.split(/[,;:]/).some((clause) => short.test(clause) && !forbids(clause, short))),
+      `the short word, before the block of ${environment}`).toBe(true);
+    expect(all.some((sentence) => /\b(long|longer|full|complete|40)\b/i.test(sentence) && /\b(not|never|no)\b|n't\b/i.test(sentence)),
+      `never the long commit, before the block of ${environment}`).toBe(true);
+
+    // Both words of a line that the block itself shows. The push of a forgotten <commit> changes nothing.
+    const {output} = await terminal.paste(commands[index], '/bin/bash');
+    const [, line = ''] = output.split('\n').filter((row) => /\bDeploy [0-9a-f]{40}$/.test(row));
+    const [word, long] = [line.split(' ')[0], line.split(' ').at(-1)!];
+    const files = async (commit: string) => {
+      const result = await terminal.paste(commands[index].replaceAll('<commit>', commit), '/bin/bash');
+      expect(failed(result.calls), result.output).toEqual([]);
+      const found = await terminal.onServer('ls-tree', '--name-only', `deployed/${environment}`);
+      goBack();
+      return found.split('\n');
+    };
+    expect(await files(word), `the first word of: ${line}`).toEqual(['deploy']);
+    expect(await files(long), `the long commit of: ${line}`).toContain('app.txt');
   }
 });
 
