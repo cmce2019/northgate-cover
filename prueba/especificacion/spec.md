@@ -306,7 +306,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E22 | E28 and E21, which refuses the cluster of the other environment (E21_AC6) | E14, E28: `verify.yaml`. E21, E27: `deploy/README.md` |
 | S46, the style that Sonar found | S44, E14. Only when none of E09, E28, E21, E22, E23 and E13 waits for the same place | S45: `shared/amount.pipe.ts` |
 | S47, what Sonar reads | E14, S44 and S46. Only when none of E09, E28, E21, E22, E23, E27 and E13 waits for the same place | Nobody |
-| E34, the backend of development on AKS | **The person has confirmed by 2026-12-28, 12:00, that AKS accepted the token of a service account.** The output of their script says so. Before that no test and no code. Without a cluster in its checks | Nobody. Its rehearsal never shares a Docker with the tests with a cluster |
+| E34, the backend of development on AKS | At once: AKS accepted the token of a service account on 2026-12-28, which was its condition. Without a cluster in its checks | Nobody. Its rehearsal never shares a Docker with the tests with a cluster |
 | S45, the page | S47, and E34 or its first missed moment. S42, S44, S46 and E13 are on `main` | S47: `sonar-project.properties` |
 | S48, GitHub is red since E13 | At once. Without a cluster | Nobody |
 | S49, a rare `500` of a locked policy | At once. Without a cluster | S17: `ProblemAdvice` |

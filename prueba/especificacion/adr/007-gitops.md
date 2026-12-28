@@ -25,7 +25,7 @@ There is a local copy for the developer, a development and a production-like env
 
 ### Development with its backend on AKS
 
-Decided by the person who delivers on 2026-12-28, for E34. **Nobody has seen it on AKS yet.** Only its first condition was tried there, on the same day: AKS accepted the token of a service account from the Mac. The two local environments do not change.
+Decided by the person who delivers on 2026-12-28, for E34. **Nobody has seen it on AKS yet.** Only its first condition was tried there, on the same day: AKS accepted the token of a service account from the Mac. Argo CD with that token, the tunnel over the internet and the end of the 24 hours are open. The two local environments do not change.
 
 - An Argo CD in a third local cluster follows `deployed/dev` with two applications: the page in that cluster, and the backend in a namespace of AKS. The page waits until the backend has the image of the same commit.
 - Argo CD and the tunnel enter AKS with two accounts of the cluster, with few rights and tokens of at most 24 hours. So it delivers by itself for a day at a time, while the Mac is awake.
