@@ -25,6 +25,7 @@ describe('App', () => {
           provide: Session,
           useValue: {
             name: signal(null),
+            environment: signal(null),
             error: signal(error),
             logoutState: signal(logoutState),
             logOut,

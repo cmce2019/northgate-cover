@@ -164,7 +164,7 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    has them.
 
 2. **Development gets its version.** Wait until the run of `main` on GitHub is green, also its job `deploy (deployed/*)`,
-   about 65 minutes. Then look at what it wrote:
+   about 75 minutes. Then look at what it wrote:
 
    ```bash
    git fetch origin
@@ -230,11 +230,11 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    ```
 
    Else open a pull request on GitHub from `main` into `release`, and wait for `verify`, `verify-cluster` and `release`,
-   about 65 minutes. Add the check `release` to the rules of `release`. GitHub blocks the merge until the run of `main` for the
+   about 75 minutes. Add the check `release` to the rules of `release`. GitHub blocks the merge until the run of `main` for the
    same commit has ended too, also when the checks of the pull request are green. Merge with "Create a merge commit": **this is the approval.** Until then
    merge nothing into `main`. If a check is red, read its log, and do not merge.
 
-5. **Production gets its version.** Wait until the run of `release` is green, also its job `deploy (deployed/*)`, about 65
+5. **Production gets its version.** Wait until the run of `release` is green, also its job `deploy (deployed/*)`, about 75
    minutes. Then the same look:
 
    ```bash
@@ -289,7 +289,7 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    ```
 
    Open a pull request from `seen` into `main`, and merge it when its checks are green. Development should get it without
-   anybody doing something. Then steps 4 and 5 again, and production should get it by itself. Four runs, each about 65
+   anybody doing something. Then steps 4 and 5 again, and production should get it by itself. Four runs, each about 75
    minutes.
 
    To save a run, open the pull request into `release` at once. Only its check `release` is red, with
@@ -340,7 +340,7 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    ```
 
    Open a pull request from `try-release` into `release`. **Never merge it, also when it is green.** To see: the check
-   `release` is red with `is not in main`. Then cancel every run of `try-release`, which would take about 65 minutes, close
+   `release` is red with `is not in main`. Then cancel every run of `try-release`, which would take about 75 minutes, close
    the pull request, and delete the branch:
 
    ```bash
@@ -367,10 +367,10 @@ not: a new clone has all this. In the folder of production, `git config --unset 
 
     To see: `[new tag]`. If the push is refused, the message of GitHub says which rule.
 
-**Time:** each run takes about 65 minutes, measured once on 2026-12-27. The rest is calculated from it. One after another they
-are seven, about 7.5 hours: one each in steps 2, 4 and 5, and four in step 7 (the pull request into `main`, `main`, the pull
+**Time:** each run takes about 75 minutes, measured for `main` on 2026-12-28. The rest is calculated from it. One after another they
+are seven, about 9 hours: one each in steps 2, 4 and 5, and four in step 7 (the pull request into `main`, `main`, the pull
 request into `release`, `release`). With both pull requests into `release` opened at once, the first one during step 2, the
-time is the one of five, about 5.5 hours. After step 6 both environments work, about 2.5 to 3.5 hours after the last merge.
+time is the one of five, about 6.5 hours. After step 6 both environments work, about 3 to 4 hours after the last merge.
 If the tag has to be there before steps 7 to 9, it goes on the first release.
 
 **If there is time,** after the list and not a step: restart Docker with both environments, and look at `docker stats --no-stream`. Run
@@ -571,7 +571,7 @@ The images that `cluster.sh` builds have the commit in their tag. A change that 
 | `gateway/` | Gateway API 1.7.0 and the values of the chart of NGINX Gateway Fabric 2.9.2 |
 | `base/` | The manifests. The label `northgate.dev/step` says when `cluster.sh` applies each one, and the annotation `sync-wave` when Argo CD does |
 | `overlays/local/` | The configuration of `kind`, for every cluster, and the images of this machine |
-| `overlays/dev/` | The same as `overlays/prod/` for development, with one instance of the API |
+| `overlays/dev/` | The same as `overlays/prod/` for development, with one instance of the API and a `login.json` that gives the page the name `Development` |
 | `overlays/prod/` | The images by their digests, and the setting of the migrations for a rollback |
 | `argocd/` | Argo CD: the values of its chart, its namespace and what it follows in each environment |
 | `check-release.sh` | Says whether a commit may enter `release` |

@@ -8,6 +8,16 @@ replicas:
   - {name: api, count: 1}
 components:
   - images
+# The login.json of the image plus the name of development, which the page shows (E26). The hash in the name of the ConfigMap
+# replaces the pod when the file changes: a running one never sees a new file at a subPath.
+configMapGenerator:
+  - name: web-login
+    namespace: northgate
+    files:
+      - login.json
+    options:
+      labels:
+        northgate.dev/step: application
 patches:
   # The migrations of a version that was taken back stay in the database, also one with an earlier number than the last one here.
   # Without this setting Flyway refuses them, and a rollback would fail. Not in the base: nobody takes a version back there.
@@ -22,3 +32,17 @@ patches:
               - name: migrations
                 env:
                   - {name: SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS, value: "*:missing,*:future"}
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: web}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: web
+                volumeMounts:
+                  - {name: login, mountPath: /usr/share/nginx/html/login.json, subPath: login.json}
+            volumes:
+              - name: login
+                configMap: {name: web-login}

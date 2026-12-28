@@ -1,0 +1,1 @@
+{ "issuer": "/auth/realms/northgate", "clientId": "northgate-web", "scope": "openid profile", "environment": "Development" }
