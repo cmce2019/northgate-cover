@@ -30,7 +30,7 @@ A local cluster cannot show that the same images and the same release process wo
 
 ## Consequences
 
-- Created and deleted once, on 2026-12-26, in another session of the person who delivers: 5 min 23 s and 5 min 59 s. The real cost is not known yet
+- Created and deleted twice, in other sessions of the person who delivers: on 2026-12-26 in 5 min 23 s and 5 min 59 s, and on 2026-12-28 in 6 and 5 minutes, to try an access token (E34). Created once more on 2026-12-28 in 4 min 54 s, for the application. The real cost is not known yet
 - It costs money while it exists. The budget only warns, it does not stop the spending
 - The Terraform state can contain secrets. It is in private Azure storage, never in Git
 - It is not high availability: the database has one instance, and there is one machine

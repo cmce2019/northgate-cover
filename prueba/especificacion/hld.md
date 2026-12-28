@@ -56,7 +56,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured with `/load-test`. S10 is not in this delivery |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | S09, S14, S15. E07 is not in this delivery |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
-| RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27, S51 |
+| RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27, S51, S53 |
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12, E14, S21, S27, S36, S37, S38, S40, S41, S42, S43, S44, S45, S46, S47 |
 | RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, E29, E30, E31, E33, E36, S07, S14, S52 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
@@ -515,6 +515,7 @@ flowchart LR
   E34 --> S51
   S09 --> S51
   S11 --> S51
+  S51 --> S53
   E22 --> E26
   E19 --> E26
   E18 --> E20 --> E10 --> E11
@@ -600,7 +601,7 @@ The database user and the tables must exist before the backend starts, so a pers
 AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/aks/` creates only the cluster, and Argo CD what
 runs in it. They never manage the same thing. Only the backend of development is prepared for it, in `deploy/aks/overlays/`, with an Argo CD on the Mac (E34, below). The complete application inside AKS, with an overlay of its own, is E11, which is not built. A person creates and deletes it with the commands of `infra/aks/README.md` (E10). Both Azure environments keep their state in the group `northgate-state`, so it is deleted only when both are gone.
 
-From E34 development can also run in two halves ([ADR-007](adr/007-gitops.md), "Development with its backend on AKS"). An Argo CD on the Mac follows `deployed/dev` and gives the page to a local cluster and the backend to AKS. Two pods in the local cluster carry `/api/` to the API of Kubernetes on AKS, so there is no public entry and no CORS. Everything is in `deploy/aks/`, and the two local environments do not know it. It is tested without AKS, and nobody has seen it there yet:
+From E34 development can also run in two halves ([ADR-007](adr/007-gitops.md), "Development with its backend on AKS"). An Argo CD on the Mac follows `deployed/dev` and gives the page to a local cluster and the backend to AKS. Two pods in the local cluster carry `/api/` to the API of Kubernetes on AKS, so there is no public entry and no CORS. Everything is in `deploy/aks/`, and the two local environments do not know it. It is tested without AKS. It ran there for the first time on 2026-12-28 (S53, "What ran on AKS"):
 
 ```mermaid
 flowchart LR
