@@ -263,7 +263,7 @@ None of these is in the requirements. **High** impact means a different answer c
 
 | Level | Content | Stories |
 |---|---|---|
-| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S22-S26, S28 |
+| 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S22-S26, S28, S49 |
 | 2 Should | OAuth 2.0 (E18, E19, E04), the version of the API in one place, errors and amounts that are easy to read, security headers, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure, and the backend there | E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S36, S40, S29, S39, S31, S09, S42, S43, S46, S47, S45. Beside them E25, E05, E08, E13, E14, E06, E09, E28, E20, E10, E22, E23. E30, the registry of the base images, as soon as possible, and E31 after E08. E33, a slow Keycloak, before every story that has not started. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10, and S46, its findings of style, after S44 and E14. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
 | 3 Could | Clearer code, two agents on one policy, sorted lists, quote numbers and search, names that look empty, undoing a scheduled endorsement, repeated code, scanning and metrics, load test, approval of large changes, the label of development | S38, S11, S19, S32, S17, S12, S27, E07, S10, S30, E26 |
 | 4 Last | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended` | E11, E24, S33, S34, S35. Only after everything else, and the first to leave out |
@@ -307,6 +307,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S47, what Sonar reads | E14, S44 and S46. Only when none of E09, E28, E21, E22, E23, E27 and E13 waits for the same place | Nobody |
 | S45, the page | S42, S44 and S46, if they stay in the plan | S42, S44, S46, E13 |
 | S48, GitHub is red since E13 | At once. Without a cluster | Nobody |
+| S49, a rare `500` of a locked policy | At once. Without a cluster | S17: `ProblemAdvice` |
 | E27 | S48, for its first step on GitHub. E21, E22, E23, E28, and E13, for three corrections in the READMEs of `infra/`. Without a cluster, on any machine. Its tests and texts can be written before, on a copy with the four | Every story with `README.md`. With E13 there is no conflict in Git |
 
 - **The board does not see the files of the verifier.** `ci/workflows.ts` and `ci/publish.ts` are changed by S44, E14 and E28, and what E28 expects of `verify.sh cluster` by E31: the pairs are in [E28](stories/E28.md), "Joined with other stories". `script.spec.ts` and the false programs of `kubernetes/` are changed by E09 and E21. The second one joins them by hand and runs its tests again before the seal.
@@ -350,6 +351,11 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 
   The next drafts: E13, E14, S43, then E22. S46 from `story/S44`, compared with `quality/sonar.spec.ts` after the merge. No draft for S45: it needs the final files. E27 can be drafted since 2026-12-27, on E28, E21, E22 and E23 joined.
 - **Only if the time is not enough,** the person who delivers decides on the evening of 2026-12-28 what leaves the plan, in this order: E31, then S45_AC5, then S43_AC6 and S45_AC6, then all of S45, then S47 (an assumption of the planner: nothing needs it), then S46, and only then parts of E13 ("If time is short" there). **S45 before S46:** said by that person on 2026-12-27. **S45 goes before E13, and E14 stays complete:** both reported on 2026-12-27 by another session of the person who delivers. S42 are done. E22 and E23 stay. **Nothing has left the plan today.** What leaves is named in the README, and is taken out of the `depends_on` of the others.
+
+**Open for the person who delivers, to confirm at the end:**
+
+- **E32, repeat failed browser tests once:** agreed on 2026-12-27, but only a draft that is not on `main`. Before or after the delivery is that person's decision.
+- **Outdated sentences in `.claude/rules/`:** only that person changes them. The exact words are in [S40](stories/S40.md), "A person does this, never an agent", and in [E04](stories/E04.md#proposals-for-the-person-who-delivers).
 
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. Until S40 the README says what is not in `v1.0`. From then on it says how to see what is done, and names what has left the plan. A later story changes it only if it makes one of its sentences
 false (`stories/S08.md`).
