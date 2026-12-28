@@ -2,8 +2,9 @@ import {expect, type Locator, type Page} from '@playwright/test';
 import {test} from '../login/login';
 import {issuePolicy} from '../policies/endorsements';
 import {day, json, REFERENCE_DATA} from '../quotes/quotes';
-import {different, picture} from './pixels';
+import {different, picture, pixels} from './pixels';
 import {COMPUTER, dataRows, doubleText, grid, LISTS, PHONE, POLICIES, QUOTES, settled, SIZES, type List} from './pages';
+import {COLOUR} from './theme';
 
 /** The columns of the story, with their value of `sort`. */
 const SORTS = new Map<List, Record<string, string>>([
@@ -507,4 +508,189 @@ for (const list of LISTS) {
     expect(await different(page, pictures[0], pictures[1]), 'pixels that change with the direction').toBeGreaterThan(10);
     expect(await different(page, pictures[0], pictures[2]), 'pixels that change between two times of ascending').toBe(0);
   });
+}
+
+// The line below the sorted header
+
+/** A header in a picture. `bottom` is the first row of pixels below it, and `textBottom` the end of the box of its lowest line of text. */
+type Header = {name: string; left: number; right: number; bottom: number; textBottom: number};
+type DrawnHeaders = {width: number; data: number[]; headers: Header[]};
+
+/** The height of the line at 100%. */
+const LINE = 3;
+/** The width of the shadow for more to the side, at 100%. */
+const SHADOW = 16;
+
+/** The same colour for an eye, as in `different`. */
+function same(one: DrawnHeaders, at: number, other: number[]): boolean {
+  return other.every((value, colour) => Math.abs(one.data[at * 4 + colour] - value) < 20);
+}
+const colours = (hex: string): number[] => [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16));
+// Their contrast is 5.6, so whatever looks like the first on the second has more than the 3 that a person needs.
+const [PRIMARY, PLAIN] = [colours(COLOUR.main), colours(COLOUR.tableHeader)];
+
+/** The columns of pixels of a header, without the first and the last, where the browser rounds. */
+const across = ({left, right}: Header): number[] => Array.from({length: right - left - 2}, (_, index) => left + 1 + index);
+const headerOf = ({headers}: DrawnHeaders, name: string): Header => headers.find((header) => header.name === name)!;
+
+/** The visible part of all headers and one row of pixels below them, with this column in the middle, and without the mouse and the focus. */
+async function drawnHeaders(page: Page, column: string): Promise<DrawnHeaders> {
+  await page.mouse.move(0, 0);
+  const {clip, headers} = await headings(page).evaluateAll(async (cells, column) => {
+    (document.activeElement as HTMLElement).blur();
+    const nameOf = (cell: Element) => (cell as HTMLElement).innerText.replace(/\s+/g, ' ').trim();
+    cells.find((cell) => nameOf(cell) === column)?.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
+    // What follows the scroll is drawn in the next frame.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const boxes = cells.map((cell) => cell.getBoundingClientRect());
+    const room = cells[0].closest('[role=grid]')!.getBoundingClientRect();
+    const [left, right] = [Math.ceil(room.left), Math.floor(room.right)];
+    const top = Math.round(Math.min(...boxes.map((box) => box.top)));
+    const bottom = Math.round(Math.max(...boxes.map((box) => box.bottom)));
+    const textBottom = (cell: Element) => {
+      const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      const ends: number[] = [];
+      while (texts.nextNode()) {
+        if (texts.currentNode.textContent!.trim() && texts.currentNode.parentElement!.checkVisibility({visibilityProperty: true})) {
+          const range = document.createRange();
+          range.selectNodeContents(texts.currentNode);
+          ends.push(...Array.from(range.getClientRects(), (box) => box.bottom - top));
+        }
+      }
+      return Math.max(...ends);
+    };
+    return {
+      clip: {x: left, y: top, width: right - left, height: bottom - top + 1},
+      headers: cells.map((cell, index) => ({
+        name: nameOf(cell), textBottom: textBottom(cell), bottom: Math.round(boxes[index].bottom) - top,
+        left: Math.max(left, Math.round(boxes[index].left)) - left, right: Math.min(right, Math.round(boxes[index].right)) - left,
+      })).filter((header) => header.right - header.left > 2),
+    };
+  }, column);
+  return {...await pixels(page, clip), headers};
+}
+
+/** Where the bottom edge of a header is empty with newest first. The shadow for more to the side may lie over the rest. */
+const emptyEdge = (newest: DrawnHeaders, name: string, scale: number): number[] => {
+  const header = headerOf(newest, name);
+  return across(header).filter((x) => Array.from({length: LINE * scale}, (_, row) => header.bottom - 1 - row)
+    .every((y) => same(newest, y * newest.width + x, PLAIN)));
+};
+
+/** With newest first no header has a line, also not one that is always there. */
+const newestProblems = (newest: DrawnHeaders, scale: number): string[] => newest.headers.flatMap((header) => {
+  const empty = new Set(emptyEdge(newest, header.name, scale));
+  const drawn = across(header).filter((x) => !empty.has(x) && x >= SHADOW * scale && x < newest.width - SHADOW * scale);
+  return drawn.length > 0 ? [`${header.name}: something is drawn along ${drawn.length} px of its edge`] : [];
+});
+
+/** The headers whose bottom edge is not the one of the other picture, twice as high as the line. Their heights may be different. */
+const edgeProblems = (now: DrawnHeaders, before: DrawnHeaders, scale: number, names: string[]): string[] => names.flatMap((name) => {
+  const [header, old] = [headerOf(now, name), headerOf(before, name)];
+  if (!header || !old || header.left !== old.left || header.right !== old.right) {
+    return [`${name}: it is not where it was`];
+  }
+  const rows = Array.from({length: 2 * LINE * scale + 1}, (_, row) => row);
+  const changed = across(header).filter((x) => rows.some((row) => {
+    const at = ((old.bottom - row) * before.width + x) * 4;
+    return !same(now, (header.bottom - row) * now.width + x, before.data.slice(at, at + 3));
+  }));
+  return changed.length > 0 ? [`${name}: its edge changed along ${changed.length} px`] : [];
+});
+
+/** What is wrong with the line of the sorted header, by what is drawn. */
+function lineProblems(now: DrawnHeaders, newest: DrawnHeaders, scale: number, name: string): string[] {
+  const [header, old] = [headerOf(now, name), headerOf(newest, name)];
+  if (!header) {
+    return [`${name}: it is not in the picture`];
+  }
+  const isLine = (x: number, y: number) => y >= 0 && same(now, y * now.width + x, PRIMARY);
+  // The border below the headers may be a part of the line.
+  const heights = emptyEdge(newest, name, scale).map((x) => {
+    const start = isLine(x, header.bottom) ? header.bottom : header.bottom - 1;
+    let end = start;
+    while (isLine(x, end)) {
+      end--;
+    }
+    return start - end;
+  });
+  const low = heights.filter((height) => height < LINE * scale);
+  if (low.length > 0 || heights.length === 0) {
+    return [`${name}: ${low.length} of ${heights.length} px of its edge have no line of ${LINE * scale} px, the lowest has ${Math.min(...heights)}`];
+  }
+  // With newest first nothing else is drawn, so the lowest pixel is the end of a letter, and the sorted text ends as far above the end of its box.
+  let ink = old.bottom - 1;
+  while (ink > 0 && across(old).every((x) => same(newest, ink * newest.width + x, PLAIN))) {
+    ink--;
+  }
+  const [text, line] = [header.textBottom - old.textBottom + ink + 1, header.bottom - Math.max(...heights)];
+  return text > line ? [`${name}: its text ends ${(text - line).toFixed(1)} px below the start of the line`] : [];
+}
+
+for (const list of LISTS) {
+  for (const text of [100, 200]) {
+    test(`S19_AC4 ${list.heading}, text at ${text}%: a line below the whole header marks the sorted column, and no other`, async ({page}) => {
+      // One login for the three widths. Each one goes on after a problem in another.
+      test.slow();
+      const scale = text / 100;
+      if (text === 200) {
+        await doubleText(page);
+      }
+      await answer(page, list);
+      const found: string[] = [];
+      let measured = 0;
+      /** The page can still be drawing, so it is looked at until it is right. */
+      const look = async (when: string, column: string, problems: (now: DrawnHeaders) => string[]): Promise<DrawnHeaders> => {
+        let now!: DrawnHeaders;
+        let wrong: string[] = [];
+        await expect(async () => {
+          now = await drawnHeaders(page, column);
+          wrong = problems(now);
+          expect(wrong).toEqual([]);
+        }).toPass({timeout: 3_000, intervals: [100]}).catch((error: unknown) => {
+          if (wrong.length === 0) {
+            throw error;
+          }
+        });
+        found.push(...wrong.map((problem) => `${when}: ${problem}`));
+        measured++;
+        return now;
+      };
+
+      for (const size of SIZES) {
+        await page.setViewportSize(size);
+        await open(page, list);
+        await expectOrder(page, list, NOTHING);
+        await settled(page);
+        const names = (await headings(page).allInnerTexts()).map((name) => name.replace(/\s+/g, ' ').trim());
+        const before = found.length;
+        for (const [column, sort] of Object.entries(sortsOf(list)).filter(([name]) => names.includes(name))) {
+          const when = `${size.width} px, ${column}`;
+          const newest = await look(`${when}, newest first`, column, (now) => newestProblems(now, scale));
+          const visible = newest.headers.map(({name}) => name);
+          const others = visible.filter((name) => name !== column);
+          const pictures: DrawnHeaders[] = [];
+          for (const direction of ['ASC', 'DESC']) {
+            await heading(page, column).click();
+            await expectOrder(page, list, {...NOTHING, sort, direction});
+            pictures.push(await look(`${when} ${direction}`, column, (now) => [
+              ...lineProblems(now, newest, scale, column), ...edgeProblems(now, newest, scale, others),
+              ...(pictures.length > 0 ? edgeProblems(now, pictures[0], scale, [column]) : []),
+            ]));
+          }
+          await heading(page, column).click();
+          await expectOrder(page, list, NOTHING);
+          await look(`${when}, after the third click`, column, (now) => edgeProblems(now, newest, scale, visible));
+          if (found.length > before) {
+            // The other columns would only say it again, slowly.
+            break;
+          }
+        }
+      }
+      expect(found).toEqual([]);
+      // Four pictures of each column. Only the list of policies has fewer in a narrow grid, without the name.
+      const narrow = text === 200 ? 3 : 1;
+      expect(measured).toBe(4 * (3 * Object.keys(sortsOf(list)).length - (list === POLICIES ? narrow : 0)));
+    });
+  }
 }
