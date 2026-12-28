@@ -1,6 +1,6 @@
 # A temporary AKS cluster
 
-- Terraform for [ADR-008](../../prueba/especificacion/adr/008-aks-terraform.md): one resource group, a cluster with one machine, and a budget. **Tried once in Azure, on 2026-12-26:** created in 5 min 23 s, a second plan without changes, deleted in 5 min 59 s.
+- Terraform for [ADR-008](../../prueba/especificacion/adr/008-aks-terraform.md): one resource group, a cluster with one machine, and a budget. **Tried twice in Azure.** On 2026-12-26: created in 5 min 23 s, a second plan without changes, deleted in 5 min 59 s. On 2026-12-28, to try an access token ([E34](../../prueba/especificacion/stories/E34.md)): created in 6 minutes, deleted in 5. The same day once more, for the application: created in 4 min 54 s.
 - **A day costs 6 to 8 USD while it exists.** Delete it when you have seen it: see "Delete".
 - It has **no application**: only an empty Kubernetes cluster.
 

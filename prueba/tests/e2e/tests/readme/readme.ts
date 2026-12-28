@@ -73,6 +73,21 @@ export function statements(markdown: string): string[] {
   return prose(markdown).split(/\n\s*\n|\n(?=\s*(?:[-*|]|\d+\.)\s*)/).map((text) => text.replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
 
+/** Sentences that say that the application was never tried in Azure. That one part of it, such as a rollback, was not tried can be true. */
+export function neverTriedInAzure(markdown: string): string[] {
+  const text = prose(markdown).replace(/[*`]/g, '');
+  return [
+    ...text.split(/(?<=[.!?:])\s+|\n\s*\n|\n(?=\s*[-|] )/).map((one) => one.replace(/\s+/g, ' ').replace(/^ ?- /, '').trim())
+      .filter((one) => /^(?:the|our) application was not tried (?:in Azure|on AKS)\b/i.test(one)),
+    ...statements(text).filter((one) => /\bour application on AKS\b/i.test(one) && /\bnot tried\b/i.test(one)),
+  ];
+}
+
+/** Statements that say that our application, or a part of it, ran on AKS on 2026-12-28. The cluster was also there without it. */
+export const ranOnAks = (markdown: string): string[] => statements(markdown).filter((text) => /\b2026-12-28\b/.test(text) && /\bAKS\b/.test(text)
+  && /\b(?:application|backend|API|development|halves)\b/i.test(text) && /\b(?:ran|healthy|answered|worked|started|tried)\b/i.test(text)
+  && !/\bwithout (?:this|the) application\b/i.test(text));
+
 export function images(markdown: string): {alt: string; target: string}[] {
   const text = prose(markdown);
   return [

@@ -2,8 +2,10 @@ import {expect, test} from '@playwright/test';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join, posix} from 'node:path';
+import {execute} from '../checkout';
 import {
-  anchors, commandBlocks, git, headings, images, inlineCode, part, prose, readme, relativeTargets, ROOT, section, statements,
+  anchors, commandBlocks, git, headings, images, inlineCode, neverTriedInAzure, part, plain, prose,
+  ranOnAks, readme, relativeTargets, ROOT, section, statements,
 } from './readme';
 
 /** The sections of the template that had `(your answer)`, with the texts that the template itself has there. */
@@ -330,4 +332,132 @@ test('S51_AC4 the picture of the policy is a new one of 1280 px, and its file ho
   const types = pngBlocks(image);
   expect([types[0], types.at(-1)], 'first and last block').toEqual(['IHDR', 'IEND']);
   expect([...new Set(types)], 'types of its blocks').toEqual(['IHDR', 'IDAT', 'IEND']);
+});
+
+const WHERE = 'Where it runs';
+const COLUMNS = [/\benvironment/i, /\bcommand|\bstart|\bcreate/i, /\bwhere\b|\bruns?\b/i, /\blong\b|\btime\b|\btakes\b/i, /\bcosts?\b/i, /\bdelet|\bremov/i];
+/** What creates each environment, and what deletes it. */
+const COMMANDS = {
+  'the local copy': {create: /^\.\/run\.sh(?: demo)?$/, remove: './run.sh reset'},
+  development: {create: /^deploy\/environment\.sh create dev$/, remove: 'deploy/environment.sh delete dev'},
+  production: {create: /^deploy\/environment\.sh create prod$/, remove: 'deploy/environment.sh delete prod'},
+  'the backend on AKS': {create: /^deploy\/aks\/aks\.sh create$/, remove: 'deploy/aks/aks.sh delete'},
+};
+type Row = Record<'environment' | 'command' | 'where' | 'time' | 'cost' | 'remove', string>;
+
+/** The cells of each table, with its header first and without the line below it. */
+const tablesOf = (markdown: string): string[][][] => prose(markdown).split(/\n(?!\s*\|)/)
+  .map((text) => text.split('\n').filter((line) => /^\s*\|/.test(line)).map((line) => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim())))
+  .filter((rows) => rows.length > 0).map(([header, , ...rows]) => [header, ...rows]);
+
+/** The row of each environment, found by the command that creates it. */
+function environments(): Record<keyof typeof COMMANDS, Row> {
+  const [[, ...cells] = []] = tablesOf(part(readme(), WHERE));
+  const rows = cells.map(([environment, command, where, time, cost, remove]) => ({environment, command, where, time, cost, remove}));
+  return Object.fromEntries(Object.entries(COMMANDS).map(([name, {create}]) => {
+    const found = rows.filter(({command = ''}) => inlineCode(command).some((code) => create.test(code)));
+    expect(found.length, `rows with a command ${create} for ${name}`).toBe(1);
+    return [name, found[0]];
+  })) as Record<keyof typeof COMMANDS, Row>;
+}
+
+test('S53_AC5 "Where it runs" stands between "Start here" and "Before you start", and has no block', () => {
+  const titles = headings(readme()).filter(({level}) => level === 2).map(({text}) => text);
+  expect(titles).toContain(WHERE);
+  const place = titles.indexOf(WHERE);
+  expect(titles[place - 1], 'the section before it').toMatch(/^Start here\b/);
+  expect(titles[place + 1], 'the section after it').toBe('Before you start');
+  // commands.spec.ts runs every block of the README, so one here would create a cluster.
+  expect(part(readme(), WHERE)).not.toMatch(/^[\s>*-]*(?:```|~~~)|<pre\b/m);
+});
+
+test('S53_AC5 its only table has six columns and four rows, and no empty cell', () => {
+  const tables = tablesOf(part(readme(), WHERE));
+  expect(tables, 'tables').toHaveLength(1);
+  const [[header, ...rows]] = tables;
+  expect(header, header.join(' | ')).toHaveLength(COLUMNS.length);
+  COLUMNS.forEach((column, index) => expect.soft(header[index], `column ${index + 1}`).toMatch(column));
+  expect(rows, 'environments').toHaveLength(4);
+  for (const row of rows) {
+    expect.soft(row, row.join(' | ')).toHaveLength(COLUMNS.length);
+    // A dash says nothing, and neither does a link without a name.
+    expect.soft(row.filter((cell) => !/[\p{L}\p{N}]/u.test(cell.replace(/<!--.*?-->/g, '').replace(/\]\([^)]*\)/g, ']'))), `empty cells of: ${row.join(' | ')}`).toEqual([]);
+  }
+});
+
+test('S53_AC5 each environment has a row with the command that creates it, the one that deletes it, how long it takes and what it costs', () => {
+  const rows = environments();
+  for (const [name, {remove}] of Object.entries(COMMANDS)) {
+    const row = rows[name as keyof typeof COMMANDS];
+    expect.soft(inlineCode(row.remove), `what deletes ${name}`).toContain(remove);
+    // Who has not measured it says so.
+    expect.soft(row.time, `how long ${name} takes`).toMatch(/\d.*\b(?:min|minutes?|hours?|h|s|seconds?)\b|\bnot (?:been )?(?:measured|tried)\b/i);
+  }
+  expect.soft(rows['the backend on AKS'].cost, 'an amount in USD').toMatch(/\d.*\bUSD\b|\bUSD\b.*\d/);
+  // The script deletes only the local cluster, and AKS goes on costing money.
+  expect.soft(normalTargets(rows['the backend on AKS'].remove), 'how to delete AKS').toContain('infra/aks/README.md#delete');
+});
+
+test('S53_AC5 the row of AKS names the environment that aks.sh delivers, and the two of environment.sh their own', () => {
+  const script = readFileSync(join(ROOT, 'deploy/aks/aks.sh'), 'utf8');
+  const branches = [...script.matchAll(/^\s*branch=["']?deployed\/(\w+)/gm)].map(([, branch]) => branch);
+  expect(branches, 'the branch that aks.sh follows').toHaveLength(1);
+  const name = {dev: 'development', prod: 'production'}[branches[0]];
+  expect(name, branches[0]).toBeDefined();
+  const rows = environments();
+  // The first of the two names. The other one can follow, to say what it is not.
+  const named = ({environment}: Row) => /\b(?:development|production)\b/i.exec(environment)?.[0].toLowerCase();
+  expect({aks: named(rows['the backend on AKS']), dev: named(rows.development), prod: named(rows.production)})
+    .toEqual({aks: name, dev: 'development', prod: 'production'});
+});
+
+test('S53_AC5 S53_AC6 every command in "Where it runs" is one that its script knows', async () => {
+  const text = part(readme(), WHERE);
+  const scripts: Record<string, string> = {
+    'run.sh': './run.sh', 'verify.sh': './verify.sh', 'cluster.sh': 'deploy/cluster.sh', 'environment.sh': 'deploy/environment.sh', 'aks.sh': 'deploy/aks/aks.sh',
+  };
+  const known: Record<string, string[]> = {};
+  for (const [name, script] of Object.entries(scripts)) {
+    // A word that no script has, so it only answers how it is used.
+    const {code, output} = await execute('/bin/bash', [join(ROOT, script), 'help', 'help', 'help'], {cwd: ROOT});
+    expect(code, output).toBe(2);
+    known[name] = (/\.sh \[?([a-z|]+)/.exec(output)?.[1] ?? '').split('|');
+  }
+  expect(known['run.sh']).toContain('reset');
+  expect(known['aks.sh']).toEqual(['create', 'delete']);
+
+  const named = inlineCode(text).flatMap((code) => [...code.matchAll(/(?:^|[\s;&|(])([\w./-]*\/)?([\w-]+\.sh)(?: +([a-z][\w-]*))?(?: +([\w<>-]+))?/g)]
+    .map(([, folder = '', name, word, target]) => ({code, folder, name, word, target})));
+  expect(named.length).toBeGreaterThan(0);
+  const wrong = named.filter(({folder, name, word, target}) => {
+    if (!(name in scripts)) {
+      return !isInRepository(`${folder}${name}`);
+    }
+    return (folder !== '' && `${folder}${name}` !== scripts[name])
+      || (word !== undefined && !known[name].includes(word))
+      || (name === 'environment.sh' && word !== undefined && !['dev', 'prod'].includes(target ?? ''));
+  });
+  expect(wrong).toEqual([]);
+});
+
+test('S53_AC6 below the table each of the four environments has a part of its own, of 1 to 10 lines', () => {
+  const text = part(readme(), WHERE);
+  const titles = headings(text).map(({text: title}) => plain(title));
+  expect(titles, 'headings').toHaveLength(4);
+  expect(prose(text).search(/^#/m), 'the table stands before them').toBeGreaterThan(prose(text).search(/^\s*\|/m));
+  const [aks, others] = [titles.filter((title) => /\bAKS\b/.test(title)), titles.filter((title) => !/\bAKS\b/.test(title))];
+  const count = (word: RegExp) => others.filter((title) => word.test(title)).length;
+  expect({aks: aks.length, development: count(/\bdevelopment\b/i), production: count(/\bproduction\b/i)}, titles.join(', '))
+    .toEqual({aks: 1, development: 1, production: 1});
+  for (const title of titles) {
+    const lines = part(text, title).replace(/<!--[\s\S]*?-->/g, '').split('\n').filter((line) => line.trim());
+    expect.soft(lines.length, `lines of "${title}"`).toBeGreaterThanOrEqual(1);
+    expect.soft(lines.length, `lines of "${title}"`).toBeLessThanOrEqual(10);
+  }
+});
+
+test('S53_AC7 the README says that the application ran on AKS on 2026-12-28, and not that it was never tried in Azure', () => {
+  expect(neverTriedInAzure('**The application was not tried in Azure.** You need no account.')).toEqual(['The application was not tried in Azure.']);
+  expect.soft(neverTriedInAzure(readme()), 'what was true until 2026-12-28').toEqual([]);
+  expect(ranOnAks(readme()).length, 'statements about the application on AKS on 2026-12-28').toBeGreaterThan(0);
 });

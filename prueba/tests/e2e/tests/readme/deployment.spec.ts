@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {join, posix} from 'node:path';
 import {execute} from '../checkout';
-import {anchors, commandBlocks, git, headings, inlineCode, part, plain, prose, readme, relativeTargets, ROOT} from './readme';
+import {anchors, commandBlocks, git, headings, inlineCode, part, plain, prose, readme, relativeTargets, ROOT, statements} from './readme';
 import {digest, GITHUB_REFUSES, PASSWORD, shellErrors, SHELLS, Terminal, type Call, type Environment} from './terminal';
 
 /*
@@ -569,3 +569,46 @@ for (const shell of SHELLS) {
     }
   });
 }
+
+/** Also with marks for bold text around the number. */
+const says = (markdown: string, ...words: RegExp[]) => statements(markdown.replaceAll('**', '')).filter((text) => words.every((word) => word.test(text)));
+
+test('S53_AC1 "What is needed" asks for 3 processors', () => {
+  const needed = part(deployment(), 'What is needed');
+  expect(says(needed, /\b3 processors\b/).length, `statements with "3 processors" in:\n${needed}`).toBeGreaterThan(0);
+});
+
+test('S53_AC1 before the first step a block shows the processors and the memory of Docker, and the text after it says 3 processors', async () => {
+  const [before] = stepsOf(part(deployment(), 'The first delivery'));
+  const looks: {block: string; asked: string}[] = [];
+  for (const block of blocks(before)) {
+    const asked = texts((await terminal.paste(block)).calls).filter((call) => /^docker info\b/.test(call)).join('\n');
+    if (asked) {
+      looks.push({block, asked});
+    }
+  }
+  expect(looks, 'blocks with docker info').toHaveLength(1);
+  const [{block, asked}] = looks;
+  expect.soft(asked).toContain('.NCPU');
+  expect.soft(asked).toContain('.MemTotal');
+  // Behind the marks that close the block.
+  const end = before.indexOf('```', before.indexOf(block.split('\n').at(-1)!)) + 3;
+  expect(says(before.slice(end), /\b3 processors\b/).length, 'statements after it with "3 processors"').toBeGreaterThan(0);
+});
+
+test('S53_AC2 "When something goes wrong" says what to do when a new version does not start for lack of processors', () => {
+  const found = says(part(deployment(), 'When something goes wrong'), /\bInsufficient cpu\b/, /\bprocessors\b/, /--cpus[ =]3(?![\d.])/, /\bcreate\b/);
+  expect(found.length, 'statements with "Insufficient cpu", "processors", "--cpus 3" and "create"').toBeGreaterThan(0);
+});
+
+test('S53_AC8 the table of commands in "Environments" has create, delete and agents for development and for production', () => {
+  const cells = part(deployment(), 'Environments').split('\n').filter((line) => /^\s*\|/.test(line)).map((line) => line.trim().split(/(?<!\\)\|/)[1]);
+  const wanted = ['create', 'delete', 'agents'].flatMap((command) => ['dev', 'prod'].map((environment) => `deploy/environment.sh ${command} ${environment}`));
+  const named = cells.flatMap(inlineCode);
+  expect(wanted.filter((command) => !named.includes(command)), `missing in the first cells: ${named.join(', ')}`).toEqual([]);
+});
+
+test('S53_AC8 "Environments" says that create takes 5 minutes', () => {
+  const text = part(deployment(), 'Environments');
+  expect(says(text, /\b5 minutes\b/).length, `statements with "5 minutes" in:\n${text}`).toBeGreaterThan(0);
+});

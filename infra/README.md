@@ -1,6 +1,6 @@
 # Azure environment of the backend
 
-- Terraform for [ADR-009](../prueba/especificacion/adr/009-container-apps.md): `bootstrap/` keeps the state, `container-apps/` runs the backend. `aks/`, a temporary cluster of [ADR-008](../prueba/especificacion/adr/008-aks-terraform.md), has its own [README](aks/README.md) and uses the same storage for its state. **`container-apps/` has not been applied to Azure yet.** `aks/` was created and deleted once, on 2026-12-26.
+- Terraform for [ADR-009](../prueba/especificacion/adr/009-container-apps.md): `bootstrap/` keeps the state, `container-apps/` runs the backend. `aks/`, a temporary cluster of [ADR-008](../prueba/especificacion/adr/008-aks-terraform.md), has its own [README](aks/README.md) and uses the same storage for its state. **`container-apps/` has not been applied to Azure yet.** `aks/` was created and deleted twice, on 2026-12-26 and on 2026-12-28, and created once more on 2026-12-28 for the application.
 - It costs money while it exists. The page of your machine can use this backend: see [`page/`](page/README.md).
 - `./infra/check.sh` checks the three folders with only Docker (with buildx), without an Azure account. `./verify.sh` runs it.
 
@@ -119,7 +119,8 @@ The commands start at the root of the repository. A second person does all of th
    - If the second word has `index` or `list`: the same command without `--format`, and the digest of the entry with `Platform: linux/amd64`.
    - If the package is still private: [E08](../prueba/especificacion/stories/E08.md), "A person does this", step 3.
 
-   No published image has been started yet, in Azure or anywhere else.
+   The published images of production ran in a local cluster on 2026-12-27, and those of `deployed/dev` in a local cluster
+   and on AKS on 2026-12-28. None has been started on Azure Container Apps yet.
 
 4. Write your values in the new file `infra/container-apps/terraform.tfvars`:
 

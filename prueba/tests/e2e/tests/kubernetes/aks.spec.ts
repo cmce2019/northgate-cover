@@ -5,7 +5,7 @@ import {expect, test} from '@playwright/test';
 import {parse} from 'yaml';
 import {docker, execute} from '../checkout';
 import {byName} from '../order';
-import {commandBlocks, prose, relativeTargets, statements} from '../readme/readme';
+import {commandBlocks, headings, neverTriedInAzure, part, prose, ranOnAks, relativeTargets, statements} from '../readme/readme';
 import {shellErrors, SHELLS} from '../readme/terminal';
 import {imagesFile, madeUp, reference} from './deployed';
 import {local} from './false-aks.cjs';
@@ -1316,4 +1316,44 @@ test('S50_AC6 step 9 has a block of its own that deletes the image of infra/page
     // Compose needs them for the next try.
     expect({calls: fails.calls, hasPageSettings: fails.hasPageSettings}, shell).toEqual({calls, hasPageSettings: true});
   }
+});
+
+/** One step of "What a person does", as statements without marks for bold text. */
+function stepOf(number: number): string[] {
+  const [step] = new RegExp(`^### ${number}\\. [\\s\\S]*?(?=^#{1,3} )`, 'm').exec(manual()) ?? [];
+  expect(step, `step ${number}`).toBeDefined();
+  return statements(step!.replaceAll('**', ''));
+}
+
+test('S53_AC3 step 2 says that the first login of a new user asks for an authenticator app, and that nobody can skip it', () => {
+  const step = stepOf(2);
+  expect(step.filter((text) => /\bauthenticator app\b/i.test(text) && /\bskip/i.test(text)).length,
+    `statements with "authenticator app" and "skip" in:\n${step.join('\n')}`).toBeGreaterThan(0);
+});
+
+test('S53_AC7 the README says that the application ran on AKS on 2026-12-28, and not that it was never tried there', () => {
+  const old = '- **The application was not tried on AKS.** It does this by itself.\n\n| | |\n|---|---|\n| Our application on AKS | **Not tried** |';
+  expect(neverTriedInAzure(old), 'both old statements').toHaveLength(2);
+  expect.soft(neverTriedInAzure(manual()), 'what was true until 2026-12-28').toEqual([]);
+  expect(ranOnAks(manual()).length, 'statements about the application on AKS on 2026-12-28').toBeGreaterThan(0);
+});
+
+test('S53_AC7 "What was tried" claims neither a rollback nor the end of the 24 hours for 2026-12-28', () => {
+  const title = headings(manual()).map(({text}) => text).find((text) => text.startsWith('What was tried'));
+  expect(title, 'the heading').toBeDefined();
+  const all = statements(part(manual(), title!).replaceAll('**', ''));
+  // Not tried, or tried on a later day: that day nobody saw either of them.
+  const isOpen = (text: string): boolean => {
+    const dates = [...text.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)].map(([date]) => date);
+    return /\bnot (?:been )?(?:tried|seen)\b|\bnobody\b|\bnever\b/i.test(text) || (dates.length > 0 && dates.every((date) => date > '2026-12-28'));
+  };
+  for (const [what, words] of Object.entries({'the 24 hours': /\b24 hours\b/, 'a rollback': /\broll(?:ed|ing)?[ -]?back\b/i})) {
+    expect.soft(all.filter((text) => words.test(text) && isOpen(text)).length, `${what} as not tried in:\n${all.join('\n')}`).toBeGreaterThan(0);
+  }
+});
+
+test('S53_AC7 step 7 says that a rollback on AKS needs two versions with deploy/aks/', () => {
+  const step = stepOf(7);
+  expect(step.filter((text) => /\btwo (?:\w+ )?(?:versions|releases)\b/i.test(text) && /\bdeploy\/aks\b/.test(text) && /\broll(?:ed|ing)?[ -]?back\b/i.test(text)).length,
+    `statements with "two versions", "deploy/aks" and "roll back" in:\n${step.join('\n')}`).toBeGreaterThan(0);
 });
