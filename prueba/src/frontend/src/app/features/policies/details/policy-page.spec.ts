@@ -43,7 +43,10 @@ const REFERENCE = {
 };
 
 describe('PolicyPage', () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
 
   function render() {
     TestBed.configureTestingModule({
@@ -123,7 +126,6 @@ describe('PolicyPage', () => {
     links[1].click();
 
     expect(document.activeElement?.id).toBe('cancel-heading');
-    document.body.replaceChildren();
   });
 
   it('R02_AC1_offers_a_new_quote_and_no_retry_for_an_unknown_policy', () => {
@@ -227,6 +229,9 @@ describe('PolicyPage endorsing', () => {
       this.dispatchEvent(new Event('close'));
     };
   });
+  // Some tests put the page in the document, for the focus.
+  afterEach(() => document.body.replaceChildren());
+
   const paramMap = new BehaviorSubject(convertToParamMap({ id: 'p1' }));
 
   function open(policy: object = ISSUED, etag: string | null = '"0"') {
@@ -696,7 +701,6 @@ describe('PolicyPage endorsing', () => {
 
     expect(button(closing)).toBeUndefined();
     expect(document.activeElement).toBe(button(reviewing));
-    document.body.replaceChildren();
   });
 
   describe('an answer that does not come', () => {
