@@ -51,7 +51,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 |---|---|---|
 | RISK-1 | Stories cannot be built in parallel or checked without a running base | E01 |
 | RISK-2 | The author of a movement is not proven | E18, E19, E04, S33, S34, S35 |
-| RISK-3 | Checks pass only on one machine | E05, E29, E30 |
+| RISK-3 | Checks pass only on one machine | E05, E29, E30, S48 |
 | RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E20, E21, E22, E23, E24, E26, E27, E28 |
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured in S10 |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | S09, S14, S15, E07 |
