@@ -124,14 +124,6 @@ describe('PolicyPage', () => {
     document.body.replaceChildren();
   });
 
-  // Chromium writes in the console when such an element arrives while something else has the focus.
-  it('S18_AC6_puts_no_autofocus_in_the_page', () => {
-    const { answer, page } = render();
-    answer(POLICY);
-
-    expect(page().querySelector('[autofocus]')).toBeNull();
-  });
-
   it('R02_AC1_offers_a_new_quote_and_no_retry_for_an_unknown_policy', () => {
     const { answer, page, retry } = render();
 
@@ -307,6 +299,19 @@ describe('PolicyPage endorsing', () => {
     };
   }
 
+  // Chromium writes in the console when such an element arrives while something else has the focus.
+  it('S18_AC6_puts_no_autofocus_in_the_page', () => {
+    const { page, fill, review, previewed } = open();
+    expect(page().querySelector('[autofocus]')).toBeNull();
+
+    fill();
+    review();
+    previewed().flush(PREVIEW);
+
+    // Only an open question has one, on its first button.
+    expect(page().querySelector('[autofocus]')?.textContent?.trim()).toBe('Go back');
+  });
+
   describe('the alert of the page', () => {
     const scrollIntoView = vi.fn();
 
@@ -391,6 +396,12 @@ describe('PolicyPage endorsing', () => {
     it('S28_AC2_stays_where_it_is_while_the_question_shows_the_error', async () => {
       const { fill, press, fail, fixture } = open();
       fill();
+      press();
+      fail(412, 'POLICY_CHANGED');
+      await fixture.whenStable();
+      expect(scrolledToAlert()).toBe(1);
+      scrollIntoView.mockClear();
+
       press();
       fail(503, 'SERVICE_UNAVAILABLE');
       await fixture.whenStable();

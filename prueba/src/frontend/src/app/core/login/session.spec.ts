@@ -180,6 +180,7 @@ describe('Session', () => {
 
       await session.logOut();
 
+      expect(replace).toHaveBeenCalledTimes(1);
       expect(send).not.toHaveBeenCalled();
       expect(library.refreshToken).not.toHaveBeenCalled();
     });
@@ -609,6 +610,7 @@ describe('Session', () => {
 
           await session.logOut();
 
+          expect(send).toHaveBeenCalledTimes(1);
           expect(library.refreshToken).not.toHaveBeenCalled();
         },
       );

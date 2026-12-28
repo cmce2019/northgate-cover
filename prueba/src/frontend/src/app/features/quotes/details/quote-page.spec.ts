@@ -365,6 +365,11 @@ describe('QuotePage', () => {
   });
 
   it('R07_AC2_shows_nothing_about_a_review_without_reasons', () => {
+    const withReasons = render(PENDING).page();
+    expect(withReasons.querySelector('#review-heading')).not.toBeNull();
+    expect(withReasons.querySelector('textarea')).not.toBeNull();
+    TestBed.resetTestingModule();
+
     const { page } = render();
 
     expect(page().querySelector('#review-heading')).toBeNull();
@@ -447,7 +452,19 @@ describe('QuotePage', () => {
   });
 
   it('S26_AC2_a_quote_that_exists_has_no_link_to_a_new_one', () => {
-    const { page } = render();
+    const { page, http, load } = render();
+    // An unknown quote has the link.
+    route.next(convertToParamMap({ id: 'q2' }));
+    page();
+    http
+      .expectOne('/api/v1/quotes/q2')
+      .flush({ code: 'QUOTE_NOT_FOUND' }, { status: 404, statusText: 'x' });
+    expect(page().querySelector('a[href="/quotes/new"]')).not.toBeNull();
+
+    route.next(convertToParamMap({ id: 'q1' }));
+    load(QUOTE);
+
+    expect(page().querySelector('.subtitle')?.textContent?.trim()).toBe('Corner Shop');
 
     expect(page().querySelector('a[href="/quotes/new"]')).toBeNull();
   });
