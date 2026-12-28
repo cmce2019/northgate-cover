@@ -58,7 +58,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
 | RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27, S51 |
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12, E14, S21, S27, S36, S37, S38, S40, S41, S42, S43, S44, S45, S46, S47 |
-| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, E29, E30, E31, E33, E36, S07, S14 |
+| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, E29, E30, E31, E33, E36, S07, S14, S52 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
 | RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18, S22, S23, S25, S26, S28, S29, S31, S32, S39 |
 
