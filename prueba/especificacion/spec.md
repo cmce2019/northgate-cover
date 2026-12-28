@@ -279,26 +279,41 @@ Decided by the planner on 2026-12-28, 05:20, with S45 being merged. **The first 
 
 | Order | Story | What it brings | Risk |
 |---|---|---|---|
-| 1 | [E26](stories/E26.md), at once | A person has two environments that look the same, both at `localhost`. The header and the tab say which one is development. The second release shows it: development has the label, production does not, with the same image | Small. The start of the login and the header. Two earlier tests change |
+| 1 | [E26](stories/E26.md), at once | A person has two environments that look the same, both at `localhost`. The header and the tab say which one is development. The last release shows it: development has the label, production does not, with the same image | Small. The start of the login and the header. Two earlier tests change |
 | 2 | [S17](stories/S17.md), beside E26 | A name that looks empty is refused, and a broken character is no longer stored as `?` | Small. Four fields, no migration, no change of the page |
 | 3 | [S11](stories/S11.md), when a verifier is free | An agent learns early that a colleague changed the policy. The data is already safe without it | Medium. The page that changes money |
 | 4 | [S50](stories/S50.md), in the gaps | The message, texts and tests that the review of E34 left | Small. Only `deploy/aks/`, so it needs no release |
 
 They share no file of the product, so they are built beside each other. `aks.spec.ts` of the verifier is changed by E26 and S50: the second one joins it by hand. Merges stay one after another.
 
-- **The second release takes what is on `main` when the person begins step 7 of "The first delivery",** also if that is only E26. Nobody waits for a story. All go to GitHub in one pull request with the sentence of step 7, so they cost no run more.
+- **The last release is the one of step 7 of "The first delivery" in `deploy/README.md`,** the delivery on GitHub and not the one to AKS. It takes what is on `main` when the person begins that step, also if that is only E26. Nobody waits for a story. All go to GitHub in one pull request with the sentence of step 7, so they cost no run more.
+- **It is the second or the third release.** The person who delivers decides if there is one before it, and has not answered yet: "One more release before?" below.
 - **Between steps 2 and 6 nothing goes to `main` on GitHub.** A merge into the local `main` is no problem, because the steps read `origin/main`.
-- **After step 7 has begun, E26, S17 and S11 are not merged any more:** each would need a third release, three or four runs of about 65 minutes. S50 may.
+- **After step 7 has begun, E26, S17 and S11 are not merged any more:** each would need one more release after the last one, three or four runs of about 75 minutes. S50 may.
 
 | At the latest | Must be true, else the story stays on its branch |
 |---|---|
 | 28 December, 12:00 | The tests of E26 and S17 are sealed |
 | 28 December, 17:00 | The tests of S11 are sealed |
 | 28 December, 22:00 | The code of the three is complete |
-| 29 December, 08:00 | E26, S17 and S11 are merged. Then step 7 begins: about 5 hours |
+| 29 December, 08:00 | E26, S17 and S11 are merged. Then step 7 begins: four runs, about 5 hours, or three if the pull request into `release` is opened at once |
 | 29 December, 12:00 | S50 is merged. After it nothing |
 
 If it gets short, leave out from the end: S50, S11, S17, E26. A story whose review fails twice also stays on its branch.
+
+#### One more release before?
+
+**The person who delivers decides it, and was asked on 2026-12-28.** `main` on GitHub is at `d2c4161`, with E27, S47 and S49, and all its checks are green, as the coordinator reported. Production has the version of the first release, of 2026-12-27, with the fault that S49 corrects: very rarely, a save of a locked policy gets `500` in place of `409` or `503`. Nothing is stored wrongly. This has nothing to do with AKS.
+
+| | If that version is released first | If not |
+|---|---|---|
+| The release of step 7 | The third one, with everything merged by then | The second one, with everything merged by then |
+| Production gets S49 | About 2.5 hours after the pull request into `release` is opened | With the last release, on 29 December |
+| What it costs | Steps 4 and 5 of `deploy/README.md` once more: two runs of about 75 minutes, one after the other, for the pull request and for `release`. The run of `main` is done. The minutes of the person were not measured | Nothing |
+| What waits | Until the pull request into `release` is merged, nothing goes to `main` on GitHub: not E34, S45 or a later story. Merges into the local `main` go on | Nothing |
+
+- 75 minutes were measured for `main` on 2026-12-28 ([E27](stories/E27.md)). The 2.5 hours are calculated from it.
+- **The moments above stay the same in both cases:** they count back from the last release. So one before it makes sense only if its run of `release` has ended by 29 December, 08:00: its pull request is opened by 05:30 at the latest. Later, the last release brings S49 too.
 
 **What left the plan,** with the reason in each story: S19 (the largest one, with two migrations), S32 (needs S19), S12 (needs S11 and S17, and changes how money is taken back), S30 (needs S12), S38 and S27 (the structure of code that is already checked), E07 (could stop the last release) and S10 (`/load-test` already measures). **S19 was asked for by the person who delivers:** a word from that person brings it back, in the place of S11 and S17, because there is not time for both.
 
@@ -355,7 +370,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E06: 2026-12-28, 13:00 | Ask the person who delivers again: E22 and E23 stay by decision, the list below has no story of this path, and so it does not make it shorter |
 | E09: 2026-12-28, 18:00 | The same |
 | S42, S44 and E14: 2026-12-28, 20:00. After them come S46 and then S45. S43 waits for none of them | The person who delivers decides with the list below |
-| Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub, in one list in [E27](stories/E27.md), "The first delivery": until both environments work, three runs of about 75 minutes one after another, or two if the first pull request into `release` is opened at once. The second release adds three or four. 64 were measured in the first release on 2026-12-27, and about 75 for `main` on 2026-12-28 (E28) |
+| Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub, in one list in [E27](stories/E27.md), "The first delivery": until both environments work, three runs of about 75 minutes one after another, or two if the first pull request into `release` is opened at once. The one of step 7 adds three or four. 64 were measured in the first release on 2026-12-27, and about 75 for `main` on 2026-12-28 (E28) |
 
 - **E34 kept its moments:** merged on 2026-12-28, 05:16, before step 2 of the first delivery. The steps of a person are in [its story](stories/E34.md#what-the-person-does), and the results of the review [above them](stories/E34.md#what-the-review-saw).
 - **Three complete checks at a time,** since 2026-12-27: the two Docker machines of the Mac and the second computer. The Mac takes the ones with a cluster, one on each Docker machine: E06, E09, then E21 and E28, then E22. The second computer takes only checks without a cluster.
