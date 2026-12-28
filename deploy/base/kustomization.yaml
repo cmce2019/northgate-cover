@@ -1,0 +1,23 @@
+# The label northgate.dev/step says when cluster.sh applies an object: setup, database, migrations and then application.
+# Argo CD has its own order, the annotation sync-wave: 0 the database, configuration and policies, 1 the migrations, 2 the API,
+# 3 the rest. It goes on to a wave only when the one before is healthy, so a version with a bad API changes nothing of the last one.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: northgate
+resources:
+  - namespace.yaml
+  - network-policies.yaml
+  - db.yaml
+  - migrations.yaml
+  - api.yaml
+  - keycloak.yaml
+  - web.yaml
+  - gateway.yaml
+  - snippets.yaml
+configMapGenerator:
+  - name: web
+    files:
+      - default.conf=web.conf
+    options:
+      labels:
+        northgate.dev/step: application

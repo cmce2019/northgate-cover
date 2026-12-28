@@ -1,0 +1,21 @@
+# The version that runs in production. Argo CD reads it from the branch deployed/prod, where images/ names the real images.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+components:
+  - images
+patches:
+  # The migrations of a version that was taken back stay in the database, also one with an earlier number than the last one here.
+  # Without this setting Flyway refuses them, and a rollback would fail. Not in the base: nobody takes a version back there.
+  - patch: |
+      apiVersion: batch/v1
+      kind: Job
+      metadata: {name: migrations}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: migrations
+                env:
+                  - {name: SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS, value: "*:missing,*:future"}

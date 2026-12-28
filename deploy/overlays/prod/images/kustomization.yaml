@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+images:
+  - name: northgate-api
+    newName: ghcr.io/cmce2019/northgate-cover/api
+    newTag: release-6dfec84ca3982bfa14370455f39d5e62625ecd9f
+    digest: sha256:398ce105612b0dc96bc114b4d601517ed1b30871f464cb6af07459d7b683c7b6
+  - name: northgate-web
+    newName: ghcr.io/cmce2019/northgate-cover/web
+    newTag: release-6dfec84ca3982bfa14370455f39d5e62625ecd9f
+    digest: sha256:1b8abbf5acf49f29f2b83e6ef9fe0414601a8ecbb3f880d49eff1ab06b661ce5
+  - name: northgate-keycloak
+    newName: ghcr.io/cmce2019/northgate-cover/keycloak
+    newTag: release-6dfec84ca3982bfa14370455f39d5e62625ecd9f
+    digest: sha256:ffa5861cb4c3b1f1c70863566dd0f59a7fca3926db40354109b327d1469b4056
