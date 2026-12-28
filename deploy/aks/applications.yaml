@@ -1,0 +1,89 @@
+# What Argo CD follows for the two halves of deployed/dev. aks.sh applies it, with the address of the repository in place of the
+# word REPOSITORY and the address of the backend in place of the word BACKEND. Argo CD finds a cluster by its address.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: page
+  namespace: argocd
+spec:
+  sourceRepos: ["REPOSITORY"]
+  destinations:
+    - {server: "https://kubernetes.default.svc", namespace: northgate}
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace, name: northgate}
+  # Exactly the kinds of overlays/dev/page.
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: Service}
+    - {group: apps, kind: Deployment}
+    - {group: batch, kind: Job}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
+    - {group: gateway.networking.k8s.io, kind: Gateway}
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute}
+    - {group: gateway.nginx.org, kind: SnippetsPolicy}
+    - {group: gateway.nginx.org, kind: SnippetsFilter}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: backend
+  namespace: argocd
+spec:
+  sourceRepos: ["REPOSITORY"]
+  destinations:
+    - {server: "BACKEND", namespace: northgate-dev}
+  # Exactly the kinds of overlays/dev/backend, and of the Role argocd in access.yaml. No kind of the whole cluster.
+  namespaceResourceWhitelist:
+    - {group: "", kind: Service}
+    - {group: apps, kind: Deployment}
+    - {group: apps, kind: StatefulSet}
+    - {group: batch, kind: Job}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
+    - {group: cilium.io, kind: CiliumNetworkPolicy}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: backend
+  namespace: argocd
+spec:
+  project: backend
+  source:
+    repoURL: "REPOSITORY"
+    targetRevision: deployed/dev
+    path: deploy/aks/overlays/dev/backend
+  destination: {server: "BACKEND", namespace: northgate-dev}
+  # As argocd/dev.yaml. One new try only, because each one runs the migrations.
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions:
+      - PruneLast=true
+      - ServerSideApply=true
+    retry:
+      limit: 1
+      refresh: true
+      backoff: {duration: 10s}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: page
+  namespace: argocd
+spec:
+  project: page
+  source:
+    repoURL: "REPOSITORY"
+    targetRevision: deployed/dev
+    path: deploy/aks/overlays/dev/page
+  destination: {server: "https://kubernetes.default.svc", namespace: northgate}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions:
+      - PruneLast=true
+      - ServerSideApply=true
+    # It tries for ever, until the backend is ready, and each try takes the newest commit. A try changes nothing before the
+    # job backend-ready is good.
+    retry:
+      limit: -1
+      refresh: true
+      backoff: {duration: 10s, factor: 2, maxDuration: 1m}

@@ -12,6 +12,8 @@
  *
  * `git` reads all FAKE_… from git.json, next to the program: a script asks the server of Git with none of the variables of this machine. Then
  * questions.txt gets the variables and the folder of that question.
+ *
+ * With FAKE_SCRIPT=aks.sh there are two clusters, and false-aks.cjs is their kubectl.
  */
 const {spawnSync} = require('node:child_process');
 const {appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync} = require('node:fs');
@@ -20,10 +22,12 @@ const {basename, dirname, join} = require('node:path');
 const {look, now} = require('./false-state.cjs');
 const {goTemplate} = require('./false-template.cjs');
 const {jsonpath, REFRESHED, shownApplication, statusNow} = require('./false-argocd.cjs');
+const falseAks = require('./false-aks.cjs');
 
 const program = basename(process.argv[1]);
 const settings = program === 'git' ? JSON.parse(readFileSync(join(dirname(process.argv[1]), 'git.json'), 'utf8')) : process.env;
-const {FAKE_STATE: folder, FAKE_RUN: run, FAKE_ID: idFile, FAKE_AT: at, FAKE_DO: what, FAKE_WHEN: when, FAKE_TIMES, FAKE_SECONDS, FAKE_NAME: NAME, FAKE_GIT} = settings;
+const {FAKE_STATE: folder, FAKE_RUN: run, FAKE_ID: idFile, FAKE_AT: at, FAKE_DO: what, FAKE_WHEN: when, FAKE_TIMES, FAKE_SECONDS, FAKE_NAME: NAME, FAKE_GIT, FAKE_SCRIPT} = settings;
+const isAks = FAKE_SCRIPT === 'aks.sh';
 const NODE = `${NAME}-control-plane`;
 /** A test that is killed cannot let a program go on, so it ends by itself. */
 const LONGEST_HOLD = 90_000;
@@ -53,6 +57,7 @@ const WITH_VALUE = {
   helm: ['--kubeconfig', '--kube-context', '--namespace', '-n', '--values', '-f', '--timeout', '--version'],
   git: ['-C', '-c', '--upload-pack', '--sort'],
 }[program] ?? [];
+if (isAks && program === 'kubectl') WITH_VALUE.push(...falseAks.WITH_VALUE);
 const words = args.filter((arg, i) => !arg.startsWith('-') && !WITH_VALUE.includes(args[i - 1]));
 const options = (...names) => args.flatMap((arg, i) => {
   if (names.includes(arg)) return [args[i + 1]];
@@ -63,14 +68,18 @@ const option = (...names) => options(...names)[0];
 const has = (...all) => all.every((word) => args.includes(word));
 const isQuiet = args.some((arg) => arg === '--quiet' || /^-[a-z]*q[a-z]*$/.test(arg));
 
-const input = options('--config', '--filename', '-f', '--patch-file').some((file) => ['-', '/dev/stdin'].includes(file)) && program !== 'docker' ? readFileSync(0, 'utf8') : '';
+const isFromInput = options('--config', '--filename', '-f', '--patch-file').some((file) => ['-', '/dev/stdin'].includes(file))
+  || (isAks && options('--from-file', '--from-env-file', '--kubeconfig').some((file) => /(^|=)(-|\/dev\/stdin)$/.test(file)));
+const input = isFromInput && program !== 'docker' ? readFileSync(0, 'utf8') : '';
 const isSecret = /kind["']?:\s*["']?Secret\b/.test(input);
-const line = [program, ...args, ...(isSecret ? ['<Secret>'] : [])].join(' ');
+const aks = isAks ? falseAks({args, words, option, options, has, input, load, save, say, end, skip: (seconds) => skip(seconds), selects, needCluster, folder, run, name: NAME, program}) : undefined;
+const marks = ['kubectl', 'helm'].includes(program) ? aks?.marks() : undefined;
+const line = [program, ...args, ...(marks ?? (isSecret ? ['<Secret>'] : []))].join(' ');
 appendFileSync(join(folder, 'calls.txt'), `${JSON.stringify({
-  run, program, args, host: process.env.DOCKER_HOST, context: process.env.DOCKER_CONTEXT, access: process.env.KUBECONFIG ?? '', id: existsSync(idFile) ? readFileSync(idFile, 'utf8').trim() : null,
+  run, program, args, host: process.env.DOCKER_HOST, context: process.env.DOCKER_CONTEXT, access: process.env.KUBECONFIG ?? '', id: existsSync(idFile) ? readFileSync(idFile, 'utf8').trim() : null, marks,
 })}\n`);
 
-if (input !== '' && !isSecret && program === 'kubectl') {
+if (input !== '' && !isSecret && !isAks && program === 'kubectl') {
   appendFileSync(join(folder, 'inputs.txt'), `${JSON.stringify({run, args, input})}\n`);
 }
 
@@ -217,7 +226,7 @@ function writeAccess(mode) {
   needNoLock(access);
   // As the real one, when somebody removed the folder.
   mkdirSync(dirname(access), {recursive: true});
-  writeFileSync(access, 'apiVersion: v1\nkind: Config\n');
+  writeFileSync(access, isAks ? falseAks.accessOfKind(NAME) : 'apiVersion: v1\nkind: Config\n');
   // As any program would leave a file that others can read.
   chmodSync(access, mode);
 }
@@ -228,7 +237,11 @@ function kind() {
   if (verb === 'version' || has('--version')) return say('kind v0.33.0 go1.27.0 linux/arm64');
   needDocker();
   if (verb === 'get') {
-    if (node) say(noun === 'nodes' ? NODE : NAME);
+    if (isAks && noun === 'kubeconfig') {
+      if (!node) end(1, `ERROR: could not locate any control plane nodes for cluster named '${NAME}'`);
+      const {server, inside} = falseAks.local(NAME);
+      process.stdout.write(falseAks.accessOfKind(NAME).replace(server, has('--internal') ? inside : server));
+    } else if (node) say(noun === 'nodes' ? NODE : NAME);
     else process.stderr.write(`No kind ${noun} found.\n`);
   } else if (verb === 'delete') {
     if (node?.removal) end(1, `ERROR: failed to delete cluster "${NAME}": failed to delete nodes: command "docker rm -f -v ${NODE}" failed with error: exit status 1\n\nCommand Output: ${refusesSecondRemoval}`);
@@ -520,6 +533,7 @@ const isPending = ({labels}) => labels.owner === 'helm' && labels.status.startsW
 function helmStarts() {
   if (words[0] === 'version') return;
   needCluster();
+  aks?.helm();
   if (!['upgrade', 'install'].includes(words[0])) return;
   const cluster = load('cluster.json');
   const namespace = option('--namespace', '-n');
@@ -565,7 +579,7 @@ function sed() {
 
 (async () => {
   await goWrong('before');
-  await ({docker, kind, kubectl, helm: helmStarts, git, sed})[program]();
+  await ({docker, kind, kubectl: aks?.kubectl ?? kubectl, helm: helmStarts, git, sed})[program]();
   await goWrong('after');
   await ({docker: dockerEnds, kind: kindEnds, helm: helmEnds})[program]?.();
 })().catch((error) => end(1, error.stack));

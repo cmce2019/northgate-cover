@@ -1,0 +1,75 @@
+# What Argo CD and the page get on the backend, in its namespace northgate-dev and nowhere else. aks.sh applies it with the
+# access of a person, and makes a token of 24 hours for each account. No rule names the kind Secret. A new kind of
+# overlays/dev/backend goes here and in applications.yaml.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: northgate-dev
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: argocd, namespace: northgate-dev}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: page, namespace: northgate-dev}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: argocd, namespace: northgate-dev}
+rules:
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [cilium.io]
+    resources: [ciliumnetworkpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+  # Only to show what runs.
+  - apiGroups: [""]
+    resources: [pods, persistentvolumeclaims]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: page, namespace: northgate-dev}
+rules:
+  - apiGroups: [""]
+    resources: [pods, services]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch]
+  # The tunnel. It may only open a connection to a pod.
+  - apiGroups: [""]
+    resources: [pods/portforward]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: argocd, namespace: northgate-dev}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: argocd}
+subjects:
+  - {kind: ServiceAccount, name: argocd, namespace: northgate-dev}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: page, namespace: northgate-dev}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: page}
+subjects:
+  - {kind: ServiceAccount, name: page, namespace: northgate-dev}
