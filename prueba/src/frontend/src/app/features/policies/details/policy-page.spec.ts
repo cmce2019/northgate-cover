@@ -128,18 +128,6 @@ describe('PolicyPage', () => {
     expect(document.activeElement?.id).toBe('cancel-heading');
   });
 
-  it('R02_AC1_offers_a_new_quote_and_no_retry_for_an_unknown_policy', () => {
-    const { answer, page, retry } = render();
-
-    answer({ code: 'POLICY_NOT_FOUND' }, 404);
-
-    expect(page().querySelector('[role=alert]')?.textContent?.trim()).toBe(
-      'This policy does not exist.',
-    );
-    expect(retry()).toBeUndefined();
-    expect(page().querySelector('a[href="/quotes/new"]')?.textContent?.trim()).toBe('New quote');
-  });
-
   it.each([
     [404, 'POLICY_NOT_FOUND'],
     [400, 'VALIDATION_FAILED'],
