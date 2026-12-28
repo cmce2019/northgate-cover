@@ -1,6 +1,10 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { ChangeQuestion } from '../../../../../src/frontend/src/app/features/policies/change/change-question';
-import { endorsementQuestion } from '../../../../../src/frontend/src/app/features/policies/change/change-texts';
+import {
+  cancellationQuestion,
+  endorsementQuestion,
+  type QuestionContent,
+} from '../../../../../src/frontend/src/app/features/policies/change/change-texts';
 
 const QUESTION = endorsementQuestion('NC-000123', {
   effectiveDate: '2027-06-24',
@@ -90,5 +94,72 @@ describe('ChangeQuestion, the page behind it', () => {
     show(undefined);
 
     expect(events).toEqual(['closed', 'scrolled to 40']);
+  });
+});
+
+describe('ChangeQuestion, what it asks', () => {
+  // jsdom has no modal dialogs.
+  beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+  });
+
+  function ask(content: QuestionContent) {
+    const fixture = TestBed.createComponent(ChangeQuestion);
+    fixture.componentRef.setInput('content', content);
+    fixture.detectChanges();
+    const question = fixture.nativeElement as HTMLElement;
+    const all = (selector: string) =>
+      Array.from(question.querySelectorAll(selector), (element) =>
+        element.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+    return { question, all };
+  }
+
+  it('S23_AC6_asks_about_an_endorsement_with_the_money_and_the_old_and_new_values', () => {
+    const { question, all } = ask(QUESTION);
+
+    expect(all('h2')).toEqual(['Change policy NC-000123 from 24 Jun 2027?']);
+    expect(all('.money p')).toEqual([
+      'Additional premium',
+      '€376.96',
+      'For 182 of 365 days of the term',
+    ]);
+    expect(all('dt, dd')).toEqual([
+      'Insured value',
+      'Before€300,000.00',
+      'From 24 Jun 2027€600,000.00',
+      'Annual premium',
+      'Before€630.00',
+      'From 24 Jun 2027€1,386.00',
+    ]);
+    expect(all('button')).toEqual(['Go back', 'Confirm change']);
+    expect(question.textContent).not.toContain('This cannot be undone.');
+  });
+
+  it('S23_AC6_asks_about_a_cancellation_with_the_money_and_that_it_cannot_be_undone', () => {
+    const { question, all } = ask(
+      cancellationQuestion('NC-000123', {
+        effectiveDate: '2027-06-06',
+        daysRemaining: 200,
+        daysInTerm: 365,
+        lastDayWithCover: '2027-06-05',
+        refund: '-345.21',
+        reversals: [{ effectiveDate: '2027-06-24', amount: '-376.96' }],
+        total: '-722.17',
+      }),
+    );
+
+    expect(all('h2')).toEqual(['Cancel policy NC-000123 from 6 Jun 2027?']);
+    expect(all('.money p')).toEqual(['Total refund', '€722.17', 'Last day with cover: 5 Jun 2027']);
+    expect(all('dt, dd')).toEqual([
+      'Premium of the 200 days without cover',
+      '€345.21',
+      'Change from 24 Jun 2027, reversed',
+      '€376.96',
+    ]);
+    expect(question.textContent).toContain('This cannot be undone.');
+    expect(all('button')).toEqual(['Keep policy', 'Confirm cancellation']);
   });
 });

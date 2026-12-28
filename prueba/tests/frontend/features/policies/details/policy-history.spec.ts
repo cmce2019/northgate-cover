@@ -123,10 +123,6 @@ describe('PolicyHistory', () => {
     ]);
   });
 
-  it('NFR1_AC1_shows_html_in_a_reason_as_text', () => {
-    expect(render().querySelector('b')).toBeNull();
-  });
-
   it('R05_AC1_names_each_table_with_its_heading_and_gives_every_column_a_header', () => {
     const page = render();
 

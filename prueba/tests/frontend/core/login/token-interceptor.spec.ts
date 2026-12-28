@@ -31,55 +31,64 @@ describe('tokenInterceptor', () => {
     return { request, failed };
   }
 
-  it.each(['/api/v1/quotes', '/api/v1/policies?q=a', '/api/v1/agent'])(
-    'E19_AC3_sends_the_token_with_%s',
-    async (url) => {
-      const { request } = await send(url);
-
-      expect(request.request.headers.get('Authorization')).toBe('Bearer access-1');
-    },
-  );
-
   it.each([
-    '/api/v1/health',
-    '/login.json',
-    '/auth/realms/northgate/protocol/openid-connect/token',
-    'http://other.example.com/api/v1/quotes',
-  ])('E19_AC3_sends_no_token_with_%s', async (url) => {
+    ['/api/v1/quotes', 'Bearer access-1'],
+    ['/api/v1/policies?q=a', 'Bearer access-1'],
+    ['/api/v1/agent', 'Bearer access-1'],
+    ['/api/v1/health', null],
+    ['/login.json', null],
+    ['/auth/realms/northgate/protocol/openid-connect/token', null],
+    ['http://other.example.com/api/v1/quotes', null],
+  ])('E19_AC3_token_for_%s', async (url, header) => {
+    // A token is sent: without this, a case without one would pass with nothing that sends it.
+    const api = await send('/api/v1/quotes');
+    expect(api.request.request.headers.get('Authorization')).toBe('Bearer access-1');
+    session.token.mockClear();
+
     const { request } = await send(url);
 
-    expect(request.request.headers.has('Authorization')).toBe(false);
-    expect(session.token).not.toHaveBeenCalled();
+    expect(request.request.headers.get('Authorization')).toBe(header);
+    expect(session.token).toHaveBeenCalledTimes(header === null ? 0 : 1);
   });
 
-  it.each([{ code: 'UNAUTHENTICATED' }, null, '<p>no</p>'])(
-    'E19_AC5_ends_the_session_for_a_401_with_the_body_%s',
-    async (body) => {
-      const { request, failed } = await send('/api/v1/quotes');
+  const unauthorized = { status: 401, statusText: 'Unauthorized' };
 
-      request.flush(body, { status: 401, statusText: 'Unauthorized' });
+  it.each([
+    ['the_body_of_the_api', '/api/v1/quotes', { code: 'UNAUTHENTICATED' }, unauthorized, 1, ended],
+    ['no_body', '/api/v1/quotes', null, unauthorized, 1, ended],
+    ['a_body_of_a_proxy', '/api/v1/quotes', '<p>no</p>', unauthorized, 1, ended],
+    [
+      'a_403',
+      '/api/v1/quotes',
+      { code: 'FORBIDDEN' },
+      { status: 403, statusText: 'Forbidden' },
+      0,
+      expect.objectContaining({ code: 'FORBIDDEN' }),
+    ],
+    [
+      'a_401_of_the_health_check',
+      '/api/v1/health',
+      null,
+      unauthorized,
+      0,
+      expect.objectContaining({ status: 401 }),
+    ],
+  ])(
+    'E19_AC5_ends_the_session_only_for_a_401_of_the_api_case_%s',
+    async (_case, url, body, answer, ends, failure) => {
+      // A 401 does end it: without this, a case that keeps it would pass with nothing that ends it.
+      const first = await send('/api/v1/agent');
+      first.request.flush(null, unauthorized);
+      expect(session.ended).toHaveBeenCalledTimes(1);
+      session.ended.mockClear();
+      const { request, failed } = await send(url);
 
-      expect(session.ended).toHaveBeenCalled();
-      expect(failed).toHaveBeenCalledWith(ended);
+      request.flush(body, answer);
+
+      expect(session.ended).toHaveBeenCalledTimes(ends);
+      expect(failed).toHaveBeenCalledWith(failure);
     },
   );
-
-  it('E19_AC5_keeps_the_session_for_a_403', async () => {
-    const { request, failed } = await send('/api/v1/quotes');
-
-    request.flush({ code: 'FORBIDDEN' }, { status: 403, statusText: 'Forbidden' });
-
-    expect(session.ended).not.toHaveBeenCalled();
-    expect(failed).toHaveBeenCalledWith(expect.objectContaining({ code: 'FORBIDDEN' }));
-  });
-
-  it('E19_AC5_does_not_end_the_session_for_a_401_of_the_health_check', async () => {
-    const { request } = await send('/api/v1/health');
-
-    request.flush(null, { status: 401, statusText: 'Unauthorized' });
-
-    expect(session.ended).not.toHaveBeenCalled();
-  });
 
   it('E19_AC3_sends_nothing_without_a_token_and_gives_the_page_the_error', async () => {
     session.token.mockRejectedValue(ended);

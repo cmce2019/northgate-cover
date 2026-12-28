@@ -1,5 +1,9 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  type TestRequest,
+} from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { apiErrorInterceptor } from '../../../../src/frontend/src/app/core/errors/api-error';
 import { ServiceStatus } from '../../../../src/frontend/src/app/core/layout/service-status';
@@ -39,28 +43,16 @@ describe('ServiceStatus', () => {
     expect(render().text()).toBe('Checking the service…');
   });
 
-  it('E01_AC2_shows_available_when_the_status_is_up', () => {
-    const { request, text } = render();
-    request.flush({ status: 'UP' });
-    expect(text()).toBe('Service: available');
-  });
-
   it.each([
-    [200, { status: 'DOWN' }],
-    [503, { status: 'DOWN' }],
-    [503, '<html></html>'],
-    [200, null],
-  ])('E01_AC3_shows_unavailable_for_the_answer_%s_%j', (status, body) => {
+    [200, { status: 'UP' }, 'Service: available'],
+    [200, { status: 'DOWN' }, 'Service: unavailable'],
+    [503, { status: 'DOWN' }, 'Service: unavailable'],
+    [503, '<html></html>', 'Service: unavailable'],
+    [200, null, 'Service: unavailable'],
+  ])('E01_AC2_E01_AC3_state_for_%s_%j', (status, body, state) => {
     const { request, text } = render();
     request.flush(body, { status, statusText: 'x' });
-    expect(text()).toBe('Service: unavailable');
-  });
-
-  it('NFR2_AC6_shows_unavailable_and_why_without_an_answer', () => {
-    const { request, text, alert } = render();
-    request.error(new ProgressEvent('error'));
-    expect(text()).toBe('Service: unavailable');
-    expect(alert()).toBe(UNAVAILABLE);
+    expect(text()).toBe(state);
   });
 
   it('NFR2_AC6_shows_unavailable_when_the_answer_takes_more_than_10_seconds', () => {
@@ -72,19 +64,29 @@ describe('ServiceStatus', () => {
     expect(alert()).toBe(UNAVAILABLE);
   });
 
-  it('NFR2_AC6_shows_the_message_of_a_problem', () => {
+  it.each<[string, (request: TestRequest) => void, string | undefined]>([
+    ['no_answer', (request) => request.error(new ProgressEvent('error')), UNAVAILABLE],
+    [
+      'a_problem',
+      (request) =>
+        request.flush(
+          { code: 'SERVICE_UNAVAILABLE', correlationId: 'abcd-1234' },
+          { status: 503, statusText: 'x' },
+        ),
+      UNAVAILABLE,
+    ],
+    // DOWN is a state of the service, and needs no explanation.
+    [
+      'the_answer_down',
+      (request) => request.flush({ status: 'DOWN' }, { status: 503, statusText: 'x' }),
+      undefined,
+    ],
+  ])('NFR2_AC6_alert_for_%s', (_case, answer, message) => {
     const { request, text, alert } = render();
-    request.flush(
-      { code: 'SERVICE_UNAVAILABLE', correlationId: 'abcd-1234' },
-      { status: 503, statusText: 'x' },
-    );
-    expect(text()).toBe('Service: unavailable');
-    expect(alert()).toBe(UNAVAILABLE);
-  });
 
-  it('NFR2_AC6_shows_only_the_state_for_the_answer_down', () => {
-    const { request, alert } = render();
-    request.flush({ status: 'DOWN' }, { status: 503, statusText: 'x' });
-    expect(alert()).toBeUndefined();
+    answer(request);
+
+    expect(text()).toBe('Service: unavailable');
+    expect(alert()).toBe(message);
   });
 });

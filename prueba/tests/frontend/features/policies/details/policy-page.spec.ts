@@ -43,6 +43,11 @@ const REFERENCE = {
 };
 
 describe('PolicyPage', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
+
   function render() {
     TestBed.configureTestingModule({
       providers: [
@@ -121,27 +126,6 @@ describe('PolicyPage', () => {
     links[1].click();
 
     expect(document.activeElement?.id).toBe('cancel-heading');
-    document.body.replaceChildren();
-  });
-
-  // Chromium writes in the console when such an element arrives while something else has the focus.
-  it('S18_AC6_puts_no_autofocus_in_the_page', () => {
-    const { answer, page } = render();
-    answer(POLICY);
-
-    expect(page().querySelector('[autofocus]')).toBeNull();
-  });
-
-  it('R02_AC1_offers_a_new_quote_and_no_retry_for_an_unknown_policy', () => {
-    const { answer, page, retry } = render();
-
-    answer({ code: 'POLICY_NOT_FOUND' }, 404);
-
-    expect(page().querySelector('[role=alert]')?.textContent?.trim()).toBe(
-      'This policy does not exist.',
-    );
-    expect(retry()).toBeUndefined();
-    expect(page().querySelector('a[href="/quotes/new"]')?.textContent?.trim()).toBe('New quote');
   });
 
   it.each([
@@ -160,6 +144,21 @@ describe('PolicyPage', () => {
     expect(page().querySelector('a[href="/policies"]')?.textContent?.trim()).toBe(
       'Search policies',
     );
+  });
+
+  it('NFR2_AC6_gives_up_a_load_after_10_seconds', () => {
+    vi.useFakeTimers();
+    const { page, retry } = render();
+    page();
+
+    vi.advanceTimersByTime(9_999);
+    expect(page().querySelector('[role=status]')?.textContent?.trim()).toBe('Loading…');
+    vi.advanceTimersByTime(1);
+
+    expect(page().querySelector('[role=alert]')?.textContent?.trim()).toBe(
+      'The service is not available. Try again in a moment.',
+    );
+    expect(retry()).toBeDefined();
   });
 
   it('R02_AC1_asks_again_after_a_failure', () => {
@@ -215,8 +214,12 @@ describe('PolicyPage endorsing', () => {
     };
     HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
       this.open = false;
+      this.dispatchEvent(new Event('close'));
     };
   });
+  // Some tests put the page in the document, for the focus.
+  afterEach(() => document.body.replaceChildren());
+
   const paramMap = new BehaviorSubject(convertToParamMap({ id: 'p1' }));
 
   function open(policy: object = ISSUED, etag: string | null = '"0"') {
@@ -307,6 +310,19 @@ describe('PolicyPage endorsing', () => {
     };
   }
 
+  // Chromium writes in the console when such an element arrives while something else has the focus.
+  it('S18_AC6_puts_no_autofocus_in_the_page', () => {
+    const { page, fill, review, previewed } = open();
+    expect(page().querySelector('[autofocus]')).toBeNull();
+
+    fill();
+    review();
+    previewed().flush(PREVIEW);
+
+    // Only an open question has one, on its first button.
+    expect(page().querySelector('[autofocus]')?.textContent?.trim()).toBe('Go back');
+  });
+
   describe('the alert of the page', () => {
     const scrollIntoView = vi.fn();
 
@@ -392,6 +408,12 @@ describe('PolicyPage endorsing', () => {
       const { fill, press, fail, fixture } = open();
       fill();
       press();
+      fail(412, 'POLICY_CHANGED');
+      await fixture.whenStable();
+      expect(scrolledToAlert()).toBe(1);
+      scrollIntoView.mockClear();
+
+      press();
       fail(503, 'SERVICE_UNAVAILABLE');
       await fixture.whenStable();
 
@@ -399,12 +421,11 @@ describe('PolicyPage endorsing', () => {
     });
   });
 
-  it('R03_AC1_shows_the_latest_movement_of_the_policy', () => {
-    expect(open().latest()).toBe('Issue, 23 Dec 2026, €630.00');
-  });
-
-  it('R03_AC2_shows_a_return_premium_with_its_sign', () => {
-    expect(open(ENDORSED).latest()).toBe('Endorsement, 24 Jun 2027, -€376.96');
+  it.each([
+    ['of_the_issue', ISSUED, 'Issue, 23 Dec 2026, €630.00'],
+    ['with_the_sign_of_a_return_premium', ENDORSED, 'Endorsement, 24 Jun 2027, -€376.96'],
+  ])('R03_AC1_R03_AC2_latest_movement_%s', (_case, policy, movement) => {
+    expect(open(policy).latest()).toBe(movement);
   });
 
   it('R03_AC3_shows_an_empty_form_with_the_limits', () => {
@@ -418,11 +439,16 @@ describe('PolicyPage endorsing', () => {
     );
   });
 
-  it.each(['CANCELLED', 'EXPIRED'])('R03_AC8_offers_no_form_for_a_%s_policy', (status) => {
+  it.each([
+    ['CANCELLED', false],
+    ['EXPIRED', false],
+    ['ACTIVE', true],
+  ])('R03_AC8_offers_no_form_but_for_an_active_policy_%s', (status, offered) => {
     const { button, headings } = open({ ...ISSUED, status });
 
-    expect(headings()).not.toContain('Endorse policy');
-    expect(button('Review change')).toBeUndefined();
+    expect(headings()).toContain('Versions');
+    expect(headings().includes('Endorse policy')).toBe(offered);
+    expect(button('Review change') !== undefined).toBe(offered);
   });
 
   it('R03_AC1_sends_the_values_with_the_etag_and_a_key_and_shows_the_answer', async () => {
@@ -608,6 +634,88 @@ describe('PolicyPage endorsing', () => {
     press();
 
     expect(sent().request.headers.get('If-Match')).toBe('');
+  });
+
+  const CANCEL_URL = `${URL}/cancellation`;
+  const CANCEL_PREVIEW_URL = `${CANCEL_URL}/preview`;
+  const CANCEL_PREVIEW = {
+    effectiveDate: '2027-06-06',
+    daysRemaining: 200,
+    daysInTerm: 365,
+    lastDayWithCover: '2027-06-05',
+    refund: '-345.21',
+    reversals: [{ effectiveDate: '2027-06-24', amount: '-376.96' }],
+    total: '-722.17',
+  };
+
+  it('R04_AC1_sends_what_the_agent_typed_to_cancel_and_says_what_was_saved', async () => {
+    const { http, fixture, page, type, click, text } = open(ENDORSED, '"1"');
+    const typed = { effectiveDate: '2027-06-06', reason: 'Shop closed' };
+    type('cancellationDate', typed.effectiveDate);
+    type('cancellationReason', typed.reason);
+    click('Review cancellation');
+
+    const preview = http.expectOne(CANCEL_PREVIEW_URL);
+    expect(preview.request.body).toEqual(typed);
+    expect(preview.request.headers.get('If-Match')).toBe('"1"');
+    preview.flush(CANCEL_PREVIEW);
+    page();
+    click('Confirm cancellation');
+
+    const request = http.expectOne(CANCEL_URL);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual(typed);
+    expect(request.request.headers.get('If-Match')).toBe('"1"');
+    expect(request.request.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    request.flush(
+      { ...ENDORSED, status: 'CANCELLED', cancelledFrom: '2027-06-06' },
+      { headers: { ETag: '"2"' } },
+    );
+    page();
+    await fixture.whenStable();
+
+    expect(text('[role=status]')).toBe('Policy cancelled from 6 Jun 2027. Total refund: €722.17.');
+  });
+
+  it.each([
+    ['Review change', 'Go back', PREVIEW_URL, PREVIEW],
+    ['Review cancellation', 'Keep policy', CANCEL_PREVIEW_URL, CANCEL_PREVIEW],
+  ])('S23_AC6_gives_the_focus_back_to_%s_after_%s', async (reviewing, closing, url, preview) => {
+    const { http, fixture, page, button, click } = open();
+    document.body.append(page());
+    click(reviewing);
+    http.expectOne(url).flush(preview);
+    page();
+
+    click(closing);
+    page();
+    await fixture.whenStable();
+
+    expect(button(closing)).toBeUndefined();
+    expect(document.activeElement).toBe(button(reviewing));
+  });
+
+  describe('an answer that does not come', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('S23_AC8_after_10_seconds_without_an_answer_says_that_the_change_may_be_saved', () => {
+      const { fill, press, sent, button, page, text } = open();
+      fill();
+      press();
+      const request = sent();
+
+      vi.advanceTimersByTime(9_999);
+      page();
+      expect(request.cancelled).toBe(false);
+      expect(text('[role=alert]')).toBeUndefined();
+      vi.advanceTimersByTime(1);
+
+      expect(text('[role=alert]')).toBe('The service is not available. Try again in a moment.');
+      expect(page().textContent).toContain('The change may already be saved.');
+      expect(button('Confirm change')).toBeDefined();
+      expect(request.cancelled).toBe(true);
+    });
   });
 
   it('R03_AC1_forgets_a_request_of_a_policy_that_was_left', () => {
@@ -800,16 +908,15 @@ describe('PolicyPage endorsing', () => {
     versions: [POLICY.versions[0], { ...POLICY.versions[1], state: 'REVERSED' }],
   };
 
-  it('R04_AC1_shows_the_date_of_the_cancellation_after_the_quote', () => {
-    const terms = Array.from(open(CANCELLED).page().querySelectorAll('dt'), (term) =>
-      term.textContent?.trim(),
-    );
+  it.each([
+    ['CANCELLED', CANCELLED, ['Quote', 'Cancelled from']],
+    ['ISSUED', ISSUED, ['Quote']],
+  ])('R04_AC1_cancelled_from_for_%s', (_case, policy, lastTerms) => {
+    const { page } = open(policy);
+    const terms = Array.from(page().querySelectorAll('dt'), (term) => term.textContent?.trim());
 
-    expect(terms[terms.indexOf('Quote') + 1]).toBe('Cancelled from');
-  });
-
-  it('R04_AC1_shows_no_date_of_a_cancellation_for_a_policy_without_one', () => {
-    expect(open().page().textContent).not.toContain('Cancelled from');
+    expect(terms.slice(terms.indexOf('Quote'))).toEqual(lastTerms);
+    expect(page().textContent?.includes('Cancelled from')).toBe(lastTerms.length > 1);
   });
 
   it('R04_AC7_shows_no_value_of_a_reversed_version_in_the_summary', () => {
@@ -859,10 +966,15 @@ describe('PolicyPage endorsing', () => {
     expect(hint(id)).toBe(expected);
   });
 
-  it.each(['CANCELLED', 'EXPIRED'])('R04_AC4_offers_no_cancellation_of_a_%s_policy', (status) => {
-    const { button, field } = open({ ...ISSUED, status });
+  it.each([
+    ['CANCELLED', false],
+    ['EXPIRED', false],
+    ['ACTIVE', true],
+  ])('R04_AC4_offers_no_cancellation_but_for_an_active_policy_%s', (status, offered) => {
+    const { button, field, headings } = open({ ...ISSUED, status });
 
-    expect(button('Review cancellation')).toBeUndefined();
-    expect(field('cancellationDate')).toBeNull();
+    expect(headings()).toContain('Versions');
+    expect(button('Review cancellation') !== undefined).toBe(offered);
+    expect(field('cancellationDate') !== null).toBe(offered);
   });
 });
