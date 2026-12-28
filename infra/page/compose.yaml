@@ -1,0 +1,37 @@
+# The page of this machine with the backend in Azure and the login of Entra ID, see README.md. Only Nginx: no backend,
+# no database and no Keycloak. The four settings are in the file .env here, which Git does not get.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  web:
+    build: ../../prueba/src/frontend
+    logging: *logging
+    read_only: true
+    tmpfs:
+      - /tmp
+      # The start script of the image writes default.conf there, from the template below.
+      - /etc/nginx/conf.d:uid=101,gid=101
+    environment:
+      API_HOST: ${API_HOST:?is missing, see infra/page/README.md}
+      LOGIN_TENANT: ${LOGIN_TENANT:?is missing, see infra/page/README.md}
+      WEB_CLIENT_ID: ${WEB_CLIENT_ID:?is missing, see infra/page/README.md}
+      API_CLIENT_ID: ${API_CLIENT_ID:?is missing, see infra/page/README.md}
+      # Only these are replaced in the template: the variables of Nginx stay.
+      NGINX_ENVSUBST_FILTER: ^(API_HOST|LOGIN_TENANT|WEB_CLIENT_ID|API_CLIENT_ID)$$
+    volumes:
+      - ./default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    ports:
+      # Entra ID sends the login back only to this address.
+      - "${WEB_PORT:-8080}:8080"
+    healthcheck:
+      # Through the proxy. Rarely: a question every few seconds would keep the instance in Azure busy, which costs more.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s

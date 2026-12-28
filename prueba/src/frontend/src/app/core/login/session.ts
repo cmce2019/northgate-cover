@@ -4,6 +4,7 @@ import {
   type EnvironmentProviders,
   inject,
   Injectable,
+  Injector,
   makeEnvironmentProviders,
   provideAppInitializer,
   signal,
@@ -17,6 +18,7 @@ import {
 } from 'angular-oauth2-oidc';
 import { firstValueFrom, from, timeout } from 'rxjs';
 import { apiError, type ApiError, toApiError } from '../errors/api-error';
+import { KeycloakLogin, type LoginProvider, loginProviderOf } from './login-provider';
 
 interface LoginSettings {
   issuer: string;
@@ -28,9 +30,6 @@ interface LoginSettings {
 const LOGIN_LIMIT_MS = 12_000;
 
 const RENEW_BELOW_MS = 30_000;
-
-/** The page says within 15 s whether the logout worked. */
-const LOGOUT_LIMIT_MS = 12_000;
 
 /** The browser leaves the page for the login, and needs these after it. */
 const KEPT_OVER_THE_LOGIN = ['nonce', 'PKCE_verifier'];
@@ -108,6 +107,9 @@ export class Session {
   private readonly time = inject(ServerTime);
   private readonly storage = inject(OAuthStorage) as SessionStorageWithoutTokens;
   private readonly destroyed = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  /** The strict one until `/login.json` says which it is. */
+  private provider: LoginProvider = inject(KeycloakLogin);
 
   private readonly agent = signal<string | null>(null);
   private readonly failure = signal<ApiError | null>(null);
@@ -172,9 +174,8 @@ export class Session {
   }
 
   /**
-   * Ends the session in the page at once, then in the login server. The page sends the logout itself, so it knows whether
-   * the login server works. It asks for no renewal: a refused one does not prove that the session is over, because the
-   * renewal token of one tab can be dead while the session lives.
+   * Ends the session in the page at once, then in the login server. It asks for no renewal: a refused one does not prove
+   * that the session is over, because the renewal token of one tab can be dead while the session lives.
    *
    * Only the login server knows whether this browser has a session, so it always gives the last answer: the page never
    * opens the application by itself.
@@ -186,7 +187,8 @@ export class Session {
     this.ended();
     this.logout.set('running');
     const back = `${location.origin}/`;
-    const worked = await this.sendLogout(back);
+    // The tokens are still in memory: the provider can need one, also for `Log out again`.
+    const worked = await this.provider.endSession(back);
     if (this.left) {
       return;
     }
@@ -194,7 +196,8 @@ export class Session {
       this.logout.set('failed');
       return;
     }
-    // Without a token. With a session in this browser, of a later login, it asks first. Without one, it leads back at once.
+    this.leave();
+    // Without a token. With a session in this browser, of a later login, it can ask first.
     const lastStep = new URL(this.library.logoutUrl as string);
     lastStep.search = new URLSearchParams({
       client_id: this.library.clientId as string,
@@ -203,29 +206,11 @@ export class Session {
     location.replace(lastStep.href);
   }
 
-  /** Whether the login server works: any of the answers that it gives to a logout. None of them proves more. */
-  private async sendLogout(back: string): Promise<boolean> {
-    const limit = new AbortController();
-    // Not `AbortSignal.timeout`, whose time a test cannot move.
-    const timer = setTimeout(() => limit.abort(), LOGOUT_LIMIT_MS);
-    try {
-      // Not `HttpClient`, which would follow the redirect and hide it. The ID token is in the body, so in no address.
-      const answer = await fetch(this.library.logoutUrl as string, {
-        method: 'POST',
-        redirect: 'manual',
-        signal: limit.signal,
-        body: new URLSearchParams({
-          id_token_hint: this.library.getIdToken(),
-          post_logout_redirect_uri: back,
-        }),
-      });
-      // A redirect after the end of the session, 200 with its question, or 400 after it started again.
-      return answer.type === 'opaqueredirect' || answer.status === 200 || answer.status === 400;
-    } catch {
-      return false;
-    } finally {
-      clearTimeout(timer);
-    }
+  /** From here this page gets no token, and keeps none, also not of a renewal that still runs. */
+  private leave(): void {
+    this.over = true;
+    this.left = true;
+    this.storage.forget();
   }
 
   /** One renewal for all who wait: each renewal token works only once, and a used one ends the session. */
@@ -245,9 +230,7 @@ export class Session {
     addEventListener(
       'pagehide',
       () => {
-        this.over = true;
-        this.left = true;
-        this.storage.forget();
+        this.leave();
         // Also until the new start answers, which is long with a slow server.
         document.documentElement.hidden = true;
       },
@@ -269,7 +252,9 @@ export class Session {
       this.http.get<LoginSettings>('/login.json', { observe: 'response' }),
     );
     this.time.read(settings.headers.get('Date'));
-    this.library.configure(configOf(settings.body as LoginSettings));
+    const body = settings.body as LoginSettings;
+    this.provider = loginProviderOf(body.issuer, this.injector);
+    this.library.configure(configOf(body, this.provider));
     await this.library.loadDiscoveryDocument();
     // Without an answer there is nothing to try, and the library would fail for a `%` of the application's own query.
     if (answer) {
@@ -306,13 +291,18 @@ export class Session {
   }
 }
 
-function configOf({ issuer, clientId, scope }: LoginSettings): AuthConfig {
+function configOf(
+  { issuer, clientId, scope }: LoginSettings,
+  { endpointsBelowIssuer }: LoginProvider,
+): AuthConfig {
   return {
     // A path is on our own address.
     issuer: issuer.startsWith('/') ? location.origin + issuer : issuer,
     clientId,
     scope,
     responseType: 'code',
+    // Only about where the endpoints are. The issuer of the document and of the ID token is always compared.
+    strictDiscoveryDocumentValidation: endpointsBelowIssuer,
     redirectUri: `${location.origin}/`,
     // The login adds nothing to the history.
     openUri: (uri) => location.replace(uri),

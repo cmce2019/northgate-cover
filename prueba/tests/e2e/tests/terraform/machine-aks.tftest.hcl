@@ -39,3 +39,12 @@ run "machine_with_8_cpus" {
   }
   expect_failures = [var.machine_type]
 }
+
+# 4 CPUs too, but not one of the two that the README looks for in the region (E10_AC4).
+run "machine_of_another_generation" {
+  command = plan
+  variables {
+    machine_type = "Standard_D4s_v6"
+  }
+  expect_failures = [var.machine_type]
+}

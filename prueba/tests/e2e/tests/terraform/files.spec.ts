@@ -3,6 +3,7 @@ import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {execute} from '../checkout';
+import {byName} from '../order';
 import {type Block, blocks, FOLDERS, Infra, ROOT, source} from './infra';
 import {filesInGit, forbiddenNames, forbiddenValues, git} from './repository';
 
@@ -594,6 +595,211 @@ for (const [name, prepare, remove, good] of STATE_CASES) {
   });
 }
 
+test('E13_AC11 the variables of container-apps are the seven of before and the region', () => {
+  const variables = blocks(APPS).filter(({kind}) => kind === 'variable');
+  expect(variables.map(({labels: [name]}) => name).sort(byName)).toEqual([
+    'allowed_addresses', 'budget_email', 'image', 'location', 'login_audience', 'login_issuer', 'monthly_budget', 'subscription_id',
+  ]);
+});
+
+test('E13_AC12 the README looks for the public image of CI without a login, and takes the digest of amd64, before the first plan', () => {
+  const readme = readFileSync(README, 'utf8');
+  expect(wrongInTheImage(readme)).toEqual([]);
+  // What to do while the package is private.
+  expect(section(readme, /prepare/i)).toMatch(/\]\((\.\.\/)+prueba\/especificacion\/stories\/E08\.md(#[^)]*)?\)/);
+});
+
+const LOOK_AT_IMAGE = `commit=$(git rev-parse HEAD)
+repository=ghcr.io/<owner>/<repository>/api
+docker logout ghcr.io
+docker buildx imagetools inspect "$repository:main-$commit-amd64" --format '{{.Manifest.Digest}} {{.Manifest.MediaType}}'`;
+const [NAMES, LOGOUT_OF_GHCR, INSPECT] = LOOK_AT_IMAGE.split(/\n(?=docker)/);
+const IMAGE_CASES: [string, string[], boolean][] = [
+  ['the commands of the story', [LOOK_AT_IMAGE, FIRST], true],
+  ['the commands in blocks of their own', [NAMES, LOGOUT_OF_GHCR, INSPECT, FIRST], true],
+  ['the commands, written in another way', [NAMES.replace('repository=', 'image='), LOGOUT_OF_GHCR,
+    'docker buildx imagetools inspect \\\n  --format "{{.Manifest.Digest}}" "${image}:main-${commit}-amd64"', FIRST], true],
+  ['no format, which also prints the digest', [NAMES, LOGOUT_OF_GHCR, INSPECT.replace(/ --format.*/, ''), FIRST], true],
+  ['the address written in the command', [NAMES, LOGOUT_OF_GHCR, INSPECT.replace('$repository', 'ghcr.io/<owner>/<repository>/api'), FIRST], true],
+  ['nobody logs out', [NAMES, INSPECT, FIRST], false],
+  ['the logout of another registry', [NAMES, LOGOUT_OF_GHCR.replace(' ghcr.io', ''), INSPECT, FIRST], false],
+  ['the logout after looking', [NAMES, INSPECT, LOGOUT_OF_GHCR, FIRST], false],
+  ['a login between the two', [NAMES, LOGOUT_OF_GHCR, 'docker login ghcr.io', INSPECT, FIRST], false],
+  ['nobody looks at the image', [NAMES, LOGOUT_OF_GHCR, FIRST], false],
+  ['the image after the first plan', [FIRST, LOOK_AT_IMAGE], false],
+  ['the index of all processors', [LOOK_AT_IMAGE.replace('-amd64', ''), FIRST], false],
+  ['the image of the Mac', [LOOK_AT_IMAGE.replace('-amd64', '-arm64'), FIRST], false],
+  ['a tag that moves', [LOOK_AT_IMAGE.replace('main-$commit-amd64', 'main-amd64'), FIRST], false],
+  ['the image of the page', [LOOK_AT_IMAGE.replace('/api', '/web'), FIRST], false],
+  ['an image of another registry', [LOOK_AT_IMAGE.replace('=ghcr.io/', '=registry.example.com/'), FIRST], false],
+  ['only the type of the image', [LOOK_AT_IMAGE.replace('{{.Manifest.Digest}} ', ''), FIRST], false],
+  ['the index too, after the right one', [LOOK_AT_IMAGE, INSPECT.replace('-amd64', ''), FIRST], false],
+];
+
+for (const [name, parts, good] of IMAGE_CASES) {
+  test(`E13_AC12 the check of the image ${good ? 'accepts' : 'refuses'} ${name}`, () => {
+    const wrong = wrongInTheImage(parts.map((part) => `${block(part)}\n`).join('\n'));
+    expect(wrong.length === 0, wrong.join('\n')).toBe(good);
+  });
+}
+
+test('E13_AC12 no file of Git below infra/ names a registry in Azure', async () => {
+  const files = await filesInGit(ROOT, 'infra');
+  expect(files).toEqual(expect.arrayContaining(['infra/README.md', 'infra/container-apps/container-apps.tf']));
+  const named = files.flatMap((file) => registriesInAzure(readFileSync(join(ROOT, file), 'utf8')).map((name) => `${file}: ${name}`));
+  expect(named).toEqual([]);
+
+  expect(registriesInAzure('image = "acr1.azurecr.io/api"\naz acr login\n  role = "AcrPull"\n--name northgate-registry\nMicrosoft.ContainerRegistry\nazurerm_container_registry'))
+    .toEqual(['azurecr', 'az acr', 'AcrPull', 'northgate-registry', 'ContainerRegistry', 'container_registry']);
+  expect(registriesInAzure('ghcr.io/<owner>/<repository>/api, a public registry, registry.terraform.io')).toEqual([]);
+});
+
+test('E13_AC12 the README no longer says that the migrations fail, and names what a superuser is still needed for', () => {
+  const readme = readFileSync(README, 'utf8');
+  expect(readme).not.toMatch(/migrations of today/i);
+  expect(readme).not.toMatch(/until E13|E13 corrects|\(E13\)/);
+  const risks = section(readme, /risks/i);
+  expect(risks.split('\n').filter((line) => line.includes('SUPERUSER')), 'lines of "Risks" with SUPERUSER').toHaveLength(1);
+  expect(readme.replace(risks, ''), 'outside of "Risks"').not.toContain('SUPERUSER');
+  // The reasons for Failed that are left still need this.
+  expect(commandsAnywhere(readme).map(({name}) => name)).toContain('az containerapp job logs show');
+});
+
+test('E13_AC12 the first rule sends a short problem back to the three steps, and only a lasting one to "Start from zero"', () => {
+  const [first, second] = rules(readFileSync(README, 'utf8'));
+  for (const word of ['timeout', '429', '5xx', 'wait', 'three steps']) {
+    expect(first.toLowerCase(), 'rule 1').toContain(word);
+  }
+  expect(second, 'rule 2').toContain('Start from zero');
+  expect(second, 'rule 2').toContain('already exists');
+  expect(second, 'rule 2 is not for a budget that exists').toMatch(/budget/i);
+});
+
+test('E13_AC12 a budget that already exists is deleted alone, without "Start from zero"', () => {
+  const readme = readFileSync(README, 'utf8');
+  const budget = option('az consumption budget delete --budget-name northgate-container-apps');
+  expect(commandsAnywhere(readme.replace(section(readme, /start from zero/i), '')), 'outside of "Start from zero"').toContainEqual(budget);
+});
+
+test('E13_AC12 "Start from zero" goes to "Prepare" when the group of the state is gone too', () => {
+  const zero = section(readFileSync(README, 'utf8'), /start from zero/i);
+  expect(zero.split('\n').filter((line) => line.includes('northgate-state') && line.includes('Prepare')), 'the line about northgate-state').toHaveLength(1);
+});
+
+test('E13_AC12 "Delete" looks at the subscription before its first command', () => {
+  const remove = section(readFileSync(README, 'utf8'), /delete/i);
+  const at = (text: string) => remove.indexOf(text);
+  expect(at('az account show'), 'az account show in "Delete"').toBeGreaterThanOrEqual(0);
+  expect(at('subscription_id'), 'subscription_id in "Delete"').toBeGreaterThanOrEqual(0);
+  expect(at('az account show')).toBeLessThan(at('az group exists --name northgate-container-apps'));
+});
+
+for (const [name, path] of [['infra/', README], ['aks', AKS_README]]) {
+  test(`E13_AC12 the README of ${name} saves a state that Terraform could not save, before another apply`, () => {
+    const text = readFileSync(path, 'utf8').replace(/\s+/g, ' ');
+    const push = text.indexOf('terraform state push errored.tfstate');
+    expect(push, 'terraform state push errored.tfstate').toBeGreaterThanOrEqual(0);
+    expect(text.slice(push, push + 400), 'after it').toMatch(/\bapply\b/);
+  });
+}
+
+test('E13_AC12 the README says what the image and the login are for Entra ID', () => {
+  const readme = readFileSync(README, 'utf8');
+  const variables = section(readme, /variables/i);
+  const row = (name: string) => variables.split('\n').filter((line) => line.startsWith('|') && line.includes(`\`${name}\``)).join('\n');
+  expect(row('image')).toContain('ghcr.io/');
+  expect(row('image')).toContain('linux/amd64');
+  expect(row('image')).toMatch(/without a login/);
+  expect(row('login_issuer')).toContain('/v2.0');
+  expect(row('login_audience')).toContain('northgate-api');
+  expect(row('login_issuer') + row('login_audience')).not.toMatch(/not get them/);
+  // The descriptions that Terraform shows.
+  expect(readFileSync(join(APPS, 'variables.tf'), 'utf8')).not.toMatch(/not get them/);
+});
+
+test('E13_AC12 the README finds the reason of a failed migration in the long line of the log, and says when "Start from zero" helps', () => {
+  const readme = readFileSync(README, 'utf8');
+  const steps = section(readme, /create, change/i);
+  // Four spaces before the colon, as Flyway writes it: with one, the search of the terminal finds nothing.
+  expect(steps, 'what a person searches').toContain('`Message    :`');
+  const queries = [...readme.matchAll(/^ *```kusto\n([\s\S]*?)^ *```/gm)].map(([, text]) => text.replace(/^ +/gm, ''));
+  expect(queries, 'queries for the logs that are left').toHaveLength(1);
+  expect(queries[0]).toMatch(/^ContainerAppConsoleLogs_CL\n/);
+  // Its expression finds only the reason, in a line with the form that the tests of the migrations have seen.
+  const expression = /extract\(@"([^"]+)", 1, Log_s\)/.exec(queries[0])?.[1] ?? 'no expression';
+  const reason = 'ERROR: permission denied to alter role: Only roles with the REPLICATION attribute may change the REPLICATION attribute.';
+  const line = JSON.stringify({level: 'ERROR', message: `Script beforeMigrate.sql failed\nError Code : 0\nMessage    : ${reason}\nLocation   : db/migration\nLine       : 11`});
+  expect(new RegExp(expression).exec(line)?.[1]).toBe(reason);
+
+  // The sentence of each reason that names "Start from zero".
+  const [zero, never] = ['permission denied to alter role', 'permission denied for schema public'].map((text) =>
+    readme.split(/\n(?=\s*(?:\||-|\d+\.|$))/).filter((part) => part.includes(text) && part.includes('Start from zero'))
+      .map((part) => part.replace(/\s+/g, ' ').split(/(?<=[.|]) /).filter((sentence) => sentence.includes('Start from zero')).join(' ')));
+  expect(zero, 'where a new server helps').toEqual([expect.not.stringMatching(/\bnot\b/)]);
+  expect(never, 'where it does not help').toEqual([expect.stringMatching(/\bnot\b/)]);
+});
+
+/** The points of a list and the rows of a table, each in one line. */
+const pointsOf = (text: string) => text.split(/\n(?=\s*(?:- |\||\d+\. )|\s*\n)/).map((point) => point.replace(/\s+/g, ' ').trim());
+
+test('E13_AC12 the README names the two settings of northgate-api that the login needs', () => {
+  const needed = pointsOf(section(readFileSync(README, 'utf8'), /what a person needs/i));
+  // Without it Entra ID gives tokens of version 1, and the API refuses all of them.
+  expect(needed.filter((point) => /`requestedAccessTokenVersion`.{0,40}`2`/.test(point) && point.includes('northgate-api')), 'the version of the tokens').toHaveLength(1);
+  expect(needed.filter((point) => /Application ID URI.{0,60}`api:\/\/</.test(point)), 'the Application ID URI').toHaveLength(1);
+});
+
+test('E13_AC12 "Delete" names what Terraform does not know: the applications in Entra ID, and the files with the values of a person', () => {
+  const remove = section(readFileSync(README, 'utf8'), /delete/i);
+  expect(['Entra ID', 'terraform.tfvars', '.tfplan', 'infra/page/.env'].filter((word) => !remove.includes(word)), 'not in "Delete"').toEqual([]);
+});
+
+test('E13_AC12 the README of the page says why a login that works can end at once, and why the page does not start', () => {
+  const readme = readFileSync(join(ROOT, 'infra/page/README.md'), 'utf8');
+  const ended = pointsOf(readme).filter((point) => point.includes('Your session has ended'));
+  expect(ended, 'the point about the session').toHaveLength(1);
+  expect(['requestedAccessTokenVersion', 'login_audience', 'login_issuer'].filter((name) => !ended[0].includes(name)), 'not in that point').toEqual([]);
+  expect(['invalid host in upstream', '3 minutes', '--rmi local'].filter((word) => !readme.replace(/\s+/g, ' ').includes(word)), 'not in infra/page/README.md').toEqual([]);
+  // The address that somebody opens goes there with the login, also the name of a business in it.
+  const sentences = pointsOf(readme).flatMap((point) => point.split(/(?<=[.:]) /));
+  expect(sentences.filter((text) => /\bMicrosoft\b/.test(text) && /\bsearch\b/.test(text)), 'that the text of a search goes to Microsoft').not.toEqual([]);
+});
+
+test('E13_AC12 "Risks" says that only Azure shows if its administrator may create the tables and the extension', () => {
+  const points = section(readFileSync(README, 'utf8'), /risks/i).split(/\n(?=- )/).map((point) => point.replace(/\s+/g, ' '));
+  expect(points.filter((point) => /administrator/i.test(point) && /extension/i.test(point) && /tables/i.test(point))).toHaveLength(1);
+  expect(points.filter((point) => point.includes('`public`') && point.includes('northgate_app')), 'who else may create there').toHaveLength(1);
+});
+
+test('E13_AC12 the README of the page starts it after ./run.sh stop, stops it, and names the four settings', () => {
+  const readme = readFileSync(join(ROOT, 'infra/page/README.md'), 'utf8');
+  const words = ['API_HOST', 'LOGIN_TENANT', 'WEB_CLIENT_ID', 'API_CLIENT_ID', 'infra/page/.env', 'api_url', 'http://localhost:8080/'];
+  expect(words.filter((word) => !readme.includes(word)), 'not in infra/page/README.md').toEqual([]);
+  // From the root or from the folder: the command says which file, or a cd says where.
+  const lines = codeBlocks(readme).flatMap(({text}) => text.replace(/\\\n/g, ' ').split('\n')).map((line) => line.trim());
+  const at = (pattern: RegExp) => lines.findIndex((line) => pattern.test(line));
+  const steps = [at(/^\.\/run\.sh stop$/), at(/^docker compose\b.* up\b/), at(/^docker compose\b.* down\b/)];
+  expect(steps, './run.sh stop, up and down').not.toContain(-1);
+  expect(steps).toEqual([...steps].sort((one, other) => one - other));
+  // A new version of the page needs a new image.
+  expect(lines[steps[1]]).toMatch(/ --build\b/);
+  // Compose mounts the template from there. With Colima, Docker sees only the home folder.
+  const sentences = readme.replace(/\s+/g, ' ').split(/(?<=[.:]) /);
+  expect(sentences.filter((text) => /\bDocker\b/.test(text) && /\bsees?\b/.test(text) && /\bfolder\b/.test(text)), 'that Docker has to see the folder').not.toEqual([]);
+  // The two answers of the backend that the log of Nginx tells apart. The command that names the reason is tried in remote.spec.ts.
+  expect(['upstreamStatus', '502', '504'].filter((word) => !readme.includes(word)), 'not in infra/page/README.md').toEqual([]);
+  // The page does not need it: only the tests do.
+  expect(readme).not.toMatch(/openssl/i);
+  expect(readFileSync(README, 'utf8'), 'a link from infra/README.md').toMatch(/\]\((\.\/)?page\/(README\.md)?\)/);
+});
+
+test('E13_AC12 the main README names openssl as a program of ./verify.sh, and not of ./run.sh', () => {
+  const rows = section(readFileSync(join(ROOT, 'README.md'), 'utf8'), /required programs/i).split('\n').filter((line) => line.startsWith('|'));
+  const having = rows.filter((row) => /\bopenssl\b/i.test(row));
+  expect(having, 'rows of "Required programs" with openssl').toHaveLength(1);
+  expect(having[0].split('|')[1]).toContain('./verify.sh');
+});
+
 type Command = {text: string; at: number};
 
 /**
@@ -772,6 +978,50 @@ function section(readme: string, name: RegExp): string {
     .filter(({title}) => title.search(name) === 0);
   expect(found.map(({title}) => title), `sections with the name ${name}`).toHaveLength(1);
   return readme.slice(found[0].index, found[0].end);
+}
+
+/** The points of the numbered list after "The rule". */
+function rules(readme: string): string[] {
+  const list = readme.split('**The rule:**')[1]?.split(/\n\s*\n(?=[^\s\d])/)[0] ?? '';
+  const found = list.split(/^(?=\d+\. )/m).filter((text) => /^\d+\. /.test(text));
+  expect(found, 'the two points of "The rule"').toHaveLength(2);
+  return found;
+}
+
+/** What is wrong in the commands that look at the public image of CI, as Azure will: without a login, and for its processor. */
+function wrongInTheImage(readme: string): string[] {
+  const lines = codeBlocks(readme).flatMap(({text}) => text.replace(/\\\n/g, ' ').split('\n'))
+    .map((line) => line.replace(/["']/g, '').replace(/\$\{(\w+)\}/g, '$$$1').replace(/\s+/g, ' ').trim());
+  const values = Object.fromEntries(lines.map((line) => /^(\w+)=(\S.*)$/.exec(line)).filter((found) => found !== null).map(([, name, value]) => [name, value]));
+  const filled = (line: string) => line.replace(/\$(\w+)/g, (name, word: string) => values[word] ?? name);
+  const inspects = lines.flatMap((line, index) => /^docker buildx imagetools inspect\b/.test(line) ? [{text: filled(line), index}] : []);
+  const [first] = inspects;
+  if (first === undefined) {
+    return ['Nobody looks at the image'];
+  }
+  const wrong: string[] = [];
+  for (const {text} of inspects) {
+    if (!/ ghcr\.io\/<owner>\/<repository>\/api:main-\$\(git rev-parse HEAD\)-amd64( |$)/.test(text)) {
+      wrong.push(`Not the image of CI for amd64, of this commit: ${text}`);
+    }
+    if (text.includes('--format') && !text.includes('{{.Manifest.Digest}}')) {
+      wrong.push(`Does not print the digest: ${text}`);
+    }
+  }
+  const logout = lines.indexOf('docker logout ghcr.io');
+  if (logout < 0 || logout > first.index || lines.slice(logout, first.index).some((line) => line.startsWith('docker login'))) {
+    wrong.push('With the login of a person the image can be there although it is private');
+  }
+  const plan = lines.findIndex((line) => terraform('plan').test(line));
+  if (plan < first.index) {
+    wrong.push('After the first plan, or no plan');
+  }
+  return wrong;
+}
+
+/** Names of a registry in Azure, which would need a role or a password. */
+function registriesInAzure(text: string): string[] {
+  return [...text.matchAll(/azurecr|\baz acr\b|AcrPull|northgate-registry|container_?registry/gi)].map(([name]) => name);
 }
 
 function terraform(command: string): RegExp {

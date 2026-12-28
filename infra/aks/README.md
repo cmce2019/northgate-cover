@@ -96,6 +96,8 @@ It takes 5 to 10 minutes. A second time, the plan says `No changes`. `Failed to 
 
 One person at a time: if two work at once, one gets an error about the lock or `Saved plan is stale`, and does both steps again.
 
+If Terraform could not save its state and left the file `errored.tfstate`: first `terraform state push errored.tfstate` in `infra/aks`, and only then another `apply`.
+
 **The rule:**
 
 1. To create, to change the budget, the email or the addresses, and after anything that ended with an error or that somebody stopped, except "Delete": **both steps.** If the error names something of yours (a value, the login, a permission), correct it first. If Azure has a problem, or says that another operation is running, wait and repeat. To stop a run, press Ctrl+C once and wait. After a run that stopped or failed while the cluster was created, the next plan replaces the cluster: that is right.
