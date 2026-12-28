@@ -364,6 +364,8 @@ describe('PolicyPage endorsing', () => {
       fail(412, 'POLICY_CHANGED');
       await fixture.whenStable();
       scrollIntoView.mockClear();
+      // After POLICY_CHANGED the page asks once by itself.
+      http.expectOne(URL);
       click('Reload policy');
       http.expectOne(URL).flush({ code: 'SERVICE_UNAVAILABLE' }, { status: 503, statusText: 'x' });
       await fixture.whenStable();
@@ -485,7 +487,7 @@ describe('PolicyPage endorsing', () => {
     fill();
     press();
 
-    expect(text('[role=status]')).toBeUndefined();
+    expect(text('.saved')).toBeUndefined();
     const second = sent();
     expect(second.request.headers.get('If-Match')).toBe('"1"');
     expect(second.request.headers.get('Idempotency-Key')).not.toBe(
@@ -585,6 +587,8 @@ describe('PolicyPage endorsing', () => {
     press();
     const rejected = http.match(ENDORSE_URL)[0];
     rejected.flush({ code }, { status, statusText: 'x' });
+    // After POLICY_CHANGED the page asks once by itself.
+    http.match(URL);
     click('Reload policy');
     http.expectOne(URL).flush(ENDORSED, { headers: { ETag: '"7"' } });
     page();
@@ -606,6 +610,8 @@ describe('PolicyPage endorsing', () => {
     fill();
     press();
     fail(412, 'POLICY_CHANGED');
+    // The page asks once by itself.
+    http.expectOne(URL);
     click('Reload policy');
     http.expectOne(URL).flush({ code: 'SERVICE_UNAVAILABLE' }, { status: 503, statusText: 'x' });
 
@@ -798,6 +804,7 @@ describe('PolicyPage endorsing', () => {
         ({ press, fail, click, http }) => {
           press();
           fail(412, 'POLICY_CHANGED');
+          http.expectOne(URL);
           click('Reload policy');
           const waiting = http.expectOne(URL);
           return () => waiting.flush(ENDORSED, { headers: { ETag: '"1"' } });
@@ -852,10 +859,16 @@ describe('PolicyPage endorsing', () => {
         answerLate();
       }
 
+      // A rejection with POLICY_CHANGED asks once for the policy before. Its answer is of no page any more.
+      http.match(URL);
       expect(text('h1')).toBe('Policy NC-000456');
       expect(text('.subtitle')).toBe('Harbour Books, retail shop');
       expect(latest()).toBe('Issue, 23 Dec 2026, €630.00');
-      expect(page().querySelectorAll('[role=status], [role=alert]')).toHaveLength(0);
+      // The status of the notice is always there, and empty.
+      expect(
+        page().querySelectorAll('[role=status]:not(app-updated-notice *), [role=alert]'),
+      ).toHaveLength(0);
+      expect(text('app-updated-notice')).toBe('');
       expect(button('Reload policy')).toBeUndefined();
       expect(button('Confirm change')).toBeUndefined();
       expect(values()).toEqual(['', '', '']);
