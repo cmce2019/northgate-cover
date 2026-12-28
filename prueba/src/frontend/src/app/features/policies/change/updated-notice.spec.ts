@@ -141,12 +141,16 @@ describe('UpdatedNotice', () => {
     const { set, element, host, button } = await render();
     await set('shown', true);
     const behind = element('input', 900);
-    const inQuestion = element('button', 900, element('dialog', 900));
+    const dialog = element('dialog', 900) as HTMLDialogElement;
+    // jsdom gives nothing in a closed dialog the focus.
+    dialog.open = true;
+    const inQuestion = element('button', 900, dialog);
 
     behind.focus();
     expect(scrolled).toEqual([behind]);
     scrolled.length = 0;
     inQuestion.focus();
+    expect(document.activeElement).toBe(inQuestion);
     (button() as HTMLButtonElement).dataset['bottom'] = '900';
     (button() as HTMLButtonElement).focus();
 
