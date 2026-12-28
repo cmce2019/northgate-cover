@@ -10,6 +10,7 @@ import {
   filter,
   forkJoin,
   map,
+  of,
   startWith,
   Subject,
   switchMap,
@@ -23,6 +24,7 @@ import {
 } from '../../../core/reference-data/reference-data';
 import { PoliciesApi, type PolicySearchResult } from '../policies-api';
 import { STATUS_TEXTS } from '../policy-texts';
+import type { SortClick } from '../../../shared/data-grid/columns';
 import { PolicyTable } from './policy-table';
 
 /** How long after the last key the text goes to the address. */
@@ -31,9 +33,11 @@ const TYPING_PAUSE_MS = 300;
 interface Data {
   result: PolicySearchResult;
   reference: ReferenceData;
+  /** The header that the agent used to ask for these rows, or `null`. */
+  focus: string | null;
 }
 
-/** The text, the filter and the page are in the address, so that a reload and the back button keep them. */
+/** The text, the filter, the order and the page are in the address: a reload and the back button keep them. */
 @Component({
   selector: 'app-policy-search-page',
   imports: [ErrorAlert, MatButton, MatFormField, MatInput, PolicyTable, RouterLink],
@@ -88,6 +92,9 @@ interface Data {
             <app-policy-table
               [policies]="result.items"
               [businessTypes]="page.data.reference.businessTypes"
+              [order]="asked()"
+              [focusHeader]="page.data.focus"
+              (sorted)="sortBy($event)"
             />
             <div class="pager">
               <button
@@ -139,27 +146,35 @@ export class PolicySearchPage {
   /** Every key, and `null` to stop the wait for the last one. */
   private readonly typed = new Subject<string | null>();
 
+  /** The header just used. Only the request that it starts takes the focus back to it. */
+  private pressed: string | null = null;
+
   private readonly query = this.route.queryParamMap.pipe(
     map((params) => ({
       q: params.get('q'),
       status: params.get('status'),
       page: params.get('page'),
+      sort: params.get('sort'),
+      direction: params.get('direction'),
     })),
   );
   protected readonly asked = toSignal(this.query, {
-    initialValue: { q: null, status: null, page: null },
+    initialValue: { q: null, status: null, page: null, sort: null, direction: null },
   });
   /** `switchMap` cancels the request before, so a slow older answer never replaces a newer one. */
   protected readonly state = toSignal(
     combineLatest([this.query, this.retry.pipe(startWith(undefined))]).pipe(
-      switchMap(([{ q, status, page }]) =>
-        loaded(
+      switchMap(([{ q, status, page, ...order }]) => {
+        const focus = this.pressed;
+        this.pressed = null;
+        return loaded(
           forkJoin({
-            result: this.api.search(q, status, page),
+            result: this.api.search(q, status, page, order),
             reference: this.references.get(),
+            focus: of(focus),
           }),
-        ),
-      ),
+        );
+      }),
     ),
     { initialValue: { state: 'loading' } as Loaded<Data> },
   );
@@ -192,6 +207,12 @@ export class PolicySearchPage {
   /** A new filter starts at the first page. */
   protected filterBy(status: string): void {
     this.change({ status: status || null, page: null });
+  }
+
+  /** A new order starts at the first page, and keeps the text and the filter. */
+  protected sortBy({ header, order }: SortClick): void {
+    this.pressed = header;
+    this.change({ sort: order?.sort ?? null, direction: order?.direction ?? null, page: null });
   }
 
   protected show(page: number): void {

@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import type { Observable } from 'rxjs';
 import type { components } from '../../api/schema';
 import { API } from '../../core/api-address';
+import type { SortOrder } from '../../shared/data-grid/columns';
 
 export type Quote = components['schemas']['Quote'];
 type Policy = components['schemas']['Policy'];
@@ -36,8 +37,17 @@ export class QuotesApi {
   }
 
   /** The values as the address has them. A missing one is left to the default of the API. */
-  list(status: string | null, page: string | null): Observable<QuotePage> {
-    const params = { ...(status && { status }), ...(page && { page }) };
+  list(
+    status: string | null,
+    page: string | null,
+    { sort, direction }: SortOrder,
+  ): Observable<QuotePage> {
+    const params = {
+      ...(status && { status }),
+      ...(page && { page }),
+      ...(sort && { sort }),
+      ...(direction && { direction }),
+    };
     return this.http.get<QuotePage>(`${API}/quotes`, { params });
   }
 
