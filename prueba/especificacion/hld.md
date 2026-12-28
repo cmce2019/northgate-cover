@@ -52,7 +52,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-1 | Stories cannot be built in parallel or checked without a running base | E01 |
 | RISK-2 | The author of a movement is not proven | E18, E19, E04, S33, S34, S35 |
 | RISK-3 | Checks pass only on one machine | E05, E29, E30, S48 |
-| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E20, E21, E22, E23, E24, E26, E27, E28, E34, S50 |
+| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E20, E21, E22, E23, E24, E26, E27, E28, E34, E35, S50 |
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured with `/load-test`. S10 is not in this delivery |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | S09, S14, S15. E07 is not in this delivery |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
@@ -346,7 +346,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. A second `create` finishes one that was stopped, and keeps the data: only `delete` deletes. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
 | `deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. It runs what the branch `deployed/prod` says, which CI writes from E28 on. A second `create` finishes one that was stopped. Only a person uses it. The tests use the same command with the cluster `northgate` |
 | `deploy/environment.sh create dev`, `… delete dev`, from E22 | The same for `northgate-dev`, at port 28180 + slot, with the branch `deployed/dev` |
-| `deploy/aks/aks.sh create`, `… delete`, from E34 | Development in two halves: the page in the local cluster `northgate-aks-dev`, at port 28380 + slot, and the backend on an AKS that exists. `create` again renews its access of at most 24 hours. `delete` does not delete AKS. With `--rehearsal` the local cluster plays both parts. Only a person uses it with AKS |
+| `deploy/aks/aks.sh create`, `… delete`, from E34 | Development in two halves: the page in the local cluster `northgate-aks-dev`, at port 28380 + slot, and the backend on an AKS that exists. `create` again renews its access of at most 24 hours. `delete` does not delete AKS. With `--rehearsal` the local cluster plays both parts. Only a person uses it with AKS. From E35: production in place of development, in the local cluster `northgate-aks-prod` |
 | `deploy/check-release.sh`, from E23 | Whether a commit of `main`, by default the last one, may enter `release`, and what it brings. Reads only the local copy of the branches |
 | `deploy/cluster.sh agents northgate`, `deploy/environment.sh agents prod`, from E21 | The passwords of the two demo agents of that cluster |
 | `NORTHGATE_IMAGES=<folder> ./verify.sh`, from E08 | Also leaves the three images that the browser tests used, if every check passed. For CI |
@@ -510,7 +510,7 @@ flowchart LR
   E28 --> E23 --> E27
   E21 --> E27
   E13 --> E27
-  E10 --> E34
+  E10 --> E34 --> E35
   E27 --> E34 --> S50
   E34 --> S51
   S09 --> S51
@@ -620,6 +620,8 @@ flowchart LR
   E[Microsoft Entra ID] -.->|login| B
 ```
 
+**From E35 it is production, and no longer development, that runs in these two halves.** In the picture above, `deployed/dev` becomes `deployed/prod`, `northgate-aks-dev` becomes `northgate-aks-prod`, and `northgate-dev` becomes `northgate-prod`. The API has two instances there. The local production stays possible, with its own data.
+
 ## Accepted limits and risks
 
 | Limit | Why it is acceptable |
@@ -663,6 +665,8 @@ flowchart LR
 | From E34 the page of development with AKS follows a rollback up to about 5 minutes after its backend | It first waits to the end for the version that failed. Each page works with the next API (E34) |
 | From E34 no machine tests in a cluster that the two halves with AKS work | A test with a cluster would be a condition for publishing the local environments too. A person runs the rehearsal before each use (E34) |
 | From E34 who has the token of Argo CD for AKS has the database of that development | It lives 24 hours and is only on the Mac, and the data is invented (E34) |
+| From E35 production on AKS starts empty, and its data ends when AKS is deleted | AKS costs money each day and is only for a demonstration, with invented data. The local production keeps its own data (E35) |
+| From E35 a release and a rollback change the local production and the one on AKS | Both follow `deployed/prod`. Either one can be stopped (E35) |
 | The check of a release proves that CI gave the version to development, not that somebody looked at it or that it worked | GitHub cannot see the Mac. The person who merges looks (E23) |
 | `deploy/environment.sh delete prod` deletes the data of production without a question | It is a demo with invented data. The version comes back from Git, the data does not (E23) |
 | After a version that failed, Argo CD corrects no manual change in the cluster until another version arrives or `create` is repeated | The old version goes on, and a rollback or `create` ends it (E09) |

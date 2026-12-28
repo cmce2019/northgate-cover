@@ -272,6 +272,7 @@ Decided by the person who delivers on 2026-12-26, four days before the delivery:
 Changed by the same person on 2026-12-27: E13, the backend on Azure, goes from level 3 to level 2 and is built right after E08. It is finished without Azure. That it runs there is confirmed by a person, and nothing says so before.
 Changed by the same person on 2026-12-28: [E34](stories/E34.md), a merge that reaches the backend on AKS by itself, enters level 2, before S45. E11 and E24 stay in level 4.
 Decided by the planner on 2026-12-28, after E34: eight stories go from level 3 to level 4, and S19 comes back the same day. [What stays out](#what-stays-out) has the reasons. The person who delivers has not confirmed it yet.
+Changed by the person who delivers on 2026-12-28: [E35](stories/E35.md), production with its backend on AKS and development only on the Mac, enters level 3. See [Production on AKS](#production-on-aks).
 
 ### After E34
 
@@ -315,6 +316,15 @@ If it gets short, leave out in this order: S50, S11, E36, S17, E26. A story whos
 
 - 75 minutes were measured for `main` on 2026-12-28 ([E27](stories/E27.md)). The 2.5 hours are calculated from it.
 - **The moments above stay the same in both cases:** they count back from the last release. So one before it makes sense only if its run of `release` has ended by 29 December, 08:00: its pull request is opened by 05:30 at the latest. Later, the last release brings S49 too.
+
+#### Production on AKS
+
+Decided by the person who delivers on 2026-12-28: [E35](stories/E35.md) is built before the last release, because it fits. Creating AKS and the release each need another yes.
+
+- **Order:** S19, then S53 (the table of the environments in the README), then E35. S53 and E35 change the same READMEs, so they are never built together.
+- **Given up** if its last complete check has not started on 29 December at 06:00, or at its second failed review. Then `deploy/aks/` delivers development, as today, and production stays on the Mac.
+- It goes to GitHub with the last release and costs no run more. Production on AKS can be seen for the first time after that release, and a rollback there only after one more.
+- It goes in the first version after it is done. E24, both environments complete on AKS, stays in level 4.
 
 #### S19 comes back
 
@@ -392,6 +402,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S46, the style that Sonar found | S44, E14. Only when none of E09, E28, E21, E22, E23 and E13 waits for the same place | S45: `shared/amount.pipe.ts` |
 | S47, what Sonar reads | On `main` since 2026-12-28 | Nobody |
 | E34, the backend of development on AKS | On `main` since 2026-12-28, 05:16, reviewed in a rehearsal in kind. On AKS only a person can see it | Nobody. A rehearsal never shares a Docker with the tests with a cluster |
+| E35, production on AKS | S19 and S53. Without a cluster, except the rehearsal of the reviewer | S53: `README.md`, `deploy/aks/README.md` |
 | S45, the page | Everything that it waits for is on `main`. It is being merged | E26, S11: `src/app/` |
 | E26, S17, E36, S11, S50 | E26 and S11 after S45, the others at once: [After E34](#after-e34) | Nobody |
 | S19 | At once, also while S11 is checked | Nobody |

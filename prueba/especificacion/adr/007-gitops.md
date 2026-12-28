@@ -25,12 +25,18 @@ There is a local copy for the developer, a development and a production-like env
 
 ### Development with its backend on AKS
 
-Decided by the person who delivers on 2026-12-28, for E34. It ran on AKS for the first time on the same day: both halves were healthy, and the API answered through the tunnel. The work of an agent, a new version, a rollback and the end of the 24 hours have not been seen there. The two local environments do not change.
+Decided by the person who delivers on 2026-12-28, for E34. It ran on AKS for the first time on the same day: both halves were healthy, and the API answered through the tunnel. A quote, a policy, an endorsement, a new version and a rollback were seen there the same day. The end of the 24 hours was not. [E35](../stories/E35.md) has the list. The two local environments do not change.
 
 - An Argo CD in a third local cluster follows `deployed/dev` with two applications: the page in that cluster, and the backend in a namespace of AKS. The page waits until the backend has the image of the same commit.
 - Argo CD and the tunnel enter AKS with two accounts of the cluster, with few rights and tokens of at most 24 hours. So it delivers by itself for a day at a time, while the Mac is awake.
 - The browser sees one origin. The requests go through `kubectl port-forward` in two pods, so AKS has no public entry (ADR-008). The login is Entra ID.
 - GitHub still connects to no cluster.
+
+**Changed by the same person on the same day, for E35: production, and not development, has its backend on AKS.** Development ran there once before, on 2026-12-28. With both on one AKS, one failure would stop both, and the subscription allows only one AKS in a region.
+
+- The same two halves, accounts and tunnel follow `deployed/prod`. So a new version needs a merge into `release`, as in the local production.
+- The local production stays possible. It has its own data, and a rollback of `deployed/prod` changes both.
+- Until E35 is on `main`, the part above is what runs. Nobody has seen production on AKS.
 
 | Rejected | Why |
 |---|---|
