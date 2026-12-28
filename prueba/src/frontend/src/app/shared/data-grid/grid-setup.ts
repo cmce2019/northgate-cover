@@ -33,8 +33,9 @@ export const OPTIONS: GridOptions = {
   suppressRowVirtualisation: true,
   suppressColumnVirtualisation: true,
   suppressMovableColumns: true,
-  // The focus stays on the cells, for the arrows. Tab leaves the grid.
-  suppressHeaderFocus: true,
+  // One stop of Tab for all the headers and one for the cells: the arrows move between them. Tab leaves the grid.
+  tabToNextHeader: () => false,
+  suppressMultiSort: true,
   tabToNextCell: () => false,
   defaultColDef: {
     flex: 1,

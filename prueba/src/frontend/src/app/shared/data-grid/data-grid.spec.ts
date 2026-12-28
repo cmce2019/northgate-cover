@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { AgGridAngular } from 'ag-grid-angular';
-import type { GridColumn } from './columns';
+import type { GridColumn, SortClick, SortOrder } from './columns';
 import { DataGrid } from './data-grid';
 
 interface Row {
@@ -102,5 +102,83 @@ describe('DataGrid', () => {
 
     const header = grid.querySelector<HTMLElement>('.ag-header') as HTMLElement;
     await vi.waitFor(() => expect(header.style.height).toBe(height));
+  });
+
+  const SORTABLE: GridColumn<Row>[] = [
+    { header: 'Name', text: (row) => row.name, sort: 'NAME' },
+    { header: 'Status', text: (row) => row.state },
+  ];
+
+  async function renderSortable(order: SortOrder, focusHeader: string | null = null) {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(DataGrid<Row>);
+    fixture.componentRef.setInput('columns', SORTABLE);
+    fixture.componentRef.setInput('rows', [
+      { id: '1', name: 'gamma', state: 'Active' },
+      { id: '2', name: 'alpha', state: 'Active' },
+    ]);
+    fixture.componentRef.setInput('order', order);
+    fixture.componentRef.setInput('focusHeader', focusHeader);
+    const clicks: SortClick[] = [];
+    fixture.componentInstance.sorted.subscribe((click) => clicks.push(click));
+    const grid = fixture.nativeElement as HTMLElement;
+    const header = (name: string) =>
+      Array.from(grid.querySelectorAll<HTMLElement>('[role=columnheader]')).find((candidate) =>
+        candidate.textContent?.trim().startsWith(name),
+      ) as HTMLElement;
+    const names = () =>
+      Array.from(grid.querySelectorAll('[role=gridcell][col-id=Name]'), (cell) =>
+        cell.textContent?.trim(),
+      );
+    fixture.autoDetectChanges();
+    await vi.waitFor(() => expect(names()).toHaveLength(2));
+    const click = (name: string) =>
+      (header(name).querySelector('.ag-header-cell-label') as HTMLElement).click();
+    return { header, names, click, clicks };
+  }
+
+  it.each([
+    [{ sort: null, direction: null }, 'none'],
+    [{ sort: 'NAME', direction: null }, 'ascending'],
+    [{ sort: 'NAME', direction: 'ASC' }, 'ascending'],
+    [{ sort: 'NAME', direction: 'DESC' }, 'descending'],
+    [{ sort: 'OTHER', direction: 'DESC' }, 'none'],
+  ] as [SortOrder, string][])(
+    'S19_AC4_the_header_says_the_order_%o_and_the_rows_stay_as_they_arrived',
+    async (order, said) => {
+      const { header, names } = await renderSortable(order);
+
+      await vi.waitFor(() => expect(header('Name').getAttribute('aria-sort')).toBe(said));
+      expect(header('Status').getAttribute('aria-sort')).toBeNull();
+      expect(names()).toEqual(['gamma', 'alpha']);
+    },
+  );
+
+  it.each([
+    [
+      { sort: null, direction: null },
+      { sort: 'NAME', direction: 'ASC' },
+    ],
+    [
+      { sort: 'NAME', direction: 'ASC' },
+      { sort: 'NAME', direction: 'DESC' },
+    ],
+    [{ sort: 'NAME', direction: 'DESC' }, null],
+  ] as [SortOrder, SortClick['order']][])(
+    'S19_AC3_a_click_on_a_header_in_the_order_%o_asks_for_the_next_one',
+    async (order, next) => {
+      const { click, clicks } = await renderSortable(order);
+
+      click('Status');
+      click('Name');
+
+      await vi.waitFor(() => expect(clicks).toEqual([{ header: 'Name', order: next }]));
+    },
+  );
+
+  it('S19_AC3_gives_the_focus_to_the_header_that_it_is_told', async () => {
+    const { header } = await renderSortable({ sort: 'NAME', direction: 'ASC' }, 'Name');
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(header('Name')));
   });
 });
