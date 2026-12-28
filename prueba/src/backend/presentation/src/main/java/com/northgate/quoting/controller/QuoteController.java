@@ -49,7 +49,8 @@ class QuoteController {
 
     @GetMapping
     QuotePageResponse list(@Valid QuoteListRequest request) {
-        return QuotePageResponse.of(listQuotes.list(request.status(), request.page(), request.size()));
+        return QuotePageResponse.of(
+                listQuotes.list(request.status(), request.sort(), request.direction(), request.page(), request.size()));
     }
 
     @GetMapping("/{quoteId}")

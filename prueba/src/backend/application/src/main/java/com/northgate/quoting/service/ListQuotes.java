@@ -2,6 +2,8 @@ package com.northgate.quoting.service;
 
 import com.northgate.quoting.model.QuoteStatus;
 import com.northgate.quoting.port.QuoteListQuery;
+import com.northgate.quoting.port.QuoteSort;
+import com.northgate.quoting.port.SortDirection;
 import com.northgate.quoting.result.QuotePage;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -22,9 +24,12 @@ public class ListQuotes {
         this.zone = zone;
     }
 
-    /** @param status {@code null} for all */
+    /**
+     * @param status {@code null} for all
+     * @param sort {@code null} for newest first
+     */
     @Transactional(readOnly = true)
-    public QuotePage list(QuoteStatus status, int page, int size) {
-        return quotes.find(status, LocalDate.ofInstant(clock.instant(), zone), page, size);
+    public QuotePage list(QuoteStatus status, QuoteSort sort, SortDirection direction, int page, int size) {
+        return quotes.find(status, sort, direction, LocalDate.ofInstant(clock.instant(), zone), page, size);
     }
 }

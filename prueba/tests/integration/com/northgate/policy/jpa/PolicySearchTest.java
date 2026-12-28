@@ -11,6 +11,8 @@ import com.northgate.policy.model.PolicyId;
 import com.northgate.policy.model.PolicyStatus;
 import com.northgate.policy.port.PolicyNumbers;
 import com.northgate.policy.port.PolicySearchQuery;
+import com.northgate.policy.port.PolicySort;
+import com.northgate.policy.port.SortDirection;
 import com.northgate.policy.repository.PolicyRepository;
 import com.northgate.policy.result.PolicySummary;
 import com.northgate.quoting.contract.ConvertedQuote;
@@ -22,6 +24,7 @@ import com.northgate.support.PostgresContainers;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
@@ -95,8 +98,8 @@ class PolicySearchTest {
                         .filter(policy -> policy.status(today) == status)
                         .map(Policy::id)
                         .toList();
-                List<PolicySummary> found =
-                        search.find("compare", status, today, 0, 20).items();
+                List<PolicySummary> found = search.find("compare", status, null, SortDirection.ASC, today, 0, 20)
+                        .items();
                 assertThat(found)
                         .as("%s on %s", status, day)
                         .extracting(PolicySummary::id)
@@ -110,11 +113,40 @@ class PolicySearchTest {
     void R06_AC3_the_rows_of_a_page_cannot_be_changed() {
         stored("Fixed Rows", "2026-12-23");
 
-        var items = search.find("fixed rows", null, LocalDate.parse("2026-12-23"), 0, 20)
+        var items = search.find("fixed rows", null, null, SortDirection.ASC, LocalDate.parse("2026-12-23"), 0, 20)
                 .items();
 
         assertThat(items).hasSize(1);
         assertThatThrownBy(items::clear).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    /** Each column has its own order of the three policies, and the numbers are in the order of their creation. */
+    @Test
+    void S19_AC1_each_order_sorts_by_its_column_and_backwards_the_other_way() {
+        Policy first = stored("Sorted beta", "2026-12-27");
+        Policy second = stored("Sorted Gamma", "2026-12-25");
+        Policy third = stored("Sorted alpha", "2026-12-26");
+        // The end of a term follows from its start: here it does not, so that the two have their own order.
+        database.sql("update policy set term_end = date '2027-01-01' where id = ?")
+                .param(first.id().value())
+                .update();
+
+        assertOrder(PolicySort.NUMBER, first, second, third);
+        assertOrder(PolicySort.BUSINESS_NAME, third, first, second);
+        assertOrder(PolicySort.TERM_START, second, third, first);
+        assertOrder(PolicySort.TERM_END, first, second, third);
+    }
+
+    private void assertOrder(PolicySort sort, Policy... ascending) {
+        List<PolicyId> expected = Arrays.stream(ascending).map(Policy::id).toList();
+        assertThat(ids(sort, SortDirection.ASC)).as("%s ASC", sort).isEqualTo(expected);
+        assertThat(ids(sort, SortDirection.DESC)).as("%s DESC", sort).isEqualTo(expected.reversed());
+    }
+
+    private List<PolicyId> ids(PolicySort sort, SortDirection direction) {
+        return search.find("sorted", null, sort, direction, LocalDate.parse("2026-12-23"), 0, 20).items().stream()
+                .map(PolicySummary::id)
+                .toList();
     }
 
     @Test

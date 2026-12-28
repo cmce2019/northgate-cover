@@ -19,6 +19,22 @@ export interface GridColumn<Row> {
   first?: boolean;
   /** In a narrow grid it is no column: its text is below the link, in the same cell. */
   below?: boolean;
+  /** The value of `sort` of the API for this column. Only a column with one can be sorted. */
+  sort?: string;
+}
+
+export type Direction = 'ASC' | 'DESC';
+
+/** The order of the rows, as the address has it. `null` for what it does not say. */
+export interface SortOrder {
+  sort: string | null;
+  direction: string | null;
+}
+
+/** A header that the agent used, and the order that it asks for: `null` for newest first. */
+export interface SortClick {
+  header: string;
+  order: { sort: string; direction: Direction } | null;
 }
 
 export function orderColumns<Row>(columns: GridColumn<Row>[], narrow: boolean): GridColumn<Row>[] {
