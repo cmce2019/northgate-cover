@@ -222,7 +222,7 @@ The page opens, and moving in it works. `/api/` answers `503` `SERVICE_UNAVAILAB
 | After the Mac or Docker starts again, it works by itself inside the 24 hours | Else `create` |
 | The page follows a rollback late, up to about 5 minutes: it first waits for the image that never came. The page before works with the new API | Wait |
 | This folder is new: until the run of `release` that brings it has ended, `deployed/prod` has no `deploy/aks/overlays/prod`, and `create` ends after 15 minutes with what Argo CD says | Wait for the job deploy of that run, then `create` |
-| A rollback to a version from before `deploy/aks/overlays/prod` existed takes the local production back, and changes nothing here: Argo CD reports an error, and what runs goes on | Correct it with a later release |
+| A rollback to a version from before `deploy/aks/overlays/prod` existed takes the local production back, and changes nothing here: Argo CD reports an error, and what runs goes on | Do not roll back that far. If it happened, deliver a later release, and then do "After a version without this folder" below: that release arrives without its migrations |
 | `deployed/prod` is shared with the local production: a release and a rollback change both | Say which one you show |
 | The local cluster delivers to one backend. After a rehearsal, or for an AKS that was created again, `create` refuses and changes nothing, except that it starts a stopped cluster to ask it | `delete`, then `create` |
 | While `create` or `delete` runs, `deploy/environment.sh` and `deploy/cluster.sh` in the same folder wait 30 s and are refused, and the other way round | Run it again after |
@@ -249,3 +249,22 @@ On AKS:
 kubectl --kubeconfig .local/aks.kubeconfig -n northgate-prod get pods
 kubectl --kubeconfig .local/aks.kubeconfig -n northgate-prod logs job/migrations
 ```
+
+### After a version without this folder
+
+While `deployed/prod` has no `deploy/aks/overlays/prod`, `get applications` shows `Unknown` for both after some minutes, and what runs goes on. The next release then arrives only in part: `SYNC STATUS` says `Synced` and the new API starts, but **its migrations do not run.** `create` does not correct that. Wait until `SYNC STATUS` says `Synced` for both, then run the complete delivery. It was tried in a rehearsal, not on AKS, and with a release that had no new migration:
+
+```sh
+kla() { kubectl --kubeconfig .local/kind-northgate-aks-prod.kubeconfig --context kind-northgate-aks-prod "$@"; }
+kla -n argocd get applications
+kla -n argocd patch application backend page --type=merge -p '{"operation":{"sync":{"prune":true,"syncOptions":["PruneLast=true","ServerSideApply=true"]}}}'
+```
+
+After about a minute:
+
+```sh
+kubectl --kubeconfig .local/aks.kubeconfig -n northgate-prod get job migrations -o 'custom-columns=IMAGE:.spec.template.spec.containers[0].image,DONE:.status.succeeded,AT:.status.completionTime'
+kubectl --kubeconfig .local/aks.kubeconfig -n northgate-prod get deployment api -o 'custom-columns=IMAGE:.spec.template.spec.containers[0].image,READY:.status.readyReplicas'
+```
+
+To see: the same image twice, `DONE` 1 with a time of now, and `READY` 2.
