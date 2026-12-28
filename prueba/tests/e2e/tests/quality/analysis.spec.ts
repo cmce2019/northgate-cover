@@ -68,7 +68,7 @@ function expectedKind(path: string): Kind | undefined {
   if (path.startsWith('prueba/tests/')) {
     return /\.(java|ts)$/.test(path) ? 'test' : 'left out';
   }
-  return path.endsWith('.spec.ts') || path === 'prueba/src/frontend/src/test-setup.ts' ? 'test' : 'source';
+  return /\.spec\.ts$|^prueba\/src\/frontend\/src\/(testing\/|test-setup\.ts$)/.test(path) ? 'test' : 'source';
 }
 
 /** Settings that leave out more, or make a red job of a failed gate. */

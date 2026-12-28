@@ -10,14 +10,19 @@ describe('ErrorAlert', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('E19_AC5_offers_to_log_in_again_when_the_session_ended', () => {
-    const alert = show(401, 'UNAUTHENTICATED');
+  it.each([
+    ['UNAUTHENTICATED', 401, 'Your session has ended. Log in again to continue.', 'Log in again'],
+    [
+      'FORBIDDEN',
+      403,
+      'Your account cannot use Northgate Cover. Ask for access or log in as another agent.',
+      undefined,
+    ],
+    ['SERVICE_UNAVAILABLE', 403, 'The service is not available. Try again in a moment.', undefined],
+  ])('E19_AC5_button_for_%s', (code, status, message, text) => {
+    const alert = show(status, code);
 
-    expect(alert.textContent).toContain('Your session has ended. Log in again to continue.');
-    expect(alert.querySelector('button')?.textContent?.trim()).toBe('Log in again');
-  });
-
-  it.each(['FORBIDDEN', 'SERVICE_UNAVAILABLE'])('E19_AC5_has_no_button_for_%s', (code) => {
-    expect(show(403, code).querySelector('button')).toBeNull();
+    expect(alert.querySelector('[role=alert]')?.textContent).toContain(message);
+    expect(alert.querySelector('button')?.textContent?.trim()).toBe(text);
   });
 });

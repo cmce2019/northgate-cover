@@ -180,6 +180,7 @@ describe('Session', () => {
 
       await session.logOut();
 
+      expect(replace).toHaveBeenCalledTimes(1);
       expect(send).not.toHaveBeenCalled();
       expect(library.refreshToken).not.toHaveBeenCalled();
     });
@@ -307,7 +308,9 @@ describe('Session', () => {
     });
 
     function renewalGives(token: string | undefined): void {
+      // Later, as a server answers: all who ask in the meantime wait for the same renewal.
       library.refreshToken.mockImplementation(async () => {
+        await new Promise((answered) => setTimeout(answered, 20));
         library.access = token;
         library.expires = now() + 300_000;
         return { access_token: token };
@@ -508,25 +511,21 @@ describe('Session', () => {
         expect(session.logoutState()).toBe('running');
       });
 
-      it.each([204, 401, 404, 429, 500, 503])(
-        'E19_AC4_says_that_it_did_not_work_after_%i',
-        async (code) => {
-          send.mockResolvedValue(status(code));
-
-          await session.logOut();
-
-          expect(session.logoutState()).toBe('failed');
-          expect(session.name()).toBeNull();
-          expect(replace).not.toHaveBeenCalled();
-        },
-      );
-
-      it('E19_AC4_says_that_it_did_not_work_without_an_answer', async () => {
-        send.mockRejectedValue(new TypeError('Failed to fetch'));
+      it.each<[string, () => Promise<object>]>([
+        ['204', async () => status(204)],
+        ['401', async () => status(401)],
+        ['404', async () => status(404)],
+        ['429', async () => status(429)],
+        ['500', async () => status(500)],
+        ['503', async () => status(503)],
+        ['no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+      ])('E19_AC4_did_not_work_after_%s', async (_answer, answer) => {
+        send.mockImplementation(answer);
 
         await session.logOut();
 
         expect(session.logoutState()).toBe('failed');
+        expect(session.name()).toBeNull();
         expect(replace).not.toHaveBeenCalled();
       });
 
@@ -607,6 +606,7 @@ describe('Session', () => {
 
           await session.logOut();
 
+          expect(send).toHaveBeenCalledTimes(1);
           expect(library.refreshToken).not.toHaveBeenCalled();
         },
       );

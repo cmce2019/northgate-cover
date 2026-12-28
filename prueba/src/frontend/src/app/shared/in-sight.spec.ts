@@ -97,27 +97,28 @@ describe('bringIntoSight', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it.each([0, 300, 600])(
-    'S28_AC2_does_not_scroll_to_an_alert_in_sight_with_its_top_at_%ipx',
-    (top) => {
-      const seen = alert(top);
+  const SCROLL = [[{ block: 'nearest', behavior: 'instant' }]];
 
-      bringIntoSight(seen.element);
+  it.each([
+    [0, []],
+    [300, []],
+    [600, []],
+    [-298, SCROLL],
+    [-20, SCROLL],
+    [620, SCROLL],
+  ])(
+    'S28_AC1_S28_AC2_scrolls_only_when_needed_with_the_top_of_an_alert_at_%ipx',
+    (top, scrolls) => {
+      // It does scroll: without this, a case that stays would pass with nothing that scrolls.
+      const above = alert(-100);
+      bringIntoSight(above.element);
+      expect(above.scrollIntoView).toHaveBeenCalledTimes(1);
+      const asked = alert(top);
 
-      expect(seen.scrollIntoView).not.toHaveBeenCalled();
-      expect(seen.focus).not.toHaveBeenCalled();
-    },
-  );
+      bringIntoSight(asked.element);
 
-  it.each([-298, -20, 620])(
-    'S28_AC1_scrolls_to_an_alert_with_its_top_at_%ipx_and_gives_it_no_focus',
-    (top) => {
-      const out = alert(top);
-
-      bringIntoSight(out.element);
-
-      expect(out.scrollIntoView.mock.calls).toEqual([[{ block: 'nearest', behavior: 'instant' }]]);
-      expect(out.focus).not.toHaveBeenCalled();
+      expect(asked.scrollIntoView.mock.calls).toEqual(scrolls);
+      expect(asked.focus).not.toHaveBeenCalled();
     },
   );
 });
