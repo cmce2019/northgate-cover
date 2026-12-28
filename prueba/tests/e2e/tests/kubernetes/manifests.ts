@@ -54,7 +54,9 @@ export type PodSpec = {
 export type Workload = {kind: string; name: string; labels: Labels; spec: any; pod: PodSpec};
 
 /** The objects of a folder of `deploy/`, or of a copy of it, made by the kubectl of a container, so that the machine needs only Docker. */
-export function render(folder: 'base' | 'overlays/local' | 'overlays/dev' | 'overlays/prod', deploy = DEPLOY): Promise<KubeObject[]> {
+export function render(
+  folder: 'base' | 'overlays/local' | 'overlays/dev' | 'overlays/prod' | 'aks/overlays/dev/page' | 'aks/overlays/dev/backend', deploy = DEPLOY,
+): Promise<KubeObject[]> {
   return toObjects(folder, '-k', deploy);
 }
 

@@ -19,14 +19,18 @@ export const REAL_GIT = ['/usr/bin/git', '/bin/git'].find((file) => existsSync(f
 const TRAP = 'this file is not for cluster.sh\n';
 /** Nothing here waits longer: most of the 180 s in which the gateway has to answer are skipped, and none of the 30 s of the lock. */
 const LONGEST_RUN = 100_000;
-/** The log of a real gateway has a request some moments after its answer. */
+/**
+ * The log of a real gateway has a request some moments after its answer. Not for aks.sh: when it waits with `kubectl wait`, its SECONDS learn of those
+ * minutes only with its next `sleep`, and they would count for the gateway.
+ */
 const LOG_DELAY = 200;
 /** The false one gives it its work. */
 const SED = ['/usr/bin/sed', '/bin/sed'].find((file) => existsSync(file));
 
 /** How a script asked the server of Git: the variables and the folder that `git` got. */
 export type Question = {run: string; args: string[]; env: NodeJS.ProcessEnv; folder: string};
-export type Call = {run: string; program: string; args: string[]; access: string; id: string | null; host?: string; context?: string};
+/** `marks` only for aks.sh: `@aks` or `@local`, the cluster of the call, and the kinds that it sends. */
+export type Call = {marks?: string[]; run: string; program: string; args: string[]; access: string; id: string | null; host?: string; context?: string};
 /**
  * `mark` is the place in the node that says which checkout made it. The scripts before 2026-12-27 also gave it a `try`. `isHalfMade` is a node
  * without its network, which never gets ready. `appears`: see `look` in false-state.cjs.
@@ -94,7 +98,21 @@ export type Cluster = {
 export type Fault = {at: RegExp; does: 'hold' | 'fail'; when: 'before' | 'after'; times?: number; seconds?: number};
 /** `path` is another way to write the folder of the checkout, and `env` changes variables. `args` come after the command. */
 type Options = {fault?: Fault; slot?: string; proxy?: string; path?: string; env?: NodeJS.ProcessEnv; args?: string[]; script?: Script};
-export type Script = 'cluster.sh' | 'environment.sh';
+export type Script = 'cluster.sh' | 'environment.sh' | 'aks.sh';
+/** Where each script is in `deploy/`. */
+const pathOf = (script: Script): string => (script === 'aks.sh' ? 'aks/aks.sh' : script);
+
+/** An object as a script sent it to a cluster. The values of a Secret are in Base64, as Kubernetes keeps them. */
+export type Sent = {apiVersion: string; kind: string; metadata: {name: string; namespace?: string; labels?: Record<string, string>}; data?: Record<string, string>; [field: string]: any};
+/** The objects by `<namespace>/<kind>/<name>`. */
+export type World = {objects: Record<string, Sent>; applications: Record<string, {name: string; half: 'backend' | 'page'; spec: any}>};
+/** A token that a script asked for. `run` is the one of the script, and `duration` what it asked for. */
+export type Token = {token: string; account: string; namespace: string; where: 'aks' | 'local'; run: string; duration?: string};
+/**
+ * The cluster of the backend, for aks.sh: its address, its authority in Base64, and when each token ends, whatever the script asks for. AKS can refuse
+ * the tokens of an account, or be out of reach.
+ */
+export type Aks = {server: string; ca: string; tokensEnd: string; tokens: Token[]; refuses?: string[]; isSilent?: boolean; world?: World};
 /** The seconds are the ones of the clock of the script: see false-clock.sh. */
 export type Ended = Result & {errors: string; seconds: number};
 export type Run = {id: string; command: string; child: ChildProcess; ended: Promise<Ended>; hasEnded: () => boolean; output: () => string};
@@ -124,7 +142,7 @@ export class FalseMachine {
   static async start(script: Script = 'cluster.sh'): Promise<FalseMachine> {
     const machine = new FalseMachine(await gitCheckout(), script);
     const {checkout: {path, tools}, home} = machine;
-    expect(existsSync(join(path, 'deploy', script)), `deploy/${script} exists`).toBe(true);
+    expect(existsSync(join(path, 'deploy', pathOf(script))), `deploy/${pathOf(script)} exists`).toBe(true);
     machine.reserved = await ReservedPort.reserve();
     machine.port = machine.reserved.port;
     machine.newDocker();
@@ -244,6 +262,12 @@ export class FalseMachine {
   set remote(remote: {refs: Record<string, string>; isGone?: boolean; isPrivate?: boolean}) { this.write('remote.json', remote); }
   /** What Argo CD does with a new application, when somebody asks it to look at Git again, and with an operation that somebody starts. */
   set argocd(argocd: Argocd) { this.write('argocd.json', argocd); }
+  /** The same for the two applications of aks.sh. `answerSeconds` is for each question. */
+  set halves(halves: {backend: Argocd; page: Argocd; answerSeconds?: number}) { this.write('argocd.json', halves); }
+  get aks(): Aks { return this.read('aks.json'); }
+  set aks(aks: Aks) { this.write('aks.json', aks); }
+  /** What is in the local cluster of aks.sh. */
+  get inLocal(): World { return this.read<{world?: World}>('cluster.json').world ?? {objects: {}, applications: {}}; }
 
   set origin(address: string | undefined) {
     const git = (...args: string[]) => execFileSync('git', ['-C', this.checkout.path, 'remote', ...args], {encoding: 'utf8'});
@@ -332,7 +356,12 @@ export class FalseMachine {
         }
         if (port && !this.gateway) {
           this.gateway = await WebServer.start('127.0.0.1', port, (path) => {
-            setTimeout(() => existsSync(this.state) && appendFileSync(join(this.state, 'gateway-log.txt'), `${JSON.stringify({event: 'request', path})}\n`), LOG_DELAY);
+            const log = () => existsSync(this.state) && appendFileSync(join(this.state, 'gateway-log.txt'), `${JSON.stringify({event: 'request', path})}\n`);
+            if (this.script === 'aks.sh') {
+              log();
+            } else {
+              setTimeout(log, LOG_DELAY);
+            }
           }, (path) => this.status(path));
         }
       } finally {
@@ -358,7 +387,7 @@ export class FalseMachine {
     const {state} = this;
     const started = performance.now();
     const fakes = {
-      FAKE_STATE: state, FAKE_ID: this.local('id'), FAKE_NAME: this.name, FAKE_SED: SED, FAKE_GIT: REAL_GIT,
+      FAKE_STATE: state, FAKE_ID: this.local('id'), FAKE_NAME: this.name, FAKE_SED: SED, FAKE_GIT: REAL_GIT, FAKE_SCRIPT: script,
       FAKE_RUN: id, FAKE_AT: fault?.at.source, FAKE_DO: fault?.does, FAKE_WHEN: fault?.when,
       FAKE_TIMES: fault?.times?.toString(), FAKE_SECONDS: fault?.seconds?.toString(),
     };
@@ -366,7 +395,7 @@ export class FalseMachine {
     const file = join(this.checkout.tools, 'git.json');
     writeFileSync(`${file}.new`, JSON.stringify(fakes));
     renameSync(`${file}.new`, file);
-    const child = spawn(join(path, 'deploy', script), [command, ...args], {
+    const child = spawn(join(path, 'deploy', pathOf(script)), [command, ...args], {
       cwd: path, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env, BASE_URL: undefined, PATH: this.checkout.tools, HOME: this.home, KUBECONFIG: undefined, DOCKER_HOST: `unix://${state}/docker.sock`, DOCKER_CONTEXT: undefined, HARNESS_SLOT: slot,
@@ -494,14 +523,20 @@ export function kill(run: Run, signal: NodeJS.Signals): void {
   }
 }
 
+// A second create of an environment may have to ask its cluster before it changes something.
+const KUBECTL_ASKS: Record<Script, RegExp> = {
+  'cluster.sh': /^version\b/, 'environment.sh': /^(version|get)\b/, 'aks.sh': /^(version|get|auth (whoami|can-i)|config (view|current-context))\b/,
+};
+
 /** A call that only asks. Everything else can change something. */
 function onlyAsks({program, args}: Call, script: Script): boolean {
-  const words = args.filter((arg, i) => !arg.startsWith('-') && !(program === 'git' && args[i - 1] === '-c')).join(' ');
+  // aks.sh names one of two clusters in each call, before the verb.
+  const isValue = (i: number) => (program === 'git' && args[i - 1] === '-c') || (script === 'aks.sh' && program === 'kubectl' && ['--kubeconfig', '--context', '--namespace', '-n'].includes(args[i - 1]));
+  const words = args.filter((arg, i) => !arg.startsWith('-') && !isValue(i)).join(' ');
   return {
     docker: /^(ps|inspect|info|version|images|(container|context|image|network|volume) (ls|list|inspect)|container port|port)\b/,
     kind: /^(get (clusters|nodes)|version)\b/,
-    // A second create of an environment may have to ask its cluster before it changes something.
-    kubectl: script === 'environment.sh' ? /^(version|get)\b/ : /^version\b/,
+    kubectl: KUBECTL_ASKS[script],
     helm: /^version\b/,
     sed: /^/,
     git: /^ls-remote\b/,
