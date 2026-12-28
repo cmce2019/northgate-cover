@@ -12,6 +12,7 @@ import {
   ACCESS, apply, ClusterScript, controlPod, forgetFiles, gatewayPod, get, imagesOf, isReady, kube, kubectl, list, localFiles, NAME, NODE, nodeId, passwords, podsOf, PORT, SCRIPT,
   URL_OF_CLUSTER,
 } from './cluster';
+import {loginTests} from './login-in-cluster';
 import {WebServer} from './other-program';
 import {answer, asAgent, expectErrorOfCompose, expectWorks, hasUnfinishedHelm, runSql, send, statusOf} from './requests';
 import {
@@ -407,6 +408,9 @@ clusterTest('E06_AC4 the errors of the API pass unchanged, and the gateway repla
     expect(body, path).not.toContain(sent);
   }
 });
+
+// E21: the login in this cluster, before the tests that use up a limit, freeze or stop something.
+loginTests(() => first.stdout);
 
 const [LIMIT_PER_SECOND, MANY] = [50, 600];
 

@@ -8,6 +8,7 @@ const FUNCTIONS = {
   not: (value) => !isTrue(value),
   len: (value) => (typeof value === 'string' || Array.isArray(value) ? value.length : Object.keys(value).length),
   index: (value, ...keys) => keys.reduce((from, key) => (from === undefined ? fail('index of untyped nil') : from[key]), value),
+  base64decode: (value) => (typeof value === 'string' ? Buffer.from(value, 'base64').toString('utf8') : fail('wrong type for value; expected string')),
   print: (...values) => values.map(textOf).join(''),
   println: (...values) => `${values.map(textOf).join(' ')}\n`,
   printf: (format, ...values) => format.replace(/%([svqd%])/g, (_, kind) => (kind === '%' ? '%' : kind === 'q' ? JSON.stringify(textOf(values.shift())) : textOf(values.shift()))),

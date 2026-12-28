@@ -1,6 +1,7 @@
 # What cluster.sh and environment.sh share: a cluster of kind with the gateway, its passwords and its address. They source it.
-# Before that they set: deploy (this folder), command (create or delete), name (the cluster), and for create memory_mib (the
-# minimum of Docker, 4 digits) and new_port. They have a function usage.
+# Before that they set: deploy (this folder), command (create, delete or agents), name (the cluster), script and target (the
+# script and the words after its command, as a person types them), and for create memory_mib (the minimum of Docker, 4 digits)
+# and new_port. They have a function usage.
 # A step that changes the node runs to its end, also when the script is stopped, and holds the lock of the checkout until then.
 # The files of one cluster are in .local/: kind-<name>.kubeconfig is its access, kind-<name>.log the output of the last step that
 # runs to its end, and kind-<name>.id is empty. That one only tells `stop` of harness.json that there may be a cluster.
@@ -42,6 +43,14 @@ require() {
     command -v "$program" >/dev/null 2>&1 || missing="$missing $program"
   done
   [ -z "$missing" ] || fail "Missing programs:$missing . Install them and try again. Nothing was changed."
+}
+
+# The clusters of the environments are theirs: the environment that a name belongs to, or nothing for a name of nobody.
+environment_of() {
+  case $1 in
+    northgate-dev) echo dev ;;
+    northgate-prod) echo prod ;;
+  esac
 }
 
 # The complete ID of the container of the node, or nothing.
@@ -314,6 +323,31 @@ wait_for_answer() {
   done
   fail "Our application does not answer at $url. If another program uses the port $port, stop it. To see it: \
 lsof -nP -iTCP:$port -sTCP:LISTEN"
+}
+
+# The end of a create that worked, in both scripts.
+say_address() {
+  echo "Log in as agent-a or agent-b. $script agents $target shows their passwords."
+  echo "Northgate Cover: $url"
+}
+
+# Prints the passwords of the two agents, after check. It only asks, waits for nobody and takes no lock: it shows what is there now.
+agents() {
+  local again="$script create $target" values alba bruno
+  [ -n "$node_found" ] || fail "There is no cluster $name. To create it: $again"
+  case $node_state in removing | dead) fail "Docker is removing the cluster $name. When it has ended: $again" ;; esac
+  [ "$node_running" = true ] || fail "The cluster $name is stopped. To start it: $again"
+  [ -f "$access" ] || fail "The access file $access is missing. To write it again: $again"
+  # Both in one question, as text with one space between them. The errors of kubectl are never hidden: they say why. Its normal
+  # output is shown only when it worked, because after a failed template it has the whole Secret.
+  values=$(ours get secret northgate-passwords --request-timeout=10s --output \
+    'go-template={{with .data.AGENT_A_PASSWORD}}{{base64decode .}}{{end}} {{with .data.AGENT_B_PASSWORD}}{{base64decode .}}{{end}}') ||
+    fail "The cluster $name does not show its passwords. To finish its creation: $again"
+  # No here-string: Bash writes one into a file.
+  alba=${values%% *}
+  bruno=${values#* }
+  [ -n "$alba" ] && [ -n "$bruno" ] || fail "The cluster $name has no password for one of the two agents."
+  printf 'agent-a %s\nagent-b %s\n' "$alba" "$bruno"
 }
 
 # Runs the command. The one place that prints the last line of a script, the variable unfinished, after an error, Ctrl-C or the end

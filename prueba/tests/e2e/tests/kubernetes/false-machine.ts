@@ -58,6 +58,10 @@ export type Modes = {
   isGoneAfterPs?: boolean;
   /** `docker ps` shows the node, and Docker never describes it. */
   inspectFails?: boolean;
+  /** The API of the cluster takes the connection and never answers. */
+  isClusterSilent?: boolean;
+  /** The log of the gateway stays empty, as when another program answers at the port. */
+  isLogEmpty?: boolean;
   /** `docker inspect` needs this time for each answer, as the real one while it stops the programs of a node. */
   inspectSeconds?: number;
   /** The gateway does not accept this one, such as `httproute/api`, and says why in the message of this condition. */
@@ -81,6 +85,8 @@ export type Steps = {after: number; status: ArgoStatus}[];
 export type Argocd = {afterCreate?: Steps; afterRefresh?: Steps; afterOperation?: Steps; refreshSeconds?: number; answerSeconds?: number; warning?: string};
 export type Cluster = {
   objects: Record<string, string>; releases: Release[]; namespaces?: string[];
+  /** The values of each Secret that a script made or that the test puts there. They open nothing. */
+  secrets?: Record<string, Record<string, string>>;
   application?: {name: string; since: number; status?: ArgoStatus; steps?: Steps};
 };
 /** One call that goes wrong. The expression is for the program and its arguments. Only the first `times` calls fail, and each needs `seconds` of the clock. */
