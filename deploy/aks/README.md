@@ -192,7 +192,7 @@ The page opens, and moving in it works. `/api/` answers `503` `SERVICE_UNAVAILAB
 | This folder was merged and the run of `main` has not ended: `deployed/dev` has no `deploy/aks/` yet, and `create` ends after 15 minutes with what Argo CD says | Wait for the job deploy of that run, then `create` |
 | A rollback to a version from before `deploy/aks/` existed takes the local `dev` back, and changes nothing here | Deliver a later version |
 | `deployed/dev` is shared: a rollback there also takes the local `dev` back | |
-| The local cluster delivers to one backend. After a rehearsal, or for an AKS that was created again, `create` changes nothing | `delete`, then `create` |
+| The local cluster delivers to one backend. After a rehearsal, or for an AKS that was created again, `create` refuses and changes nothing, except that it starts a stopped cluster to ask it | `delete`, then `create` |
 | While `create` or `delete` runs, `deploy/environment.sh` and `deploy/cluster.sh` in the same folder wait 30 s and are refused, and the other way round | Run it again after |
 | The account of Argo CD, `argocd`, can create a pod, and a pod can use the `Secret` and the other account of its namespace. So who has its token has the database of `northgate-dev` | Use only invented data |
 | The local `dev` and `prod` accept only tokens of their own Keycloak. The backend on Azure Container Apps (`infra/container-apps`), if somebody runs it, accepts the same tokens as this one | |
