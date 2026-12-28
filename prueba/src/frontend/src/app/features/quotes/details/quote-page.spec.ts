@@ -5,6 +5,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angul
 import { BehaviorSubject } from 'rxjs';
 import { apiErrorInterceptor } from '../../../core/errors/api-error';
 import { QuotePage } from './quote-page';
+import { aboveTheWindow, restoreTheWindow } from '../../../../testing/in-sight';
 
 const QUOTE = {
   id: 'q1',
@@ -21,26 +22,6 @@ const QUOTE = {
   issueBy: '2026-12-23',
   canReview: false,
 };
-
-/** Everything is above the window, so whatever has to be in sight is scrolled to. Returns what was. */
-function aboveTheWindow(): Element[] {
-  const scrolled: Element[] = [];
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-    top: -100,
-    bottom: -60,
-    height: 40,
-  } as DOMRect);
-  // jsdom has no scrollIntoView.
-  HTMLElement.prototype.scrollIntoView = function () {
-    scrolled.push(this);
-  };
-  return scrolled;
-}
-
-function restoreTheWindow(): void {
-  vi.restoreAllMocks();
-  delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
-}
 
 describe('QuotePage', () => {
   const route = new BehaviorSubject(convertToParamMap({ id: 'q1' }));

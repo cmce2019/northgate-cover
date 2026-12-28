@@ -1,10 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import type { ApiError } from '../../../core/errors/api-error';
 import { ReviewForm } from './review-form';
+import { aboveTheWindow, restoreTheWindow } from '../../../../testing/in-sight';
 
 const HINT = 'Do not write personal or health data.';
 
 describe('ReviewForm', () => {
+  afterEach(() => {
+    restoreTheWindow();
+    document.body.replaceChildren();
+  });
+
   it('S16_AC6_describes_the_comment_with_the_hint_also_before_an_error', () => {
     const fixture = TestBed.createComponent(ReviewForm);
     const page = fixture.nativeElement as HTMLElement;
@@ -34,16 +40,7 @@ describe('ReviewForm', () => {
     const page = fixture.nativeElement as HTMLElement;
     document.body.append(page);
     fixture.detectChanges();
-    const scrolled: Element[] = [];
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-      top: -100,
-      bottom: -60,
-      height: 40,
-    } as DOMRect);
-    // jsdom has no scrollIntoView.
-    HTMLElement.prototype.scrollIntoView = function () {
-      scrolled.push(this);
-    };
+    const scrolled = aboveTheWindow();
     const focus = vi.spyOn(HTMLElement.prototype, 'focus');
 
     fixture.componentRef.setInput('error', {
@@ -60,8 +57,5 @@ describe('ReviewForm', () => {
     expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
     expect(document.activeElement).toBe(page.querySelector('textarea'));
     expect(scrolled).toEqual([page.querySelector('.field')]);
-    vi.restoreAllMocks();
-    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
-    page.remove();
   });
 });

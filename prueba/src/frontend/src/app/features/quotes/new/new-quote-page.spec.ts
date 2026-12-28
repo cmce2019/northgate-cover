@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { apiErrorInterceptor } from '../../../core/errors/api-error';
 import { NewQuotePage } from './new-quote-page';
+import { aboveTheWindow, restoreTheWindow } from '../../../../testing/in-sight';
 
 const REFERENCE = {
   businessTypes: [{ code: 'RETAIL_SHOP', name: 'Retail shop' }],
@@ -12,26 +13,6 @@ const REFERENCE = {
   maxStartDaysAhead: 60,
   businessTimeZone: 'Europe/Madrid',
 };
-
-/** Everything is above the window, so whatever has to be in sight is scrolled to. Returns what was. */
-function aboveTheWindow(): Element[] {
-  const scrolled: Element[] = [];
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-    top: -100,
-    bottom: -60,
-    height: 40,
-  } as DOMRect);
-  // jsdom has no scrollIntoView.
-  HTMLElement.prototype.scrollIntoView = function () {
-    scrolled.push(this);
-  };
-  return scrolled;
-}
-
-function restoreTheWindow(): void {
-  vi.restoreAllMocks();
-  delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
-}
 
 describe('NewQuotePage', () => {
   const TYPED = {
