@@ -43,6 +43,8 @@ const REFERENCE = {
 };
 
 describe('PolicyPage', () => {
+  afterEach(() => vi.useRealTimers());
+
   function render() {
     TestBed.configureTestingModule({
       providers: [
@@ -167,7 +169,6 @@ describe('PolicyPage', () => {
       'The service is not available. Try again in a moment.',
     );
     expect(retry()).toBeDefined();
-    vi.useRealTimers();
   });
 
   it('R02_AC1_asks_again_after_a_failure', () => {
