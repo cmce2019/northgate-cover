@@ -104,6 +104,45 @@ class ListsWithManyRowsAcceptanceTest {
 
     @ParameterizedTest
     @CsvSource({
+        "policies, policy, NUMBER,         ASC", "policies, policy, NUMBER,         DESC",
+        "policies, policy, BUSINESS_NAME,  ASC", "policies, policy, BUSINESS_NAME,  DESC",
+        "policies, policy, TERM_START,     ASC", "policies, policy, TERM_START,     DESC",
+        "policies, policy, TERM_END,       ASC", "policies, policy, TERM_END,       DESC",
+        "quotes,   quote,  BUSINESS_NAME,  ASC", "quotes,   quote,  BUSINESS_NAME,  DESC",
+        "quotes,   quote,  INSURED_VALUE,  ASC", "quotes,   quote,  INSURED_VALUE,  DESC",
+        "quotes,   quote,  ANNUAL_PREMIUM, ASC", "quotes,   quote,  ANNUAL_PREMIUM, DESC",
+        "quotes,   quote,  START_DATE,     ASC", "quotes,   quote,  START_DATE,     DESC",
+        "quotes,   quote,  VALID_UNTIL,    ASC", "quotes,   quote,  VALID_UNTIL,    DESC"
+    })
+    void S19_AC5_the_first_page_of_each_order_is_read_from_an_index_in_that_order(
+            String list, String table, String sort, String direction) throws Exception {
+        String begin = mark();
+        for (int i = 0; i < REQUESTS; i++) {
+            JsonNode page = page(list, "?sort=" + sort + "&direction=" + direction);
+            assertThat(page.path("items").size()).isEqualTo(SIZE);
+            assertThat(page.path("totalItems").asInt()).isEqualTo(ROWS);
+        }
+        String end = mark();
+
+        List<JsonNode> plans = plansBetween(begin, end).stream()
+                .filter(plan -> !plan.path("Query Text").asString().toLowerCase(Locale.ROOT).contains("count("))
+                .filter(plan -> nodes(plan.path("Plan")).stream().anyMatch(node -> reads(node, table)))
+                .toList();
+        assertThat(plans).as("statements that read a page of " + table).hasSizeGreaterThanOrEqualTo(REQUESTS);
+        // Newest first comes from an index too, so the statement has to ask for this order.
+        assertThat(plans).allSatisfy(plan -> assertThat(plan.path("Query Text").asString().toLowerCase(Locale.ROOT)
+                .replaceFirst("(?s).*order by", "")).as("the order of the statement").contains(sort.toLowerCase(Locale.ROOT)));
+        assertThat(plans.stream().map(ListsWithManyRowsAcceptanceTest::steps).distinct()).as("plans of the page")
+                .allSatisfy(steps -> {
+                    // Also no `Incremental Sort`.
+                    assertThat(steps).noneMatch(step -> step.contains("Sort"));
+                    assertThat(steps.stream().filter(step -> step.endsWith(" " + table)))
+                            .isSubsetOf("Index Scan of " + table, "Index Only Scan of " + table);
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource({
         ",          ",
         ",          ACTIVE",
         ",          CANCELLED",

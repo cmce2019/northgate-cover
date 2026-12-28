@@ -15,11 +15,14 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import tools.jackson.databind.JsonNode;
 
-/** A database from before S24, when no index had the order of the lists. */
+/** A database from before S24, when no index had the order of the lists, and one from before S19, with only newest first. */
 class NewestFirstMigrationsAcceptanceTest {
 
     private static final String LAST_BEFORE = "202612250900";
     private static final List<String> NEW = List.of("quoting_add_newest_first_index", "policy_add_newest_first_index");
+
+    private static final String LAST_BEFORE_SORT = "202612250902";
+    private static final List<String> NEW_OF_SORT = List.of("quoting_add_sort_indexes", "policy_add_sort_indexes");
 
     private static final String QUOTE = "019b4a10-0000-7000-8000-000000000001";
     private static final String POLICY = "019b4a10-0000-7000-8000-000000000002";
@@ -54,7 +57,7 @@ class NewestFirstMigrationsAcceptanceTest {
             Map<String, String> rows = rowsOfEveryTable(database);
             assertThat(rows).containsKeys("quote", "policy", "policy_version", "premium_movement");
 
-            migrate(database, lastOfTheStory());
+            migrate(database, lastOf(NEW));
 
             List<String> ran = history(database, "replace(description, ' ', '_')").stream()
                     .skip(historyBefore.size()).toList();
@@ -63,6 +66,26 @@ class NewestFirstMigrationsAcceptanceTest {
             assertThat(history(database, "to_jsonb(h)::text")).startsWith(historyBefore.toArray(String[]::new));
             assertTheApiStartsAndOpensBoth(database);
             assertThat(ran).as("the migrations that ran").containsExactlyInAnyOrderElementsOf(NEW);
+        }
+    }
+
+    @Test
+    void S19_AC5_a_database_from_before_starts_runs_only_the_two_new_migrations_and_keeps_its_data() throws Exception {
+        try (var database = new PolicyDatabase()) {
+            migrate(database, LAST_BEFORE_SORT);
+            database.execute(QUOTE_AND_POLICY);
+            List<String> historyBefore = history(database, "to_jsonb(h)::text");
+            Map<String, String> rows = rowsOfEveryTable(database);
+            assertThat(rows).containsKeys("quote", "policy", "policy_version", "premium_movement");
+
+            migrate(database, lastOf(NEW_OF_SORT));
+
+            List<String> ran = history(database, "replace(description, ' ', '_')").stream()
+                    .skip(historyBefore.size()).toList();
+            assertThat(rowsOfEveryTable(database)).isEqualTo(rows);
+            assertThat(history(database, "to_jsonb(h)::text")).startsWith(historyBefore.toArray(String[]::new));
+            assertTheApiStartsAndOpensBoth(database);
+            assertThat(ran).as("the migrations that ran").containsExactlyInAnyOrderElementsOf(NEW_OF_SORT);
         }
     }
 
@@ -89,10 +112,10 @@ class NewestFirstMigrationsAcceptanceTest {
     }
 
     /** So the migrations of later stories do not count here. Without the two files, whatever there is. */
-    private static String lastOfTheStory() throws IOException {
+    private static String lastOf(List<String> names) throws IOException {
         var files = new PathMatchingResourcePatternResolver();
         String last = "latest";
-        for (String name : NEW) {
+        for (String name : names) {
             for (var file : files.getResources("classpath*:db/migration/V*__" + name + ".sql")) {
                 String version = Objects.requireNonNull(file.getFilename()).substring(1, 13);
                 last = last.equals("latest") || version.compareTo(last) > 0 ? version : last;
