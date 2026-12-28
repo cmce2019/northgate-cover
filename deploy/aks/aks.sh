@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates or deletes the local cluster in which Argo CD delivers the version of deployed/dev in two halves: the page to that
+# Creates or deletes the local cluster in which Argo CD delivers the version of deployed/prod in two halves: the page to that
 # cluster, and the backend to AKS. Must work with Bash 3.2 and any Docker. After an error or a stop, the same command finishes
 # the work, and only delete deletes. It never creates, changes the machine of or deletes AKS: a person does that (infra/aks).
 # What it shares with ../cluster.sh and ../environment.sh: ../common.sh. What it has again from environment.sh, because that
@@ -37,7 +37,7 @@ target=''
 if [ -n "$name" ]; then
   target="$target --cluster $name"
 else
-  name=northgate-aks-dev
+  name=northgate-aks-prod
 fi
 [[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || usage
 ADDRESS_FORM='^https?://[A-Za-z0-9._~:/%+-]+$'
@@ -55,8 +55,8 @@ if [ "$command" = create ]; then
 fi
 
 # The namespace of the backend. The one of the page is northgate, as everywhere.
-BACKEND_NAMESPACE=northgate-dev
-branch=deployed/dev
+BACKEND_NAMESPACE=northgate-prod
+branch=deployed/prod
 # The access of the person to AKS ("See" in infra/aks/README.md), and the three values of the login.
 person_access=$root/.local/aks.kubeconfig
 settings_file=$root/.local/aks.env
@@ -141,7 +141,7 @@ require_version() {
     ls-remote --exit-code "$repository" "refs/heads/$branch" 2>&1) || code=$?
   case $code in
     0) ;;
-    2) fail "There is no version yet: $repository has no branch $branch. The job deploy of a green run of main writes it. \
+    2) fail "There is no version yet: $repository has no branch $branch. The job deploy of a green run of release writes it. \
 Wait for it and run the same command again. Nothing was changed." ;;
     *) fail "$answer
 Git at $repository did not answer, or it needs a login. Argo CD has no login, proxy or certificate of this machine, so this \
@@ -373,7 +373,7 @@ wait_for_argocd() {
     [ "$good" -lt 2 ] || return 0
     [ "$SECONDS" -lt "$until" ] || argo_fails "${last_error:+$last_error
 }After 15 minutes the version of $branch does not work, and Argo CD is still trying. The cluster stays. If the branch has no \
-folder deploy/aks yet, wait for the job deploy of main."
+folder deploy/aks yet, wait for the job deploy of release."
   done
 }
 

@@ -1,26 +1,26 @@
-# What Argo CD and the page get on the backend, in its namespace northgate-dev and nowhere else. aks.sh applies it with the
+# What Argo CD and the page get on the backend, in its namespace northgate-prod and nowhere else. aks.sh applies it with the
 # access of a person, and makes a token of 24 hours for each account. No rule names the kind Secret. A new kind of
-# overlays/dev/backend goes here and in applications.yaml.
+# overlays/prod/backend goes here and in applications.yaml.
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: northgate-dev
+  name: northgate-prod
   labels:
     pod-security.kubernetes.io/enforce: restricted
 ---
 apiVersion: v1
 kind: ServiceAccount
-metadata: {name: argocd, namespace: northgate-dev}
+metadata: {name: argocd, namespace: northgate-prod}
 automountServiceAccountToken: false
 ---
 apiVersion: v1
 kind: ServiceAccount
-metadata: {name: page, namespace: northgate-dev}
+metadata: {name: page, namespace: northgate-prod}
 automountServiceAccountToken: false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
-metadata: {name: argocd, namespace: northgate-dev}
+metadata: {name: argocd, namespace: northgate-prod}
 rules:
   - apiGroups: [""]
     resources: [services]
@@ -47,7 +47,7 @@ rules:
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
-metadata: {name: page, namespace: northgate-dev}
+metadata: {name: page, namespace: northgate-prod}
 rules:
   - apiGroups: [""]
     resources: [pods, services]
@@ -62,14 +62,14 @@ rules:
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
-metadata: {name: argocd, namespace: northgate-dev}
+metadata: {name: argocd, namespace: northgate-prod}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: argocd}
 subjects:
-  - {kind: ServiceAccount, name: argocd, namespace: northgate-dev}
+  - {kind: ServiceAccount, name: argocd, namespace: northgate-prod}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
-metadata: {name: page, namespace: northgate-dev}
+metadata: {name: page, namespace: northgate-prod}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: page}
 subjects:
-  - {kind: ServiceAccount, name: page, namespace: northgate-dev}
+  - {kind: ServiceAccount, name: page, namespace: northgate-prod}
