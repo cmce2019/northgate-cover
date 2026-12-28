@@ -55,6 +55,8 @@ class StoppedSavesAcceptanceTest {
     private static final String SLOW = "perform pg_sleep(8);";
     /** The sleep ends at once, because its connection does. */
     private static final String END_CONNECTION = "perform pg_terminate_backend(pg_backend_pid()); perform pg_sleep(8);";
+    /** What PostgreSQL also does, very rarely, when a wait for a lock reaches its limit. The connection stays open. */
+    private static final String CANCEL = "perform pg_cancel_backend(pg_backend_pid()); perform pg_sleep(8);";
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final PolicyDatabase DATABASE = new PolicyDatabase();
@@ -155,11 +157,14 @@ class StoppedSavesAcceptanceTest {
     @EnumSource(Moment.class)
     void S13_AC4_every_save_whose_connection_ends_in_the_write_or_commit_gets_the_same_answer_at_once(Moment moment)
             throws Exception {
-        String name = "Ended " + moment;
+        assertEverySaveGetsItsAnswerAtOnce(moment, "Ended " + moment, END_CONNECTION);
+    }
+
+    private void assertEverySaveGetsItsAnswerAtOnce(Moment moment, String name, String fault) throws Exception {
         List<Save> saves = Stream.of(Kind.values()).map(kind -> save(kind, name)).toList();
 
         List<Answer> answers;
-        addFault(moment, name, END_CONNECTION);
+        addFault(moment, name, fault);
         try {
             answers = saves.stream().map(save -> timed(save.request())).toList().stream()
                     .map(CompletableFuture::join).toList();
@@ -219,6 +224,50 @@ class StoppedSavesAcceptanceTest {
         assertThat(stored).isEqualTo(approved(before, "First comment"));
         problem(review(quote, "APPROVED", "First comment").join(), 409, "QUOTE_ALREADY_REVIEWED");
         assertThat(policies.openQuote(quote)).isEqualTo(stored);
+    }
+
+    // S49_AC1
+
+    @Test
+    void S49_AC1_every_save_whose_write_is_cancelled_is_unavailable_and_works_later() throws Exception {
+        assertEverySaveIsCancelled(Moment.WRITE);
+    }
+
+    @Test
+    void S49_AC1_every_save_whose_commit_is_cancelled_is_unavailable_and_works_later() throws Exception {
+        assertEverySaveIsCancelled(Moment.COMMIT);
+    }
+
+    private void assertEverySaveIsCancelled(Moment moment) throws Exception {
+        long before = DATABASE.cancelledStatements();
+
+        assertEverySaveGetsItsAnswerAtOnce(moment, "Cancelled " + moment, CANCEL);
+
+        assertCancelled(before + Kind.values().length);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Kind.class, names = {"ISSUE", "ENDORSE"})
+    void S49_AC1_a_save_that_is_cancelled_while_it_waits_for_a_lock_is_unavailable_and_works_later(Kind kind)
+            throws Exception {
+        Save save = save(kind, "Cancelled Wait");
+        long before = DATABASE.cancelledStatements();
+
+        HttpResponse<String> cancelled;
+        try (RowLock lock = lock(save.row().orElseThrow())) {
+            CompletableFuture<HttpResponse<String>> sent = save.request().get();
+            lock.cancelTheStatementThatWaits();
+            cancelled = sent.join();
+        }
+
+        assertNotStoredAndSavedLater(save, cancelled);
+        assertCancelled(before + 1);
+    }
+
+    /** Without this, another failure with the same answer would also pass. The log can arrive a moment later. */
+    private static void assertCancelled(long statements) {
+        waitUntil("PostgreSQL logs the cancelled statements", () -> DATABASE.cancelledStatements() >= statements);
+        assertThat(DATABASE.cancelledStatements()).as("cancelled statements").isEqualTo(statements);
     }
 
     // The five saves. The name decides which of them the trigger of a test finds.
@@ -351,14 +400,17 @@ class StoppedSavesAcceptanceTest {
     private static double secondsUntilFree(Row row, CompletableFuture<?> save) {
         waitUntil("the save has the lock", () -> startOfLock(row).isPresent() || save.isDone());
         String start = startOfLock(row).orElseThrow(() -> new AssertionError("The save ended without its limit"));
-        try (RowLock _ = row.table().equals("quote")
-                ? RowLock.ofQuote(DATABASE, row.id()) : RowLock.ofPolicy(DATABASE, row.id())) {
+        try (RowLock _ = lock(row)) {
             return Double.parseDouble(DATABASE.query(
                     "select extract(epoch from clock_timestamp() - ?::timestamptz)::text as seconds", start)
                     .getFirst().get("seconds"));
         } catch (SQLException e) {
             throw new AssertionError("The lock was not free in 15 s", e);
         }
+    }
+
+    private static RowLock lock(Row row) throws SQLException {
+        return row.table().equals("quote") ? RowLock.ofQuote(DATABASE, row.id()) : RowLock.ofPolicy(DATABASE, row.id());
     }
 
     private static void assertFreeInTime(double seconds) {
