@@ -230,6 +230,13 @@ Delete its containers, its data and the images built for it:
 - **Not:** high availability. One node, one database, one login server.
 - **Seen so far:** the scripts and the way of a version were tested with local clusters and a stand-in for GitHub, and the first release on GitHub reached production. *To complete by the person who delivers:* development, a second release and a rollback on GitHub.
 
+### Azure
+
+**The application was not tried in Azure.** You need no Azure account to run or check the delivery. What you create there costs money until you delete it.
+
+- [`infra/`](infra/README.md): Terraform for the backend on Azure Container Apps, which was never applied. The page on your machine is made to use that backend, and was tried only with a simulated one. `infra/` also has [an AKS cluster](infra/aks/README.md) without the application, which was created and deleted on 2026-12-26 and again on 2026-12-28.
+- [`deploy/aks/`](deploy/aks/README.md): made so that a merge reaches the backend on AKS by itself, with the page in a local cluster. The whole way was tried only with a local cluster in the place of AKS. In Azure, only one part was tried: AKS accepts the access token that this way uses.
+
 ### Run the tests
 
 This runs the architecture, backend, frontend and browser tests. It starts its own copy of the application on port 18080 and removes it at the end. It takes a long time.
@@ -278,12 +285,25 @@ Known limits of your solution, what you would do with more time, and anything el
 ### Known limits
 
 - An endorsement can raise a policy above the review thresholds without a review, because R07 covers only quotes.
+- A scheduled endorsement cannot be undone. Until its date, no change with an earlier date is possible, except a cancellation, which reverses it.
 - After a logout, an access token that somebody copied works up to 6 minutes more: it lasts 5 minutes, and the API allows 1 minute because clocks can differ.
 - All users behind one internet address share the limit of 50 requests per second, with short bursts allowed.
 - Search ignores case but not accents.
 - The backend connects to PostgreSQL as `northgate_app`. It owns no table, deletes nothing and cannot change a premium movement. The owner of the database still could.
 - `./verify.sh` has passed on the development machine and, on 2026-12-26, in a container with Ubuntu 24.04. The workflow [`verify.yaml`](.github/workflows/verify.yaml) is there to run it on GitHub for each push to a branch and each pull request. On 2026-12-27 its jobs `verify`, `verify-arm64` and `publish` were green there for `main` at `9d6f451`. Sonar analysed pull requests, such as the ones of S16 and S23. Its result there only informs.
 - [`hld.md`](prueba/especificacion/hld.md#accepted-limits-and-risks) lists the other accepted limits.
+
+### What is not in this delivery
+
+This was cut. [What stays out](prueba/especificacion/spec.md#what-stays-out) says what each one would need.
+
+- An agent cannot undo a scheduled endorsement.
+- A large endorsement needs no second agent. Only quotes are reviewed.
+- A quote has no number, and you cannot search the quotes. The search of policies finds your text only as you type it, not the same words in another order.
+- While five saves wait for a lock, the preview of a change can wait 2 seconds and get `503`. Nothing is lost.
+- `Log out` has three gaps. It fails in one tab if you open the application in another tab while the login server asks if you want to log out. A reload or a closed tab just after `Log out` can leave the session open, for up to 30 minutes without use. After `Your session has ended`, the application can open again without a password.
+- No check looks for vulnerable versions of the libraries, and there are no metrics.
+- The complete application on AKS is not built, neither as one environment nor as two.
 
 ### What is done
 
