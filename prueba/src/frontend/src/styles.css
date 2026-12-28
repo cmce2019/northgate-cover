@@ -139,6 +139,25 @@ header .bar {
   fill: var(--app-logo);
 }
 
+/* The name of the application and the one of the environment, which goes below it when the row has no room. */
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.625rem;
+  row-gap: 0.25rem;
+  min-width: 0;
+}
+
+/* A label with the colours of the header. */
+.environment {
+  padding: 0 0.5rem;
+  border: 1px solid var(--app-on-header);
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
 nav {
   display: flex;
   flex-wrap: wrap;

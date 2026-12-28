@@ -16,7 +16,12 @@ import { Session } from '../login/session';
           <svg viewBox="0 0 26 26" aria-hidden="true" focusable="false">
             <path d="M3 24V12a10 10 0 0 1 20 0v12h-6V13a4 4 0 0 0-8 0v11z" />
           </svg>
-          <span>Northgate Cover</span>
+          <span class="names">
+            <span>Northgate Cover</span>
+            @if (session.environment(); as environment) {
+              &ngsp;<span class="environment">{{ environment }}</span>
+            }
+          </span>
         </p>
         <nav aria-label="Main">
           <a routerLink="/policies" [attr.aria-current]="section() === 'policies' ? 'page' : null">
