@@ -587,17 +587,32 @@ const OBJECTS: Record<Half, string[]> = {
   ],
 };
 
+/** What people outside a cluster could reach, each with its reason. A Gateway is one too: only the page has it, in the local cluster. */
+function publicEntries(objects: KubeObject[]): string[] {
+  const routes = objects.filter((object) => object.kind === 'Ingress' || group(object) === 'gateway.networking.k8s.io').map((object) => `${nameOf(object)} is an entry`);
+  const services = ofKind(objects, 'Service').flatMap((object) => {
+    const {type = 'ClusterIP', externalIPs = []} = object.spec as {type?: string; externalIPs?: string[]};
+    return [...(type === 'ClusterIP' ? [] : [`${nameOf(object)} is of type ${type}`]), ...(externalIPs.length ? [`${nameOf(object)} has externalIPs`] : [])];
+  });
+  const pods = workloads(objects).flatMap(({kind, name, pod: spec}) => [
+    ...((spec as {hostNetwork?: boolean}).hostNetwork ? [`${kind}/${name} has hostNetwork`] : []),
+    ...containersOf(spec).flatMap((one) => (one as {ports?: {hostPort?: number}[]}).ports ?? []).flatMap(({hostPort}) => (hostPort ? [`${kind}/${name} has hostPort ${hostPort}`] : [])),
+  ]);
+  return [...routes, ...services, ...pods].sort(byName);
+}
+
+test('E34_AC6 nothing on AKS can be reached from the internet, and the page has only the entry of its local gateway', async () => {
+  expect(publicEntries(await objectsOf('backend'))).toEqual([]);
+  // The same question finds the entries of the page, which nobody outside the Mac reaches.
+  expect(publicEntries(await objectsOf('page'))).toEqual(['Gateway/northgate is an entry', 'HTTPRoute/api is an entry', 'HTTPRoute/web is an entry']);
+});
+
 for (const [half, namespace, count] of [['page', 'northgate', 20], ['backend', BACKEND, 12]] as const) {
-  test(`E34_AC6 the ${half} has exactly its ${count} objects, all in ${namespace}, and none that opens a public entry`, async () => {
+  test(`E34_AC6 the ${half} has exactly its ${count} objects, all in ${namespace}`, async () => {
     const objects = await objectsOf(half);
     expect(OBJECTS[half]).toHaveLength(count);
     expect(objects.map(nameOf).sort(byName)).toEqual(OBJECTS[half].toSorted(byName));
     expect(objects.filter(({kind, metadata}) => kind !== 'Namespace' && metadata.namespace !== namespace).map(nameOf)).toEqual([]);
-    const services = ofKind(objects, 'Service');
-    expect(services.filter(({spec}) => !['ClusterIP', undefined].includes(spec.type) || (spec.externalIPs ?? []).length > 0).map(nameOf)).toEqual([]);
-    const open = workloads(objects).filter(({pod: spec}) => (spec as {hostNetwork?: boolean}).hostNetwork
-      || containersOf(spec).some((one) => ((one as {ports?: {hostPort?: number}[]}).ports ?? []).some(({hostPort}) => hostPort)));
-    expect(open.map(({name}) => name), 'ports of the machine').toEqual([]);
   });
 
   test(`E34_AC6 every container of the ${half} has the settings of E06, and every image has a digest, also one that is a volume`, async () => {
