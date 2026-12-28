@@ -433,12 +433,11 @@ describe('PolicyPage endorsing', () => {
     });
   });
 
-  it('R03_AC1_shows_the_latest_movement_of_the_policy', () => {
-    expect(open().latest()).toBe('Issue, 23 Dec 2026, €630.00');
-  });
-
-  it('R03_AC2_shows_a_return_premium_with_its_sign', () => {
-    expect(open(ENDORSED).latest()).toBe('Endorsement, 24 Jun 2027, -€376.96');
+  it.each([
+    ['of_the_issue', ISSUED, 'Issue, 23 Dec 2026, €630.00'],
+    ['with_the_sign_of_a_return_premium', ENDORSED, 'Endorsement, 24 Jun 2027, -€376.96'],
+  ])('R03_AC1_R03_AC2_latest_movement_%s', (_case, policy, movement) => {
+    expect(open(policy).latest()).toBe(movement);
   });
 
   it('R03_AC3_shows_an_empty_form_with_the_limits', () => {
@@ -452,11 +451,16 @@ describe('PolicyPage endorsing', () => {
     );
   });
 
-  it.each(['CANCELLED', 'EXPIRED'])('R03_AC8_offers_no_form_for_a_%s_policy', (status) => {
+  it.each([
+    ['CANCELLED', false],
+    ['EXPIRED', false],
+    ['ACTIVE', true],
+  ])('R03_AC8_offers_no_form_but_for_an_active_policy_%s', (status, offered) => {
     const { button, headings } = open({ ...ISSUED, status });
 
-    expect(headings()).not.toContain('Endorse policy');
-    expect(button('Review change')).toBeUndefined();
+    expect(headings()).toContain('Versions');
+    expect(headings().includes('Endorse policy')).toBe(offered);
+    expect(button('Review change') !== undefined).toBe(offered);
   });
 
   it('R03_AC1_sends_the_values_with_the_etag_and_a_key_and_shows_the_answer', async () => {
@@ -916,16 +920,15 @@ describe('PolicyPage endorsing', () => {
     versions: [POLICY.versions[0], { ...POLICY.versions[1], state: 'REVERSED' }],
   };
 
-  it('R04_AC1_shows_the_date_of_the_cancellation_after_the_quote', () => {
-    const terms = Array.from(open(CANCELLED).page().querySelectorAll('dt'), (term) =>
-      term.textContent?.trim(),
-    );
+  it.each([
+    ['CANCELLED', CANCELLED, ['Quote', 'Cancelled from']],
+    ['ISSUED', ISSUED, ['Quote']],
+  ])('R04_AC1_cancelled_from_for_%s', (_case, policy, lastTerms) => {
+    const { page } = open(policy);
+    const terms = Array.from(page().querySelectorAll('dt'), (term) => term.textContent?.trim());
 
-    expect(terms[terms.indexOf('Quote') + 1]).toBe('Cancelled from');
-  });
-
-  it('R04_AC1_shows_no_date_of_a_cancellation_for_a_policy_without_one', () => {
-    expect(open().page().textContent).not.toContain('Cancelled from');
+    expect(terms.slice(terms.indexOf('Quote'))).toEqual(lastTerms);
+    expect(page().textContent?.includes('Cancelled from')).toBe(lastTerms.length > 1);
   });
 
   it('R04_AC7_shows_no_value_of_a_reversed_version_in_the_summary', () => {
@@ -975,10 +978,15 @@ describe('PolicyPage endorsing', () => {
     expect(hint(id)).toBe(expected);
   });
 
-  it.each(['CANCELLED', 'EXPIRED'])('R04_AC4_offers_no_cancellation_of_a_%s_policy', (status) => {
-    const { button, field } = open({ ...ISSUED, status });
+  it.each([
+    ['CANCELLED', false],
+    ['EXPIRED', false],
+    ['ACTIVE', true],
+  ])('R04_AC4_offers_no_cancellation_but_for_an_active_policy_%s', (status, offered) => {
+    const { button, field, headings } = open({ ...ISSUED, status });
 
-    expect(button('Review cancellation')).toBeUndefined();
-    expect(field('cancellationDate')).toBeNull();
+    expect(headings()).toContain('Versions');
+    expect(button('Review cancellation') !== undefined).toBe(offered);
+    expect(field('cancellationDate') !== null).toBe(offered);
   });
 });

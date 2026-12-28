@@ -24,16 +24,16 @@ describe('ScrollShadow', () => {
     return [frame.classList.contains('more-before'), frame.classList.contains('more-after')];
   }
 
-  it('S18_AC4_marks_the_end_when_only_a_few_pixels_are_hidden', async () => {
-    expect(await render(304, 0)).toEqual([false, true]);
-  });
-
-  it('S18_AC4_marks_the_start_once_scrolled_to_the_end', async () => {
-    expect(await render(304, 4)).toEqual([true, false]);
-  });
-
-  it('S18_AC4_marks_nothing_when_the_content_fits', async () => {
+  // Each pair is the mark at the start and the one at the end.
+  it.each([
+    ['the_end', 304, 0, [false, true]],
+    ['the_start', 304, 4, [true, false]],
     // A part of a pixel is left over with some sizes of the text.
-    expect(await render(301, 0)).toEqual([false, false]);
+    ['none', 301, 0, [false, false]],
+  ])('S18_AC4_marks_the_hidden_side_%s', async (_side, content, scrolled, marks) => {
+    // It does mark: without this, a case with no mark would pass with nothing that marks.
+    expect(await render(600, 100)).toEqual([true, true]);
+
+    expect(await render(content, scrolled)).toEqual(marks);
   });
 });

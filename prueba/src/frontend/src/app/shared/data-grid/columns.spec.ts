@@ -9,12 +9,11 @@ const column = (header: string, first?: boolean): GridColumn<object> => ({
 const COLUMNS = [column('Name', true), column('Type'), column('Status', true)];
 
 describe('columns of the grid', () => {
-  it('S18_AC4_puts_the_first_columns_at_the_start_when_the_grid_is_narrow', () => {
-    expect(orderColumns(COLUMNS, true).map(({ header }) => header)).toEqual([
-      'Name',
-      'Status',
-      'Type',
-    ]);
+  it.each([
+    ['narrow', true, [COLUMNS[0], COLUMNS[2], COLUMNS[1]]],
+    ['wide', false, COLUMNS],
+  ])('S18_AC4_S18_AC7_orders_the_columns_of_a_%s_grid', (_width, narrow, ordered) => {
+    expect(orderColumns(COLUMNS, narrow)).toEqual(ordered);
   });
 
   it('S22_AC8_has_no_column_of_its_own_for_the_text_below_the_link_of_a_narrow_grid', () => {
@@ -22,10 +21,6 @@ describe('columns of the grid', () => {
 
     expect(orderColumns(columns, true).map(({ header }) => header)).toEqual(['Name']);
     expect(orderColumns(columns, false)).toEqual(columns);
-  });
-
-  it('S18_AC7_keeps_the_order_when_the_grid_is_wide', () => {
-    expect(orderColumns(COLUMNS, false)).toEqual(COLUMNS);
   });
 
   it.each([
