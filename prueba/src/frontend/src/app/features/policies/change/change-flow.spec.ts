@@ -80,8 +80,22 @@ function start() {
     flow.confirm();
     return http.expectOne(`${URL}/endorsements`);
   };
-  return { http, flow, policies, steps, header, refuse, confirmEndorsement };
+  /** The same for a cancellation. */
+  const confirmCancellation = () => {
+    flow.reviewCancellation({ policy: ENDORSED, etag: '"1"' }, CANCELLATION);
+    http.expectOne(`${URL}/cancellation/preview`).flush(CANCELLATION_PREVIEW);
+    flow.confirm();
+    return http.expectOne(`${URL}/cancellation`);
+  };
+  const confirmed = { endorse: confirmEndorsement, cancel: confirmCancellation };
+  return { http, flow, policies, steps, header, refuse, confirmed };
 }
+
+/** What a change of each kind sends, and the policy that saving it answers. */
+const CHANGES = {
+  endorse: { url: `${URL}/endorsements`, input: ENDORSEMENT, saved: ENDORSED },
+  cancel: { url: `${URL}/cancellation`, input: CANCELLATION, saved: CANCELLED },
+};
 
 describe('ChangeFlow', () => {
   it('S42_AC1_endorses_from_the_preview_to_the_message', () => {
@@ -154,46 +168,70 @@ describe('ChangeFlow', () => {
     expect(flow.saving()).toBe(false);
   });
 
-  it('S42_AC1_says_rejected_with_the_form_and_loads_the_policy_again_only_when_asked', () => {
-    const { http, flow, policies, steps, header, refuse, confirmEndorsement } = start();
+  it.each(['endorse', 'cancel'] as const)(
+    'S42_AC1_says_rejected_with_the_form_and_loads_the_policy_again_only_when_asked_%s',
+    (change) => {
+      const { http, flow, policies, steps, header, refuse, confirmed } = start();
 
-    const first = confirmEndorsement();
-    refuse(first, 412, 'POLICY_CHANGED');
-    expect(steps).toEqual(['rejected endorse']);
-    expect(flow.failure()?.error.code).toBe('POLICY_CHANGED');
-    expect(flow.question()).toBeUndefined();
-    expect(flow.reloadOffered()).toBe(true);
-    http.expectNone(URL);
+      const first = confirmed[change]();
+      refuse(first, 412, 'POLICY_CHANGED');
+      expect(steps).toEqual([`rejected ${change}`]);
+      expect(flow.failure()?.error.code).toBe('POLICY_CHANGED');
+      expect(flow.question()).toBeUndefined();
+      expect(flow.reloadOffered()).toBe(true);
+      http.expectNone(URL);
 
-    flow.reload('p1');
-    http.expectOne(URL).flush(ENDORSED, { headers: { ETag: '"7"' } });
-    expect(policies).toEqual([{ policy: ENDORSED, etag: '"7"' }]);
-    expect(flow.failure()).toBeUndefined();
-    expect(flow.reloadOffered()).toBe(false);
-    expect(steps).toEqual(['rejected endorse']);
+      flow.reload('p1');
+      http.expectOne(URL).flush(ENDORSED, { headers: { ETag: '"7"' } });
+      expect(policies).toEqual([{ policy: ENDORSED, etag: '"7"' }]);
+      expect(flow.failure()).toBeUndefined();
+      expect(flow.reloadOffered()).toBe(false);
+      expect(steps).toEqual([`rejected ${change}`]);
 
-    // Another change of the new policy, so another key.
-    const second = confirmEndorsement();
-    expect(header(second, 'Idempotency-Key')).toMatch(KEY);
-    expect(header(second, 'Idempotency-Key')).not.toBe(header(first, 'Idempotency-Key'));
-  });
+      // Another change of the new policy, so another key.
+      const second = confirmed[change]();
+      expect(header(second, 'Idempotency-Key')).toMatch(KEY);
+      expect(header(second, 'Idempotency-Key')).not.toBe(header(first, 'Idempotency-Key'));
+    },
+  );
 
-  it('S42_AC1_opens_the_question_again_with_the_same_key_and_without_rejected_if_it_may_be_saved', () => {
-    const { http, flow, steps, header, refuse, confirmEndorsement } = start();
+  it.each([
+    ['endorse', 'cancel'],
+    ['cancel', 'endorse'],
+  ] as const)(
+    'S42_AC1_opens_the_question_again_with_the_same_key_and_without_rejected_if_it_may_be_saved_%s',
+    (change, other) => {
+      const { http, flow, steps, header, refuse, confirmed } = start();
+      const { url, input, saved } = CHANGES[change];
 
-    const first = confirmEndorsement();
-    refuse(first, 503, 'SERVICE_UNAVAILABLE');
-    expect(steps).toEqual([]);
-    expect(flow.failure()?.error.code).toBe('SERVICE_UNAVAILABLE');
-    expect(flow.question()?.content.kind).toBe('endorse');
+      const first = confirmed[change]();
+      const key = header(first, 'Idempotency-Key');
+      refuse(first, 503, 'SERVICE_UNAVAILABLE');
+      expect(steps).toEqual([]);
+      expect(flow.failure()?.error.code).toBe('SERVICE_UNAVAILABLE');
+      expect(flow.question()?.content.kind).toBe(change);
 
-    flow.confirm();
-    const second = http.expectOne(`${URL}/endorsements`);
-    expect(header(second, 'Idempotency-Key')).toBe(header(first, 'Idempotency-Key'));
-    expect(second.request.body).toEqual(ENDORSEMENT);
-    second.flush(ENDORSED, { headers: { ETag: '"1"' } });
-    expect(steps).toEqual(['saved endorse']);
-  });
+      flow.confirm();
+      const second = http.expectOne(url);
+      expect(header(second, 'Idempotency-Key')).toBe(key);
+      expect(second.request.body).toEqual(input);
+      refuse(second, 503, 'SERVICE_UNAVAILABLE');
+
+      // The other form of the same page has a key of its own.
+      flow.dismiss();
+      const another = confirmed[other]();
+      expect(header(another, 'Idempotency-Key')).not.toBe(key);
+      refuse(another, 422, 'INSURED_VALUE_UNCHANGED');
+
+      // Asked for again, it is still the change whose answer was lost.
+      const third = confirmed[change]();
+      expect(header(third, 'Idempotency-Key')).toBe(key);
+      third.flush(saved, { headers: { ETag: '"2"' } });
+      expect(steps).toEqual([`rejected ${other}`, `saved ${change}`]);
+
+      expect(header(confirmed[change](), 'Idempotency-Key')).not.toBe(key);
+    },
+  );
 
   it('S42_AC1_says_rejected_without_a_form_if_the_policy_cannot_be_loaded_again', () => {
     const { http, flow, policies, steps, refuse } = start();
