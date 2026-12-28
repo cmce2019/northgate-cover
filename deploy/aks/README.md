@@ -1,7 +1,8 @@
 # A merge reaches the backend on AKS
 
 - After a merge into `main`, an Argo CD on your Mac delivers the version of `deployed/dev` in two halves: the page to a local cluster, and the API, its migrations and PostgreSQL to AKS.
-- **The application was not tried on AKS.** It does this by itself for at most 24 hours after each `create`, and only while the Mac is awake.
+- **On 2026-12-28 the backend ran on AKS for the first time,** with the page in a local cluster: both halves were healthy, and the API answered. Not tried there: the work of a user, a new version, a rollback, the sleep of the Mac and the end of the 24 hours.
+- It delivers by itself for at most 24 hours after each `create`, and only while the Mac is awake.
 - **AKS costs money from its creation until you delete it:** step 9, also when you stop halfway.
 
 ```text
@@ -20,12 +21,12 @@ browser -> localhost:28380                                AKS, namespace northga
 |---|---|
 | AKS accepts the token of a service account from the Mac, with its own accounts off | Tried on 2026-12-28 with Kubernetes 1.37, without this application |
 | Both halves in kind, the local cluster playing AKS too (`--rehearsal`) | Tried |
-| Argo CD with such a token on AKS | **Not tried** |
-| The tunnel over the internet | **Not tried** |
-| What happens after 24 hours | **Not tried** |
-| Our application on AKS | **Not tried** |
+| Argo CD with such a token on AKS | Tried on 2026-12-28 |
+| The tunnel over the internet | Tried on 2026-12-28 |
+| The start of our application on AKS: both halves healthy, and the API answered | Tried on 2026-12-28 |
+| The work of a user on AKS, a new version that arrives there, a rollback there, the sleep of the Mac and the end of the 24 hours | **Not tried** |
 
-Confirmed by a person on AKS: nothing yet. Write the date here after step 7.
+A person has confirmed none of the three points below on AKS yet. Write the date here after step 7.
 
 | What | Date |
 |---|---|
@@ -86,7 +87,7 @@ Write `infra/page/.env` as [infra/page/README.md](../../infra/page/README.md) sa
 docker compose --file infra/page/compose.yaml up --detach --wait --build
 ```
 
-`up` says `unhealthy`, which is right here. Open `http://localhost:8080/` and log in. To see: the login at Microsoft, back to the page, then `The service is not available. Try again in a moment.` Then:
+`up` says `unhealthy`, which is right here. Open `http://localhost:8080/` and log in. At the first login of a new user, Entra ID asks to register an authenticator app and offers no way to skip it. Have a phone ready: about 3 minutes for each user. To see: the login at Microsoft, back to the page, then `The service is not available. Try again in a moment.` Then:
 
 ```sh
 docker compose --file infra/page/compose.yaml down
@@ -138,7 +139,7 @@ To see: until when the access is valid, as date and time of your Mac, and the ad
   ```
 
 - With a user that has no role of the application, the page says that the access is refused (`403`).
-- Merge into `main` and wait for the run: the new version arrives by itself. Then do "Roll back" of [deploy/README.md](../README.md) for `deployed/dev`, the block under "Development". Both halves go back, and the policies stay.
+- Merge into `main` and wait for the run: the new version arrives by itself. Then do "Roll back" of [deploy/README.md](../README.md) for `deployed/dev`, the block under "Development". Both halves go back, and the policies stay. To roll back here you need two versions that were published with `deploy/aks/`. After a first delivery there is only one.
 - Nothing is public. No line has the type `LoadBalancer` or `NodePort`:
 
   ```sh
