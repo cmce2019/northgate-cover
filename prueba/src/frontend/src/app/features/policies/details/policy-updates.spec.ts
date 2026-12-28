@@ -591,6 +591,19 @@ describe('PolicyPage when another agent changes the policy', () => {
   });
 
   describe('a policy that is over', () => {
+    it('S11_AC5_keeps_the_message_and_the_notice_when_the_cancelled_policy_cannot_be_loaded', () => {
+      const { fill, comeBackTo, reject, fail, alert, notice, forms } = open();
+      fill();
+      comeBackTo(ENDORSED, '"1"');
+      reject(409, 'POLICY_CANCELLED');
+
+      fail(URL, 503, 'SERVICE_UNAVAILABLE');
+
+      expect(alert()).toBe('This policy is cancelled.');
+      expect(notice()).toBe(1);
+      expect(forms()).toBe(2);
+    });
+
     const OVER = [
       ['CANCELLED', 'This policy is cancelled.'],
       ['EXPIRED', 'This policy has expired.'],

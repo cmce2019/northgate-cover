@@ -168,12 +168,9 @@ export class PolicyChanges {
           return;
         }
         const alert = this.host.querySelector<HTMLElement>('[role="alert"]');
-        if (!alert) {
-          return;
-        }
-        if (isBehindNotice(alert)) {
+        if (alert && isBehindNotice(alert)) {
           alert.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-        } else {
+        } else if (alert) {
           bringIntoSight(alert);
         }
       },
