@@ -104,10 +104,41 @@ kd -n argocd port-forward service/argocd-server 8444:443
 ## The first delivery
 
 Ten steps, in this order. Each one says what has to be seen, and what to do if it is not. Run every block in a terminal at
-the root folder of the clone. Nobody has done these steps on GitHub yet.
+the root folder of the clone. Nobody has done these steps on GitHub yet: what GitHub shows or offers is from its
+documentation. If it differs, stop and write it down.
 
-**Before:** a new clone of the repository on GitHub, not a worktree. Only the folder that creates a cluster can delete it, so
-keep this folder. Do not turn on the Git hooks in it: with them, each `git push` first runs `./verify.sh`, which takes long.
+**Before.** If you see `(END)`, press `q`.
+
+- **The Docker.** A cluster is only in the Docker that created it, and each new terminal can ask another one. With a Colima
+  profile, first run this in **each** new terminal: `export DOCKER_HOST="unix://$HOME/.colima/<profile>/docker.sock"`.
+  `docker context use` does not help where the shell sets `DOCKER_HOST`. Then:
+
+  ```bash
+  docker info --format '{{.Name}} {{.MemTotal}}'
+  docker ps --all --filter 'name=-control-plane' --format '{{.Names}} {{.Status}}'
+  ```
+
+  To see: the right machine, with at least `6300000000` for both environments, or `3400000000` for one alone. With less:
+  "Docker has less memory" in [When something goes wrong](#when-something-goes-wrong), **before** step 3. `create` does not
+  see that another cluster needs memory too.
+- **If a script says `There is no cluster` and you created it,** or that another program uses the port, look at the Docker
+  first. Do not run `create`: it could make a second, empty cluster in the wrong one.
+- **The folder.** Ask every Docker that you use. If one shows `northgate-prod-control-plane`, go on with "Production exists
+  already". If none does: a new clone whose `origin` is the repository on GitHub, and not a worktree. Only the folder that
+  creates a cluster can use and delete it, so keep it.
+
+**Production exists already.** Do **not** make a new clone, and never delete the cluster for this list.
+
+- Use the folder that created it: `git switch main`, then `git pull --ff-only`. Every command about production needs the
+  Docker of production. Development can be in the same one, if it has the memory for both, or in another one: then use a
+  terminal for each.
+- All steps stay, except the first push of step 4. Until step 5 production runs its old version, where the login in a
+  browser may fail.
+- In step 5 it gets the new version by itself. In step 6 `create prod` keeps the data, the passwords and the port, which can
+  be another one than 28280.
+- The list of step 8 then has more than two lines.
+
+Then, in the folder that you use. With the Git hooks on, each `git push` first runs `./verify.sh`, which takes long:
 
 ```bash
 git remote get-url origin
@@ -116,8 +147,9 @@ git config --get core.hooksPath
 echo "HARNESS_SLOT: ${HARNESS_SLOT:-not set}"
 ```
 
-To see: the address of the repository on GitHub, `.git`, no line for the third command, and `HARNESS_SLOT: not set`. If not:
-make a new clone, or run `unset HARNESS_SLOT`. [What is needed](#what-is-needed) names the programs.
+To see: the address of the repository on GitHub, `.git`, no line for the third command, and `HARNESS_SLOT: not set`. If
+not: a new clone has all this. In the folder of production, `git config --unset core.hooksPath` turns the hooks off, and
+`unset HARNESS_SLOT` the slot. [What is needed](#what-is-needed) names the programs.
 
 1. **The rules.** On GitHub, in "Settings", "Rules", "Rulesets": add the required check `verify-cluster` to the rules of
    `main` and of `release`. In "Settings", "Actions", "General": turn on "Require approval for all external contributors",
@@ -133,18 +165,21 @@ make a new clone, or run `unset HARNESS_SLOT`. [What is needed](#what-is-needed)
 
    ```bash
    git fetch origin
+   git log -1 --format='%H' origin/main
    git log -1 --format='%h %s' origin/deployed/dev
    git ls-tree --name-only origin/deployed/dev
    git diff --stat origin/main:deploy origin/deployed/dev:deploy
    ```
 
-   To see: `Deploy` with the commit of that run, then only `deploy`, then only `overlays/dev/images/kustomization.yaml`.
+   To see: a long commit, then `Deploy` with the same one, then only `deploy`, then only
+   `overlays/dev/images/kustomization.yaml`.
 
    If not: stop, and create no cluster. If a job is red: [If the job deploy fails](#if-the-job-deploy-fails). If `main` got a newer
    commit meanwhile, wait for its run and look again. If the run is green and `publish` was skipped, the repository is not
    public.
 
-3. **Start development.** The command takes some minutes and ends with the address.
+3. **Start development.** The first time it can take more than 20 minutes: do not close the
+   terminal. It ends with the address.
 
    ```bash
    deploy/environment.sh create dev
@@ -161,7 +196,7 @@ make a new clone, or run `unset HARNESS_SLOT`. [What is needed](#what-is-needed)
    `origin` uses a name of your own SSH settings, add `--repository` with the `https` address. More in
    [When something goes wrong](#when-something-goes-wrong).
 
-   This is the first time that anybody starts a published image. Compare each image of our three with the digest in Git:
+   Compare each image of our three with the digest in Git:
 
    ```bash
    kubectl --kubeconfig .local/kind-northgate-dev.kubeconfig --context kind-northgate-dev -n northgate get pods -o 'custom-columns=POD:.metadata.name,IMAGE:.spec.containers[0].image'
@@ -183,29 +218,31 @@ make a new clone, or run `unset HARNESS_SLOT`. [What is needed](#what-is-needed)
 
    If not: `Refused:` says what to do. `Nothing to release` means that `release` has it already: go on with step 5.
 
-   Only if it says `Refused: there is no origin/release`, GitHub has no branch `release` yet. Then run this, which is the
-   first release, without a pull request. Go on with step 5, and add the check `release` in step 7. If a rule refuses the
+   Only if it says `Refused: there is no origin/release`, GitHub has no branch `release` yet, and one push makes it. **It
+   starts the first release and cannot be undone.** That release has no pull request: go on with step 5, and add the check `release` in step 7. If a rule refuses the
    push: step 1 of "A person does this" in [E28](../prueba/especificacion/stories/E28.md).
 
    ```bash
    git push origin 'origin/main:refs/heads/release'
    ```
 
-   Else open a pull request on GitHub from `main` into `release`, and wait for `verify`, `verify-cluster` and `release`. Add
-   the check `release` to the rules of `release`. Merge with "Create a merge commit": **this is the approval.** Until then
+   Else open a pull request on GitHub from `main` into `release`, and wait for `verify`, `verify-cluster` and `release`,
+   about 70 minutes, calculated. Add the check `release` to the rules of `release`. Merge with "Create a merge commit": **this is the approval.** Until then
    merge nothing into `main`. If a check is red, read its log, and do not merge.
 
-5. **Production gets its version.** Wait until the run of `release` is green, also its job `deploy (deployed/*)`. Then the
-   same look:
+5. **Production gets its version.** Wait until the run of `release` is green, also its job `deploy (deployed/*)`, about 70
+   minutes, calculated. Then the same look:
 
    ```bash
    git fetch origin
+   git log -1 --format='%H' origin/release
    git log -1 --format='%h %s' origin/deployed/prod
    git ls-tree --name-only origin/deployed/prod
    git diff --stat origin/release:deploy origin/deployed/prod:deploy
    ```
 
-   To see: `Deploy` with the merge commit of `release`, only `deploy`, and only `overlays/prod/images/kustomization.yaml`.
+   To see: the long commit of `release`, `Deploy` with the same one, only `deploy`, and only
+   `overlays/prod/images/kustomization.yaml`.
 
    If not: stop, and create no cluster. If a job is red: [If the job deploy fails](#if-the-job-deploy-fails).
 
@@ -227,11 +264,13 @@ make a new clone, or run `unset HARNESS_SLOT`. [What is needed](#what-is-needed)
    git show origin/deployed/prod:deploy/overlays/prod/images/kustomization.yaml
    ```
 
-   To see: the same digests, as in step 3. If `create` or the look fails: as in step 3. If Docker has too little memory for
-   both, [When something goes wrong](#when-something-goes-wrong) says what to do.
+   To see: the same digests, as in step 3. If `create` or the look fails: as in step 3.
+
+   **You can stop here.** Both environments work. Steps 7 to 10 can be another day.
 
 7. **A second release, with a small change.** In `README.md`, "Run on Kubernetes", the sentence with *To complete by the
-   person who delivers* becomes what you have seen. Start a branch:
+   person who delivers* becomes what you have seen, with at most 20 words more than the old sentence and no block of code: a
+   test allows 250 words for the section. Start a branch:
 
    ```bash
    git fetch origin
@@ -244,8 +283,9 @@ make a new clone, or run `unset HARNESS_SLOT`. [What is needed](#what-is-needed)
    git commit -am 'README: what was seen on GitHub' && git push -u origin seen
    ```
 
-   Open a pull request from `seen` into `main`, and merge it when its checks are green. Development gets it without anybody
-   doing something. Then steps 4 and 5 again. Production gets it by itself.
+   Open a pull request from `seen` into `main`, and merge it when its checks are green. Development should get it without
+   anybody doing something. Then steps 4 and 5 again, and production should get it by itself. Four runs, each about 70
+   minutes, calculated.
 
    To save a run, open the pull request into `release` at once. Only its check `release` is red, with
    `deployed/dev does not have`, until development has the version. Then "Re-run failed jobs" of that check.
@@ -260,7 +300,8 @@ make a new clone, or run `unset HARNESS_SLOT`. [What is needed](#what-is-needed)
 
    If not: as in steps 2 and 5.
 
-8. **Roll back once,** with [Roll back](#roll-back), the first block. The list has two versions now: take the second line.
+8. **Roll back once,** with [Roll back](#roll-back), the first block. Take the first line below the
+   newest one that names another commit: a repeated job writes the same version twice.
 
    To see: the newest line of `deployed/prod` is `Roll back to` and that commit, and some minutes later the images of the pods
    of production are the ones of that version (the two commands of step 6).
@@ -275,15 +316,16 @@ make a new clone, or run `unset HARNESS_SLOT`. [What is needed](#what-is-needed)
 
    To see: `Deploy` with the commit of that run. If not: the job says why.
 
-9. **What must be refused.** First a push into `release`, here of a commit without a change:
+9. **What must be refused.** If the rules are wrong, this push is accepted and starts a release that cannot be taken out of
+   `release`. So first look in "Rulesets" that `release` requires a pull request and has no exception. A push into
+   `release`, here of a commit without a change:
 
    ```bash
    git fetch origin
    commit=$(git commit-tree 'origin/release^{tree}' -p origin/release -m 'Try a push without a pull request') && git push origin "${commit}:refs/heads/release"
    ```
 
-   To see: an error of GitHub about its rules. If the push is accepted, the rules are wrong: correct them, and cancel the run
-   that it started.
+   To see: an error of GitHub about its rules. If it is accepted, cancel the run at once, and correct the rules.
 
    Then a commit that is not in `main`, on a branch of its own:
 
@@ -292,23 +334,26 @@ make a new clone, or run `unset HARNESS_SLOT`. [What is needed](#what-is-needed)
    commit=$(git commit-tree 'origin/main^{tree}' -p origin/main -m 'Try a commit that is not in main') && git push origin "${commit}:refs/heads/try-release"
    ```
 
-   Open a pull request from `try-release` into `release`. To see: the check `release` is red with `is not in main`. If it is
-   green, do not merge: the check does not work. In both cases close the pull request without a merge, and delete the branch:
+   Open a pull request from `try-release` into `release`. **Never merge it, also when it is green.** To see: the check
+   `release` is red with `is not in main`. Then cancel every run of `try-release`, which would take about 70 minutes, close
+   the pull request, and delete the branch:
 
    ```bash
    git push origin --delete try-release
    ```
 
-10. **The tag.** The rules let nobody move or delete it, so look before the last block:
+10. **The tag.** Look first:
 
     ```bash
     git fetch origin
     git log -1 --format='%h %s' origin/release
     git tag --list v3.0
+    git ls-remote --tags origin v3.0
     ```
 
-    To see: the merge commit that you want to name, and no line for the last command. If it shows `v3.0`, there is a tag
-    already: look at it with `git log -1 v3.0`, and if only this clone has it, `git tag -d v3.0` removes it.
+    To see: the merge commit to name, and no line for the tag. A line of the last command: GitHub has the tag already, so
+    stop. Only `v3.0` from the one before it: the tag is only in this clone, and `git tag -d v3.0` removes it. **The next
+    block cannot be undone:** the rules let nobody move or delete a tag.
 
     ```bash
     git tag -a v3.0 origin/release -m 'v3.0'
@@ -317,13 +362,13 @@ make a new clone, or run `unset HARNESS_SLOT`. [What is needed](#what-is-needed)
 
     To see: `[new tag]`. If the push is refused, the message of GitHub says which rule.
 
-**Time:** each run takes about 70 minutes, calculated and not measured. One after another there are six runs, 7 hours: one in
-step 2, one each in steps 4 and 5, and three in step 7. With each pull request into `release` opened at once after its merge
-into `main`, the first one already during step 2, there are four, under 5 hours. After step 6 both environments work, about
-2.5 to 3.5 hours after the last merge: steps 7 to 9 can come later. If the tag has to be there before them, it goes on the
-first release.
+**Time:** each run takes about 70 minutes, calculated and not measured. One after another they are seven, about 8 hours: one
+each in steps 2, 4 and 5, and four in step 7 (the pull request into `main`, `main`, the pull request into `release`,
+`release`). With both pull requests into `release` opened at once, the first one during step 2, the time is the one of five,
+about 6 hours. After step 6 both environments work, about 2.5 to 3.5 hours after the last merge. If the tag has to be there
+before steps 7 to 9, it goes on the first release.
 
-**If there is time:** restart Docker with both environments, and look at `docker stats --no-stream`. Run
+**If there is time,** after the list and not a step: restart Docker with both environments, and look at `docker stats --no-stream`. Run
 `deploy/environment.sh delete dev`, which deletes the data of development, after which production still answers with its data.
 Cancel a run while its job `deploy` works ("A person does this" in [E28](../prueba/especificacion/stories/E28.md), step 5).
 
@@ -356,8 +401,9 @@ First:
    can have written its version just before it ended, so only then go on.
 2. Do not repeat the run of the version that you take back.
 
-Then, in any checkout. The second command shows one line for each version, the newest first. Put the first word of the line that
-you want in place of `<commit>`, both times:
+Then, in any checkout. The second command shows one line for each version, the newest first. Take the **first, short** word of
+the line that you want. Never the long commit behind `Deploy`: that is the source, with images that do not exist. Change only
+`<commit>`, both times:
 
 ```bash
 git fetch origin
@@ -365,7 +411,7 @@ git log --format='%h %ad %s' origin/deployed/prod
 commit=$(git commit-tree '<commit>^{tree}' -p origin/deployed/prod -m 'Roll back to <commit>') && git push origin "${commit}:refs/heads/deployed/prod"
 ```
 
-- Paste the last command exactly as it is. A push with nothing before the `:` deletes the branch, and the list of versions with
+- Change nothing else in the last command. A push with nothing before the `:` deletes the branch, and the list of versions with
   it. With `&&`, nothing is pushed when the first part fails. zsh needs the braces of `${commit}`.
 - If the push is refused, a version arrived meanwhile: run the first two commands again, look at the list, and repeat the last one.
 - The cluster runs the earlier version within some minutes.
@@ -381,13 +427,16 @@ If the message of the job `deploy` sent you here, take a version whose commit is
 The same for `deployed/dev`. First cancel a run of `main` that is not finished, and wait until it has ended, and do not
 repeat the run of the version that you take back. The correction goes to `main`, and the next merge brings its version.
 
+Take the **first, short** word of the line. Never the long commit behind `Deploy`: that is the source, with images that do not
+exist. Change only `<commit>`, both times:
+
 ```bash
 git fetch origin
 git log --format='%h %ad %s' origin/deployed/dev
 commit=$(git commit-tree '<commit>^{tree}' -p origin/deployed/dev -m 'Roll back to <commit>') && git push origin "${commit}:refs/heads/deployed/dev"
 ```
 
-- Paste the last command exactly as it is, and repeat after a refused push, as above.
+- Change only `<commit>`, and repeat after a refused push, as above.
 - In both blocks, `<commit>` is from the list of the same branch. One of the other branch names images that do not exist:
   the running version goes on, and each later run fails. The way out is the same block again, with the line below the wrong one.
 
@@ -419,7 +468,7 @@ Both scripts. With an environment, `delete` loses its data too, so first make su
 | Another `create` or `delete` of this checkout is still running | Wait until it has ended. After a kill of only the script, its `helm` can go on for 5 minutes, and for 10 while it installs Argo CD |
 | Docker does not answer | Start it, or correct `DOCKER_HOST` |
 | Another program uses the port | `lsof -nP -iTCP:<port> -sTCP:LISTEN` names it. Stop it, or set another `HARNESS_SLOT` if there is no cluster yet |
-| Docker has less memory than the message asks for | Give it more. With Colima: `colima stop`, then `colima start --memory 4` |
+| Docker has less memory than the message asks for | Give it more. With Colima: `colima stop --profile <profile>`, then `colima start --profile <profile> --memory 4`, or `--memory 8` for both environments. Without a profile of your own it is `default`. This stops everything in that Docker for some minutes, also production. The data stays |
 | A workload does not become ready, with `cluster.sh` | The list of pods above the message often says why: `OOMKilled`, `Pending` or `ErrImagePull` |
 | No network | `create` again when it is back |
 | The job migrations failed, with `cluster.sh` | The API was not changed. The message has the command that shows the log. Correct the data, then `create` |
@@ -427,7 +476,7 @@ Both scripts. With an environment, `delete` loses its data too, so first make su
 | Docker or the machine started again | It works by itself. If not, `create` |
 | `.local/` is gone | `create` and `delete` work |
 | Another checkout created the cluster | Run `delete` there. If that folder is gone: the next part |
-| `DOCKER_HOST` names another Docker than before | The first cluster keeps its data, but the command does not see it there: use the Docker that created the cluster. `delete` on another one also removes the files of `.local/` |
+| `DOCKER_HOST` names another Docker than before | The first cluster keeps its data, but the command does not see it there: use the Docker that created the cluster. `delete` on another one then ends without an error and without a message, removes the files of `.local/`, and the cluster stays. `docker ps --all --filter 'name=-control-plane'` shows it. `create` with the right Docker writes the files again |
 
 Do not change the branch while `create` of `cluster.sh` works, which builds from your checkout. If it happened: `create` again.
 
@@ -457,7 +506,7 @@ and `deployed/dev` in place of `release` and `deployed/prod`. The message of the
    commit it has, or `Not Found` again and again: [Roll back](#roll-back) to a version whose commit is still in `release`, and
    then do point 1. Take a line `Deploy <commit>` of the list: after `git fetch origin`,
    `git branch --remotes --contains <commit>` shows `origin/release` if it is still there. Until then every later release
-   fails too. A commit with 40 zeros in the message is the example of `main`: somebody put a commit in the branch that is no
+   fails too. The long commit is only for this question: [Roll back](#roll-back) needs the short one. A commit with 40 zeros in the message is the example of `main`: somebody put a commit in the branch that is no
    version of it.
 4. The message says that it may have changed the branch: look with the two commands in it. If the version is there, nothing
    is left to do.
