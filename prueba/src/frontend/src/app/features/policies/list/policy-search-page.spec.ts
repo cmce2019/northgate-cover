@@ -66,12 +66,13 @@ describe('PolicySearchPage', () => {
     return { router, field, type, choose, go, back, asked, page };
   }
 
-  it('S26_AC1_new_quote_is_an_outlined_button', async () => {
+  // How the button looks is in the browser test `interface/new-quote-link.spec.ts`.
+  it('S26_AC1_new_quote_leads_to_the_form_of_a_new_quote', async () => {
     const { page } = await open('/policies');
 
     const link = page().querySelector('.page-head a');
     expect(link?.textContent?.trim()).toBe('New quote');
-    expect(link?.classList).toContain('mat-mdc-outlined-button');
+    expect(link?.getAttribute('href')).toBe('/quotes/new');
   });
 
   it('R06_AC5_the_text_goes_to_the_address_300_ms_after_the_last_key_without_outer_spaces', async () => {
