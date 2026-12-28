@@ -18,7 +18,7 @@ browser -> localhost:28380                                AKS, namespace northga
 
 | | |
 |---|---|
-| AKS accepts the token of a service account from the Mac, with its own accounts off | Tried on 2026-12-28, with Kubernetes only, without this application |
+| AKS accepts the token of a service account from the Mac, with its own accounts off | Tried on 2026-12-28 with Kubernetes 1.37, without this application |
 | Both halves in kind, the local cluster playing AKS too (`--rehearsal`) | Tried |
 | Argo CD with such a token on AKS | **Not tried** |
 | The tunnel over the internet | **Not tried** |
@@ -57,7 +57,7 @@ API_CLIENT_ID=00000000-0000-0000-0000-000000000000
 
 They are the IDs of [infra/page/README.md](../../infra/page/README.md), "Settings". No new redirect address is needed: Microsoft ignores the port of `http://localhost`.
 
-After you correct a value, run `create` again. The page has it after about a minute. The API reads its values only when it starts. On AKS:
+After you correct a setting, run `create` again. The page has it after about a minute. The API reads its values only when it starts. On AKS:
 
 ```sh
 kubectl --kubeconfig .local/aks.kubeconfig -n northgate-dev rollout restart deployment/api
@@ -112,7 +112,7 @@ kubectl --kubeconfig .local/kind-northgate-aks-dev.kubeconfig --context kind-nor
 
 ### 5. Say yes to the cost, then create AKS
 
-**From here AKS costs 0.26 to 0.31 USD an hour, until step 9.** Delete the rehearsal first:
+**From here AKS costs 0.26 to 0.31 USD an hour, until step 9.** Each time that AKS is created, it needs a new yes of the person who pays for it. Delete the rehearsal first:
 
 ```sh
 deploy/aks/aks.sh delete
@@ -126,7 +126,7 @@ Then create AKS and do "See" of [infra/aks/README.md](../../infra/aks/README.md)
 deploy/aks/aks.sh create
 ```
 
-To see: until when the access is valid, and the address. If it says that the backend refuses the token, go to step 9 and tell who planned this.
+To see: until when the access is valid, as date and time of your Mac, and the address. If it says that the backend refuses the token, go to step 9 and tell who planned this.
 
 ### 7. See it on AKS
 
@@ -177,19 +177,20 @@ The page opens, and moving in it works. `/api/` answers `503` `SERVICE_UNAVAILAB
 
 | Limit | What to do |
 |---|---|
-| The access has ended: no new version reaches either half. What runs goes on | `create` |
+| The access ends 24 hours after `create`, or earlier if AKS gives less. Then no new version reaches either half, and what runs goes on | `create` |
 | The access has ended and the tunnel breaks, or its pod is replaced: `503` | `create` |
 | Your own internet address changed: as when the access has ended | Correct `allowed_addresses` ([infra/aks/README.md](../../infra/aks/README.md)) |
 | After the Mac or Docker starts again, it works by itself inside the 24 hours | Else `create` |
 | The page follows a rollback late, up to about 5 minutes: it first waits for the image that never came. The page before works with the new API | Wait |
-| This folder was merged and the run of `main` has not ended: `deployed/dev` has no `deploy/aks/` yet, and `create` ends after 15 minutes with what Argo CD says | Wait for the job `deploy`, then `create` |
-| A rollback to a version from before this folder takes the local `dev` back, and changes nothing here | Deliver a later version |
+| This folder was merged and the run of `main` has not ended: `deployed/dev` has no `deploy/aks/` yet, and `create` ends after 15 minutes with what Argo CD says | Wait for the job deploy of that run, then `create` |
+| A rollback to a version from before `deploy/aks/` existed takes the local `dev` back, and changes nothing here | Deliver a later version |
 | `deployed/dev` is shared: a rollback there also takes the local `dev` back | |
 | The local cluster delivers to one backend. After a rehearsal, or for an AKS that was created again, `create` changes nothing | `delete`, then `create` |
 | While `create` or `delete` runs, `deploy/environment.sh` and `deploy/cluster.sh` in the same folder wait 30 s and are refused, and the other way round | Run it again after |
-| The account of `argocd` can create a pod, and a pod can use the `Secret` and the other account of its namespace. So who has its token has the database of `northgate-dev` | Use only invented data |
-| The local `dev` and `prod` accept only tokens of their own Keycloak. The backend of `infra/container-apps`, if somebody runs it, accepts the same tokens as this one | |
+| The account of Argo CD, `argocd`, can create a pod, and a pod can use the `Secret` and the other account of its namespace. So who has its token has the database of `northgate-dev` | Use only invented data |
+| The local `dev` and `prod` accept only tokens of their own Keycloak. The backend on Azure Container Apps (`infra/container-apps`), if somebody runs it, accepts the same tokens as this one | |
 | The logout with the real Entra ID was not tried | |
+| If a version failed for a reason outside Git, such as a registry that did not answer, `create` tries the backend once more. That this corrects it was not tried | `create` |
 | One machine and one database, without backup. No machine checks each day that the two halves work in a cluster | Run the rehearsal before each use on AKS |
 | Production on AKS does not exist | |
 
