@@ -467,7 +467,7 @@ case $command in
   create)
     require docker kind kubectl helm git curl perl
     unfinished="create did not finish. Correct the reason above and run the same command again: it goes on and keeps the data. \
-If something is unclear: \"When something goes wrong\" in deploy/aks/README.md."
+If the version is the reason: \"Roll back\" in deploy/README.md. For anything else: \"When something goes wrong\" in deploy/aks/README.md."
     ;;
   delete)
     require docker git perl
