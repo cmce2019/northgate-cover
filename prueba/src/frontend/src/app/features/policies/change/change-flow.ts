@@ -1,12 +1,13 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { map, Subject, takeUntil, timeout, type Observable } from 'rxjs';
-import { toApiError, type ApiError } from '../../../core/errors/api-error';
+import { apiError, toApiError, type ApiError } from '../../../core/errors/api-error';
 import { ANSWER_TIMEOUT_MS } from '../../../core/loading/loaded';
 import {
   PoliciesApi,
   type CancellationInput,
   type EndorsementInput,
+  type Policy,
   type VersionedPolicy,
 } from '../policies-api';
 import {
@@ -56,6 +57,11 @@ function mayBeSaved(error: ApiError): boolean {
   return error.status === 0 || error.status >= 500;
 }
 
+/** The one that an endorsement is compared with (A11): the newest, also if it is only scheduled. */
+function insuredValueOf(policy: Policy): string {
+  return policy.versions[policy.versions.length - 1].insuredValue;
+}
+
 function newKeys(): Record<Change, string> {
   return { endorse: crypto.randomUUID(), cancel: crypto.randomUUID() };
 }
@@ -87,6 +93,10 @@ export class ChangeFlow {
   readonly saved = signal<string | undefined>(undefined);
   readonly failure = signal<Failure | undefined>(undefined);
   readonly reloadOffered = signal(false);
+  /** Another agent has changed the policy, and the page has not offered to reload it for an error. */
+  readonly updated = signal(false);
+  /** After `POLICY_CHANGED`: the insured value of now, for the form that sent the rejected change. */
+  readonly currentValue = signal<{ change: Change; insuredValue: string } | undefined>(undefined);
   /** The policy of an answer: after a save, a reload, or a policy that has ended. */
   readonly policy = this.policies.asObservable();
   readonly steps = this.ended.asObservable();
@@ -148,20 +158,37 @@ export class ChangeFlow {
   }
 
   reload(id: string): void {
-    this.answered(this.api.get(id))
-      .pipe(takeUntil(this.pressed))
-      .subscribe({
-        next: (current) => {
-          this.policies.next(current);
-          this.keys = newKeys();
-          this.failure.set(undefined);
-          this.reloadOffered.set(false);
-        },
-        error: (failure: unknown) => {
-          this.failure.set({ error: toApiError(failure) });
-          this.ended.next({ result: 'rejected', change: undefined });
-        },
-      });
+    // While a change is saved, new keys could save it twice.
+    if (this.saving()) {
+      return;
+    }
+    // What is still on its way about the policy would be older than this answer.
+    this.pressed.next();
+    this.unlessPressed(this.api.get(id)).subscribe({
+      next: (current) => {
+        this.policies.next(current);
+        this.keys = newKeys();
+        this.failure.set(undefined);
+        this.reloadOffered.set(false);
+        this.updated.set(false);
+        const { policy } = current;
+        this.currentValue.update(
+          (line) => line && { ...line, insuredValue: insuredValueOf(policy) },
+        );
+        if (policy.status !== 'ACTIVE') {
+          this.sayOver(policy.status);
+        }
+      },
+      error: (failure: unknown) => {
+        this.failure.set({ error: toApiError(failure) });
+        this.ended.next({ result: 'rejected', change: undefined });
+      },
+    });
+  }
+
+  /** A request about the policy whose answer is dropped if the agent presses a button before it comes. */
+  unlessPressed<T>(request: Observable<T>): Observable<T> {
+    return this.answered(request).pipe(takeUntil(this.pressed));
   }
 
   /** Asks for the money of a change. Only an answer opens the question. */
@@ -193,6 +220,8 @@ export class ChangeFlow {
     this.keys[change] = crypto.randomUUID();
     this.saving.set(false);
     this.saved.set(message(changed));
+    this.updated.set(false);
+    this.currentValue.set(undefined);
     this.policies.next(changed);
     this.ended.next({ result: 'saved', change });
   }
@@ -201,19 +230,57 @@ export class ChangeFlow {
     this.saving.set(false);
     this.failure.set({ error, from, unsure });
     this.reloadOffered.set(RELOAD_OFFERED.includes(error.code ?? ''));
+    // The notice offers the same button.
+    if (this.reloadOffered()) {
+      this.updated.set(false);
+    }
     // The question opens again with an error after which the change may be saved.
     if (!unsure) {
       this.ended.next({ result: 'rejected', change: from });
     }
-    if (POLICY_OVER.includes(error.code ?? '')) {
-      // The message stays. Without an answer, the page shows what it had.
-      this.answered(this.api.get(id))
-        .pipe(takeUntil(this.pressed))
-        .subscribe({
-          next: (current) => this.policies.next(current),
-          error: () => undefined,
-        });
+    if (error.code === 'POLICY_CHANGED') {
+      this.lookAtChanged(from, id);
     }
+    if (POLICY_OVER.includes(error.code ?? '')) {
+      this.currentValue.set(undefined);
+      // The message stays. Without an answer, the page shows what it had.
+      this.unlessPressed(this.api.get(id)).subscribe({
+        next: (current) => {
+          this.policies.next(current);
+          this.updated.set(false);
+        },
+        error: () => undefined,
+      });
+    }
+  }
+
+  /**
+   * The page keeps showing what it had, and only says the insured value of now. A policy that is over is shown at once.
+   * Without an answer nothing more is shown.
+   */
+  private lookAtChanged(change: Change, id: string): void {
+    this.currentValue.set(undefined);
+    this.unlessPressed(this.api.get(id)).subscribe({
+      next: (current) => {
+        const { policy } = current;
+        if (policy.status === 'ACTIVE') {
+          this.currentValue.set({ change, insuredValue: insuredValueOf(policy) });
+        } else {
+          this.policies.next(current);
+          this.sayOver(policy.status);
+        }
+      },
+      error: () => undefined,
+    });
+  }
+
+  /** Nothing is left to repeat, so the page says why the forms are gone. */
+  private sayOver(status: 'CANCELLED' | 'EXPIRED'): void {
+    this.currentValue.set(undefined);
+    this.reloadOffered.set(false);
+    const code = status === 'CANCELLED' ? 'POLICY_CANCELLED' : 'POLICY_EXPIRED';
+    this.failure.set({ error: apiError(409, code) });
+    this.ended.next({ result: 'rejected', change: undefined });
   }
 
   /** A request about the policy that is open. */

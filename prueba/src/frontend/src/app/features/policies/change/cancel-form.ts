@@ -5,6 +5,7 @@ import { MatFormField } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import type { ApiError } from '../../../core/errors/api-error';
 import type { ReferenceData } from '../../../core/reference-data/reference-data';
+import { groupThousands } from '../../../shared/amount.pipe';
 import { DayPipe } from '../../../shared/day.pipe';
 import { focusInPlace } from '../../../shared/in-sight';
 import { formErrors } from './form-errors';
@@ -53,6 +54,9 @@ const text = () => new FormControl('', { nonNullable: true });
           <span class="field-error" id="cancellationReason-error">{{ message }}</span>
         }
       </div>
+      @if (currentValue(); as value) {
+        <p class="hint">Current value: {{ group(value) }}</p>
+      }
       <button matButton="outlined" class="danger block" type="submit" [disabled]="saving()">
         Review cancellation
       </button>
@@ -65,10 +69,13 @@ export class CancelForm {
   /** While a change is calculated or saved. */
   readonly saving = input(false);
   readonly error = input<ApiError>();
+  /** The insured value of now, after a change was rejected because the policy had changed. */
+  readonly currentValue = input<string>();
   readonly submitted = output<CancellationInput>();
 
   protected readonly form = new FormGroup({ effectiveDate: text(), reason: text() });
   protected readonly errors = formErrors(this.form);
+  protected readonly group = groupThousands;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {

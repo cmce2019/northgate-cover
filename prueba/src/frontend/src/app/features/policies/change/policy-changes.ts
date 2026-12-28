@@ -19,6 +19,8 @@ import { CancelForm } from './cancel-form';
 import { ChangeFlow, type Change, type Step } from './change-flow';
 import { ChangeQuestion, UNSURE_TEXT } from './change-question';
 import { EndorseForm } from './endorse-form';
+import { isBehindNotice } from './updated-notice';
+import { checkOnReturn } from './version-check';
 
 const FORMS: Record<Change, string> = { endorse: 'app-endorse-form', cancel: 'app-cancel-form' };
 
@@ -55,6 +57,7 @@ const FORMS: Record<Change, string> = { endorse: 'app-endorse-form', cancel: 'ap
         [referenceData]="referenceData()"
         [saving]="flow.saving()"
         [error]="errorOf('endorse')"
+        [currentValue]="currentValueOf('endorse')"
         (submitted)="flow.reviewEndorsement(current(), $event)"
       />
       <app-cancel-form
@@ -63,6 +66,7 @@ const FORMS: Record<Change, string> = { endorse: 'app-endorse-form', cancel: 'ap
         [referenceData]="referenceData()"
         [saving]="flow.saving()"
         [error]="errorOf('cancel')"
+        [currentValue]="currentValueOf('cancel')"
         (submitted)="flow.reviewCancellation(current(), $event)"
       />
     }
@@ -83,6 +87,10 @@ export class PolicyChanges {
   /** The policy of an answer, for the page. */
   readonly changed = outputFromObservable(this.flow.policy);
 
+  /** For the notice, which is at the end of the page and not in this column. */
+  readonly updated = this.flow.updated.asReadonly();
+  readonly saving = this.flow.saving.asReadonly();
+
   protected readonly unsureText = UNSURE_TEXT;
   protected readonly empty = computed(
     () => !this.flow.saved() && !this.flow.failure() && this.current().policy.status !== 'ACTIVE',
@@ -95,6 +103,17 @@ export class PolicyChanges {
 
   constructor() {
     this.flow.steps.pipe(takeUntilDestroyed()).subscribe((step) => this.after(step));
+    checkOnReturn(() => this.current());
+  }
+
+  reload(): void {
+    this.flow.reload(this.current().policy.id);
+  }
+
+  /** The insured value of now, if this form sent the change that was rejected because of it. */
+  protected currentValueOf(change: Change): string | undefined {
+    const line = this.flow.currentValue();
+    return line?.change === change ? line.insuredValue : undefined;
   }
 
   /** The error of a request of this form, for its fields. */
@@ -149,7 +168,9 @@ export class PolicyChanges {
           return;
         }
         const alert = this.host.querySelector<HTMLElement>('[role="alert"]');
-        if (alert) {
+        if (alert && isBehindNotice(alert)) {
+          alert.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        } else if (alert) {
           bringIntoSight(alert);
         }
       },

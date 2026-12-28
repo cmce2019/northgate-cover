@@ -132,13 +132,12 @@ test('R04_AC4 a policy that another agent has cancelled loses both forms when it
   expect(other.status(), await other.text()).toBe(200);
   await form.fill(day(0), 'Shop closed');
   await form.cancel.click();
-  await expect(form.alert).toHaveText(CHANGED);
-  await form.reload.click();
 
+  // The page loads it again by itself (S11_AC5).
   await expect(titleStatus(page)).toHaveText('Cancelled');
   await expect(detail(page, 'Cancelled from')).toHaveText(shown(termEnd()));
   await form.expectNoForms();
-  await expect(form.alert).toHaveCount(0);
+  await expect(form.alert).toHaveText('This policy is cancelled.');
 });
 
 test('R04_AC6 the page sends what the agent typed, and every wrong field shows its error', async ({page, request}) => {
