@@ -159,6 +159,15 @@ describe('PolicySearchPage', () => {
         termStart: '2026-12-23',
         termEnd: '2027-12-22',
       },
+      {
+        id: 'p2',
+        number: 'NC-000456',
+        businessName: 'Harbour Books',
+        businessType: 'RETAIL_SHOP',
+        status: 'EXPIRED',
+        termStart: '2025-03-01',
+        termEnd: '2026-02-28',
+      },
     ],
     page: 1,
     totalItems: 45,
@@ -204,8 +213,17 @@ describe('PolicySearchPage', () => {
       'Active',
       '23 Dec 2026',
       '22 Dec 2027',
+      'NC-000456',
+      'Harbour Books',
+      'Retail shop',
+      'Expired',
+      '1 Mar 2025',
+      '28 Feb 2026',
     ]);
-    expect(page().querySelector('[role=gridcell] a')?.getAttribute('href')).toBe('/policies/p1');
+    const links = Array.from(page().querySelectorAll('[role=gridcell] a'), (link) =>
+      link.getAttribute('href'),
+    );
+    expect(links).toEqual(['/policies/p1', '/policies/p2']);
   });
 
   it.each([
