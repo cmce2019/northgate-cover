@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.northgate.policy.model.PolicyId;
 import com.northgate.policy.model.PolicyNumber;
 import com.northgate.policy.model.PolicyStatus;
+import com.northgate.policy.port.SortDirection;
 import com.northgate.policy.response.PolicyPageResponse;
 import com.northgate.policy.result.PolicyPage;
 import com.northgate.policy.result.PolicySummary;
@@ -21,7 +22,7 @@ class PolicySearchRequestTest {
 
     @Test
     void R06_AC3_the_default_is_the_first_page_of_20() {
-        var request = new PolicySearchRequest(null, null, null, null);
+        var request = new PolicySearchRequest(null, null, null, null, null, null);
 
         assertThat(request.q()).isNull();
         assertThat(request.page()).isZero();
@@ -30,14 +31,23 @@ class PolicySearchRequestTest {
 
     @Test
     void R06_AC1_the_outer_spaces_of_the_text_do_not_count() {
-        assertThat(new PolicySearchRequest("  Corner  Shop ", null, null, null).q())
+        assertThat(new PolicySearchRequest("  Corner  Shop ", null, null, null, null, null).q())
                 .isEqualTo("Corner  Shop");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "   "})
     void R06_AC1_a_blank_text_is_no_text(String text) {
-        assertThat(new PolicySearchRequest(text, null, null, null).q()).isNull();
+        assertThat(new PolicySearchRequest(text, null, null, null, null, null).q())
+                .isNull();
+    }
+
+    @Test
+    void S19_AC2_a_request_without_direction_is_ascending() {
+        assertThat(new PolicySearchRequest(null, null, null, null, null, null).direction())
+                .isEqualTo(SortDirection.ASC);
+        assertThat(new PolicySearchRequest(null, null, null, SortDirection.DESC, null, null).direction())
+                .isEqualTo(SortDirection.DESC);
     }
 
     @Test

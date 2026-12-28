@@ -7,6 +7,8 @@ import com.northgate.policy.model.PolicyId;
 import com.northgate.policy.model.PolicyNumber;
 import com.northgate.policy.model.PolicyStatus;
 import com.northgate.policy.port.PolicySearchQuery;
+import com.northgate.policy.port.PolicySort;
+import com.northgate.policy.port.SortDirection;
 import com.northgate.policy.result.PolicyPage;
 import com.northgate.policy.result.PolicySummary;
 import com.northgate.rating.contract.BusinessType;
@@ -34,7 +36,7 @@ class SearchPoliciesTest {
     @Test
     void R06_AC2_today_is_the_date_in_the_business_time_zone() {
         var asked = new ArrayList<Object>();
-        PolicySearchQuery query = (text, status, today, page, size) -> {
+        PolicySearchQuery query = (text, status, sort, direction, today, page, size) -> {
             asked.add(text);
             asked.add(status);
             asked.add(today);
@@ -43,10 +45,25 @@ class SearchPoliciesTest {
         var clock = Clock.fixed(Instant.parse("2027-12-22T23:00:00Z"), ZoneOffset.UTC);
         var search = new SearchPolicies(query, clock, ZoneId.of("Europe/Madrid"));
 
-        PolicyPage page = search.search("corner", PolicyStatus.EXPIRED, 2, 10);
+        PolicyPage page = search.search("corner", PolicyStatus.EXPIRED, null, SortDirection.ASC, 2, 10);
 
         assertThat(asked).containsExactly("corner", PolicyStatus.EXPIRED, LocalDate.parse("2027-12-23"));
         assertThat(page).isEqualTo(new PolicyPage(List.of(ROW), 2, 10, 1));
+    }
+
+    @Test
+    void S19_AC1_the_search_asks_the_query_for_the_order_of_the_request() {
+        var asked = new ArrayList<String>();
+        PolicySearchQuery query = (text, status, sort, direction, today, page, size) -> {
+            asked.add(sort + " " + direction);
+            return new PolicyPage(List.of(), page, size, 0);
+        };
+        var search = new SearchPolicies(query, Clock.systemUTC(), ZoneId.of("Europe/Madrid"));
+
+        search.search(null, null, PolicySort.TERM_END, SortDirection.DESC, 0, 20);
+        search.search(null, null, PolicySort.NUMBER, SortDirection.ASC, 0, 20);
+
+        assertThat(asked).containsExactly("TERM_END DESC", "NUMBER ASC");
     }
 
     @Test
