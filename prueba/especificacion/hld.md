@@ -52,7 +52,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-1 | Stories cannot be built in parallel or checked without a running base | E01 |
 | RISK-2 | The author of a movement is not proven | E18, E19, E04, S33, S34, S35 |
 | RISK-3 | Checks pass only on one machine | E05, E29, E30, S48 |
-| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E20, E21, E22, E23, E24, E26, E27, E28 |
+| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E20, E21, E22, E23, E24, E26, E27, E28, E34 |
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured in S10 |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | S09, S14, S15, E07 |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
@@ -346,6 +346,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. A second `create` finishes one that was stopped, and keeps the data: only `delete` deletes. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
 | `deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. It runs what the branch `deployed/prod` says, which CI writes from E28 on. A second `create` finishes one that was stopped. Only a person uses it. The tests use the same command with the cluster `northgate` |
 | `deploy/environment.sh create dev`, `… delete dev`, from E22 | The same for `northgate-dev`, at port 28180 + slot, with the branch `deployed/dev` |
+| `deploy/aks/aks.sh create`, `… delete`, from E34 | Development in two halves: the page in the local cluster `northgate-aks-dev`, at port 28380 + slot, and the backend on an AKS that exists. `create` again renews its access of at most 24 hours. `delete` does not delete AKS. With `--rehearsal` the local cluster plays both parts. Only a person uses it with AKS |
 | `deploy/check-release.sh`, from E23 | Whether a commit of `main`, by default the last one, may enter `release`, and what it brings. Reads only the local copy of the branches |
 | `deploy/cluster.sh agents northgate`, `deploy/environment.sh agents prod`, from E21 | The passwords of the two demo agents of that cluster |
 | `NORTHGATE_IMAGES=<folder> ./verify.sh`, from E08 | Also leaves the three images that the browser tests used, if every check passed. For CI |
@@ -509,6 +510,8 @@ flowchart LR
   E28 --> E23 --> E27
   E21 --> E27
   E13 --> E27
+  E10 --> E34
+  E27 --> E34
   E22 --> E26
   E19 --> E26
   E18 --> E20 --> E10 --> E11
@@ -537,7 +540,7 @@ flowchart LR
 ```
 
 S03, S04 and S05 change `Policy` and its page, so they run one after another. S06 uses its `search` packages, one migration, the
-start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. S31, S17 and S19 change the contract, the web layer or the lists after them, and S19 and S32 the queries that S31 changes. S11 changes the forms that S29 touches and has to know a session that ended. S12 and S32 are specified only after the stories before them are built. E04, E05, E06, E08, E09, E10, E13, E14, E18, E19, E20, E21, E22, E23, E25, E27, E28, S09, S11, S12, S17, S19, S27, S29, S31 and S32 are level 2, E07, E26, S10 and S30 level 3, E11, E24, S33, S34 and S35 level 4: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
+start page, layout and routes, and some files of S05 and S07, so it waits for both. S07 uses only `quoting`, `features/quotes`, a pipe for times in `shared/`, three variables in `compose.yaml` and the descriptions of three text fields in `openapi.yaml`. S05 waits for that pipe. In `openapi.yaml` it adds `noPremiumReason`, and `state` in place of two fields of a version. Each story adds its own migrations. S13 and S14 use only the root package `app` and the configuration, also the one of Nginx. S14 also changes `compose.yaml` and `run.sh`, and waits for S04 and S07 because its test sends their requests. S06 waits for S14, whose settings keep the search text out of the logs. S16 waits for S14 because both change `compose.yaml` and `run.sh`, and shares no file with S06 or S15. S18 changes the look of every page, so it waits for S06 and also for S16, which changes three forms. S15 changes every use case that saves, so it waits for S05 and S07. E18, E19 and E04 are the login in three steps, one after another: E18 changes Compose and Nginx, E19 the page and E04 the API. They wait for S08, because they correct the README. S31, S17 and S19 change the contract, the web layer or the lists after them, and S19 and S32 the queries that S31 changes. S11 changes the forms that S29 touches and has to know a session that ended. S12 and S32 are specified only after the stories before them are built. E04, E05, E06, E08, E09, E10, E13, E14, E18, E19, E20, E21, E22, E23, E25, E27, E28, E34, S09, S11, S12, S17, S19, S27, S29, S31 and S32 are level 2, E07, E26, S10 and S30 level 3, E11, E24, S33, S34 and S35 level 4: the board starts a level only when the one before is finished. `openapi.yaml` already covers level 1.
 
 ## Environments and releases
 
@@ -594,6 +597,25 @@ The database user and the tables must exist before the backend starts, so a pers
 AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/aks/` creates the cluster, and Argo CD fills it from
 `deploy/overlays/aks`. They never manage the same thing. A person creates and deletes it with the commands of `infra/aks/README.md` (E10). Both Azure environments keep their state in the group `northgate-state`, so it is deleted only when both are gone.
 
+From E34 development can also run in two halves ([ADR-007](adr/007-gitops.md), "Development with its backend on AKS"). An Argo CD on the Mac follows `deployed/dev` and gives the page to a local cluster and the backend to AKS. Two pods in the local cluster carry `/api/` to the API of Kubernetes on AKS, so there is no public entry and no CORS. Everything is in `deploy/aks/`, and the two local environments do not know it. It is tested without AKS, and nobody has seen it there yet:
+
+```mermaid
+flowchart LR
+  DEVGIT[Branch deployed/dev] -.->|reads| ARGO
+  B[Browser] --> G
+  subgraph mac [Mac: cluster northgate-aks-dev]
+    ARGO[Argo CD]
+    G[Gateway] --> W[Nginx: page]
+    G -->|/api| T[Tunnel, two pods]
+  end
+  subgraph aks [AKS: namespace northgate-dev]
+    K[API of Kubernetes] --> A[Backend] --> P[(PostgreSQL)]
+  end
+  ARGO -->|token, 24 hours| K
+  T -->|token, 24 hours| K
+  E[Microsoft Entra ID] -.->|login| B
+```
+
 ## Accepted limits and risks
 
 | Limit | Why it is acceptable |
@@ -632,6 +654,10 @@ AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terr
 | If a release never ran in the cluster, the next one brings the migrations of both while the API of two releases before still answers. One that removes something can give errors until the new API is ready | A migration that removes something waits until a version that no longer needs it has run in production. `git log origin/deployed/prod` shows it (E28) |
 | The images of production are built again from `release`, so those same ones never ran in development | They pass all checks in `release`, and their code ran in development. Decided by the person who delivers (ADR-007) |
 | Development and production are both at `localhost`, so a login in one ends the one in the other | Browsers keep one set of cookies for all ports. No data is lost and nobody gets a wrong name. A private window separates them (E22) |
+| From E34 a merge reaches AKS by itself for at most 24 hours after each `aks.sh create`, and only while the Mac is awake | AKS gives no longer token to an account of the cluster. What runs goes on, and `create` renews it. A token without an end would be worse (E34) |
+| From E34 the page of development with AKS follows a rollback up to about 5 minutes after its backend | It first waits to the end for the version that failed. Each page works with the next API (E34) |
+| From E34 no machine tests in a cluster that the two halves with AKS work | A test with a cluster would be a condition for publishing the local environments too. A person runs the rehearsal before each use (E34) |
+| From E34 who has the token of Argo CD for AKS has the database of that development | It lives 24 hours and is only on the Mac, and the data is invented (E34) |
 | The check of a release proves that CI gave the version to development, not that somebody looked at it or that it worked | GitHub cannot see the Mac. The person who merges looks (E23) |
 | `deploy/environment.sh delete prod` deletes the data of production without a question | It is a demo with invented data. The version comes back from Git, the data does not (E23) |
 | After a version that failed, Argo CD corrects no manual change in the cluster until another version arrives or `create` is repeated | The old version goes on, and a rollback or `create` ends it (E09) |

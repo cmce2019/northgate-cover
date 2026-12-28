@@ -1,6 +1,6 @@
 # ADR-007: GitHub Actions publishes, Argo CD deploys
 
-**Status:** accepted, changed twice on 2026-12-26. First: a development environment in a cluster, and production only from the branch `release`. Then, decided by the person who delivers: CI runs all checks in `release` too, publishes the images of production from there, and production deploys those. Passwords: [ADR-006](006-secrets.md).
+**Status:** accepted, changed twice on 2026-12-26. First: a development environment in a cluster, and production only from the branch `release`. Then, decided by the person who delivers: CI runs all checks in `release` too, publishes the images of production from there, and production deploys those. On 2026-12-28 the same person added a second way to run development: "Development with its backend on AKS". Passwords: [ADR-006](006-secrets.md).
 
 ## Context
 
@@ -22,6 +22,22 @@ There is a local copy for the developer, a development and a production-like env
 4. To roll back, a person puts an earlier version back in `deployed/prod`. Nothing is built. `release` is not reverted.
 
 `release` is one branch that stays. It only receives commits of `main`, so a correction also goes to `main` first. Each release gets a Git tag. `deployed/dev` and `deployed/prod` have only what runs, one commit for each version, and only CI and a rollback write there. GitHub Actions never connects to a cluster.
+
+### Development with its backend on AKS
+
+Decided by the person who delivers on 2026-12-28, for E34. **Nobody has seen it on AKS yet.** Only its first condition was tried there, on the same day: AKS accepted the token of a service account from the Mac. The two local environments do not change.
+
+- An Argo CD in a third local cluster follows `deployed/dev` with two applications: the page in that cluster, and the backend in a namespace of AKS. The page waits until the backend has the image of the same commit.
+- Argo CD and the tunnel enter AKS with two accounts of the cluster, with few rights and tokens of at most 24 hours. So it delivers by itself for a day at a time, while the Mac is awake.
+- The browser sees one origin. The requests go through `kubectl port-forward` in two pods, so AKS has no public entry (ADR-008). The login is Entra ID.
+- GitHub still connects to no cluster.
+
+| Rejected | Why |
+|---|---|
+| Argo CD on AKS | The page would need a second one, and nothing would hold back the page until its backend works |
+| A public address for the backend | A certificate, a rule for the own address, and an entry from the internet |
+| The access of the person for Argo CD | It can do everything in the cluster |
+| Tests with a cluster in CI | `publish` would wait for them, also for the local environments |
 
 ## Rejected
 
