@@ -94,9 +94,11 @@ API_CLIENT_ID=, each with an ID of Entra ID (\"The login\" in deploy/aks/README.
   api_client=$(setting API_CLIENT_ID)
 }
 
-# One field of the cluster in the access file of the person, or of the local cluster.
+# One field of the cluster of an access file: the person's one, or "kube" for the local cluster.
 cluster_field() {
-  kubectl --kubeconfig "$1" config view --raw --minify --flatten --output "jsonpath={.clusters[0].cluster.$2}"
+  local field=$2
+  if [ "$1" = kube ]; then set -- kube; else set -- kubectl --kubeconfig "$1"; fi
+  "$@" config view --raw --minify --flatten --output "jsonpath={.clusters[0].cluster.$field}"
 }
 
 read_person_access() {
@@ -111,8 +113,8 @@ read_person_access() {
 
 # In the rehearsal the local cluster is the backend too: pods reach it by the name of its node, this machine by its access file.
 read_rehearsal_access() {
-  asked_at=$(cluster_field "$access" server)
-  authority=$(cluster_field "$access" certificate-authority-data)
+  asked_at=$(cluster_field kube server)
+  authority=$(cluster_field kube certificate-authority-data)
 }
 
 # The pwd of the system and the address, as in environment.sh.
@@ -203,8 +205,7 @@ CRD
 # The namespace of the backend, the two accounts, the passwords of the database and the login of the API.
 prepare_backend() {
   local found
-  printf 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: %s\n  labels:\n    pod-security.kubernetes.io/enforce: restricted\n' \
-    "$BACKEND_NAMESPACE" | apply_to_backend
+  # Also the namespace.
   backend apply --filename "$aks/access.yaml" >/dev/null
   # Only what is missing: a new password would not open the database that is there.
   found=$(backend --namespace "$BACKEND_NAMESPACE" get secret northgate-passwords --ignore-not-found --output name)
@@ -242,6 +243,13 @@ new_token() {
   done
   fail "$answer
 The backend refuses the token of the account $account. Argo CD did not get it. On AKS this stops the delivery: tell who planned it."
+}
+
+# A time of Kubernetes, such as 2026-12-29T07:44:03Z, as date and HH:MM in the time zone of this machine.
+local_time() {
+  perl -MPOSIX=strftime -MTime::Local=timegm -e '
+    $ARGV[0] =~ /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?Z$/ or exit 1;
+    print strftime("%Y-%m-%d %H:%M", localtime(timegm($6, $5, $4, $3, $2 - 1, $1)))' "$1"
 }
 
 # Both accesses into the local cluster: one for the tunnel and the job, one for Argo CD. The address is not in Git.
@@ -319,33 +327,30 @@ $(argo get application "$application" --output "go-template=$REASONS" 2>&1 || tr
 $1"
 }
 
-# Each Deployment of one half that Kubernetes has given up on, as the action "Restart" of Argo CD does.
+# Each Deployment of the backend that Kubernetes has given up on, as the action "Restart" of Argo CD does.
 restart_degraded() {
   local deployments deployment reason
-  if [ "$1" = backend ]; then
-    set -- backend --namespace "$BACKEND_NAMESPACE"
-  else
-    set -- ours
-  fi
-  deployments=$("$@" get deployments \
+  deployments=$(backend --namespace "$BACKEND_NAMESPACE" get deployments \
     --output 'jsonpath={range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Progressing")].reason}{"\n"}{end}')
   while read -r deployment reason; do
-    [ "$reason" != ProgressDeadlineExceeded ] || "$@" rollout restart "deployment/$deployment" >/dev/null </dev/null
+    [ "$reason" != ProgressDeadlineExceeded ] ||
+      backend --namespace "$BACKEND_NAMESPACE" rollout restart "deployment/$deployment" >/dev/null </dev/null
   done <<<"$deployments"
 }
 
-# One new operation, with the options of the application that is in the cluster.
+# One new operation of the backend, with the options of the application that is in the cluster.
 try_again() {
   local options retry
-  options=$(argo get application "$1" --output 'jsonpath={.spec.syncPolicy.syncOptions}')
-  retry=$(argo get application "$1" --output 'jsonpath={.spec.syncPolicy.retry}')
-  restart_degraded "$1"
-  argo patch application "$1" --type=merge \
+  options=$(argo get application backend --output 'jsonpath={.spec.syncPolicy.syncOptions}')
+  retry=$(argo get application backend --output 'jsonpath={.spec.syncPolicy.retry}')
+  restart_degraded
+  argo patch application backend --type=merge \
     --patch "{\"operation\":{\"sync\":{\"prune\":true,\"syncOptions\":$options},\"retry\":$retry}}" >/dev/null
 }
 
 # Both halves, together at most 15 minutes. As in environment.sh: the status can be an old one, so it first asks for a new one,
-# and when Argo CD has given up, one new operation starts and no second one.
+# and when Argo CD has given up with the backend, one new operation starts and no second one. The page has no such try,
+# because its retry has no end.
 wait_for_argocd() {
   local until application good tried='' refresh='' operation='' phase='' sync='' health='' last_error=''
   until=$((SECONDS + 900))
@@ -359,10 +364,10 @@ wait_for_argocd() {
       read_state "$application" && [ -z "$refresh" ] || continue
       if [ -z "$operation" ] && is_good; then
         good=$((good + 1))
-      elif has_given_up; then
-        case $tried in *" $application "*) argo_fails "Argo CD has given up with the $application of $branch. The cluster stays." ;; esac
-        try_again "$application"
-        tried="$tried $application "
+      elif [ "$application" = backend ] && has_given_up; then
+        [ -z "$tried" ] || argo_fails "Argo CD has given up with the backend of $branch. The cluster stays."
+        try_again
+        tried=1
       fi
     done
     [ "$good" -lt 2 ] || return 0
@@ -417,6 +422,10 @@ lsof -nP -iTCP:$port -sTCP:LISTEN"
 
 create() {
   echo "Cluster $name..."
+  # Before anything changes. A stopped cluster, or one without its access file, can only be asked after it runs again.
+  if [ -n "$node_found" ] && [ "$node_running" = true ] && [ -f "$access" ]; then
+    require_same_backend
+  fi
   create_cluster
   if [ -n "$rehearsal" ]; then
     read_rehearsal_access
@@ -442,7 +451,9 @@ create() {
   wait_for_argocd
   check_page_accepted
   wait_for_backend_answer
-  echo "Argo CD and the page can reach the backend until $access_ends. To renew it: $script create$target"
+  # A text that is no such time is shown as it is.
+  echo "Argo CD and the page can reach the backend until $(local_time "$access_ends" || echo "$access_ends"). To renew it: \
+$script create$target"
   echo "Northgate Cover: $url"
 }
 
