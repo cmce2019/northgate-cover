@@ -103,5 +103,4 @@ describe('DataGrid', () => {
     const header = grid.querySelector<HTMLElement>('.ag-header') as HTMLElement;
     await vi.waitFor(() => expect(header.style.height).toBe(height));
   });
-
 });

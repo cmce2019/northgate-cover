@@ -1,7 +1,7 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { apiErrorInterceptor } from '../../../core/errors/api-error';
 import { NewQuotePage } from './new-quote-page';
 
@@ -34,7 +34,15 @@ function restoreTheWindow(): void {
 }
 
 describe('NewQuotePage', () => {
-  async function rejected(status: number, code: string, fields: string[]) {
+  const TYPED = {
+    businessName: 'Corner Shop',
+    businessType: 'RETAIL_SHOP',
+    insuredValue: '300000.00',
+    startDate: '2026-12-23',
+  };
+
+  /** The page with its form filled. */
+  async function filled() {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([apiErrorInterceptor])),
@@ -49,7 +57,18 @@ describe('NewQuotePage', () => {
     http.expectOne('/api/v1/reference-data').flush(REFERENCE);
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
-    page.querySelector<HTMLButtonElement>('button[type=submit]')?.click();
+    for (const [id, value] of Object.entries(TYPED)) {
+      const field = page.querySelector(`#${id}`) as HTMLInputElement;
+      field.value = value;
+      field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input'));
+    }
+    const create = () => page.querySelector<HTMLButtonElement>('button[type=submit]')?.click();
+    return { http, fixture, page, create };
+  }
+
+  async function rejected(status: number, code: string, fields: string[]) {
+    const { http, fixture, page, create } = await filled();
+    create();
     const errors = fields.map((field) => ({ field, code: 'REQUIRED' }));
     http
       .expectOne('/api/v1/quotes')
@@ -61,6 +80,38 @@ describe('NewQuotePage', () => {
   }
 
   afterEach(() => document.body.replaceChildren());
+
+  it('R01_AC1_sends_what_the_agent_typed_and_opens_the_new_quote', async () => {
+    const { http, create } = await filled();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    create();
+    const request = http.expectOne('/api/v1/quotes');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual(TYPED);
+    request.flush({ id: 'q9' }, { status: 201, statusText: 'Created' });
+
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/quotes', 'q9']);
+  });
+
+  it('R01_AC1_creates_one_quote_for_two_instant_presses', async () => {
+    const { http, create } = await filled();
+
+    create();
+    create();
+
+    expect(http.match('/api/v1/quotes')).toHaveLength(1);
+  });
+
+  it('R01_AC5_shows_the_message_of_each_wrong_field_next_to_it', async () => {
+    const { page } = await rejected(400, 'VALIDATION_FAILED', ['businessName', 'insuredValue']);
+
+    for (const id of ['businessName', 'insuredValue']) {
+      expect(page.querySelector(`#${id}-error`)?.textContent).toBe('This field is required.');
+      expect(page.querySelector(`#${id}`)?.getAttribute('aria-invalid')).toBe('true');
+    }
+    expect(page.querySelector('#startDate-error')).toBeNull();
+  });
 
   it('S22_AC7_names_the_wrong_fields_in_the_order_of_the_form_in_the_only_alert', async () => {
     const { alerts, links } = await rejected(400, 'VALIDATION_FAILED', [

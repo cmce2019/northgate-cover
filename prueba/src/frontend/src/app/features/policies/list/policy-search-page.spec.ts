@@ -147,4 +147,99 @@ describe('PolicySearchPage', () => {
     expect(field().value).toBe('corner shop');
     expect(asked()).toBe('q=corner%20shop&status=EXPIRED');
   });
+
+  const RESULT = {
+    items: [
+      {
+        id: 'p1',
+        number: 'NC-000123',
+        businessName: 'Corner Shop',
+        businessType: 'RETAIL_SHOP',
+        status: 'ACTIVE',
+        termStart: '2026-12-23',
+        termEnd: '2027-12-22',
+      },
+    ],
+    page: 1,
+    totalItems: 45,
+    totalPages: 3,
+  };
+
+  /** Opens the page and answers its requests. */
+  async function found(url: string, result: object = RESULT, status = 200) {
+    const opened = await open(url);
+    const http = TestBed.inject(HttpTestingController);
+    const answer = async (body: object = result, code = 200) => {
+      http
+        .match((request) => request.url === '/api/v1/policies')
+        .filter((request) => !request.cancelled)
+        .forEach((request) => request.flush(body, { status: code, statusText: 'x' }));
+      http
+        .match('/api/v1/reference-data')
+        .filter((request) => !request.cancelled)
+        .forEach((request) =>
+          request.flush({ businessTypes: [{ code: 'RETAIL_SHOP', name: 'Retail shop' }] }),
+        );
+      await wait();
+    };
+    await answer(result, status);
+    const button = (text: string) =>
+      Array.from(opened.page().querySelectorAll('button')).find(
+        (candidate) => candidate.textContent?.trim() === text,
+      );
+    return { ...opened, http, answer, button };
+  }
+
+  it('R06_AC1_shows_each_policy_with_its_term_and_a_link_to_its_page', async () => {
+    const { page } = await found('/policies');
+    const cells = () =>
+      Array.from(page().querySelectorAll('[role=gridcell]'), (cell) => cell.textContent?.trim());
+
+    await vi.waitFor(() => expect(cells()).toContain('22 Dec 2027'));
+
+    expect(cells()).toEqual([
+      'NC-000123',
+      'Corner Shop',
+      'Retail shop',
+      'Active',
+      '23 Dec 2026',
+      '22 Dec 2027',
+    ]);
+    expect(page().querySelector('[role=gridcell] a')?.getAttribute('href')).toBe('/policies/p1');
+  });
+
+  it.each([
+    ['Next', '/policies?page=2', 'page=2'],
+    ['Previous', '/policies', ''],
+  ])('R06_AC3_%s_leads_to_%s', async (name, address, params) => {
+    const { router, button, asked } = await found('/policies?page=1');
+
+    button(name)?.click();
+    await wait();
+
+    expect(router.url).toBe(address);
+    expect(asked()).toBe(params);
+  });
+
+  it('R06_AC6_try_again_asks_again_and_shows_the_answer', async () => {
+    const { button, answer, page } = await found('/policies', { code: 'SERVICE_UNAVAILABLE' }, 503);
+
+    button('Try again')?.click();
+    await answer(RESULT);
+
+    expect(page().textContent).toContain('Page 2 of 3');
+    expect(button('Try again')).toBeUndefined();
+  });
+
+  it('R06_AC6_says_that_no_policies_were_found_with_a_way_to_the_first_page', async () => {
+    const none = { items: [], page: 2, totalItems: 3, totalPages: 1 };
+
+    const { page } = await found('/policies?page=2', none);
+
+    expect(page().textContent).toContain('No policies found.');
+    const first = Array.from(page().querySelectorAll('a')).find(
+      (link) => link.textContent?.trim() === 'First page',
+    );
+    expect(first?.getAttribute('href')).toBe('/policies');
+  });
 });
