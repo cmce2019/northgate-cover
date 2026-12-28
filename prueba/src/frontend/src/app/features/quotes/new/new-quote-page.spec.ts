@@ -84,30 +84,44 @@ describe('NewQuotePage', () => {
     expect(http.match('/api/v1/quotes')).toHaveLength(1);
   });
 
-  it('R01_AC5_shows_the_message_of_each_wrong_field_next_to_it', async () => {
-    const { page } = await rejected(400, 'VALIDATION_FAILED', ['businessName', 'insuredValue']);
+  it.each([
+    ['all_four', ['businessName', 'businessType', 'insuredValue', 'startDate']],
+    ['all_but_the_start_date', ['businessName', 'businessType', 'insuredValue']],
+  ])('R01_AC5_shows_the_message_of_each_wrong_field_next_to_it_%s', async (_case, wrong) => {
+    const { page } = await rejected(400, 'VALIDATION_FAILED', wrong);
 
-    for (const id of ['businessName', 'insuredValue']) {
-      expect(page.querySelector(`#${id}-error`)?.textContent).toBe('This field is required.');
-      expect(page.querySelector(`#${id}`)?.getAttribute('aria-invalid')).toBe('true');
-    }
-    expect(page.querySelector('#startDate-error')).toBeNull();
+    const shown = Object.keys(TYPED).flatMap((id) => {
+      const message = page.querySelector(`#${id}-error`);
+      const invalid = page.querySelector(`#${id}`)?.getAttribute('aria-invalid');
+      return message ? [[id, message.textContent, invalid]] : [];
+    });
+    expect(shown).toEqual(wrong.map((id) => [id, 'This field is required.', 'true']));
   });
 
-  it('S22_AC7_names_the_wrong_fields_in_the_order_of_the_form_in_the_only_alert', async () => {
-    const { alerts, links } = await rejected(400, 'VALIDATION_FAILED', [
-      'startDate',
-      'insuredValue',
-    ]);
+  it.each([
+    [
+      'two_fields',
+      ['startDate', 'insuredValue'],
+      'Correct 2 fields to create the quote.',
+      ['Insured value', 'Start date'],
+    ],
+    [
+      'all_four',
+      ['startDate', 'businessType', 'insuredValue', 'businessName'],
+      'Correct 4 fields to create the quote.',
+      ['Business name', 'Business type', 'Insured value', 'Start date'],
+    ],
+  ])(
+    'S22_AC7_names_the_wrong_fields_in_the_order_of_the_form_in_the_only_alert_%s',
+    async (_case, wrong, summing, names) => {
+      const { alerts, links } = await rejected(400, 'VALIDATION_FAILED', wrong);
 
-    expect(alerts()).toHaveLength(1);
-    expect(alerts()[0].textContent).toContain('Correct 2 fields to create the quote.');
-    expect(links().map((link) => link.textContent?.trim())).toEqual([
-      'Insured value',
-      'Start date',
-    ]);
-    expect(document.activeElement).toBe(alerts()[0]);
-  });
+      expect(alerts()).toHaveLength(1);
+      expect(alerts()[0].textContent).toContain(summing);
+      expect(links().map((link) => link.textContent?.trim())).toEqual(names);
+      expect(document.activeElement).toBe(alerts()[0]);
+    },
+  );
 
   it('S22_AC7_a_link_of_the_box_puts_the_focus_in_its_field', async () => {
     const { page, alerts, links } = await rejected(400, 'VALIDATION_FAILED', ['businessType']);
