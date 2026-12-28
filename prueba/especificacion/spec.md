@@ -175,7 +175,7 @@ environment, for example `NORTHGATE_REVIEW_HIGHVALUETHRESHOLD=750000 ./run.sh`, 
 of 0 sends every quote that the condition covers to review, and one equal to or above the maximum insured value turns the condition off. A new kind of condition is one new
 specification class. Existing quotes keep the decision and thresholds they were created with. The three variables are in `stories/S07.md`.
 
-**Known gap:** an endorsement can raise a policy above the thresholds without review, because R07 only covers quotes. S30 closes it.
+**Known gap:** an endorsement can raise a policy above the thresholds without review, because R07 only covers quotes. S30 would close it. It is not in this delivery.
 
 ## Interface contract
 
@@ -236,7 +236,7 @@ None of these is in the requirements. **High** impact means a different answer c
 | A6 | The last valid day of a quote is its creation date + 30 days | Medium | `config/quoting.yaml` |
 | A7 | A quote whose start date passed cannot be issued, even if still valid. From S31 it has its own status, `START_DATE_PASSED`, and is not called expired | High: a new quote is needed | `Quote.convert` |
 | A8 | An issued policy is active before it starts. Changes cannot take effect before the start | Medium | `Policy` |
-| A9 | Endorsements are dated in order: a new one cannot be dated before the latest one that is not reversed. A cancellation can: it first reverses every endorsement dated after it. An agent can also undo a scheduled endorsement (S12). Each reversal is an `ENDORSEMENT` movement of the opposite amount, because the client names only three types of movement | High: amounts, and an earlier endorsement needs a later one to be undone | `Policy.endorse`, `Policy.cancel`, `Policy.undoEndorsement` |
+| A9 | Endorsements are dated in order: a new one cannot be dated before the latest one that is not reversed. A cancellation can: it first reverses every endorsement dated after it. Undoing a scheduled endorsement is planned (S12) and **not in this delivery**: until its date, or a cancellation, no earlier change is possible. Each reversal is an `ENDORSEMENT` movement of the opposite amount, because the client names only three types of movement | High: amounts, and an earlier endorsement needs a later one to be undone | `Policy.endorse`, `Policy.cancel`. S12 adds the undoing |
 | A10 | A cancellation is final and blocks changes at once, even if dated in the future | High | `Policy.cancel` |
 | A11 | An endorsement with the insured value of the newest version, also if that one is scheduled, is rejected. One that changes the value but not the premium records 0.00 | Low | `Policy.endorse` |
 | A12 | Expired is calculated from the date. A cancelled policy stays cancelled | Low | `PolicyStatus` |
@@ -265,13 +265,13 @@ None of these is in the requirements. **High** impact means a different answer c
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S20-S26, S28, S49 |
 | 2 Should | OAuth 2.0 (E18, E19, E04), folders without the layer twice and one project for the Java tests, the version of the API in one place, errors and amounts that are easy to read, security headers, one pattern for the folders of the page, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure, the backend there, and development with its backend on AKS, tested without AKS | All on `main`, except S45. E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S37, S36, S40, S29, S39, S31, S09, S41, S42, S43, S46, S47, E34, S45. Beside them E25, E05, E08, E13, E14, E06, E09, E28, E20, E10, E22, E23. E30, the registry of the base images, as soon as possible, and E31 after E08. E33, a slow Keycloak, before every story that has not started. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10, and S46, its findings of style, after S44 and E14. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
-| 3 Could | The label of development, names that look empty, two agents on one policy, what the review of E34 left, a slow login that fails a test | E26, S17, E36, S11, S50, in this order ([After E34](#after-e34)) |
-| 4 Not in this delivery | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended`. Since 2026-12-28 also: sorted lists, quote numbers and search, undoing a scheduled endorsement, approval of large changes, clearer code, repeated code, scanning and metrics, load test | E11, E24, S33, S34, S35, S19, S32, S12, S30, S38, S27, E07, S10 |
+| 3 Could | The label of development, names that look empty, two agents on one policy, what the review of E34 left, a slow login that fails a test, what the README does not say, sorted lists | E26, S17, E36, S11, S50, in this order ([After E34](#after-e34)), then S51 and S19 ([S19 comes back](#s19-comes-back)). S51 is of this level only because it needs S11, and a story of a higher level would stop the start of S19: it is not left out, because `ENUNCIADO.md` asks for its first criterion |
+| 4 Not in this delivery | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended`. Since 2026-12-28 also: quote numbers and search, undoing a scheduled endorsement, approval of large changes, clearer code, repeated code, scanning and metrics, load test | E11, E24, S33, S34, S35, S32, S12, S30, S38, S27, E07, S10 |
 
 Decided by the person who delivers on 2026-12-26, four days before the delivery: level 2 is what is delivered. Level 3 is built only if there is time, and level 4 most likely not. The README names what is missing.
 Changed by the same person on 2026-12-27: E13, the backend on Azure, goes from level 3 to level 2 and is built right after E08. It is finished without Azure. That it runs there is confirmed by a person, and nothing says so before.
 Changed by the same person on 2026-12-28: [E34](stories/E34.md), a merge that reaches the backend on AKS by itself, enters level 2, before S45. E11 and E24 stay in level 4.
-Decided by the planner on 2026-12-28, after E34: eight stories go from level 3 to level 4. [After E34](#after-e34) has the reasons. The person who delivers has not confirmed it yet.
+Decided by the planner on 2026-12-28, after E34: eight stories go from level 3 to level 4, and S19 comes back the same day. [What stays out](#what-stays-out) has the reasons. The person who delivers has not confirmed it yet.
 
 ### After E34
 
@@ -316,7 +316,46 @@ If it gets short, leave out in this order: S50, S11, E36, S17, E26. A story whos
 - 75 minutes were measured for `main` on 2026-12-28 ([E27](stories/E27.md)). The 2.5 hours are calculated from it.
 - **The moments above stay the same in both cases:** they count back from the last release. So one before it makes sense only if its run of `release` has ended by 29 December, 08:00: its pull request is opened by 05:30 at the latest. Later, the last release brings S49 too.
 
-**What left the plan,** with the reason in each story: S19 (the largest one, with two migrations), S32 (needs S19), S12 (needs S11 and S17, and changes how money is taken back), S30 (needs S12), S38 and S27 (the structure of code that is already checked), E07 (could stop the last release) and S10 (`/load-test` already measures). **S19 was asked for by the person who delivers:** a word from that person brings it back, in the place of S11 and S17, because there is not time for both.
+#### S19 comes back
+
+Decided by the planner on 2026-12-28, 11:00. The person who delivers asked for [S19](stories/S19.md), sorted lists, on 2026-12-24, and has not been asked about its return. A no from that person takes it out at any moment.
+
+It had left because there was no time for it beside S11 and S17. S17 is on `main` and S11 is in its last check, hours earlier than planned. S19 is specified, its page and its indexes were tried, and it shares no file with S11.
+
+| | |
+|---|---|
+| How long | About 5 hours, and 7 to 8 with one failed review: about 2 for the tests, 1.5 for the code, 1.5 for the check and the review. Estimated from the times of S22, S31 and S39 |
+| What can break | The lists of R06 and R07, which work today. Without `sort` the query stays the one of today, and the tests of S18, S22 and S24 keep checking it. The migrations only add indexes |
+| Most likely failure | The sign of the order over the text of a header at 200% (S19_AC4) |
+
+| 28 December, at the latest | Must be true, else S19 stays on its branch |
+|---|---|
+| 15:00 | Its tests are sealed |
+| 18:00 | Its code is complete |
+| **22:00** | **It is merged.** A second failed review ends it before |
+
+- **The final verdict does not wait.** It begins when S11 is merged, with everything except the order of the lists. What it finds goes before S19: [S51](stories/S51.md), what the README does not say and an old picture. It is merged before the complete check of S19 begins, or after S19, never during that check.
+- `work.py final` needs every story finished or parked. It runs when S19 is merged or given up, so at 22:00 at the latest. That leaves about 9 hours for a correction before step 7 at 08:00.
+- S19 goes to GitHub with the last release, and costs no run more. For an additional release before it nothing changes.
+
+#### What stays out
+
+No requirement of `ENUNCIADO.md` needs one of these stories. Two are close to one: **S12** to R03, which is complete only under the assumption A9, and **S30** to R07, which asks for a review of quotes and not of changes. Both have to be named in `delivery.md`. The README names every row with "Yes" (S51).
+
+| Story | What is missing without it | What it would need | In `delivery.md` |
+|---|---|---|---|
+| S12 | An agent cannot undo a scheduled endorsement. It blocks every change dated before it, and only a cancellation is possible | Its specification, the API, how a reversal is stored, the page. After S11 | **Yes: A9, high impact** |
+| S30 | A large endorsement needs no second person | S12, a new table and new endpoints | **Yes: known gap of R07** |
+| S32 | A quote has no number and cannot be searched. The search of policies finds the text only as it is typed, not its words in another order | S19, its specification, a new column with a sequence, a new search | Yes, one line |
+| S38 | A preview can wait 2 seconds and get `503` while five saves wait for a lock (S38_AC1). Nothing is lost. The rest is only structure | A small story for S38_AC1. The rest changes code that is checked | Yes, one line for the preview |
+| S33 | If the application is opened in another tab while the login server asks about the logout, `Logout` fails there and says so | A trial with Keycloak: it may not be possible without changing it | Yes, one line for the three |
+| S34 | A reload or a closed tab just after `Log out` can leave the session open, for up to 30 minutes without use | A mark in the browser, specified together with S33 | The same line |
+| S35 | After `Your session has ended`, `Log in again` can open the application without a password | A complete logout in that message | The same line |
+| E07 | Nothing for an agent. No check looks for vulnerable versions, and there are no metrics | A scanner in CI, which could stop a release for a reason outside this repository | Yes, one line |
+| S10 | Nothing for an agent. No response time is promised | A stored summary of `/load-test` | Only if a run is named, with its machine |
+| S27 | Nothing for an agent. Some code is repeated, mostly in tests | A tool that finds it, and one shared part for two forms | No |
+| E11 | Nothing for an agent. The complete application has not run on AKS | A person with an Azure account, and evidence that it runs | Yes: not built, and nothing says that it works there |
+| E24 | The same, for two environments | E11 with its evidence | The same line |
 
 ### Until the delivery
 
@@ -355,6 +394,8 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E34, the backend of development on AKS | On `main` since 2026-12-28, 05:16, reviewed in a rehearsal in kind. On AKS only a person can see it | Nobody. A rehearsal never shares a Docker with the tests with a cluster |
 | S45, the page | Everything that it waits for is on `main`. It is being merged | E26, S11: `src/app/` |
 | E26, S17, E36, S11, S50 | E26 and S11 after S45, the others at once: [After E34](#after-e34) | Nobody |
+| S19 | At once, also while S11 is checked | Nobody |
+| S51, the README | At once. Without a cluster | Nobody. Not merged during the complete check of S19 |
 | S48, GitHub was red since E13 | On `main`, and all checks are green on GitHub since 2026-12-28 | Nobody |
 | S49, a rare `500` of a locked policy | At once. Without a cluster | S17: `ProblemAdvice` |
 | E27 | S48, for its first step on GitHub. E21, E22, E23, E28, and E13, for three corrections in the READMEs of `infra/`. Without a cluster, on any machine. Its tests and texts can be written before, on a copy with the four | Every story with `README.md`. With E13 there is no conflict in Git |
@@ -427,7 +468,7 @@ false (`stories/S08.md`).
 The login comes before the changes of the pages. Its tests are written or planned for the pages of today, and each later story is then built and tested once, with two real agents (S31_AC4). The price: S31 takes one screenshot again and changes the steps of the README that E04 writes.
 E05, E08, E14, E06 and E09 were of type `story`, and E10 of level 3, until E19 failed three reviews on 2026-12-26: the harness builds no story while an enabler of its level is open, so they waited for a login that they do not need. They are now enablers of level 2, with E20, the part of E13 that needs no login, and are built beside it. E21 then adds the login to the cluster. Since the same day a story waits only for what is in its `depends_on`, not for every enabler of its level: S29 for the login, and S31, S11 and S09 also for S36, so that the later pages start with the new folders and version. A person confirms the first run of E05 and E14, and everything in Azure, afterwards. For E14 the coverage was seen on 2026-12-27 (E14_AC5).
 
-S09, S11, S17, S31, S36, S37, S39, S40, S41, S42, S43, S44, S45, S46, S47, S50, E26, E34 and E36 go in the first version after they are done, and so do the stories of level 4, if somebody builds them after the delivery. Next, not planned: the page in the cloud, with a public domain.
+S09, S11, S17, S19, S31, S36, S37, S39, S40, S41, S42, S43, S44, S45, S46, S47, S50, S51, E26, E34 and E36 go in the first version after they are done, and so do the stories of level 4, if somebody builds them after the delivery. Next, not planned: the page in the cloud, with a public domain.
 
 Concurrency tests are part of S02, S03, S04 and S07. S13 adds ten agents at once and a save that gets stuck. S11 only helps the agent: the data is already safe without it. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
 in the README.
