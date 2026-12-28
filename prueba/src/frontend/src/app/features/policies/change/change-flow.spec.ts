@@ -179,7 +179,8 @@ describe('ChangeFlow', () => {
       expect(flow.failure()?.error.code).toBe('POLICY_CHANGED');
       expect(flow.question()).toBeUndefined();
       expect(flow.reloadOffered()).toBe(true);
-      http.expectNone(URL);
+      // One request by itself, for the insured value of now.
+      http.expectOne(URL);
 
       flow.reload('p1');
       http.expectOne(URL).flush(ENDORSED, { headers: { ETag: '"7"' } });
@@ -232,6 +233,22 @@ describe('ChangeFlow', () => {
       expect(header(confirmed[change](), 'Idempotency-Key')).not.toBe(key);
     },
   );
+
+  it('S11_AC4_does_not_load_the_policy_while_a_change_is_saved', () => {
+    const { http, flow, confirmed, header } = start();
+    flow.reload('p1');
+    http.expectOne(URL).flush(ENDORSED, { headers: { ETag: '"1"' } });
+    const save = confirmed.endorse();
+    const key = header(save, 'Idempotency-Key');
+
+    flow.reload('p1');
+
+    http.expectNone(URL);
+    // Nobody knows whether it was saved: it is sent again with the same key.
+    save.flush({ code: 'SERVICE_UNAVAILABLE' }, { status: 503, statusText: 'x' });
+    flow.confirm();
+    expect(header(http.expectOne(`${URL}/endorsements`), 'Idempotency-Key')).toBe(key);
+  });
 
   it('S42_AC1_says_rejected_without_a_form_if_the_policy_cannot_be_loaded_again', () => {
     const { http, flow, policies, steps, refuse } = start();

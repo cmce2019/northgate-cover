@@ -1,5 +1,5 @@
 import { LowerCasePipe } from '@angular/common';
-import { Component, ElementRef, inject, linkedSignal } from '@angular/core';
+import { Component, ElementRef, inject, linkedSignal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -13,6 +13,7 @@ import {
 } from '../../../core/reference-data/reference-data';
 import { StatusLabel } from '../../../shared/status-label';
 import { PolicyChanges } from '../change/policy-changes';
+import { UpdatedNotice } from '../change/updated-notice';
 import { PoliciesApi, type VersionedPolicy } from '../policies-api';
 import { PolicyDetails } from './policy-details';
 import { PolicyHistory } from './policy-history';
@@ -40,6 +41,7 @@ const SHORTCUTS = [
     LowerCasePipe,
     RouterLink,
     StatusLabel,
+    UpdatedNotice,
   ],
   template: `
     <main>
@@ -107,6 +109,13 @@ const SHORTCUTS = [
           </div>
         }
       }
+      <!-- The last of the page: it stays at the lower edge of the window and moves nothing above it. -->
+      <app-updated-notice
+        [shown]="changes()?.updated() ?? false"
+        [busy]="changes()?.saving() ?? false"
+        [over]="opened !== undefined && opened.current.policy.status !== 'ACTIVE'"
+        (reload)="changes()?.reload()"
+      />
     </main>
   `,
 })
@@ -115,6 +124,7 @@ export class PolicyPage {
   private readonly references = inject(ReferenceDataService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
+  protected readonly changes = viewChild(PolicyChanges);
   protected readonly statusTexts = STATUS_TEXTS;
   protected readonly statusTones = STATUS_TONES;
   protected readonly shortcuts = SHORTCUTS;
