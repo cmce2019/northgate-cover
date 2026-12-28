@@ -244,9 +244,16 @@ The commands here ask the subscription that `az` is on, so it must be the one of
 
 ```sh
 az group exists --name northgate-container-apps
+az group exists --name northgate-container-apps-platform
 ```
 
-It must say `false`. If it says `true`, the state does not know the environment, which stays and costs money, although Terraform says `No objects need to be destroyed`: "Start from zero".
+Both must say `false`. If the first one says `true`, the state does not know the environment, which stays and costs money, although Terraform says `No objects need to be destroyed`: "Start from zero". If only the second one stays `true`, ask Azure. Then look for anything else with our tag:
+
+```sh
+az resource list --tag project=northgate --output table
+```
+
+Only the storage of the state is left, and what [`aks/`](aks/README.md) has, if it exists. Nobody has run these two new commands, for the second group and for the tag, after a `terraform destroy` yet.
 
 **What stays after `terraform destroy`:** the group `northgate-state` with the storage, the registered providers, your two permissions, perhaps Azure's free group `NetworkWatcherRG`, and costs and emails up to two days later.
 
