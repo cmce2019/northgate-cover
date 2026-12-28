@@ -114,8 +114,10 @@ kd -n argocd port-forward service/argocd-server 8444:443
 
 Ten steps, in this order. Each one says what has to be seen, and what to do if it is not. Run every block in a terminal at
 the root folder of the clone. On 2026-12-27 one release went through GitHub into production, with an earlier version and
-before development existed. Nobody has done the other steps there yet: what GitHub shows or offers in them is from its
-documentation. If it differs, stop and write it down.
+before development existed. On 2026-12-28 step 2 was seen: CI wrote `deployed/dev`. The cluster of development was created
+in 4 min 37 s from a copy just cloned from GitHub, without a login in a browser, and an update reached production once
+Docker had 3 processors. Not done yet: a rollback, the refused pushes and the tag. What GitHub shows or offers in them is
+from its documentation. If it differs, stop and write it down.
 
 **Before.** If you see `(END)`, press `q`.
 
@@ -499,7 +501,7 @@ Only an environment:
 |---|---|---|
 | `create` ended with an error of the version | The cluster, with what Argo CD says | The reason is outside of Git, such as the registry, the network or a full disk: correct it, and `create` again. It is in the version: "Roll back", or wait for the next one |
 | A version failed later | The old version answers | The same |
-| Docker has fewer than 3 processors: a new version does not start, and `kp -n northgate get events` says `Insufficient cpu` ([Why a version failed](#why-a-version-failed) has `kp`) | The old version answers | Give Docker 3 processors. With Colima: `colima stop --profile <profile>`, then `colima start --profile <profile> --cpus 3`. This stops everything in that Docker for some minutes. The data stays. Then `create` again |
+| Docker has fewer than 3 processors: a new version does not start, and `kp -n northgate get events` says `Insufficient cpu` ([Why a version failed](#why-a-version-failed) has `kp`) | The old version answers | Give Docker 3 processors. With Colima: `colima stop --profile <profile>`, then `colima start --profile <profile> --cpus 3`. Without a profile of your own it is `default`. This stops everything in that Docker for some minutes. The data stays. Then `create` again |
 | The version that was put back does not work either | The last one that worked goes on answering | An earlier one, with the same commands |
 | `create` says that Argo CD is still trying | The old version, or none yet | `create` again: it goes on waiting |
 | `create` says that there is no release yet, or no version yet | Nothing changed | Wait for the first release. With `dev`: wait until the run of `main` is green, also its job `deploy`. It needs no release |
