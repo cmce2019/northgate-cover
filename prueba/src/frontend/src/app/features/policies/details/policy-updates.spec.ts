@@ -90,6 +90,7 @@ describe('PolicyPage when another agent changes the policy', () => {
   });
   beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }));
   afterEach(() => {
+    vi.runAllTimers();
     vi.useRealTimers();
     delete (document as { visibilityState?: unknown }).visibilityState;
     document.body.replaceChildren();
