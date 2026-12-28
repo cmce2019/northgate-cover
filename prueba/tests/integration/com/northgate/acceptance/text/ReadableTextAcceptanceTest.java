@@ -51,12 +51,13 @@ class ReadableTextAcceptanceTest {
         {0x205F, 0x205F}, {0x3000, 0x3000}
     };
     /**
-     * Format characters, and the list of the story. Not the format characters that people do see, such as the Arabic number sign U+0600.
+     * Format characters, and the list of the story. The ones that people do see, such as U+0600, count too and are not tried here.
      */
     private static final int[][] INVISIBLE = {
         {0xAD, 0xAD}, {0x61C, 0x61C}, {0x180E, 0x180E}, {0x200B, 0x200F}, {0x202A, 0x202E}, {0x2060, 0x2064}, {0x2066, 0x206F},
         {0xFEFF, 0xFEFF}, {0xFFF9, 0xFFFB}, {0x1D173, 0x1D17A}, {0xE0001, 0xE0001}, {0xE0020, 0xE007F},
-        {0x34F, 0x34F}, {0x115F, 0x1160}, {0x2800, 0x2800}, {0x3164, 0x3164}, {0xFFA0, 0xFFA0}, {0xFE00, 0xFE0F}
+        {0x34F, 0x34F}, {0x115F, 0x1160}, {0x2800, 0x2800}, {0x3164, 0x3164}, {0xFFA0, 0xFFA0}, {0xFE00, 0xFE0F},
+        {0x17B4, 0x17B5}, {0x180B, 0x180D}, {0x180F, 0x180F}, {0xE0100, 0xE01EF}
     };
 
     private static final String EMOJI = Character.toString(0x1F600);
@@ -118,7 +119,9 @@ class ReadableTextAcceptanceTest {
         expected.put(spaces + "Corner Shop" + spaces, "Corner Shop");
         expected.put("\u00A0\u200BCorner Shop\u200B\u00A0", "\u200BCorner Shop\u200B");
         for (String unchanged : List.of("Corner\u00A0Shop", "Corner\u200BShop", "Corner Shop\u200B", "\u2800Corner Shop", FAMILY, ENGLAND,
-                "\u2764\uFE0F")) {
+                "\u2764\uFE0F",
+                // A Japanese character with the selector U+E0100 of its form.
+                "\u845B\uDB40\uDD00")) {
             expected.put(unchanged, unchanged);
         }
 
