@@ -103,7 +103,8 @@ for (const [name, answer] of Object.entries(TOKEN_ANSWERS)) {
       // The test moves the clock of the page, and does not wait for it.
       await page.clock.install();
       const asked = page.waitForRequest(TOKEN_API);
-      await page.goto('/policies?status=ACTIVE');
+      // It ends when the login has ended, and that needs the clock.
+      const opened = page.goto('/policies?status=ACTIVE');
       await asked;
       // The library throws an error of its own for a body that it cannot read. In a timer that runs while the test moves the clock, Playwright
       // gives it to the test. The clock is at its new time then too. No other error is accepted, and none for an answer that never comes.
@@ -118,6 +119,7 @@ for (const [name, answer] of Object.entries(TOKEN_ANSWERS)) {
         await expect(main(page).getByRole('alert')).toBeVisible({timeout: 100});
       }).toPass({timeout: 15_000});
       await page.clock.resume();
+      await opened;
       // The page may leave the request open. Its answer comes now, too late, and changes nothing.
       await late?.continue().catch(() => undefined);
     } else {
