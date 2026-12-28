@@ -3,8 +3,8 @@ package com.northgate.rating.model;
 import static com.northgate.rating.model.Tables.RATES;
 import static com.northgate.rating.model.Tables.table;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.northgate.rating.contract.BusinessType;
 import java.math.BigDecimal;
@@ -49,22 +49,20 @@ class RatingTableTest {
 
     @ParameterizedTest
     @CsvSource({
-        "0,         1.10,  150.00, 10000.00, 2000000.00",
-        "500000.00, 0,     150.00, 10000.00, 2000000.00",
-        "500000.00, -1.10, 150.00, 10000.00, 2000000.00",
-        "500000.00, 1.10,  0,      10000.00, 2000000.00",
-        "500000.00, 1.10,  150.00, 0,        2000000.00",
-        "500000.00, 1.10,  150.00, 10000.00, -1",
-        "500000.00, 1.10,  150.00, 10000.01, 10000.00"
+        "0,         1.10,  150.00, 10000.00, 2000000.00, false",
+        "500000.00, 0,     150.00, 10000.00, 2000000.00, false",
+        "500000.00, -1.10, 150.00, 10000.00, 2000000.00, false",
+        "500000.00, 1.10,  0,      10000.00, 2000000.00, false",
+        "500000.00, 1.10,  150.00, 0,        2000000.00, false",
+        "500000.00, 1.10,  150.00, 10000.00, -1,         false",
+        "500000.00, 1.10,  150.00, 10000.01, 10000.00,   false",
+        "500000.00, 1.10,  150.00, 10000.00, 10000.00,   true"
     })
-    void E03_AC4_rejects_wrong_values(String threshold, String factor, String minimum, String min, String max) {
-        assertThatThrownBy(() -> table(RATES, threshold, factor, minimum, min, max))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
+    void E03_AC4_checks_the_values(
+            String threshold, String factor, String minimum, String min, String max, boolean accepted) {
+        Throwable refusal = catchThrowable(() -> table(RATES, threshold, factor, minimum, min, max));
 
-    @Test
-    void E03_AC4_accepts_equal_limits() {
-        assertThatCode(() -> table(RATES, "500000.00", "1.10", "150.00", "10000.00", "10000.00"))
-                .doesNotThrowAnyException();
+        assertThat(refusal instanceof IllegalArgumentException).isEqualTo(!accepted);
+        assertThat(refusal == null).isEqualTo(accepted);
     }
 }

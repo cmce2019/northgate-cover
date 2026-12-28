@@ -3,6 +3,7 @@ package com.northgate.policy.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.northgate.policy.command.CancelPolicyCommand;
 import com.northgate.policy.command.PreviewCancellationCommand;
@@ -13,6 +14,7 @@ import com.northgate.policy.model.MovementId;
 import com.northgate.policy.model.Policy;
 import com.northgate.policy.model.PolicyId;
 import com.northgate.policy.model.PolicyNumber;
+import com.northgate.policy.model.PremiumMovement;
 import com.northgate.policy.port.CurrentAgent;
 import com.northgate.policy.port.IdempotencyRecord;
 import com.northgate.policy.port.IdempotencyRepository;
@@ -25,6 +27,7 @@ import com.northgate.rating.contract.BusinessType;
 import com.northgate.rating.contract.RatedPremium;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.Money;
+import com.northgate.shared.ViolationKind;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -60,7 +63,7 @@ class CancelPolicyTest {
     private final PolicyRepository policies = new PolicyRepository() {
         @Override
         public Optional<Policy> findById(PolicyId id) {
-            return Optional.ofNullable(stored.get(id));
+            return Optional.ofNullable(stored.get(id)).map(found -> revised(found, found.revision()));
         }
 
         @Override
@@ -160,7 +163,7 @@ class CancelPolicyTest {
 
         assertThat(changed.replayed()).isFalse();
         assertThat(changed.details().policy().revision()).isEqualTo(1);
-        assertThat(changed.details().policy()).isSameAs(stored.get(policy.id()));
+        assertThat(changed.details().policy()).usingRecursiveComparison().isEqualTo(stored.get(policy.id()));
         assertThat(changed.details().policy().cancelledFrom()).contains(LATER);
         assertThat(changed.details().policy().movements().getLast().recordedBy())
                 .isEqualTo(new Agent("agent-b", "Agent B"));
@@ -179,7 +182,10 @@ class CancelPolicyTest {
 
     @Test
     void R04_AC6_another_revision_is_rejected_and_stores_nothing() {
-        assertThatThrownBy(() -> cancelPolicy.cancel(command(KEY, 9))).isInstanceOf(PolicyChanged.class);
+        BusinessRuleViolation violation = rejected(command(KEY, 9));
+        assertThat(violation).isInstanceOf(PolicyChanged.class);
+        assertThat(violation.code()).isEqualTo("POLICY_CHANGED");
+        assertThat(violation.kind()).isEqualTo(ViolationKind.STALE);
 
         assertThat(records).isEmpty();
         assertThat(calls).doesNotContain("save");
@@ -214,7 +220,10 @@ class CancelPolicyTest {
     void R04_AC6_an_unknown_policy_is_not_found() {
         var unknown = new CancelPolicyCommand(UUID.randomUUID(), LATER, "Shop closed", KEY, 0);
 
-        assertThatThrownBy(() -> cancelPolicy.cancel(unknown)).isInstanceOf(PolicyNotFound.class);
+        BusinessRuleViolation violation = rejected(unknown);
+        assertThat(violation).isInstanceOf(PolicyNotFound.class);
+        assertThat(violation.code()).isEqualTo("POLICY_NOT_FOUND");
+        assertThat(violation.kind()).isEqualTo(ViolationKind.NOT_FOUND);
     }
 
     @Test
@@ -291,12 +300,43 @@ class CancelPolicyTest {
                 new PreviewCancellationCommand(policy.id().value(), LATER, "Shop closed", 0));
 
         assertThat(preview.effectiveDate()).isEqualTo(LATER);
+        // 630.00 x 182 / 365 = 314.136...
+        assertThat(preview.daysRemaining()).isEqualTo(182);
         assertThat(preview.daysInTerm()).isEqualTo(365);
-        assertThat(preview.lastDayWithCover()).isEqualTo(LATER.minusDays(1));
+        assertThat(preview.lastDayWithCover()).isEqualTo(LocalDate.parse("2027-06-23"));
+        assertThat(preview.refund()).isEqualTo(Money.of("-314.14"));
         assertThat(preview.reversals()).isEmpty();
-        assertThat(preview.total()).isEqualTo(preview.refund());
+        assertThat(preview.total()).isEqualTo(Money.of("-314.14"));
         assertThatThrownBy(() -> preview.reversals().add(null)).isInstanceOf(UnsupportedOperationException.class);
         assertThat(records).isEmpty();
         assertThat(log.lines).isEmpty();
+        assertThat(calls).isEmpty();
+        assertThat(stored.get(policy.id()).cancelledFrom()).isEmpty();
+    }
+
+    /** The endorsement from 24 June has not started on 6 June, so it is undone and only the first premium is refunded. */
+    @Test
+    void S23_AC2_a_preview_shows_each_reversal_and_adds_it_to_the_refund() {
+        policy.endorse(
+                Money.of("600000.00"),
+                LATER,
+                "New stock",
+                new Agent("agent-a", "Agent A"),
+                Instant.parse("2026-12-23T09:00:00Z"),
+                LocalDate.parse("2026-12-23"),
+                () -> new MovementId(UUID.randomUUID()),
+                (type, value) -> new RatedPremium(Money.of("1386.00"), applied()));
+
+        CancellationPreview preview = previewCancellation.preview(
+                new PreviewCancellationCommand(policy.id().value(), LocalDate.parse("2027-06-06"), "Shop closed", 0));
+
+        assertThat(preview.daysRemaining()).isEqualTo(200);
+        assertThat(preview.lastDayWithCover()).isEqualTo(LocalDate.parse("2027-06-05"));
+        // 756.00 x 182 / 365 = 376.964..., and 630.00 x 200 / 365 = 345.205...
+        assertThat(preview.reversals())
+                .extracting(PremiumMovement::effectiveDate, PremiumMovement::amount)
+                .containsExactly(tuple(LATER, Money.of("-376.96")));
+        assertThat(preview.refund()).isEqualTo(Money.of("-345.21"));
+        assertThat(preview.total()).isEqualTo(Money.of("-722.17"));
     }
 }

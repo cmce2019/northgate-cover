@@ -1,9 +1,13 @@
 package com.northgate.app.error;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -11,8 +15,12 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.northgate.app.filter.RequestLog;
+import com.northgate.quoting.request.QuoteListRequest;
+import com.northgate.quoting.request.ReviewQuoteRequest;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.ViolationKind;
+import jakarta.validation.Valid;
 import java.io.EOFException;
 import java.io.IOException;
 import java.net.ConnectException;
@@ -34,18 +42,24 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.UncategorizedDataAccessException;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.web.accept.InvalidApiVersionException;
 import org.springframework.web.accept.NotAcceptableApiVersionException;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartException;
 
 @ExtendWith(OutputCaptureExtension.class)
 class ProblemAdviceTest {
@@ -61,6 +75,10 @@ class ProblemAdviceTest {
     static final class Violation extends BusinessRuleViolation {
         Violation() {
             super("REVIEWER_IS_CREATOR", ViolationKind.RULE, "Another agent must review.", "decision", Map.of());
+        }
+
+        Violation(String code, ViolationKind kind) {
+            super(code, kind, "Something is wrong.", "insuredValue", Map.of("min", "10000.00"));
         }
     }
 
@@ -81,6 +99,35 @@ class ProblemAdviceTest {
         @GetMapping("/violation")
         void violation() {
             throw new Violation();
+        }
+
+        @GetMapping("/violation/{code}/{kind}")
+        void violation(@PathVariable String code, @PathVariable ViolationKind kind) {
+            throw new Violation(code, kind);
+        }
+
+        @PostMapping("/review")
+        void review(@Valid @RequestBody ReviewQuoteRequest review) {}
+
+        @GetMapping("/list")
+        void list(@Valid QuoteListRequest list) {}
+
+        @GetMapping("/policies/{policyId}")
+        void policy(@PathVariable UUID policyId) {}
+
+        @GetMapping("/no-token")
+        void noToken() {
+            throw new BadCredentialsException("The signature is wrong");
+        }
+
+        @GetMapping("/not-allowed")
+        void notAllowed() {
+            throw new AccessDeniedException("No role");
+        }
+
+        @GetMapping("/broken-parts")
+        void brokenParts() {
+            throw new MultipartException("No boundary");
         }
 
         @PostMapping("/orders")
@@ -179,6 +226,90 @@ class ProblemAdviceTest {
                 .andExpect(jsonPath("$.errors[0].field").value("decision"))
                 .andExpect(jsonPath("$.errors[0].code").value("INVALID_VALUE"))
                 .andExpect(jsonPath("$.errors[0].message").value("Another agent must review."));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "POLICY_CANCELLED,           RULE,      422, INVALID_VALUE",
+        "INSURED_VALUE_OUT_OF_RANGE, RULE,      422, OUT_OF_RANGE",
+        "POLICY_NOT_FOUND,           NOT_FOUND, 404, INVALID_VALUE",
+        "QUOTE_ALREADY_ISSUED,       CONFLICT,  409, INVALID_VALUE",
+        "POLICY_CHANGED,             STALE,     412, INVALID_VALUE"
+    })
+    void NFR2_AC1_the_kind_of_a_violation_gives_the_status_and_its_code_the_one_of_the_field(
+            String code, ViolationKind kind, int status, String fieldCode) throws Exception {
+        mvc.perform(get("/violation/" + code + "/" + kind))
+                .andExpect(status().is(status))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(MockMvcResultMatchers.request().attribute(RequestLog.ERROR_CODE, code))
+                .andExpect(jsonPath("$.type").value("urn:northgate:error:" + code))
+                .andExpect(jsonPath("$.status").value(status))
+                .andExpect(jsonPath("$.instance").value("/violation/" + code + "/" + kind))
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.detail").value("Something is wrong."))
+                .andExpect(jsonPath("$.params.min").value("10000.00"))
+                .andExpect(jsonPath("$.errors[0].field").value("insuredValue"))
+                .andExpect(jsonPath("$.errors[0].code").value(fieldCode));
+    }
+
+    /** The decision breaks two constraints, and gets the first one of the list of codes. */
+    @Test
+    void NFR2_AC2_each_wrong_field_has_one_error_in_the_order_of_their_names() throws Exception {
+        mvc.perform(post("/review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\" \",\"comment\":\"" + "c".repeat(501) + "\"}"))
+                .andExpect(status().is(400))
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(2))
+                .andExpect(jsonPath("$.errors[0].field").value("comment"))
+                .andExpect(jsonPath("$.errors[0].code").value("TOO_LONG"))
+                .andExpect(jsonPath("$.errors[1].field").value("decision"))
+                .andExpect(jsonPath("$.errors[1].code").value("REQUIRED"));
+    }
+
+    @Test
+    void NFR2_AC2_a_number_outside_its_limits_is_out_of_range() throws Exception {
+        mvc.perform(get("/list").param("size", "100")).andExpect(status().is(200));
+        mvc.perform(get("/list").param("size", "101"))
+                .andExpect(status().is(400))
+                .andExpect(jsonPath("$.errors[0].field").value("size"))
+                .andExpect(jsonPath("$.errors[0].code").value("OUT_OF_RANGE"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "1-1-1-1-1"})
+    void NFR2_AC2_an_id_of_the_address_that_is_no_uuid_is_a_wrong_field(String id) throws Exception {
+        mvc.perform(get("/policies/123e4567-e89b-12d3-a456-426614174000")).andExpect(status().is(200));
+        mvc.perform(get("/policies/" + id))
+                .andExpect(status().is(400))
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("policyId"))
+                .andExpect(jsonPath("$.errors[0].code").value("INVALID_VALUE"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "GET,  /no-token,     401, UNAUTHENTICATED",
+        "GET,  /not-allowed,  403, FORBIDDEN",
+        "GET,  /broken-parts, 400, MALFORMED_REQUEST",
+        "POST, /orders,       415, UNSUPPORTED_MEDIA_TYPE",
+        "GET,  /orders,       405, METHOD_NOT_ALLOWED"
+    })
+    void NFR2_AC2_every_other_failure_has_its_status_and_code_and_no_reason(
+            String method, String path, int status, String code) throws Exception {
+        mvc.perform(request(HttpMethod.valueOf(method), path).content("text").contentType(MediaType.TEXT_PLAIN))
+                .andExpect(status().is(status))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(content().string(not(containsString("signature"))))
+                .andExpect(header().string("Allow", status == 405 ? "POST" : null));
+    }
+
+    @Test
+    void NFR2_AC2_a_body_that_is_no_json_cannot_be_read() throws Exception {
+        mvc.perform(post("/orders").contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().is(400))
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
     }
 
     @Test

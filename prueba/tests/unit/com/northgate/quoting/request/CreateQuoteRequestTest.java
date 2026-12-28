@@ -2,12 +2,22 @@ package com.northgate.quoting.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.northgate.app.error.ClientErrors;
 import com.northgate.shared.Money;
+import jakarta.validation.Valid;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
 
 class CreateQuoteRequestTest {
 
@@ -32,5 +42,53 @@ class CreateQuoteRequestTest {
         assertThat(VALIDATOR.validate(request(insuredValue)))
                 .extracting(violation -> violation.getPropertyPath().toString())
                 .containsExactly("insuredValue");
+    }
+
+    @RestController
+    static class Quotes {
+        @PostMapping("/quotes")
+        void create(@Valid @RequestBody CreateQuoteRequest request) {}
+    }
+
+    /** One wrong value among right ones, and the code that the client gets for it. */
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "missing",
+            value = {
+                "businessName, missing, REQUIRED",
+                "businessName, '  ', REQUIRED",
+                "businessName, 'Corner\tShop', INVALID_FORMAT",
+                "businessType, missing, REQUIRED",
+                "businessType, BAKERY, INVALID_VALUE",
+                "businessType, office, INVALID_VALUE",
+                "insuredValue, missing, REQUIRED",
+                "insuredValue, abc, INVALID_FORMAT",
+                "insuredValue, -600000, INVALID_FORMAT",
+                "insuredValue, 600000.001, INVALID_FORMAT",
+                "insuredValue, 1234567890, INVALID_FORMAT",
+                "startDate, missing, REQUIRED",
+                "startDate, 2027-02-30, INVALID_VALUE"
+            })
+    void R01_AC5_a_wrong_value_is_named_with_its_code(String field, String value, String code) throws Exception {
+        assertThat(wrong(Map.of())).isEmpty();
+        assertThat(wrong(Collections.singletonMap(field, value))).containsExactly(field + " " + code);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"200, ", "201, businessName TOO_LONG"})
+    void R01_AC5_a_name_has_at_most_200_characters_without_the_outer_spaces(int length, String problem)
+            throws Exception {
+        assertThat(wrong(Map.of("businessName", " " + "n".repeat(length) + " ")))
+                .isEqualTo(problem == null ? List.of() : List.of(problem));
+    }
+
+    private static List<String> wrong(Map<String, String> change) throws Exception {
+        Map<String, String> body = new HashMap<>(Map.of(
+                "businessName", "Corner Shop",
+                "businessType", "OFFICE",
+                "insuredValue", "600000.00",
+                "startDate", "2027-06-24"));
+        body.putAll(change);
+        return ClientErrors.wrongFields(ClientErrors.inFrontOf(new Quotes()), "/quotes", body);
     }
 }
