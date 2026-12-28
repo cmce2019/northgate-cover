@@ -11,7 +11,7 @@ import {imagesFile, madeUp, reference} from './deployed';
 import {local} from './false-aks.cjs';
 import {FalseMachine, NAME, PROGRAMS, type ArgoStatus, type Aks, type Ended, type Node, type Sent, type Steps, type World} from './false-machine';
 import {
-  containersOf, DEPLOY, filesOfDeploy, missingSettings, objectsIn, ofKind, read, render, ROOT, valuesIn, workload, workloads, type Container, type KubeObject, type PodSpec,
+  containersOf, DEPLOY, filesOfDeploy, missingSettings, objectsIn, ofKind, read, render, ROOT, valuesIn, withoutOwnLogin, workload, workloads, type Container, type KubeObject, type PodSpec,
 } from './manifests';
 import {allows, namespaceLabels, pod, type Place} from './policies';
 
@@ -650,7 +650,8 @@ function common(object: KubeObject): unknown {
 }
 
 test('E34_AC6 what both halves take from deploy/base is as in the local dev, except the login and the configuration of the page', async () => {
-  const dev = new Map((await objectsOf('overlays/dev')).map((object) => [nameOf(object), object]));
+  // The page of the local dev has a login.json of its own (E26_AC3), and the one for AKS has the file of aks.sh.
+  const dev = new Map(withoutOwnLogin(await objectsOf('overlays/dev')).map((object) => [nameOf(object), object]));
   const NEW = ['Deployment/tunnel', 'ConfigMap/tunnel', 'Job/backend-ready', 'NetworkPolicy/backend', 'CiliumNetworkPolicy/dns-of-the-machine', 'NetworkPolicy/keys-of-the-login'];
   for (const half of ['page', 'backend'] as const) {
     const shared = (await objectsOf(half)).filter((object) => !NEW.includes(nameOf(object)) && nameOf(object) !== 'ConfigMap/web');

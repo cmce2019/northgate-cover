@@ -124,6 +124,37 @@ export const containersOf = (pod: PodSpec): Container[] => [...(pod.initContaine
 export const keepsRunning = (pod: PodSpec, container: Container, isJob: boolean): boolean =>
   !isJob && (pod.containers.includes(container) || container.restartPolicy === 'Always');
 
+/** The file of the page that says where its login is. It is in the image, from `public/`. */
+export const LOGIN_FILE = '/usr/share/nginx/html/login.json';
+export type Mount = {name: string; mountPath: string; subPath?: string};
+export type Volume = {name: string; configMap?: {name: string; defaultMode?: number}};
+
+const onlyHas = (value: object, ...keys: string[]): boolean => Object.keys(value).every((key) => keys.includes(key));
+
+/**
+ * The objects without the login.json of an overlay (E26_AC3): one ConfigMap with only this file, its volume in `web` and its mount over the file of
+ * the image. With anything more in one of the three, all of them stay, and a comparison names them.
+ */
+export function withoutOwnLogin(objects: KubeObject[]): KubeObject[] {
+  const copy = structuredClone(objects);
+  const [container, ...others] = containersOf(workload(copy, 'Deployment', 'web').pod);
+  const {pod: spec} = workload(copy, 'Deployment', 'web');
+  const [mounts, volumes] = [(container.volumeMounts ?? []) as Mount[], (spec.volumes ?? []) as Volume[]];
+  const mount = mounts.find(({mountPath}) => mountPath === LOGIN_FILE);
+  const volume = volumes.find(({name}) => name === mount?.name);
+  const map = copy.find(({kind, metadata}) => kind === 'ConfigMap' && metadata.name === volume?.configMap?.name);
+  const isOnlyTheFile = others.length === 0 && mount?.subPath !== undefined && volume?.configMap && map
+    && onlyHas(mount, 'name', 'mountPath', 'subPath') && onlyHas(volume, 'name', 'configMap') && onlyHas(volume.configMap, 'name')
+    && onlyHas(map, 'apiVersion', 'kind', 'metadata', 'data') && onlyHas(map.metadata, 'name', 'namespace', 'labels')
+    && onlyHas(map.metadata.labels ?? {}, 'northgate.dev/step') && Object.keys(map.data ?? {}).join() === mount.subPath;
+  if (!isOnlyTheFile) {
+    return copy;
+  }
+  container.volumeMounts = mounts.filter((one) => one !== mount);
+  spec.volumes = volumes.filter((one) => one !== volume);
+  return copy.filter((one) => one !== map);
+}
+
 /** What E06_AC2 requires of the containers of a pod and this one does not have. Empty is correct. */
 export function missingSettings(name: string, pod: PodSpec, isJob: boolean): string[] {
   return containersOf(pod).flatMap((container) => {
