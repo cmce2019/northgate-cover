@@ -1,14 +1,16 @@
 package com.northgate.policy.request;
 
 import com.northgate.policy.validation.IsoDate;
+import com.northgate.policy.validation.MaxCharacters;
+import com.northgate.policy.validation.ReadableText;
 import com.northgate.shared.Money;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 
 /**
  * {@code EndorsePolicyRequest} in the contract. All fields are text, so that one answer can name every wrong one. The
- * amount and the reason lose their outer spaces first. The reason may have line breaks and tabs (A15).
+ * amount loses its outer spaces, and the reason is read as {@link ReadableText} says. The reason may have line breaks
+ * and tabs (A15).
  */
 public record EndorsePolicyRequest(
         @NotBlank @Pattern(regexp = "\\d{1,9}(\\.\\d{1,2})?")
@@ -16,11 +18,11 @@ public record EndorsePolicyRequest(
 
         @NotBlank @IsoDate String effectiveDate,
 
-        @NotBlank @Size(max = 500) @Pattern(regexp = "[\\P{Cc}\\r\\n\\t]*")
+        @NotBlank @MaxCharacters(500) @Pattern(regexp = "[[^\\p{Cc}\\p{Cs}]\\r\\n\\t]*")
         String reason) {
 
     public EndorsePolicyRequest {
-        reason = reason == null ? null : reason.strip();
+        reason = ReadableText.of(reason);
         insuredValue = insuredValue == null ? null : insuredValue.strip();
     }
 
