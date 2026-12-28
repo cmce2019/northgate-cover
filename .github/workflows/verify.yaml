@@ -156,18 +156,18 @@ jobs:
           printf '%s\n' "${versions[@]}" >>"$GITHUB_OUTPUT"
           printf -- '- %s\n' "${versions[@]#*=}" >>"$GITHUB_STEP_SUMMARY"
 
-  # Writes the version of production in deployed/prod, which Argo CD follows (E28, ADR-007). It never connects to a cluster. It has a
-  # token that can write, so it has no checkout and runs no code of the repository: it only calls the API of GitHub with gh.
+  # Writes the version of main in deployed/dev and the one of release in deployed/prod, which Argo CD follows (E22, E28, ADR-007). It
+  # never connects to a cluster. It has a token that can write, so it has no checkout and runs no code of the repository: it only calls
+  # the API of GitHub with gh. It has no condition of its own: it is skipped when publish is, which only runs for a push to these two.
   deploy:
-    name: deploy (deployed/prod)
-    if: github.ref == 'refs/heads/release'
+    name: deploy (deployed/*)
     needs: publish
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - name: Write the published images in deployed/prod
+      - name: Write the published images in deployed/*
         env:
           GH_TOKEN: ${{ github.token }}
           API: ${{ needs.publish.outputs.api }}
@@ -178,10 +178,18 @@ jobs:
           set -euo pipefail
           export LC_ALL=C
           nl=$'\n'
-          # The two branches, only here. source_branch also starts the tags of the images.
-          branch=deployed/prod
-          source_branch=release
-          images=deploy/overlays/prod/images/kustomization.yaml
+          # The environment of this run, only here. source_branch also starts the tags of the images.
+          case $GITHUB_REF in
+            refs/heads/main) environment=dev source_branch=main ;;
+            refs/heads/release) environment=prod source_branch=release ;;
+            *)
+              printf '%s\n' "Only a run of main or of release has an environment, and this one is of $(printf '%q' "$GITHUB_REF")." \
+                "This job did not change any branch." >&2
+              exit 1
+              ;;
+          esac
+          branch=deployed/$environment
+          images=deploy/overlays/$environment/images/kustomization.yaml
           repository=repos/$GITHUB_REPOSITORY
           way_out="Put back a version of $branch whose commit is still in $source_branch, with \"Roll back\" in deploy/README.md, and then run this job again with \"Re-run failed jobs\"."
           # Every failure ends with what it may say about the branch, also one that no message here expects. An answer of GitHub can get

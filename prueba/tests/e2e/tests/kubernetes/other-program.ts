@@ -1,24 +1,5 @@
 import {createServer, type Server} from 'node:http';
-import {createConnection, createServer as createTcpServer, type AddressInfo, type Server as TcpServer, type Socket} from 'node:net';
-
-/** Below the ports that a system gives to connections, so that none of them takes one between the search and its use. */
-const [FIRST_PORT, PORTS] = [30_100, 2_500];
-
-const answers = (host: string, port: number): Promise<boolean> => new Promise((done) => {
-  const socket = createConnection({host, port});
-  socket.on('connect', () => { socket.destroy(); done(true); });
-  socket.on('error', () => done(false));
-});
-
-/** A port at which nothing answers, at none of the two addresses of localhost. */
-export async function freePort(): Promise<number> {
-  for (;;) {
-    const port = FIRST_PORT + Math.floor(Math.random() * PORTS);
-    if (!await answers('127.0.0.1', port) && !await answers('::1', port)) {
-      return port;
-    }
-  }
-}
+import {createServer as createTcpServer, type AddressInfo, type Server as TcpServer, type Socket} from 'node:net';
 
 /** The two addresses that `create` asks before it ends: the health of the API, and the login. */
 export const [HEALTH, LOGIN] = ['/api/v1/health', '/auth/realms/northgate/.well-known/openid-configuration'];

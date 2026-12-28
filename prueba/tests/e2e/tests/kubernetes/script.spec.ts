@@ -4,7 +4,8 @@ import {dirname, join} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {FalseMachine, kill, NAME, PROGRAMS, type Ended, type Node, type Release, type Removal, type Run} from './false-machine';
 import {read} from './manifests';
-import {freePort, HEALTH, LOGIN, WebServer} from './other-program';
+import {HEALTH, LOGIN, WebServer} from './other-program';
+import {ReservedPort} from '../ports';
 
 /*
  * deploy/cluster.sh with false programs: see false-machine.ts. Each test has its own copy of the checkout and its own port, so
@@ -598,7 +599,8 @@ test('E06_AC8 create goes on with a node that runs and answers at its port, and 
 test('E06_AC8 create asks its own port and not the proxy of the person', async () => {
   machine.install(...PROGRAMS);
   // Nothing answers at the proxy. Through it, a taken port looks free, and an application that works looks stopped.
-  const proxy = `http://127.0.0.1:${await freePort()}`;
+  const nobody = await ReservedPort.reserve();
+  const proxy = `http://127.0.0.1:${nobody.port}`;
   const before = machine.files();
   const other = await WebServer.start('127.0.0.1', machine.port);
   try {
@@ -610,6 +612,7 @@ test('E06_AC8 create asks its own port and not the proxy of the person', async (
   }
   machine.publish();
   expectWorked(await machine.run('create', {proxy}));
+  await nobody.release();
 });
 
 test('E06_AC8 create never prints the address of another program that answers 200, and works when that one is gone', async () => {

@@ -3,9 +3,10 @@ import {appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileS
 import {join} from 'node:path';
 import {expect} from '@playwright/test';
 import {type Checkout, type Result} from '../checkout';
+import {ReservedPort} from '../ports';
 import {look, now, skipped} from './false-state.cjs';
 import {gitCheckout} from './manifests';
-import {freePort, WebServer} from './other-program';
+import {WebServer} from './other-program';
 
 /*
  * A copy of the checkout with false programs in the PATH, so nothing of script.spec.ts and environment.spec.ts can reach a cluster, Docker or ~/.kube/config of
@@ -99,8 +100,9 @@ export type Ended = Result & {errors: string; seconds: number};
 export type Run = {id: string; command: string; child: ChildProcess; ended: Promise<Ended>; hasEnded: () => boolean; output: () => string};
 
 export class FalseMachine {
-  /** A port at which nothing answers. The clusters of this machine get it. */
+  /** A port at which nothing answers. The clusters of this machine get it, and no other test until `delete`. */
   port = 0;
+  private reserved: ReservedPort | undefined;
   /** The folder of the Docker that is used now. */
   state: string;
   readonly home: string;
@@ -123,7 +125,8 @@ export class FalseMachine {
     const machine = new FalseMachine(await gitCheckout(), script);
     const {checkout: {path, tools}, home} = machine;
     expect(existsSync(join(path, 'deploy', script)), `deploy/${script} exists`).toBe(true);
-    machine.port = await freePort();
+    machine.reserved = await ReservedPort.reserve();
+    machine.port = machine.reserved.port;
     machine.newDocker();
     mkdirSync(join(home, '.kube'), {recursive: true});
     writeFileSync(join(home, '.kube/config'), TRAP);
@@ -174,6 +177,7 @@ export class FalseMachine {
     await this.untilFree();
     await expect.poll(() => this.isBusy).toBe(false);
     await this.gateway?.stop();
+    await this.reserved?.release();
     this.checkout.delete();
   }
 

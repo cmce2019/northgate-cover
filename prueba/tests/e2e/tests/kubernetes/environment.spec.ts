@@ -3,7 +3,8 @@ import {appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync,
 import {dirname, join} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {FalseMachine, kill, NAME, PROGRAMS, REAL_GIT, type ArgoStatus, type Deployment, type Ended, type Node, type Question, type Release, type Steps} from './false-machine';
-import {freePort, PrivateGit, SilentServer, WebServer} from './other-program';
+import {PrivateGit, SilentServer, WebServer} from './other-program';
+import {ReservedPort} from '../ports';
 
 /*
  * deploy/environment.sh with false programs, as cluster.sh in script.spec.ts, and here also with a false server of Git and a false Argo CD.
@@ -312,9 +313,10 @@ for (const [name, prepare] of Object.entries(LOGINS)) {
 
 test('E09_AC1 the real Git does not ask the proxy of this machine when create asks', async () => {
   const proxy = await PrivateGit.start(BRANCH, SHA);
+  const nobody = await ReservedPort.reserve();
   try {
     // Only the proxy could answer for this port. Not a name that nobody has: a slow DNS would hold the test.
-    const address = `http://127.0.0.1:${await freePort()}/somebody/something`;
+    const address = `http://127.0.0.1:${nobody.port}/somebody/something`;
     const env = {http_proxy: proxy.address};
     await reallyAsk({args: ['-c', 'credential.helper=', 'ls-remote', ADDRESS], env: {PATH: process.env.PATH, HOME: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...env}, folder: '/'}, address);
     expect(proxy.questions).toEqual([false]);
@@ -324,6 +326,7 @@ test('E09_AC1 the real Git does not ask the proxy of this machine when create as
     expect({code, questions: proxy.questions}).toEqual({code: 128, questions: []});
   } finally {
     await proxy.stop();
+    await nobody.release();
   }
 });
 

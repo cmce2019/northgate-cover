@@ -9,7 +9,7 @@ import {RecordedDocker, savedImage} from '../ci/images';
 import {NAMES, runPublish, type Arch} from '../ci/publish';
 import {push, readWorkflow, VERIFY} from '../ci/workflows';
 import {NODE} from './cluster';
-import {IMAGES_FILE, imagesFile, type Image, type Version} from './deployed';
+import {IMAGES_FILE, imagesFile, madeUp, reference, type Image, type Version} from './deployed';
 import {DEPLOY, ROOT} from './manifests';
 
 /*
@@ -197,6 +197,24 @@ export class ReleaseServers {
     return this.command(`--git-dir=${this.bare}`, 'rev-parse', '--verify', 'refs/heads/deployed/prod');
   }
 
+  /**
+   * One more version of development, in deployed/dev. Nobody built its images, and the answer has their names: a cluster that follows
+   * deployed/prod never asks for one of them.
+   */
+  async publishDevelopment(message: string): Promise<string[]> {
+    const version = madeUp(message);
+    await this.commit('deployed/dev', message, (tree) => {
+      cpSync(DEPLOY, join(tree, 'deploy'), {recursive: true});
+      write(join(tree, 'deploy'), {'overlays/dev/images/kustomization.yaml': imagesFile(version)});
+    });
+    return Object.values(version).map(reference);
+  }
+
+  /** The commits of a branch, the last one first. */
+  async history(branch: string): Promise<string[]> {
+    return (await this.command(`--git-dir=${this.bare}`, 'rev-list', `refs/heads/${branch}`)).split('\n');
+  }
+
   /** A commit with these files, in any branch. */
   async publishFiles(branch: string, files: Record<string, string>): Promise<string> {
     return this.commit(branch, 'Files of a test', (tree) => write(tree, files));
@@ -269,6 +287,14 @@ function write(folder: string, files: Record<string, string>): void {
     mkdirSync(join(folder, name, '..'), {recursive: true});
     writeFileSync(join(folder, name), text);
   }
+}
+
+/** The overlay of development in the place of the one of production, with the images of the version. */
+export function asDevelopment(deploy: string): void {
+  const images = readFileSync(join(deploy, IMAGES_FILE), 'utf8');
+  rmSync(join(deploy, 'overlays/prod'), {recursive: true});
+  cpSync(join(deploy, 'overlays/dev'), join(deploy, 'overlays/prod'), {recursive: true});
+  write(deploy, {[IMAGES_FILE]: images});
 }
 
 /** Another configuration of Nginx that does the same. */

@@ -1,0 +1,52 @@
+# What Argo CD follows in the environment dev. environment.sh applies it, with the address of the repository in place of the word in
+# capitals. No version does: the project allows nothing in the namespace argocd.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: northgate
+  namespace: argocd
+spec:
+  sourceRepos: ["REPOSITORY"]
+  destinations:
+    - {server: "https://kubernetes.default.svc", namespace: northgate}
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace, name: northgate}
+  # Exactly the kinds of overlays/dev. A list of what is allowed, so a version can never make a password or a token. A new
+  # kind goes here too.
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: Service}
+    - {group: apps, kind: Deployment}
+    - {group: apps, kind: StatefulSet}
+    - {group: batch, kind: Job}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
+    - {group: gateway.networking.k8s.io, kind: Gateway}
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute}
+    - {group: gateway.nginx.org, kind: SnippetsPolicy}
+    - {group: gateway.nginx.org, kind: SnippetsFilter}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: northgate
+  namespace: argocd
+spec:
+  project: northgate
+  source:
+    repoURL: "REPOSITORY"
+    targetRevision: deployed/dev
+    path: deploy/overlays/dev
+  destination: {server: "https://kubernetes.default.svc", namespace: northgate}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions:
+      # What is no longer in Git is deleted last. Else a version that fails has already deleted the configuration of the Nginx
+      # that runs.
+      - PruneLast=true
+      # Kubernetes adds values to some objects that our files do not have. So it compares, and they are not a difference.
+      - ServerSideApply=true
+    retry:
+      limit: 1
+      # The second try takes the newest commit, so a rollback waits for one try at most.
+      refresh: true
+      backoff: {duration: 10s}
