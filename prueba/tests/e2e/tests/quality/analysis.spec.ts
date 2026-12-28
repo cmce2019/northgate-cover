@@ -149,6 +149,55 @@ test('E14_AC3 a setting that counts a file twice, wrongly or not at all is found
   }
 });
 
+/** What each file outside the Java and the page is, by S47. `undefined`: S47 says nothing about it. */
+function expectedOutside(path: string): Kind | undefined {
+  if (!path.startsWith('prueba/')) {
+    return /^(infra\/|\.github\/|run\.sh$)/.test(path) ? 'source' : 'left out';
+  }
+  return /^prueba\/tests\/.*(\.sh|\.sql|Dockerfile)$/.test(path) ? 'left out' : undefined;
+}
+
+/** S47_AC1 */
+function outsideProblems(settings: Settings, paths: string[]): string[] {
+  return paths.flatMap((path) => {
+    const [is, wanted] = [kindOf(settings, path), expectedOutside(path)];
+    return is === 'both' || (wanted !== undefined && is !== wanted) ? [`${path} is ${is}, not ${wanted ?? 'one of the two'}`] : [];
+  });
+}
+
+test('S47_AC1 infra, .github and run.sh are sources, the other scripts and folders are left out, and a setting that says otherwise is found', async () => {
+  const [real, paths] = [realSettings(), await filesOfGit()];
+  // Without these files, the comparison would prove nothing.
+  expect(paths).toEqual(expect.arrayContaining([
+    'infra/bootstrap/main.tf', 'infra/Dockerfile', 'infra/check.sh', WORKFLOW, 'run.sh',
+    'verify.sh', 'deploy/cluster.sh', '.claude/scripts/story-tests.sh',
+    'prueba/tests/e2e/tests/before-layers.sql', 'prueba/tests/e2e/tests/terraform/steps.sh', 'prueba/tests/e2e/tests/terraform/steps.Dockerfile',
+  ]));
+  expect.soft(outsideProblems(real, paths), PROPERTIES).toEqual([]);
+  // Another setting can hide files that the lists name: `sonar.scanner.excludeHiddenFiles` leaves out .github.
+  expect.soft(Object.keys(real).sort((one, other) => one.localeCompare(other)), 'the settings').toEqual([
+    'sonar.coverage.jacoco.xmlReportPaths', 'sonar.exclusions', 'sonar.java.binaries', 'sonar.java.source', 'sonar.javascript.lcov.reportPaths',
+    'sonar.sources', 'sonar.test.inclusions', 'sonar.tests',
+  ]);
+
+  const right: Settings = {...real, 'sonar.sources': 'prueba/src,infra,.github,run.sh'};
+  const inFolder = (folder: string) => paths.filter((path) => path.startsWith(folder));
+  const missing: [sources: string, lost: string[]][] = [
+    ['prueba/src,.github,run.sh', inFolder('infra/')],
+    ['prueba/src,infra,run.sh', inFolder('.github/')],
+    ['prueba/src,infra,.github', ['run.sh']],
+  ];
+  for (const [sources, lost] of missing) {
+    expect.soft(outsideProblems({...right, 'sonar.sources': sources}, paths), sources).toEqual(lost.map((path) => `${path} is left out, not source`));
+  }
+  expect.soft(outsideProblems({...right, 'sonar.sources': '.'}, paths), 'everything').toEqual(expect.arrayContaining([
+    'verify.sh is source, not left out', 'deploy/cluster.sh is source, not left out', '.claude/scripts/story-tests.sh is source, not left out',
+    'prueba/tests/e2e/tests/terraform/steps.sh is source, not left out', 'prueba/tests/e2e/playwright.config.ts is both, not one of the two',
+  ]));
+  const twice = {'sonar.tests': `${right['sonar.tests']},infra`, 'sonar.test.inclusions': `${right['sonar.test.inclusions']},infra/**`};
+  expect.soft(outsideProblems({...right, ...twice}, paths), 'infra is also a test').toEqual(inFolder('infra/').map((path) => `${path} is both, not source`));
+});
+
 /** What starts a scanner, and what names the project. */
 const SENDS_OR_NAMES = [
   /sonar-scanner/i, /sonarqube-scanner/i, /@sonar\/scan/i, /sonar:sonar/i, /sonar-maven-plugin/i, /org\.sonarsource\.scanner/i, /sonarsource\/sonar-scanner-cli/i,
