@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { map, type Observable } from 'rxjs';
 import type { components } from '../../api/schema';
 import { API } from '../../core/api-address';
+import type { SortOrder } from '../../shared/data-grid/columns';
 import type { CancellationPreview, EndorsementPreview } from './change/change-texts';
 
 export type Policy = components['schemas']['Policy'];
@@ -35,8 +36,15 @@ export class PoliciesApi {
     q: string | null,
     status: string | null,
     page: string | null,
+    { sort, direction }: SortOrder,
   ): Observable<PolicySearchResult> {
-    const params = { ...(q && { q }), ...(status && { status }), ...(page && { page }) };
+    const params = {
+      ...(q && { q }),
+      ...(status && { status }),
+      ...(page && { page }),
+      ...(sort && { sort }),
+      ...(direction && { direction }),
+    };
     return this.http.get<PolicySearchResult>(`${API}/policies`, { params });
   }
 

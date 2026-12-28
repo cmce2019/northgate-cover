@@ -20,7 +20,7 @@ class PolicySearchController {
 
     @GetMapping
     PolicyPageResponse search(@Valid PolicySearchRequest request) {
-        return PolicyPageResponse.of(
-                searchPolicies.search(request.q(), request.status(), request.page(), request.size()));
+        return PolicyPageResponse.of(searchPolicies.search(
+                request.q(), request.status(), request.sort(), request.direction(), request.page(), request.size()));
     }
 }

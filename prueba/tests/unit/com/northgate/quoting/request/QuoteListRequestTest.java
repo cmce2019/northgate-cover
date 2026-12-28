@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.quoting.port.SortDirection;
 import com.northgate.quoting.response.QuotePageResponse;
 import com.northgate.quoting.response.QuoteResponse;
 import com.northgate.quoting.result.QuotePage;
@@ -20,10 +21,18 @@ class QuoteListRequestTest {
 
     @Test
     void R07_AC8_the_default_is_the_first_page_of_20() {
-        var request = new QuoteListRequest(null, null, null);
+        var request = new QuoteListRequest(null, null, null, null, null);
 
         assertThat(request.page()).isZero();
         assertThat(request.size()).isEqualTo(20);
+    }
+
+    @Test
+    void S19_AC2_a_request_without_direction_is_ascending() {
+        assertThat(new QuoteListRequest(null, null, null, null, null).direction())
+                .isEqualTo(SortDirection.ASC);
+        assertThat(new QuoteListRequest(null, null, SortDirection.DESC, null, null).direction())
+                .isEqualTo(SortDirection.DESC);
     }
 
     @Test

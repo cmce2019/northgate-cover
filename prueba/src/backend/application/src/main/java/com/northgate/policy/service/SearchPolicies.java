@@ -2,6 +2,8 @@ package com.northgate.policy.service;
 
 import com.northgate.policy.model.PolicyStatus;
 import com.northgate.policy.port.PolicySearchQuery;
+import com.northgate.policy.port.PolicySort;
+import com.northgate.policy.port.SortDirection;
 import com.northgate.policy.result.PolicyPage;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -25,9 +27,11 @@ public class SearchPolicies {
     /**
      * @param text {@code null} for all
      * @param status {@code null} for all
+     * @param sort {@code null} for newest first
      */
     @Transactional(readOnly = true)
-    public PolicyPage search(String text, PolicyStatus status, int page, int size) {
-        return policies.find(text, status, LocalDate.ofInstant(clock.instant(), zone), page, size);
+    public PolicyPage search(
+            String text, PolicyStatus status, PolicySort sort, SortDirection direction, int page, int size) {
+        return policies.find(text, status, sort, direction, LocalDate.ofInstant(clock.instant(), zone), page, size);
     }
 }

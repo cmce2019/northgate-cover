@@ -120,7 +120,10 @@ describe('QuoteListPage', () => {
     select.dispatchEvent(new Event('change'));
     expect(navigate).toHaveBeenLastCalledWith(
       [],
-      expect.objectContaining({ queryParams: { status: 'ISSUED' } }),
+      expect.objectContaining({
+        queryParams: { status: 'ISSUED', page: null },
+        queryParamsHandling: 'merge',
+      }),
     );
   });
 
@@ -163,5 +166,58 @@ describe('QuoteListPage', () => {
     answer(pageOf([ITEM]));
 
     expect(page().querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('S19_AC3_asks_for_the_order_of_the_address_and_shows_it_on_its_header', async () => {
+    const { answer, page } = render({ sort: 'INSURED_VALUE', direction: 'DESC' });
+
+    const request = answer(pageOf([ITEM]));
+
+    expect(request.request.params.get('sort')).toBe('INSURED_VALUE');
+    expect(request.request.params.get('direction')).toBe('DESC');
+    await vi.waitFor(() =>
+      expect(
+        page().querySelector('[aria-sort=descending] .ag-header-cell-text')?.textContent?.trim(),
+      ).toBe('Insured value'),
+    );
+  });
+
+  it('S19_AC3_a_click_on_a_header_puts_the_order_in_the_address_from_the_first_page', async () => {
+    const { answer, page, navigate } = render({ status: 'READY', page: '1' });
+    answer(pageOf([ITEM], 1, 3));
+    const label = () =>
+      Array.from(page().querySelectorAll<HTMLElement>('.ag-header-cell-label')).find(
+        (candidate) => candidate.textContent?.trim() === 'Start date',
+      );
+    await vi.waitFor(() => expect(label()).toBeDefined());
+
+    label()?.click();
+
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({
+          queryParams: { sort: 'START_DATE', direction: 'ASC', page: null },
+          queryParamsHandling: 'merge',
+        }),
+      ),
+    );
+  });
+
+  it('S19_AC3_a_new_status_keeps_the_order_and_starts_at_the_first_page', () => {
+    const { answer, page, navigate } = render({ sort: 'START_DATE', page: '1' });
+    answer(pageOf([ITEM], 1, 3));
+
+    const select = page().querySelector('select') as HTMLSelectElement;
+    select.value = 'ISSUED';
+    select.dispatchEvent(new Event('change'));
+
+    expect(navigate).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: { status: 'ISSUED', page: null },
+        queryParamsHandling: 'merge',
+      }),
+    );
   });
 });

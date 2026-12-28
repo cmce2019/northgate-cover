@@ -14,6 +14,8 @@ import com.northgate.quoting.model.ReviewDecision;
 import com.northgate.quoting.model.ReviewReason;
 import com.northgate.quoting.model.ReviewReasonCode;
 import com.northgate.quoting.port.QuoteListQuery;
+import com.northgate.quoting.port.QuoteSort;
+import com.northgate.quoting.port.SortDirection;
 import com.northgate.quoting.repository.QuoteRepository;
 import com.northgate.quoting.result.QuotePage;
 import com.northgate.quoting.result.QuoteSummary;
@@ -25,6 +27,7 @@ import com.northgate.support.PostgresContainers;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -259,7 +262,7 @@ class QuotePersistenceTest {
     }
 
     private QuotePage page(QuoteStatus status, LocalDate today, int page, int size) {
-        return transaction.execute(transactionStatus -> list.find(status, today, page, size));
+        return transaction.execute(transactionStatus -> list.find(status, null, SortDirection.ASC, today, page, size));
     }
 
     @Test
@@ -313,6 +316,48 @@ class QuotePersistenceTest {
                     .hasSize((int) expected)
                     .allSatisfy(row -> assertThat(row.status()).isEqualTo(status));
         }
+    }
+
+    /** Each column has its own order of the three quotes, so no other column gives the same. */
+    @Test
+    void S19_AC1_each_order_sorts_by_its_column_and_backwards_the_other_way() {
+        jdbc.execute("truncate quote, quote_review_reason");
+        Quote first = stored("beta", "20000.00", "300.00", 1, 30);
+        Quote second = stored("Gamma", "9000.00", "200.00", 3, 10);
+        Quote third = stored("alpha", "100000.00", "1000.00", 2, 20);
+
+        assertOrder(QuoteSort.BUSINESS_NAME, third, first, second);
+        assertOrder(QuoteSort.INSURED_VALUE, second, first, third);
+        assertOrder(QuoteSort.ANNUAL_PREMIUM, second, first, third);
+        assertOrder(QuoteSort.START_DATE, first, third, second);
+        assertOrder(QuoteSort.VALID_UNTIL, second, third, first);
+    }
+
+    private Quote stored(String name, String insuredValue, String premium, int startsIn, int validFor) {
+        Quote like = quote(List.of(), null);
+        return save(Quote.restore(
+                like.id(),
+                new QuoteTerms(name, BusinessType.WORKSHOP, Money.of(insuredValue), TODAY.plusDays(startsIn)),
+                new RatedPremium(Money.of(premium), like.premium().applied()),
+                TODAY.plusDays(validFor),
+                like.createdBy(),
+                NOW,
+                List.of(),
+                null,
+                null));
+    }
+
+    private void assertOrder(QuoteSort sort, Quote... ascending) {
+        List<UUID> expected =
+                Arrays.stream(ascending).map(quote -> quote.id().value()).toList();
+        assertThat(ids(sort, SortDirection.ASC)).as("%s ASC", sort).isEqualTo(expected);
+        assertThat(ids(sort, SortDirection.DESC)).as("%s DESC", sort).isEqualTo(expected.reversed());
+    }
+
+    private List<UUID> ids(QuoteSort sort, SortDirection direction) {
+        return transaction.execute(status -> list.find(null, sort, direction, TODAY, 0, 20).items().stream()
+                .map(QuoteSummary::id)
+                .toList());
     }
 
     @Test

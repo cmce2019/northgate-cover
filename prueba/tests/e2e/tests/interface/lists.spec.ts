@@ -9,6 +9,12 @@ import {
 const headers = (page: Page): Locator => grid(page).getByRole('columnheader');
 const search = (page: Page) => Object.fromEntries(new URL(page.url()).searchParams);
 
+/** The columns that an agent can sort since S19. `sort.spec.ts` has their tests. */
+const SORTED: Record<string, RegExp> = {
+  '/quotes': /^\s*(Business name|Insured value|Annual premium|Start date|Valid until)\s*$/,
+  '/policies': /^\s*(Policy number|Business name|Term start|Term end)\s*$/,
+};
+
 /** The texts of these cells in the order of the document, and in the order of their place on the screen. */
 async function orders(cells: Locator): Promise<{document: string[]; screen: string[]}> {
   const found = await cells.evaluateAll((elements) =>
@@ -67,18 +73,20 @@ for (const list of LISTS) {
       .toEqual(['0', '1', '2', '2', '1'].map((number) => ({...list.filters, page: number, size: '20'})));
   });
 
-  test(`S18_AC7 ${list.heading}: no column offers to sort or to filter, and no cell can be edited`, async ({page}) => {
+  test(`S18_AC7 ${list.heading}: no column offers to filter or an order that the API does not have, and no cell can be edited`, async ({page}) => {
     const asked = await answerList(page, list);
     await page.goto(list.path);
     await expect(dataRows(page)).toHaveCount(20);
     const texts = () => grid(page).getByRole('gridcell').allInnerTexts();
     const before = await texts();
 
-    await expect(grid(page).locator('[aria-sort]')).toHaveCount(0);
+    const unsorted = headers(page).filter({hasNotText: SORTED[list.path]});
+    await expect(unsorted).toHaveText(list.columns.filter((column) => !SORTED[list.path].test(column)));
+    await expect(unsorted.and(page.locator('[aria-sort]'))).toHaveCount(0);
     for (const role of ['button', 'textbox', 'combobox', 'searchbox', 'checkbox', 'menu'] as const) {
       await expect(grid(page).getByRole(role)).toHaveCount(0);
     }
-    for (const header of await headers(page).all()) {
+    for (const header of await unsorted.all()) {
       await header.hover();
       await header.click();
       await header.click({button: 'right'});
@@ -115,11 +123,14 @@ for (const list of LISTS) {
       }
       expect(await inGrid(), 'Tab reaches the grid').toBe(true);
 
-      // From a cell of the third row, not from its link.
+      // From a cell of the third row, not from its link. The headers can come before the first row.
       const row = dataRows(page).nth(2);
       const focused = row.getByRole('gridcell').and(page.locator(':focus'));
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('ArrowDown');
+      const inRow = () => row.evaluate((element) => element.contains(document.activeElement));
+      for (let presses = 0; presses < 3 && !(await inRow()); presses++) {
+        await page.keyboard.press('ArrowDown');
+      }
+      await expect(focused).toHaveCount(1);
       await page.keyboard.press('ArrowRight');
       await expect(focused).toHaveCount(1);
       await expect(focused).toBeInViewport();

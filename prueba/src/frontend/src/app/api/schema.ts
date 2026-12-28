@@ -65,7 +65,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List quotes, newest first (R07) */
+        /** List quotes, newest first without sort (R07) */
         get: operations["listQuotes"];
         put?: never;
         /** Create a quote (R01) */
@@ -125,7 +125,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search policies, newest first (R06) */
+        /** Search policies, newest first without sort (R06) */
         get: operations["searchPolicies"];
         put?: never;
         /** Issue a policy from a quote (R02) */
@@ -265,6 +265,15 @@ export interface components {
         QuoteStatus: "READY" | "PENDING_REVIEW" | "REJECTED" | "EXPIRED" | "START_DATE_PASSED" | "ISSUED";
         /** @enum {string} */
         PolicyStatus: "ACTIVE" | "CANCELLED" | "EXPIRED";
+        /** @enum {string} */
+        QuoteSort: "BUSINESS_NAME" | "INSURED_VALUE" | "ANNUAL_PREMIUM" | "START_DATE" | "VALID_UNTIL";
+        /** @enum {string} */
+        PolicySort: "NUMBER" | "BUSINESS_NAME" | "TERM_START" | "TERM_END";
+        /**
+         * @default ASC
+         * @enum {string}
+         */
+        SortDirection: "ASC" | "DESC";
         /** @enum {string} */
         MovementType: "ISSUE" | "ENDORSEMENT" | "CANCELLATION";
         /** @enum {string} */
@@ -622,6 +631,8 @@ export interface components {
     parameters: {
         QuoteId: string;
         PolicyId: string;
+        /** @description Of the order of sort. Ascending when missing or empty. Without sort it changes nothing */
+        Direction: components["schemas"]["SortDirection"];
         /** @description Starts at 0 */
         Page: number;
         Size: number;
@@ -748,6 +759,10 @@ export interface operations {
             query?: {
                 /** @description All statuses when missing */
                 status?: components["schemas"]["QuoteStatus"];
+                /** @description The column to sort by, then the ID in the same direction. Newest first when missing or empty */
+                sort?: components["schemas"]["QuoteSort"];
+                /** @description Of the order of sort. Ascending when missing or empty. Without sort it changes nothing */
+                direction?: components["parameters"]["Direction"];
                 /** @description Starts at 0 */
                 page?: components["parameters"]["Page"];
                 size?: components["parameters"]["Size"];
@@ -881,6 +896,10 @@ export interface operations {
                 q?: string;
                 /** @description All statuses when missing */
                 status?: components["schemas"]["PolicyStatus"];
+                /** @description The column to sort by, then the ID in the same direction. Newest first when missing or empty */
+                sort?: components["schemas"]["PolicySort"];
+                /** @description Of the order of sort. Ascending when missing or empty. Without sort it changes nothing */
+                direction?: components["parameters"]["Direction"];
                 /** @description Starts at 0 */
                 page?: components["parameters"]["Page"];
                 size?: components["parameters"]["Size"];
