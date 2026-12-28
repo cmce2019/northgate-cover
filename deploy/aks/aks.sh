@@ -423,7 +423,7 @@ create() {
   fi
   require_same_backend
   # The namespace of the page, for what follows. Argo CD takes it over.
-  kube apply --filename "$deploy/base/namespace.yaml" >/dev/null
+  kube apply --server-side --force-conflicts --filename "$deploy/base/namespace.yaml" >/dev/null
   [ -n "$followed" ] || ours create configmap northgate-backend --from-literal="ADDRESS=$backend_address" >/dev/null
   echo "Gateway..."
   install_gateway
