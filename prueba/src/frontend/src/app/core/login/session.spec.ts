@@ -307,7 +307,9 @@ describe('Session', () => {
     });
 
     function renewalGives(token: string | undefined): void {
+      // Later, as a server answers: all who ask in the meantime wait for the same renewal.
       library.refreshToken.mockImplementation(async () => {
+        await new Promise((answered) => setTimeout(answered, 20));
         library.access = token;
         library.expires = now() + 300_000;
         return { access_token: token };

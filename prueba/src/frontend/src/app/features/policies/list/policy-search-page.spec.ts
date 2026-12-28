@@ -25,7 +25,12 @@ describe('PolicySearchPage', () => {
         provideHttpClientTesting(),
         provideRouter([
           { path: 'policies', component: PolicySearchPage },
-          { path: 'quotes', component: Elsewhere },
+          {
+            path: 'quotes',
+            component: Elsewhere,
+            // It loads for longer than the pause of the typing, and the search page lives on until then.
+            resolve: { slow: () => new Promise((done) => setTimeout(done, 500)) },
+          },
         ]),
       ],
     });
@@ -118,11 +123,12 @@ describe('PolicySearchPage', () => {
   });
 
   it('R06_AC5_a_text_typed_before_leaving_does_not_bring_the_agent_back', async () => {
-    const { router, type, go } = await open('/policies');
+    const { router, type } = await open('/policies');
 
     type('corner');
-    await go('/quotes');
+    const leaving = router.navigateByUrl('/quotes');
     await wait(1000);
+    await leaving;
 
     expect(router.url).toBe('/quotes');
   });
