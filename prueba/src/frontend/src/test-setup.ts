@@ -1,3 +1,5 @@
+import { afterAll, expect, vi } from 'vitest';
+
 /** jsdom has no `ResizeObserver`, which the grid and its wrapper use. Nothing has a size there. */
 class NoResizeObserver {
   observe(): void {}
