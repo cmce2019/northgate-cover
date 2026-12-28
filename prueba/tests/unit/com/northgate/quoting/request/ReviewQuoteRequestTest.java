@@ -1,63 +1,84 @@
 package com.northgate.quoting.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import jakarta.validation.Validation;
-import jakarta.validation.Validator;
+import com.northgate.app.error.ClientErrors;
+import jakarta.validation.Valid;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
 
 class ReviewQuoteRequestTest {
 
-    private static final String NOT_BLANK = "{jakarta.validation.constraints.NotBlank.message}";
-    private static final String SIZE = "{jakarta.validation.constraints.Size.message}";
-    private static final String PATTERN = "{jakarta.validation.constraints.Pattern.message}";
-    private static final String KNOWN_DECISION = "Is not a decision.";
+    @RestController
+    static class Reviews {
+        @PostMapping("/review")
+        void review(@Valid @RequestBody ReviewQuoteRequest request) {}
+    }
 
-    private static final Validator VALIDATOR =
-            Validation.buildDefaultValidatorFactory().getValidator();
+    private final MockMvc mvc = ClientErrors.inFrontOf(new Reviews());
 
-    private static List<String> broken(String decision, String comment) {
-        return VALIDATOR.validate(new ReviewQuoteRequest(decision, comment)).stream()
-                .map(violation -> violation.getPropertyPath() + " " + violation.getMessageTemplate())
-                .sorted()
-                .toList();
+    /** The wrong fields, each with the code that the client gets. */
+    private List<String> wrong(String decision, String comment) throws Exception {
+        Map<String, String> body = new HashMap<>();
+        body.put("decision", decision);
+        body.put("comment", comment);
+        return ClientErrors.wrongFields(mvc, "/review", body);
     }
 
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"   "})
-    void R07_AC5_both_fields_are_required(String value) {
-        assertThat(broken(value, value)).contains("comment " + NOT_BLANK, "decision " + NOT_BLANK);
+    void R07_AC5_both_fields_are_required(String value) throws Exception {
+        assertThat(wrong(value, value)).containsExactly("comment REQUIRED", "decision REQUIRED");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"MAYBE", "approved"})
-    void R07_AC5_a_decision_is_one_of_two_words(String decision) {
-        assertThat(broken(decision, "Good")).containsExactly("decision " + KNOWN_DECISION);
+    void R07_AC5_a_decision_is_one_of_two_words(String decision) throws Exception {
+        assertThat(wrong(decision, "Good")).containsExactly("decision INVALID_VALUE");
+        assertThat(wrong("APPROVED", "Good")).isEmpty();
+        assertThat(wrong("REJECTED", "Good")).isEmpty();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"a\u0000b", "a\u0007b", "a\u001fb", "a\u007fb", "a\n\u001bb"})
-    void R07_AC5_a_comment_has_no_control_characters(String comment) {
-        assertThat(broken("APPROVED", comment)).containsExactly("comment " + PATTERN);
+    @CsvSource({"500, ", "501, comment TOO_LONG"})
+    void R07_AC5_the_length_counts_after_trimming(int length, String problem) throws Exception {
+        String comment = "  \n" + "c".repeat(length) + "\t  ";
+
+        assertThat(new ReviewQuoteRequest("REJECTED", comment).comment()).hasSize(length);
+        assertThat(wrong("REJECTED", comment)).isEqualTo(problem == null ? List.of() : List.of(problem));
+    }
+
+    /** Line breaks and tabs are the only control characters that a comment may have. */
+    static Stream<Arguments> comments() {
+        List<String> refused = List.of("comment INVALID_FORMAT");
+        return Stream.of(
+                arguments("a\u0000b", refused),
+                arguments("a\u0007b", refused),
+                arguments("a\u001fb", refused),
+                arguments("a\u007fb", refused),
+                arguments("a\n\u001bb", refused),
+                arguments("one\ntwo", List.of()),
+                arguments("one\r\ntwo", List.of()),
+                arguments("one\ttwo", List.of()));
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {500, 501})
-    void R07_AC5_the_length_counts_after_trimming(int length) {
-        var request = new ReviewQuoteRequest("REJECTED", "  \n" + "c".repeat(length) + "\t  ");
-
-        assertThat(request.comment()).hasSize(length);
-        assertThat(broken(request.decision(), request.comment()))
-                .isEqualTo(length > 500 ? List.of("comment " + SIZE) : List.of());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"one\ntwo", "one\r\ntwo", "one\ttwo"})
-    void R07_AC5_line_breaks_and_tabs_are_accepted(String comment) {
-        assertThat(broken("APPROVED", comment)).isEmpty();
+    @MethodSource("comments")
+    void R07_AC5_checks_the_characters(String comment, List<String> problems) throws Exception {
+        assertThat(wrong("APPROVED", comment)).isEqualTo(problems);
     }
 }

@@ -16,11 +16,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.TransactionDefinition;
@@ -211,26 +213,22 @@ class TransactionLogTest {
         assertThat(onlyLine(Level.WARN)).containsEntry("outcome", "ROLLED_BACK").doesNotContainKey("errorCode");
     }
 
-    @Test
-    void S15_AC3_a_failed_commit_is_unknown_with_its_ids_also_when_spring_reports_a_rollback() {
-        // A runtime exception of the commit makes Spring roll back and report it.
-        commitFailure = new IllegalStateException("answer lost");
+    /** Any other runtime exception of the commit makes Spring roll back and report it. */
+    static Stream<RuntimeException> failuresOfTheCommit() {
+        return Stream.of(new IllegalStateException("answer lost"), new TransactionSystemException("no answer"));
+    }
 
-        assertThatThrownBy(() -> issue(TransactionLogTest::stored)).isSameAs(commitFailure);
+    @ParameterizedTest
+    @MethodSource("failuresOfTheCommit")
+    void S15_AC3_a_failed_commit_is_unknown_with_its_ids(RuntimeException failure) {
+        commitFailure = failure;
+
+        assertThatThrownBy(() -> issue(TransactionLogTest::stored)).isSameAs(failure);
 
         assertThat(onlyLine(Level.WARN))
                 .containsEntry("outcome", "UNKNOWN")
                 .containsEntry("policyId", POLICY)
                 .containsEntry("movementIds", List.of(MOVEMENT));
-    }
-
-    @Test
-    void S15_AC3_a_commit_without_an_answer_is_unknown() {
-        commitFailure = new TransactionSystemException("no answer");
-
-        assertThatThrownBy(() -> issue(TransactionLogTest::stored)).isSameAs(commitFailure);
-
-        assertThat(onlyLine(Level.WARN)).containsEntry("outcome", "UNKNOWN");
     }
 
     @Test
@@ -259,5 +257,14 @@ class TransactionLogTest {
         });
 
         assertThat(lines.list).isEmpty();
+
+        // The same search, which now finds the policy.
+        issue(ids -> {
+            ids.quote(QUOTE);
+            ids.policy(POLICY);
+            return "found";
+        });
+
+        assertThat(onlyLine(Level.INFO)).containsEntry("policyId", POLICY);
     }
 }

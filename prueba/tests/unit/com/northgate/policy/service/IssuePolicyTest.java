@@ -33,7 +33,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.DuplicateKeyException;
 
 class IssuePolicyTest {
@@ -53,7 +56,7 @@ class IssuePolicyTest {
     private final PolicyRepository policies = new PolicyRepository() {
         @Override
         public Optional<Policy> findById(PolicyId id) {
-            return Optional.ofNullable(stored.get(id));
+            return Optional.ofNullable(stored.get(id)).map(IssuePolicyTest::copy);
         }
 
         @Override
@@ -64,7 +67,7 @@ class IssuePolicyTest {
         @Override
         public void save(Policy policy) {
             assertThat(log.working).as("saved in a transaction of the log").isTrue();
-            stored.put(policy.id(), policy);
+            stored.put(policy.id(), copy(policy));
         }
     };
     private final IdempotencyRepository keys = new IdempotencyRepository() {
@@ -118,6 +121,20 @@ class IssuePolicyTest {
                     MADRID),
             agent);
 
+    /** As the database: a policy that is not saved is not there, and nobody changes a stored one from outside. */
+    private static Policy copy(Policy policy) {
+        var header = new Policy.Header(
+                policy.id(),
+                policy.number(),
+                policy.quoteId(),
+                policy.businessName(),
+                policy.businessType(),
+                policy.term(),
+                policy.createdAt());
+        return Policy.restore(
+                header, policy.cancelledFrom().orElse(null), policy.versions(), policy.movements(), policy.revision());
+    }
+
     private static final class Conflict extends BusinessRuleViolation {
         private Conflict(ViolationKind kind) {
             super("SOMETHING", kind, "Something.", null, Map.of());
@@ -130,7 +147,7 @@ class IssuePolicyTest {
 
         Policy policy = issued.details().policy();
         assertThat(issued.replayed()).isFalse();
-        assertThat(stored.get(policy.id())).isSameAs(policy);
+        assertThat(stored.get(policy.id())).usingRecursiveComparison().isEqualTo(policy);
         assertThat(policy.number()).isEqualTo(new PolicyNumber("NC-000001"));
         assertThat(policy.createdAt()).isEqualTo(Instant.parse("2026-12-23T23:30:00.123456Z"));
         assertThat(policy.movements().getFirst().recordedBy().name()).isEqualTo("Agent A");
@@ -150,7 +167,7 @@ class IssuePolicyTest {
         Issued repeated = issuePolicy.issue(KEY, QUOTE);
 
         assertThat(repeated.replayed()).isTrue();
-        assertThat(repeated.details().policy()).isSameAs(first);
+        assertThat(repeated.details().policy()).usingRecursiveComparison().isEqualTo(first);
         assertThat(stored).hasSize(1);
         assertThat(sequence).isEqualTo(1);
     }
@@ -175,18 +192,20 @@ class IssuePolicyTest {
         beforeFailure = () -> records.put("agent-a" + KEY, winner);
     }
 
-    @Test
-    void R02_AC4_after_a_conflict_the_key_of_the_winner_gives_its_policy() {
-        otherRequestWins(new Conflict(ViolationKind.CONFLICT));
-
-        assertThat(issuePolicy.issue(KEY, QUOTE).replayed()).isTrue();
+    static Stream<RuntimeException> failuresOfTheOneThatWaited() {
+        return Stream.of(new Conflict(ViolationKind.CONFLICT), new DuplicateKeyException("taken"));
     }
 
-    @Test
-    void R02_AC4_after_a_repeated_unique_key_the_key_of_the_winner_gives_its_policy() {
-        otherRequestWins(new DuplicateKeyException("taken"));
+    @ParameterizedTest
+    @MethodSource("failuresOfTheOneThatWaited")
+    void R02_AC4_the_key_of_the_winner_gives_its_policy(RuntimeException failure) {
+        otherRequestWins(failure);
+        PolicyId winner = stored.keySet().iterator().next();
 
-        assertThat(issuePolicy.issue(KEY, QUOTE).replayed()).isTrue();
+        Issued issued = issuePolicy.issue(KEY, QUOTE);
+
+        assertThat(issued.replayed()).isTrue();
+        assertThat(issued.details().policy().id()).isEqualTo(winner);
     }
 
     @Test

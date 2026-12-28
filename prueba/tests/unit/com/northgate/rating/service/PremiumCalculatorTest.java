@@ -13,7 +13,6 @@ import com.northgate.shared.Money;
 import com.northgate.shared.ViolationKind;
 import java.math.BigDecimal;
 import java.util.Map;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -35,9 +34,10 @@ class PremiumCalculatorTest {
         "RETAIL_SHOP, 500000.01,  1155.00, true,  false",
         "RETAIL_SHOP, 600000.00,  1386.00, true,  false",
         "RESTAURANT,  500007.00,  1870.03, true,  false",
-        "WORKSHOP,    2000000.00, 9900.00, true,  false"
+        "WORKSHOP,    2000000.00, 9900.00, true,  false",
+        "OFFICE,      2000000.00, 2640.00, true,  false"
     })
-    void E03_AC1_E03_AC3_calculates_the_premium_and_says_what_applied(
+    void E03_AC1_E03_AC2_E03_AC3_calculates_the_premium_and_says_what_applied(
             BusinessType type, String insuredValue, String premium, boolean loading, boolean minimum) {
         assertThat(calculator.rate(type, Money.of(insuredValue)))
                 .isEqualTo(new RatedPremium(
@@ -62,13 +62,5 @@ class PremiumCalculatorTest {
         assertThat(violation.kind()).isEqualTo(ViolationKind.RULE);
         assertThat(violation.field()).contains("insuredValue");
         assertThat(violation.params()).isEqualTo(Map.of("min", "10000.00", "max", "2000000.00"));
-    }
-
-    @Test
-    void E03_AC2_accepts_both_limits() {
-        assertThat(calculator.rate(BusinessType.OFFICE, Money.of("10000.00")).annualPremium())
-                .isEqualTo(Money.of("150.00"));
-        assertThat(calculator.rate(BusinessType.OFFICE, Money.of("2000000.00")).annualPremium())
-                .isEqualTo(Money.of("2640.00"));
     }
 }

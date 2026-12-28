@@ -153,8 +153,8 @@ final class MeasuredExample {
     }
 }
 `);
-    // As in verify.sh, without the mutations: they need the tests of the domain.
-    const measured = await project.in(BACKEND, './mvnw', '-B', '-ntp', '-Pquality', 'clean', 'test');
+    // As in verify.sh, without the mutations: they need the tests that this copy does not have.
+    const measured = await project.in(BACKEND, './mvnw', '-B', '-ntp', '-Pquality', '-DskipPitest', 'clean', 'test');
     expect(measured.code, measured.output).toBe(0);
     // Maven names each goal that it runs. This one is a limit, also when it finds no class to compare.
     expect(measured.output).not.toMatch(/jacoco:[\d.]+:check/);

@@ -29,6 +29,7 @@ import com.northgate.rating.contract.RatedPremium;
 import com.northgate.rating.contract.RatingReference;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.Money;
+import com.northgate.shared.ViolationKind;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -54,12 +55,12 @@ class QuoteUseCasesTest {
         @Override
         public void save(Quote quote) {
             assertThat(log.working).as("saved in a transaction of the log").isEqualTo(logged);
-            stored.put(quote.id(), quote);
+            stored.put(quote.id(), copy(quote));
         }
 
         @Override
         public Optional<Quote> findById(QuoteId id) {
-            return Optional.ofNullable(stored.get(id));
+            return Optional.ofNullable(stored.get(id)).map(QuoteUseCasesTest::copy);
         }
 
         @Override
@@ -88,6 +89,20 @@ class QuoteUseCasesTest {
             Money.of("150.00"),
             new AppliedRating(BigDecimal.ONE, Money.of("1.00"), BigDecimal.ONE, Money.of("150.00"), false, true));
 
+    /** As the database: who changes a quote and does not save it changes nothing that is stored. */
+    private static Quote copy(Quote quote) {
+        return Quote.restore(
+                quote.id(),
+                quote.request(),
+                quote.premium(),
+                quote.validUntil(),
+                quote.createdBy(),
+                quote.createdAt(),
+                quote.reviewReasons(),
+                quote.review().orElse(null),
+                quote.policy().orElse(null));
+    }
+
     private static Clock at(String instant) {
         return Clock.fixed(Instant.parse(instant), ZoneOffset.UTC);
     }
@@ -108,7 +123,7 @@ class QuoteUseCasesTest {
         assertThat(created.quote().createdAt()).isEqualTo(Instant.parse("2026-12-23T23:30:00.123456Z"));
         assertThat(created.quote().createdBy()).isEqualTo(new Agent("agent-a", "Agent A"));
         assertThat(created.status()).isEqualTo(QuoteStatus.READY);
-        assertThat(stored.get(new QuoteId(ID))).isSameAs(created.quote());
+        assertThat(stored.get(new QuoteId(ID))).usingRecursiveComparison().isEqualTo(created.quote());
     }
 
     @Test
@@ -124,7 +139,11 @@ class QuoteUseCasesTest {
     void R01_AC6_an_unknown_quote_is_not_found() {
         var use = new GetQuote(quotes, agent, at("2026-12-23T12:00:00Z"), MADRID);
 
-        assertThatThrownBy(() -> use.byId(UUID.randomUUID())).isInstanceOf(QuoteNotFound.class);
+        assertThatThrownBy(() -> use.byId(UUID.randomUUID())).isInstanceOfSatisfying(QuoteNotFound.class, violation -> {
+            assertThat(violation.code()).isEqualTo("QUOTE_NOT_FOUND");
+            assertThat(violation.kind()).isEqualTo(ViolationKind.NOT_FOUND);
+            assertThat(violation.field()).isEmpty();
+        });
     }
 
     @Test

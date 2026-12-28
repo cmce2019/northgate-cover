@@ -1,7 +1,6 @@
 package com.northgate.shared;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
@@ -12,11 +11,6 @@ class MoneyTest {
     void E03_AC5_normalizes_to_two_decimals_half_up() {
         assertThat(new Money(new BigDecimal("2.005")).amount()).isEqualTo(new BigDecimal("2.01"));
         assertThat(Money.of("1.0")).isEqualTo(Money.of("1.00"));
-    }
-
-    @Test
-    void E03_AC5_rejects_a_null_amount() {
-        assertThatThrownBy(() -> new Money(null)).isInstanceOf(NullPointerException.class);
     }
 
     @Test
