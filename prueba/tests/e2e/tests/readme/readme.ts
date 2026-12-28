@@ -1,3 +1,4 @@
+import {expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {execute} from '../checkout';
@@ -32,6 +33,32 @@ export function section(markdown: string, title: string): string {
       lines.push(line);
     }
   }
+  return lines.join('\n');
+}
+
+/** A title without the marks of code. */
+export const plain = (title: string) => title.replaceAll('`', '');
+
+/** The text below a heading, with its lower headings. `If the job deploy fails` is the same with or without marks around `deploy`. */
+export function part(markdown: string, title: string): string {
+  const lines: string[] = [];
+  let level = 0;
+  let found = 0;
+  let code = false;
+  for (const line of markdown.split('\n')) {
+    code = /^\s*```/.test(line) ? !code : code;
+    const heading = code ? null : /^(#{1,6}) (.+?)\s*$/.exec(line);
+    if (heading && level > 0 && heading[1].length <= level) {
+      level = 0;
+    }
+    if (heading && plain(heading[2]) === title) {
+      level = heading[1].length;
+      found++;
+    } else if (level > 0) {
+      lines.push(line);
+    }
+  }
+  expect(found, `headings "${title}"`).toBe(1);
   return lines.join('\n');
 }
 

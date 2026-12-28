@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {join, posix} from 'node:path';
 import {execute} from '../checkout';
-import {anchors, commandBlocks, git, headings, inlineCode, prose, readme, relativeTargets, ROOT} from './readme';
+import {anchors, commandBlocks, git, headings, inlineCode, part, plain, prose, readme, relativeTargets, ROOT} from './readme';
 import {digest, GITHUB_REFUSES, PASSWORD, shellErrors, SHELLS, Terminal, type Call, type Environment} from './terminal';
 
 /*
@@ -12,30 +12,6 @@ import {digest, GITHUB_REFUSES, PASSWORD, shellErrors, SHELLS, Terminal, type Ca
 const DEPLOYMENT = 'deploy/README.md';
 const deployment = (): string => readFileSync(join(ROOT, DEPLOYMENT), 'utf8');
 const inOneLine = (text: string) => text.replace(/\s+/g, ' ');
-const plain = (title: string) => title.replaceAll('`', '');
-
-/** The text below a heading, with its lower headings. `If the job deploy fails` is the same with or without marks around `deploy`. */
-function part(markdown: string, title: string): string {
-  const lines: string[] = [];
-  let level = 0;
-  let found = 0;
-  let code = false;
-  for (const line of markdown.split('\n')) {
-    code = /^\s*```/.test(line) ? !code : code;
-    const heading = code ? null : /^(#{1,6}) (.+?)\s*$/.exec(line);
-    if (heading && level > 0 && heading[1].length <= level) {
-      level = 0;
-    }
-    if (heading && plain(heading[2]) === title) {
-      level = heading[1].length;
-      found++;
-    } else if (level > 0) {
-      lines.push(line);
-    }
-  }
-  expect(found, `headings "${title}"`).toBe(1);
-  return lines.join('\n');
-}
 
 /** Without the spaces that a block has inside a list: the page does not show them. */
 function blocks(markdown: string): string[] {
