@@ -51,7 +51,7 @@ There is a local copy for the developer, a development and a production-like env
 - Whoever may write in the repository can also write in `deployed/prod`. Today that is one person
 - One more system to run and explain
 - A rollback does not undo a migration, so each migration must work with the previous version, and the migrations of the previous version must accept a database that has more of them (E09)
-- Two clusters need more memory. About 5.8 GiB together, estimated (E22). A person measures it, and either one can be stopped
+- Two clusters need more memory. About 5.7 GiB together at rest, and 6.6 GiB if both update (E22). Either one can be stopped
 - It shows the release process, not high availability: everything is on one machine
 
 **A rule that needs a person.** Rule 7 of `.claude/rules/containers.md` says "One image runs in every environment", and no story changes that file. The exact new words are in "A person does this, never an agent" of [S40](../stories/S40.md), with the command that shows if it is done. Until then this decision goes first, because it is of the person and later.

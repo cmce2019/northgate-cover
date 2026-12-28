@@ -354,6 +354,11 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
   The next drafts: E13, E14, S43, then E22. S46 from `story/S44`, compared with `quality/sonar.spec.ts` after the merge. No draft for S45: it needs the final files. E27 can be drafted since 2026-12-27, on E28, E21, E22 and E23 joined.
 - **Only if the time is not enough,** the person who delivers decides on the evening of 2026-12-28 what leaves the plan, in this order: E31, then S45_AC5, then S43_AC6 and S45_AC6, then all of S45, then S47 (an assumption of the planner: nothing needs it), then S46, and only then parts of E13 ("If time is short" there). **S45 before S46:** said by that person on 2026-12-27. **S45 goes before E13, and E14 stays complete:** both reported on 2026-12-27 by another session of the person who delivers. S41 and S42 are done. E22 and E23 stay. **Nothing has left the plan today.** What leaves is named in the README, and is taken out of the `depends_on` of the others.
 
+**Open for the person who delivers, to confirm at the end:**
+
+- **E32, repeat failed browser tests once:** agreed on 2026-12-27, but only a draft that is not on `main`. Before or after the delivery is that person's decision.
+- **Outdated sentences in `.claude/rules/`:** only that person changes them. The exact words are in [S40](stories/S40.md), "A person does this, never an agent", and in [E04](stories/E04.md#proposals-for-the-person-who-delivers).
+
 Each version works by itself and gets a Git tag only when all its checks pass. Unfinished work stays on its branch. Until S40 the README says what is not in `v1.0`. From then on it says how to see what is done, and names what has left the plan. A later story changes it only if it makes one of its sentences
 false (`stories/S08.md`).
 
