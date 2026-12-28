@@ -16,6 +16,8 @@ import com.northgate.quoting.model.Review;
 import com.northgate.quoting.model.ReviewDecision;
 import com.northgate.quoting.port.CurrentAgent;
 import com.northgate.quoting.port.QuoteListQuery;
+import com.northgate.quoting.port.QuoteSort;
+import com.northgate.quoting.port.SortDirection;
 import com.northgate.quoting.repository.QuoteRepository;
 import com.northgate.quoting.result.QuoteDetails;
 import com.northgate.quoting.result.QuotePage;
@@ -291,14 +293,30 @@ class QuoteUseCasesTest {
     @Test
     void R07_AC8_the_list_asks_with_the_date_in_the_business_zone() {
         var asked = new ArrayList<String>();
-        QuoteListQuery query = (status, today, page, size) -> {
+        QuoteListQuery query = (status, sort, direction, today, page, size) -> {
             asked.add(status + " " + today + " " + page + " " + size);
             return new QuotePage(List.of(), page, size, 41);
         };
 
-        QuotePage page = new ListQuotes(query, at("2026-12-23T23:30:00Z"), MADRID).list(QuoteStatus.EXPIRED, 2, 20);
+        QuotePage page = new ListQuotes(query, at("2026-12-23T23:30:00Z"), MADRID)
+                .list(QuoteStatus.EXPIRED, null, SortDirection.ASC, 2, 20);
 
         assertThat(asked).containsExactly("EXPIRED 2026-12-24 2 20");
         assertThat(page.totalPages()).isEqualTo(3);
+    }
+
+    @Test
+    void S19_AC1_the_list_asks_the_query_for_the_order_of_the_request() {
+        var asked = new ArrayList<String>();
+        QuoteListQuery query = (status, sort, direction, today, page, size) -> {
+            asked.add(sort + " " + direction);
+            return new QuotePage(List.of(), page, size, 0);
+        };
+        var list = new ListQuotes(query, at("2026-12-23T23:30:00Z"), MADRID);
+
+        list.list(null, QuoteSort.INSURED_VALUE, SortDirection.DESC, 0, 20);
+        list.list(null, QuoteSort.START_DATE, SortDirection.ASC, 0, 20);
+
+        assertThat(asked).containsExactly("INSURED_VALUE DESC", "START_DATE ASC");
     }
 }

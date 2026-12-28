@@ -2,6 +2,8 @@ package com.northgate.quoting.jpa;
 
 import com.northgate.quoting.model.QuoteStatus;
 import com.northgate.quoting.port.QuoteListQuery;
+import com.northgate.quoting.port.QuoteSort;
+import com.northgate.quoting.port.SortDirection;
 import com.northgate.quoting.result.QuotePage;
 import com.northgate.quoting.result.QuoteSummary;
 import jakarta.persistence.EntityManager;
@@ -24,7 +26,8 @@ class JpaQuoteListQuery implements QuoteListQuery {
     }
 
     @Override
-    public QuotePage find(QuoteStatus status, LocalDate today, int page, int size) {
+    public QuotePage find(
+            QuoteStatus status, QuoteSort sort, SortDirection direction, LocalDate today, int page, int size) {
         String where = where(status);
         long total = withToday(
                         entities.createQuery("select count(q) from QuoteEntity q" + where, Long.class), where, today)
@@ -34,15 +37,39 @@ class JpaQuoteListQuery implements QuoteListQuery {
         if (first >= total) {
             return new QuotePage(List.of(), page, size, total);
         }
-        String newestFirst = " order by q.createdAt desc, q.id desc";
         List<QuoteSummary> items = withToday(
-                        entities.createQuery(SELECT + where + newestFirst, QuoteListRow.class), where, today)
+                        entities.createQuery(SELECT + where + orderBy(sort, direction), QuoteListRow.class),
+                        where,
+                        today)
                 .setFirstResult(Math.toIntExact(first))
                 .setMaxResults(size)
                 .getResultStream()
                 .map(row -> row.toSummary(today))
                 .toList();
         return new QuotePage(items, page, size, total);
+    }
+
+    /**
+     * One fixed text for each order, so that nothing of a request becomes part of a query. The ID goes in the direction
+     * of the column: one index of the two then serves both directions.
+     */
+    private static String orderBy(QuoteSort sort, SortDirection direction) {
+        if (sort == null) {
+            return " order by q.createdAt desc, q.id desc";
+        }
+        boolean up = direction == SortDirection.ASC;
+        return switch (sort) {
+            case BUSINESS_NAME ->
+                up
+                        ? " order by lower(q.businessName) asc, q.id asc"
+                        : " order by lower(q.businessName) desc, q.id desc";
+            case INSURED_VALUE ->
+                up ? " order by q.insuredValue asc, q.id asc" : " order by q.insuredValue desc, q.id desc";
+            case ANNUAL_PREMIUM ->
+                up ? " order by q.annualPremium asc, q.id asc" : " order by q.annualPremium desc, q.id desc";
+            case START_DATE -> up ? " order by q.startDate asc, q.id asc" : " order by q.startDate desc, q.id desc";
+            case VALID_UNTIL -> up ? " order by q.validUntil asc, q.id asc" : " order by q.validUntil desc, q.id desc";
+        };
     }
 
     private static <T> TypedQuery<T> withToday(TypedQuery<T> query, String where, LocalDate today) {
