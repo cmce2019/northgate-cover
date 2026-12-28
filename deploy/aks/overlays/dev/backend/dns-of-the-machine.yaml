@@ -1,0 +1,14 @@
+# AKS answers names on the machine itself (LocalDNS), which no NetworkPolicy can name (E11, "Names"). Port 53 and nothing else.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: dns-of-the-machine
+  annotations: {argocd.argoproj.io/sync-wave: "0"}
+spec:
+  endpointSelector: {}
+  egress:
+    - toEntities: [host]
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
