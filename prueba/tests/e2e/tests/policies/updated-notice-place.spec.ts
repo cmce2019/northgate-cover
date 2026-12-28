@@ -138,6 +138,8 @@ for (const size of SIZES) {
       await page.keyboard.press('Enter');
       await expectFigure(page, scheduledFrom('2027-06-24'), '€1,386.00', '€600,000.00');
       await expect(notice(page)).toHaveCount(0);
+      // Where the focus was before the button.
+      await expect(form.cancel).toBeFocused();
       await expectBothKept(form);
     });
   }

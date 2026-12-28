@@ -68,6 +68,7 @@ for (const kind of KINDS) {
       await send();
 
       await expect(line).toHaveText(`Current value: ${kind === 'change' ? '600,000.00' : '700,000.00'}`);
+      await expect(page.getByText(/Current value:/), 'only in the form that sent it').toHaveCount(1);
       await expect(form.alert).toHaveText(CHANGED);
       await expect(form.reload).toHaveCount(1);
       await expectBothKept(form);
@@ -132,6 +133,7 @@ for (const kind of KINDS) {
         await expect(form.alert).toHaveText(OVER[status]);
         await expect(titleStatus(page)).toHaveText(status === 'CANCELLED' ? 'Cancelled' : 'Expired');
         await form.expectNoForms();
+        await expect(form.reload).toHaveCount(0);
         await expect(page.getByText(/Current value:/)).toHaveCount(0);
         await settled(page);
         expect(await form.alert.evaluate(outside), 'px of the alert outside the window').toEqual(WHOLE);

@@ -335,6 +335,7 @@ for (const status of ['CANCELLED', 'EXPIRED'] as const) {
     await expect(titleStatus(page)).toHaveText(status === 'CANCELLED' ? 'Cancelled' : 'Expired');
     await form.expectNoForms();
     await expect(notice(page)).toHaveCount(0);
+    await expect(form.reload).toHaveCount(0);
     await settled(page);
     expect(await form.alert.evaluate(outside), 'px of the alert outside the window').toEqual(WHOLE);
   });
