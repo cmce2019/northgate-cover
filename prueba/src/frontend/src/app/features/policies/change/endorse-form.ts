@@ -39,13 +39,16 @@ const text = () => new FormControl('', { nonNullable: true });
             id="insuredValue"
             formControlName="insuredValue"
             inputmode="decimal"
-            [attr.aria-describedby]="errors.describedBy('insuredValue', 'insuredValue', true)"
+            [attr.aria-describedby]="describedValue()"
           />
         </mat-form-field>
         <span class="hint" id="insuredValue-hint">
           From {{ group(referenceData().minInsuredValue) }} to
           {{ group(referenceData().maxInsuredValue) }} euros
         </span>
+        @if (currentValue(); as value) {
+          <span class="hint" id="insuredValue-current">Current value: {{ group(value) }}</span>
+        }
         @if (errors.errorOf('insuredValue'); as message) {
           <span class="field-error" id="insuredValue-error">{{ message }}</span>
         }
@@ -97,6 +100,8 @@ export class EndorseForm {
   /** While a change is calculated or saved. */
   readonly saving = input(false);
   readonly error = input<ApiError>();
+  /** The insured value of now, after a change was rejected because the policy had changed. */
+  readonly currentValue = input<string>();
   readonly submitted = output<EndorsementInput>();
 
   protected readonly form = new FormGroup({
@@ -115,6 +120,15 @@ export class EndorseForm {
         this.errors.show(error);
       }
     });
+  }
+
+  /** The hint, the insured value of now and the error. */
+  protected describedValue(): string {
+    const ids = String(this.errors.describedBy('insuredValue', 'insuredValue', true)).split(' ');
+    if (this.currentValue()) {
+      ids.splice(1, 0, 'insuredValue-current');
+    }
+    return ids.join(' ');
   }
 
   /** After its change is saved. */
