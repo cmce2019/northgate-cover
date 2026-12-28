@@ -9,6 +9,7 @@ import {
   provideAppInitializer,
   signal,
 } from '@angular/core';
+import { Title } from '@angular/platform-browser';
 import {
   type AuthConfig,
   DateTimeProvider,
@@ -24,6 +25,8 @@ interface LoginSettings {
   issuer: string;
   clientId: string;
   scope: string;
+  /** Only where people can take one environment for another. Anything can be in the file. */
+  environment?: unknown;
 }
 
 /** For everything up to the check of the tokens: the library can wait for ever. */
@@ -108,6 +111,7 @@ export class Session {
   private readonly storage = inject(OAuthStorage) as SessionStorageWithoutTokens;
   private readonly destroyed = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly title = inject(Title);
   /** The strict one until `/login.json` says which it is. */
   private provider: LoginProvider = inject(KeycloakLogin);
 
@@ -120,6 +124,9 @@ export class Session {
   readonly error = this.failure.asReadonly();
   /** Where Log out is. Null before it. */
   readonly logoutState = this.logout.asReadonly();
+  private readonly place = signal<string | null>(null);
+  /** The name of the environment, from `/login.json`. Null without one, as in production. */
+  readonly environment = this.place.asReadonly();
 
   private over = false;
   private left = false;
@@ -253,6 +260,8 @@ export class Session {
     );
     this.time.read(settings.headers.get('Date'));
     const body = settings.body as LoginSettings;
+    // Before the login server is asked, so also a login that does not work says where the page is.
+    this.show(body.environment);
     this.provider = loginProviderOf(body.issuer, this.injector);
     this.library.configure(configOf(body, this.provider));
     await this.library.loadDiscoveryDocument();
@@ -266,6 +275,14 @@ export class Session {
     // Without a name nobody would see who works, and there would be no Log out.
     const name: unknown = this.library.getIdentityClaims()?.['name'];
     return typeof name === 'string' && name.trim() ? name : null;
+  }
+
+  private show(environment: unknown): void {
+    if (typeof environment !== 'string' || !environment.trim()) {
+      return;
+    }
+    this.place.set(environment);
+    this.title.setTitle(`Northgate Cover · ${environment}`);
   }
 
   private async renew(): Promise<string> {
