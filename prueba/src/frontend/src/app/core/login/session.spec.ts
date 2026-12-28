@@ -37,8 +37,9 @@ describe('Session', () => {
   let library: ReturnType<typeof fakeLibrary>;
   let session: Session;
 
-  beforeEach(() => {
+  function createSession(): void {
     history.replaceState(null, '', '/');
+    document.title = 'Northgate Cover';
     library = fakeLibrary();
     TestBed.configureTestingModule({
       providers: [
@@ -50,7 +51,9 @@ describe('Session', () => {
       ],
     });
     session = TestBed.inject(Session);
-  });
+  }
+
+  beforeEach(createSession);
 
   afterEach(() => {
     vi.useRealTimers();
@@ -60,7 +63,7 @@ describe('Session', () => {
 
   const address = () => location.pathname + location.search;
 
-  function begin(at: string, settings = SETTINGS): Promise<void> {
+  function begin(at: string, settings: object = SETTINGS): Promise<void> {
     history.replaceState(null, '', at);
     const started = session.start();
     TestBed.inject(HttpTestingController)
@@ -90,6 +93,50 @@ describe('Session', () => {
         redirectUri: `${location.origin}/`,
       }),
     );
+  });
+
+  it('E26_AC1_has_the_name_of_the_environment_and_titles_the_tab_before_the_login_server_answers', async () => {
+    let fail: (reason: Error) => void = () => undefined;
+    library.loadDiscoveryDocument.mockImplementation(
+      () => new Promise((_done, reject) => (fail = reject)),
+    );
+
+    const started = begin('/', { ...SETTINGS, environment: 'Development' });
+
+    await vi.waitFor(() => expect(library.loadDiscoveryDocument).toHaveBeenCalled());
+    expect(session.environment()).toBe('Development');
+    expect(document.title).toBe('Northgate Cover · Development');
+
+    fail(new Error('down'));
+    await started;
+
+    expect(session.error()).not.toBeNull();
+    expect(session.environment()).toBe('Development');
+    expect(document.title).toBe('Northgate Cover · Development');
+  });
+
+  it.each<[string, unknown]>([
+    ['no value', undefined],
+    ['an empty text', ''],
+    ['only spaces', '   '],
+    ['null', null],
+    ['a number', 7],
+    ['true', true],
+    ['a list', ['Development']],
+    ['an object', { name: 'Development' }],
+  ])('E26_AC2_has_no_environment_and_keeps_the_title_for_%s', async (_name, environment) => {
+    loginWorks();
+    await begin('/?code=c&state=s', { ...SETTINGS, environment: 'Development' });
+    expect(session.environment()).toBe('Development');
+    TestBed.resetTestingModule();
+    createSession();
+    loginWorks();
+
+    await begin('/?code=c&state=s', { ...SETTINGS, environment });
+
+    expect(session.name()).toBe('Alba Marsh');
+    expect(session.environment()).toBeNull();
+    expect(document.title).toBe('Northgate Cover');
   });
 
   /** Before the settings the page does not know its login server, and takes the strict one, Keycloak. */
