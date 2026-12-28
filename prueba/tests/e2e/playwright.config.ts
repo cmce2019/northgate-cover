@@ -8,7 +8,7 @@ import {defineConfig, devices} from '@playwright/test';
 const ONE_FILE_AT_A_TIME = [
   'run.spec.ts', 'errors/own-copy.spec.ts', 'readme/commands.spec.ts',
   // Small containers, but on Linux they also add interfaces while the pages are tested.
-  'ci/registry.spec.ts', 'ci/tested-images.spec.ts',
+  'ci/registry.spec.ts', 'ci/tested-images.spec.ts', 'remote/remote.spec.ts',
 ].map((file) => `**/${file}`);
 
 const LINUX = process.platform === 'linux';

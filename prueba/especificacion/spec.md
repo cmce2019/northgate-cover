@@ -306,7 +306,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S46, the style that Sonar found | S44, E14. Only when none of E09, E28, E21, E22, E23 and E13 waits for the same place | S45: `shared/amount.pipe.ts` |
 | S47, what Sonar reads | E14, S44 and S46. Only when none of E09, E28, E21, E22, E23, E27 and E13 waits for the same place | Nobody |
 | S45, the page | S42, S44 and S46, if they stay in the plan | S42, S44, S46, E13 |
-| E27 | E21, E22, E23, E28. Without a cluster, on any machine. Its tests and texts can be written before, on a copy with the four | Every story with `README.md`. With E13 there is no conflict in Git |
+| E27 | E21, E22, E23, E28, and E13, for three corrections in the READMEs of `infra/`. Without a cluster, on any machine. Its tests and texts can be written before, on a copy with the four | Every story with `README.md`. With E13 there is no conflict in Git |
 
 - **The board does not see the files of the verifier.** `ci/workflows.ts` and `ci/publish.ts` are changed by S44, E14 and E28, and what E28 expects of `verify.sh cluster` by E31: the pairs are in [E28](stories/E28.md), "Joined with other stories". `script.spec.ts` and the false programs of `kubernetes/` are changed by E09 and E21. The second one joins them by hand and runs its tests again before the seal.
 - **E31 and E14 must be merged before E09 is, or they wait until after E28 and E22.** Nothing holds back the critical path.
@@ -320,7 +320,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E06: 2026-12-28, 13:00 | Ask the person who delivers again: E22 and E23 stay by decision, the list below has no story of this path, and so it does not make it shorter |
 | E09: 2026-12-28, 18:00 | The same |
 | S42, S44 and E14: 2026-12-28, 20:00. After them come S46 and then S45. S43 waits for none of them | The person who delivers decides with the list below |
-| Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub, in one list in [E27](stories/E27.md), "The first delivery": until both environments work, three runs of 70 minutes one after another, or two if the first pull request into `release` is opened at once. The second release adds two or three. 53 were measured on 2026-12-27 (E08), and the job with a cluster is calculated (E28) |
+| Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub, in one list in [E27](stories/E27.md), "The first delivery": until both environments work, three runs of 70 minutes one after another, or two if the first pull request into `release` is opened at once. The second release adds three or four. 53 were measured on 2026-12-27 (E08), and the job with a cluster is calculated (E28) |
 
 - **Three complete checks at a time,** since 2026-12-27: the two Docker machines of the Mac and the second computer. The Mac takes the ones with a cluster, one on each Docker machine: E06, E09, then E21 and E28, then E22. The second computer takes only checks without a cluster.
 - **What Sonar found in E06** needs no new story, decided on 2026-12-27: S44 corrects one finding, the draft of E09 one more, and the others are accepted in [E06](stories/E06.md), "What Sonar found".
@@ -337,7 +337,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E28 | Second draft on 2026-12-27, from `story/E08`, `story/E06` and the second draft of E09. E28_AC2 did not run in a cluster yet. The story changed after it: the name of each image in step 0 | E09 | "Joined with other stories" of E28, the functions that skip a test with a cluster (E06, E09), `verify.sh` if E31 came first |
 | E23 | `main`: E23_AC1 to E23_AC3 | E28 | The file of the images (E09), the version of `actions/checkout` (E05), the job `deploy` for E23_AC4 |
 | E22 | The drafts of E09 and E28: E22_AC1, E22_AC3 and E22_AC4 without a cluster, and E22_AC2 after the draft of E28 | E28 | `overlays/prod`, `argocd/prod.yaml` and `environment.sh` (E09), the job `deploy` (E28) |
-| E27 | E28, E21, E22 and E23 joined, in the order of "Built before its start" of E27 | E28, E21, E22 and E23 | `deploy/README.md`, `README.md`, and the usage of `cluster.sh`, `environment.sh` and `verify.sh` |
+| E27 | E28, E21, E22 and E23 joined, in the order of "Built before its start" of E27 | E28, E21, E22, E23 and E13 | `deploy/README.md`, `README.md`, and the usage of `cluster.sh`, `environment.sh` and `verify.sh` |
 | S42 | - | - | - |
 | S44 | Written on 2026-12-27, from `story/E08`: all but `kubernetes/manifests.ts` | E06, E08 and S09 | The lines of its table in `manifests.ts` (E06) and `ci/` (E08), and the conditions of `run.sh` (S09) |
 | E31 | `story/E08` | E08 | `verify.sh`, if the check of E08 changes it |
@@ -363,7 +363,7 @@ false (`stories/S08.md`).
 | `v7.0` | Development and production on AKS | E24 |
 
 The login comes before the changes of the pages. Its tests are written or planned for the pages of today, and each later story is then built and tested once, with two real agents (S31_AC4). The price: S31 takes one screenshot again and changes the steps of the README that E04 writes.
-E05, E08, E14, E06 and E09 were of type `story`, and E10 of level 3, until E19 failed three reviews on 2026-12-26: the harness builds no story while an enabler of its level is open, so they waited for a login that they do not need. They are now enablers of level 2, with E20, the part of E13 that needs no login, and are built beside it. E21 then adds the login to the cluster. Since the same day a story waits only for what is in its `depends_on`, not for every enabler of its level: S29 for the login, and S31, S11 and S09 also for S36, so that the later pages start with the new folders and version. A person confirms the first run of E05 and E14, and everything in Azure, afterwards.
+E05, E08, E14, E06 and E09 were of type `story`, and E10 of level 3, until E19 failed three reviews on 2026-12-26: the harness builds no story while an enabler of its level is open, so they waited for a login that they do not need. They are now enablers of level 2, with E20, the part of E13 that needs no login, and are built beside it. E21 then adds the login to the cluster. Since the same day a story waits only for what is in its `depends_on`, not for every enabler of its level: S29 for the login, and S31, S11 and S09 also for S36, so that the later pages start with the new folders and version. A person confirms the first run of E05 and E14, and everything in Azure, afterwards. For E14 the coverage was seen on 2026-12-27 (E14_AC5).
 
 S09, S11, S12, S17, S19, S30, S31, S32, S33, S34, S35, S36, S38, S39, S40, S42, S43, S44, S45, S46, S47 and E26 go in the first version after they are done. Next, not planned: the page in the cloud, with a public domain.
 

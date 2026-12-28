@@ -65,12 +65,12 @@ describe('Session', () => {
 
   const address = () => location.pathname + location.search;
 
-  function begin(at: string): Promise<void> {
+  function begin(at: string, settings = SETTINGS): Promise<void> {
     history.replaceState(null, '', at);
     const started = session.start();
     TestBed.inject(HttpTestingController)
       .expectOne('/login.json')
-      .flush(SETTINGS, { headers: { Date: SERVER_NOW } });
+      .flush(settings, { headers: { Date: SERVER_NOW } });
     return started;
   }
 
@@ -95,6 +95,120 @@ describe('Session', () => {
         redirectUri: `${location.origin}/`,
       }),
     );
+  });
+
+  /** Before the settings the page does not know its login server, and takes the strict one, Keycloak. */
+  it('E13_AC9_log_out_after_a_start_without_settings_does_not_leave_and_says_so', async () => {
+    const replace = vi.fn<(url: string) => void>();
+    const send = vi.fn().mockResolvedValue({ type: 'basic', status: 405 });
+    const started = session.start();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/login.json')
+      .flush('', { status: 503, statusText: 'Service Unavailable' });
+    await started;
+    // The library was never configured: it has no address for a logout and no token.
+    library.logoutUrl = '';
+    vi.stubGlobal('location', { origin: location.origin, replace });
+    vi.stubGlobal('fetch', send);
+
+    await session.logOut();
+
+    expect(session.logoutState()).toBe('failed');
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  /** The library would refuse the endpoints of Entra ID, which do not start with its issuer. */
+  it.each([
+    ['/auth/realms/northgate', true],
+    [`${location.origin}/auth/realms/northgate`, true],
+    ['https://login.example.com/tenant/v2.0', false],
+  ])(
+    'E13_AC9_expects_endpoints_below_the_issuer_%s_only_at_our_own_address_%s',
+    async (issuer, strict) => {
+      loginWorks();
+
+      await begin('/?code=c&state=s', { ...SETTINGS, issuer });
+
+      expect(library.configure).toHaveBeenCalledWith(
+        expect.objectContaining({ strictDiscoveryDocumentValidation: strict }),
+      );
+    },
+  );
+
+  describe('with a login server at another address', () => {
+    const LOGOUT = 'https://login.example.com/tenant/oauth2/v2.0/logout';
+    const TOKENS = ['access_token', 'id_token', 'refresh_token'];
+
+    let replace: ReturnType<typeof vi.fn<(url: string) => void>>;
+    let send: ReturnType<typeof vi.fn>;
+    let origin: string;
+    let storage: OAuthStorage;
+
+    const stored = () => TOKENS.map((key) => storage.getItem(key));
+    const store = (value: string) => TOKENS.forEach((key) => storage.setItem(key, value));
+
+    beforeEach(async () => {
+      loginWorks();
+      library.logoutUrl = LOGOUT;
+      storage = TestBed.inject(OAuthStorage);
+      await begin('/?code=c&state=s', {
+        ...SETTINGS,
+        issuer: 'https://login.example.com/tenant/v2.0',
+      });
+      store('of-the-login');
+      library.expires = TestBed.inject(ServerTime).now() + 300_000;
+      origin = location.origin;
+      replace = vi.fn<(url: string) => void>();
+      send = vi.fn();
+      vi.stubGlobal('location', { origin, replace });
+      vi.stubGlobal('fetch', send);
+    });
+
+    it('E13_AC9_ends_the_session_forgets_the_tokens_and_goes_there_without_one', async () => {
+      let whenItLeft: (string | null)[] = [];
+      replace.mockImplementation(() => (whenItLeft = stored()));
+
+      await session.logOut();
+
+      expect(session.name()).toBeNull();
+      await expect(session.token()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+      expect(whenItLeft).toEqual([null, null, null]);
+      const back = encodeURIComponent(`${origin}/`);
+      expect(replace).toHaveBeenCalledExactlyOnceWith(
+        `${LOGOUT}?client_id=northgate-web&post_logout_redirect_uri=${back}`,
+      );
+    });
+
+    /** The page could not read an answer of that address. */
+    it('E13_AC9_asks_it_nothing_first', async () => {
+      library.expires = 0;
+
+      await session.logOut();
+
+      expect(send).not.toHaveBeenCalled();
+      expect(library.refreshToken).not.toHaveBeenCalled();
+    });
+
+    it('E13_AC9_keeps_no_token_of_a_renewal_that_answers_after_the_logout', async () => {
+      let answer: () => void = () => undefined;
+      library.refreshToken.mockImplementation(
+        () =>
+          new Promise((done) => {
+            answer = () => {
+              store('of-the-renewal');
+              done({ access_token: 'of-the-renewal' });
+            };
+          }),
+      );
+      library.expires = 0;
+      const waiting = session.token();
+
+      await session.logOut();
+      answer();
+
+      await expect(waiting).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+      expect(stored()).toEqual([null, null, null]);
+    });
   });
 
   it('E19_AC1_without_tokens_goes_to_the_login_with_the_address_and_never_ends', async () => {
@@ -461,6 +575,18 @@ describe('Session', () => {
         const body = send.mock.calls[1][1].body as URLSearchParams;
         expect(body.get('id_token_hint')).toBe('id-1');
         expect(replace).toHaveBeenCalledExactlyOnceWith(lastStep());
+      });
+
+      it('E13_AC9_keeps_the_id_token_for_log_out_again_and_forgets_it_after', async () => {
+        const storage = TestBed.inject(OAuthStorage);
+        storage.setItem('id_token', 'id-1');
+        send.mockResolvedValueOnce(status(503));
+
+        await session.logOut();
+        expect(storage.getItem('id_token')).toBe('id-1');
+        await session.logOut();
+
+        expect(storage.getItem('id_token')).toBeNull();
       });
 
       it.each([
