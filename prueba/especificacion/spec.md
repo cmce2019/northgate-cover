@@ -306,7 +306,8 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S46, the style that Sonar found | S44, E14. Only when none of E09, E28, E21, E22, E23 and E13 waits for the same place | S45: `shared/amount.pipe.ts` |
 | S47, what Sonar reads | E14, S44 and S46. Only when none of E09, E28, E21, E22, E23, E27 and E13 waits for the same place | Nobody |
 | S45, the page | S42, S44 and S46, if they stay in the plan | S42, S44, S46, E13 |
-| E27 | E21, E22, E23, E28, and E13, for three corrections in the READMEs of `infra/`. Without a cluster, on any machine. Its tests and texts can be written before, on a copy with the four | Every story with `README.md`. With E13 there is no conflict in Git |
+| S48, GitHub is red since E13 | At once. Without a cluster | Nobody |
+| E27 | S48, for its first step on GitHub. E21, E22, E23, E28, and E13, for three corrections in the READMEs of `infra/`. Without a cluster, on any machine. Its tests and texts can be written before, on a copy with the four | Every story with `README.md`. With E13 there is no conflict in Git |
 
 - **The board does not see the files of the verifier.** `ci/workflows.ts` and `ci/publish.ts` are changed by S44, E14 and E28, and what E28 expects of `verify.sh cluster` by E31: the pairs are in [E28](stories/E28.md), "Joined with other stories". `script.spec.ts` and the false programs of `kubernetes/` are changed by E09 and E21. The second one joins them by hand and runs its tests again before the seal.
 - **E31 and E14 must be merged before E09 is, or they wait until after E28 and E22.** Nothing holds back the critical path.
@@ -323,6 +324,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | Everything: 2026-12-29, 12:00 | It stays on its branch. The afternoon is for the steps of a person on GitHub, in one list in [E27](stories/E27.md), "The first delivery": until both environments work, three runs of 65 minutes one after another, or two if the first pull request into `release` is opened at once. The second release adds three or four. 64 were measured in the first release on 2026-12-27 (E28) |
 
 - **Three complete checks at a time,** since 2026-12-27: the two Docker machines of the Mac and the second computer. The Mac takes the ones with a cluster, one on each Docker machine: E06, E09, then E21 and E28, then E22. The second computer takes only checks without a cluster.
+- **GitHub has Docker 28.0.4, our computers 29.x.** If a story uses something of Docker that no test used before (a mount, a network, an option), its reviewer runs its tests once with 28.0.4, as [E05](stories/E05.md) describes. Since 2026-12-27, because of [S48](stories/S48.md).
 - **What Sonar found in E06** needs no new story, decided on 2026-12-27: S44 corrects one finding, the draft of E09 one more, and the others are accepted in [E06](stories/E06.md), "What Sonar found".
 - A merge makes every other story that is being verified repeat its complete check. So merge what is approved before the next complete check starts.
 - **A draft of tests** is written in a copy, before the story before is merged. It is not sealed. When the last story of "Sealed after" is merged, the verifier prepares the story as usual, takes over the draft and compares the last column:
