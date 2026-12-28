@@ -119,7 +119,8 @@ The commands start at the root of the repository. A second person does all of th
    - If the second word has `index` or `list`: the same command without `--format`, and the digest of the entry with `Platform: linux/amd64`.
    - If the package is still private: [E08](../prueba/especificacion/stories/E08.md), "A person does this", step 3.
 
-   No published image has been started yet, in Azure or anywhere else.
+   The published images of production ran in a local cluster on 2026-12-27, and those of `deployed/dev` in a local cluster
+   and on AKS on 2026-12-28. None has been started on Azure Container Apps yet.
 
 4. Write your values in the new file `infra/container-apps/terraform.tfvars`:
 
