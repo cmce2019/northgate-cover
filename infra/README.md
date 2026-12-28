@@ -309,13 +309,13 @@ A second instance that works all month adds up to 55, and logs at their daily li
 
 ## Risks
 
-Only Azure can show these. Errors were tried without Azure or read in the provider's source. Container Apps, Log Analytics and `bootstrap/` only ran with simulated providers.
+Only Azure can show these. Errors were tried without Azure or read in the provider's source. `bootstrap/` was applied in Azure on 2026-12-26, and `aks/` keeps its state there. Only Container Apps and Log Analytics ran with simulated providers alone.
 
 - A `northgate_app` that already has `SUPERUSER`, `REPLICATION` or `BYPASSRLS` needs a superuser to take it away, and Azure gives none.
 - The migrations set the password of `northgate_app` as a SCRAM verifier. The documentation speaks for Azure taking it, and nobody has tried it.
 - The administrator of Azure may not be allowed to create the tables or the extension in the database that Azure Resource Manager made.
 - By Microsoft's page, every user of a new database may create objects in `public` there, so also `northgate_app`. It still cannot change our tables.
-- The login of Entra ID, a person without the role, a renewal, the logout and the page with this backend were only tried with a simulated Entra ID.
+- With the real Entra ID and the backend on AKS, the login, a person without the role and the logout were seen on 2026-12-28. A renewal of the login, and the page with the backend on Container Apps, were only tried with a simulated Entra ID.
 - With `Key Vault Secrets Officer` on the subscription, a person can read the secrets of every Key Vault there that uses roles.
 - The private state has the key of Log Analytics, which the provider exports. It has no password of the database.
 - `sslmode=verify-full` may fail with a private network, depending on the DNS, and then the backend does not start. Do not lower it to `require`: decide again.

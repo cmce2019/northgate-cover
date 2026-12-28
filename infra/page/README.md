@@ -1,7 +1,7 @@
 # The page with the backend in Azure
 
 - Starts only the Angular page and its Nginx on this machine. `/api/` goes over TLS to the backend of [`../container-apps/`](../README.md), and the login is the one of Entra ID.
-- Tried only against a simulated backend and a simulated Entra ID. **Nothing here has been tried with Azure.**
+- The login with the real Entra ID worked on 2026-12-28, without a backend. **With a backend in Azure this folder was not tried:** only with a simulated one.
 - Use only invented data. The address that you open goes to Microsoft with the login, also the text of a search in it.
 - It needs only Docker. Docker has to see the folder of the repository, because Compose mounts a file from it: with Colima that is a folder below your home folder.
 
