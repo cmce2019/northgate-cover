@@ -34,7 +34,7 @@ Finish each level before starting the next.
 | Issued but not started | Active, with its start date visible. Changes cannot take effect before the start |
 | Order of endorsements | An endorsement cannot be dated before the latest one. Same day is allowed |
 | Cancellation before a scheduled endorsement | Allowed, because R04 accepts any date from today to the end of the term. The system reverses every endorsement dated after the cancellation, then refunds the premium in force |
-| Undoing a scheduled endorsement | Allowed until the day before it takes effect, newest first. The system adds the opposite movement. Without it, one endorsement scheduled for month 11 blocks every earlier one |
+| Undoing a scheduled endorsement | Allowed until the day before it takes effect, newest first. The system adds the opposite movement. Without it, one endorsement scheduled for month 11 blocks every earlier one. Not in this delivery (S12) |
 | Limits on waiting | Every wait of a save has a maximum, and saves cannot use all the database connections. The number of agents on one policy is not limited: only one save can win anyway |
 | Endorsement with the same insured value | Reject |
 | Future-dated cancellation | Status is cancelled at once and further changes are blocked. The effective date is shown |
