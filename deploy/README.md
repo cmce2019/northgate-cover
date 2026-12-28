@@ -70,8 +70,7 @@ Development is the same with `dev`: the cluster `northgate-dev`, the port 28180 
 - The clusters `northgate-dev` and `northgate-prod` belong to their environments: `cluster.sh` refuses both. The option
   `--cluster` is only for the tests: never use one name for two environments.
 
-`deploy/environment.sh agents prod` shows the passwords of the two agents. The access to the cluster is as above, with
-`northgate-prod` in place of `northgate`.
+The access to the cluster is as above, with `northgate-prod` or `northgate-dev` in place of `northgate`.
 
 ### Both at once
 
@@ -104,7 +103,7 @@ kd -n argocd port-forward service/argocd-server 8444:443
 ## The first delivery
 
 Ten steps, in this order. Each one says what has to be seen, and what to do if it is not. Run every block in a terminal at
-the root folder of the clone. Nobody has done these steps on GitHub yet: what GitHub shows or offers is from its
+the root folder of the clone. Nobody has followed this list on GitHub yet: what GitHub shows or offers is from its
 documentation. If it differs, stop and write it down.
 
 **Before.** If you see `(END)`, press `q`.
@@ -228,7 +227,8 @@ not: a new clone has all this. In the folder of production, `git config --unset 
 
    Else open a pull request on GitHub from `main` into `release`, and wait for `verify`, `verify-cluster` and `release`,
    about 70 minutes, calculated. Add the check `release` to the rules of `release`. Merge with "Create a merge commit": **this is the approval.** Until then
-   merge nothing into `main`. If a check is red, read its log, and do not merge.
+   merge nothing into `main`. If a check is red, read its log, and do not merge. GitHub can keep the merge blocked, although
+   the checks of the pull request are green, until the run of `main` for the same commit has ended: wait for it.
 
 5. **Production gets its version.** Wait until the run of `release` is green, also its job `deploy (deployed/*)`, about 70
    minutes, calculated. Then the same look:
@@ -362,7 +362,8 @@ not: a new clone has all this. In the folder of production, `git config --unset 
 
     To see: `[new tag]`. If the push is refused, the message of GitHub says which rule.
 
-**Time:** each run takes about 70 minutes, calculated and not measured. One after another they are seven, about 8 hours: one
+**Time:** each run takes about 70 minutes, calculated. At the first release on GitHub, with an older `main`, `verify` took 50
+to 63 minutes and `verify-cluster` 29, side by side, and the images and `deploy` came after them. One after another they are seven, about 8 hours: one
 each in steps 2, 4 and 5, and four in step 7 (the pull request into `main`, `main`, the pull request into `release`,
 `release`). With both pull requests into `release` opened at once, the first one during step 2, the time is the one of five,
 about 6 hours. After step 6 both environments work, about 2.5 to 3.5 hours after the last merge. If the tag has to be there
@@ -411,7 +412,7 @@ git log --format='%h %ad %s' origin/deployed/prod
 commit=$(git commit-tree '<commit>^{tree}' -p origin/deployed/prod -m 'Roll back to <commit>') && git push origin "${commit}:refs/heads/deployed/prod"
 ```
 
-- Change nothing else in the last command. A push with nothing before the `:` deletes the branch, and the list of versions with
+- A push with nothing before the `:` deletes the branch, and the list of versions with
   it. With `&&`, nothing is pushed when the first part fails. zsh needs the braces of `${commit}`.
 - If the push is refused, a version arrived meanwhile: run the first two commands again, look at the list, and repeat the last one.
 - The cluster runs the earlier version within some minutes.
@@ -436,7 +437,7 @@ git log --format='%h %ad %s' origin/deployed/dev
 commit=$(git commit-tree '<commit>^{tree}' -p origin/deployed/dev -m 'Roll back to <commit>') && git push origin "${commit}:refs/heads/deployed/dev"
 ```
 
-- Change only `<commit>`, and repeat after a refused push, as above.
+- After a refused push, repeat as above.
 - In both blocks, `<commit>` is from the list of the same branch. One of the other branch names images that do not exist:
   the running version goes on, and each later run fails. The way out is the same block again, with the line below the wrong one.
 
