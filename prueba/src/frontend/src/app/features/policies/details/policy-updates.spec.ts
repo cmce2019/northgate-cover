@@ -336,11 +336,18 @@ describe('PolicyPage when another agent changes the policy', () => {
       const { comeBack, loads, fixture } = open();
       comeBack();
       expect(loads()).toHaveLength(1);
+      // Whatever still listens asks first whether the tab is visible.
+      const read = vi.fn(() => 'visible');
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: read });
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(read).toHaveBeenCalled();
+      read.mockClear();
 
       fixture.destroy();
       vi.advanceTimersByTime(10_000);
-      comeBack();
+      document.dispatchEvent(new Event('visibilitychange'));
 
+      expect(read).not.toHaveBeenCalled();
       expect(loads()).toHaveLength(0);
     });
   });
