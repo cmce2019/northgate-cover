@@ -305,7 +305,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | E22 | E28 and E21, which refuses the cluster of the other environment (E21_AC6) | E14, E28: `verify.yaml`. E21, E27: `deploy/README.md` |
 | S46, the style that Sonar found | S44, E14. Only when none of E09, E28, E21, E22, E23 and E13 waits for the same place | S45: `shared/amount.pipe.ts` |
 | S47, what Sonar reads | E14, S44 and S46. Only when none of E09, E28, E21, E22, E23, E27 and E13 waits for the same place | Nobody |
-| S45, the page | S42, S44 and S46, if they stay in the plan | S42, S44, S46, E13 |
+| S45, the page | S47. S42, S44, S46 and E13 are on `main` | S47: `sonar-project.properties` |
 | S48, GitHub is red since E13 | At once. Without a cluster | Nobody |
 | S49, a rare `500` of a locked policy | At once. Without a cluster | S17: `ProblemAdvice` |
 | E27 | S48, for its first step on GitHub. E21, E22, E23, E28, and E13, for three corrections in the READMEs of `infra/`. Without a cluster, on any machine. Its tests and texts can be written before, on a copy with the four | Every story with `README.md`. With E13 there is no conflict in Git |
@@ -352,7 +352,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S41 | `main` with `story/S40` and `story/S31`. Written on 2026-12-27 | S31 | It uses no new file of S31. Run it again on the merged `main` |
 
   The next drafts: E13, E14, S43, then E22. S46 from `story/S44`, compared with `quality/sonar.spec.ts` after the merge. No draft for S45: it needs the final files. E27 can be drafted since 2026-12-27, on E28, E21, E22 and E23 joined.
-- **Only if the time is not enough,** the person who delivers decides on the evening of 2026-12-28 what leaves the plan, in this order: E31, then S45_AC5, then S43_AC6 and S45_AC6, then all of S45, then S47 (an assumption of the planner: nothing needs it), then S46, and only then parts of E13 ("If time is short" there). **S45 before S46:** said by that person on 2026-12-27. **S45 goes before E13, and E14 stays complete:** both reported on 2026-12-27 by another session of the person who delivers. S41 and S42 are done. E22 and E23 stay. **Nothing has left the plan today.** What leaves is named in the README, and is taken out of the `depends_on` of the others.
+- **Only if the time is not enough,** the person who delivers decides on the evening of 2026-12-28 what leaves the plan, in this order: E31, then S43_AC6 and S45_AC6, then all of S45, then S47 (an assumption of the planner: nothing needs it), then S46, and only then parts of E13 ("If time is short" there). **S45 before S46:** said by that person on 2026-12-27. **S45 goes before E13, and E14 stays complete:** both reported on 2026-12-27 by another session of the person who delivers. S41 and S42 are done. E22 and E23 stay. **S45_AC5 has left the plan on 2026-12-28,** as S45 recommended: its script goes to `.claude/scripts/`, and the person who delivers has not approved a change there. It can come back as a story of its own. The rest of S45 stays in the plan until 2026-12-29, 12:00. What leaves is named in the README, and is taken out of the `depends_on` of the others.
 
 **Open for the person who delivers, to confirm at the end:**
 
