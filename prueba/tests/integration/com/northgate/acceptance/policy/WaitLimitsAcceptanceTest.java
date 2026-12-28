@@ -289,6 +289,24 @@ class WaitLimitsAcceptanceTest {
         assertThat(create.get().join().statusCode()).isEqualTo(201);
     }
 
+    // S49_AC2
+
+    @Test
+    void S49_AC2_a_read_whose_statement_is_cancelled_is_unavailable_and_the_next_one_works() throws Exception {
+        JsonNode policy = policy("Cancelled Read Shop");
+        String id = id(policy);
+
+        HttpResponse<String> cancelled;
+        try (RowLock lock = RowLock.ofEveryPolicy(DATABASE)) {
+            CompletableFuture<HttpResponse<String>> sent = getLater(id);
+            lock.cancelTheStatementThatWaits();
+            cancelled = sent.join();
+        }
+
+        problem(cancelled, 503, "SERVICE_UNAVAILABLE");
+        assertThat(api.openPolicy(id)).isEqualTo(policy);
+    }
+
     // Helpers
 
     @FunctionalInterface
