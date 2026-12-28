@@ -17,7 +17,12 @@ metadata:
   labels: {northgate.dev/step: application}
   annotations: {argocd.argoproj.io/sync-wave: "3"}
 spec:
+  # One, because Keycloak keeps users, sessions and its signing keys in memory: two at once would not know each other's.
   replicas: 1
+  # A replacement is ready before the old one goes, which costs about 3 s with errors instead of the 51 s without any
+  # Keycloak. A version that never gets ready then takes nothing away. Written, so that nobody takes it for an accident.
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
   selector:
     matchLabels: {app.kubernetes.io/name: keycloak}
   template:

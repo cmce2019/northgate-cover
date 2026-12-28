@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Creates or deletes a local kind cluster with the whole application. Must work with Bash 3.2 and any Docker.
+# Creates or deletes a local kind cluster with the whole application, or shows the passwords of its agents.
+# Must work with Bash 3.2 and any Docker.
 # After an error or a stop, the same command finishes the work: each step asks Docker or the cluster what is there.
 # Only delete deletes: create has no command that removes a node. The node says which checkout created it, and no file does.
 # What it shares with environment.sh, also the files that it writes: common.sh.
 set -euo pipefail
 
 usage() {
-  echo "Usage: deploy/cluster.sh create|delete <name>" >&2
+  echo "Usage: deploy/cluster.sh create|delete|agents <name>" >&2
   echo "${1:-}Nothing was changed." >&2
   exit 2
 }
@@ -14,12 +15,17 @@ usage() {
 [ $# -eq 2 ] || usage
 command=$1
 name=$2
-case $command in create | delete) ;; *) usage ;; esac
+case $command in create | delete | agents) ;; *) usage ;; esac
 [[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || usage
 
 # The pwd of the system and not the one of Bash, which gives upper and lower case as somebody typed it, also on a Mac that ignores it.
 deploy=$(cd "$(dirname "$0")" && /bin/pwd -P)
 . "$deploy/common.sh"
+# Before anybody is asked: the script would change the objects of Argo CD, or delete the data of an environment.
+owner=$(environment_of "$name")
+[ -z "$owner" ] || fail "The cluster $name belongs to the environment $owner: use deploy/environment.sh. Nothing was changed."
+script=deploy/cluster.sh
+target=$name
 memory_mib=2500
 # A cluster keeps the port that it got when it was created: kind cannot change it.
 if [ "$command" = create ]; then
@@ -96,7 +102,7 @@ create() {
   echo "Application..."
   start_application
   wait_for_answer
-  echo "Northgate Cover: $url"
+  say_address
 }
 
 case $command in
@@ -109,9 +115,14 @@ again in the same way: deploy/cluster.sh delete $name, and then create. That del
     require docker git perl
     unfinished="delete did not finish. Correct the reason above and run it again: deploy/cluster.sh delete $name"
     ;;
+  agents)
+    require docker kubectl git
+    unfinished=''
+    ;;
 esac
 keep_docker
-lock
+# agents changes nothing, so it neither waits for a create or delete nor makes one wait.
+[ "$command" = agents ] || lock
 check
 # In one block, which Bash reads completely before it starts: it reads a file while it runs, and an editor can write this one anew.
 {
