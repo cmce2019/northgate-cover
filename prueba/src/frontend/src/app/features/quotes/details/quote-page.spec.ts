@@ -5,6 +5,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angul
 import { BehaviorSubject } from 'rxjs';
 import { apiErrorInterceptor } from '../../../core/errors/api-error';
 import { QuotePage } from './quote-page';
+import { aboveTheWindow, restoreTheWindow } from '../../../../testing/in-sight';
 
 const QUOTE = {
   id: 'q1',
@@ -21,26 +22,6 @@ const QUOTE = {
   issueBy: '2026-12-23',
   canReview: false,
 };
-
-/** Everything is above the window, so whatever has to be in sight is scrolled to. Returns what was. */
-function aboveTheWindow(): Element[] {
-  const scrolled: Element[] = [];
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-    top: -100,
-    bottom: -60,
-    height: 40,
-  } as DOMRect);
-  // jsdom has no scrollIntoView.
-  HTMLElement.prototype.scrollIntoView = function () {
-    scrolled.push(this);
-  };
-  return scrolled;
-}
-
-function restoreTheWindow(): void {
-  vi.restoreAllMocks();
-  delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
-}
 
 describe('QuotePage', () => {
   const route = new BehaviorSubject(convertToParamMap({ id: 'q1' }));
@@ -365,6 +346,11 @@ describe('QuotePage', () => {
   });
 
   it('R07_AC2_shows_nothing_about_a_review_without_reasons', () => {
+    const withReasons = render(PENDING).page();
+    expect(withReasons.querySelector('#review-heading')).not.toBeNull();
+    expect(withReasons.querySelector('textarea')).not.toBeNull();
+    TestBed.resetTestingModule();
+
     const { page } = render();
 
     expect(page().querySelector('#review-heading')).toBeNull();
@@ -447,7 +433,19 @@ describe('QuotePage', () => {
   });
 
   it('S26_AC2_a_quote_that_exists_has_no_link_to_a_new_one', () => {
-    const { page } = render();
+    const { page, http, load } = render();
+    // An unknown quote has the link.
+    route.next(convertToParamMap({ id: 'q2' }));
+    page();
+    http
+      .expectOne('/api/v1/quotes/q2')
+      .flush({ code: 'QUOTE_NOT_FOUND' }, { status: 404, statusText: 'x' });
+    expect(page().querySelector('a[href="/quotes/new"]')).not.toBeNull();
+
+    route.next(convertToParamMap({ id: 'q1' }));
+    load(QUOTE);
+
+    expect(page().querySelector('.subtitle')?.textContent?.trim()).toBe('Corner Shop');
 
     expect(page().querySelector('a[href="/quotes/new"]')).toBeNull();
   });
