@@ -297,7 +297,7 @@ export interface components {
             businessTimeZone: string;
         };
         CreateQuoteRequest: {
-            /** @description Trimmed before the check. No control characters */
+            /** @description Spaces of any kind at the ends are removed before the check, and a text that nobody can see is blank. The limit counts characters, not UTF-16 units. No control characters and no lone surrogate (R01) */
             businessName: string;
             businessType: components["schemas"]["BusinessType"];
             insuredValue: components["schemas"]["AmountInput"];
@@ -306,7 +306,7 @@ export interface components {
         };
         ReviewQuoteRequest: {
             decision: components["schemas"]["ReviewDecision"];
-            /** @description Trimmed before the check. No control characters except line breaks and tabs */
+            /** @description Spaces of any kind at the ends are removed before the check, and a text that nobody can see is blank. The limit counts characters, not UTF-16 units. No control characters except line breaks and tabs, and no lone surrogate (R01) */
             comment: string;
         };
         Quote: {
@@ -383,13 +383,13 @@ export interface components {
             insuredValue: components["schemas"]["AmountInput"];
             /** Format: date */
             effectiveDate: string;
-            /** @description Trimmed before the check. No control characters except line breaks and tabs */
+            /** @description Spaces of any kind at the ends are removed before the check, and a text that nobody can see is blank. The limit counts characters, not UTF-16 units. No control characters except line breaks and tabs, and no lone surrogate (R01) */
             reason: string;
         };
         CancelPolicyRequest: {
             /** Format: date */
             effectiveDate: string;
-            /** @description Trimmed before the check. No control characters except line breaks and tabs */
+            /** @description Spaces of any kind at the ends are removed before the check, and a text that nobody can see is blank. The limit counts characters, not UTF-16 units. No control characters except line breaks and tabs, and no lone surrogate (R01) */
             reason: string;
         };
         EndorsementPreview: {

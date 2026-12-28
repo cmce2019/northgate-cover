@@ -24,7 +24,7 @@ enum FieldCode {
     static FieldCode ofConstraint(String constraint) {
         return switch (constraint) {
             case "NotBlank", "NotNull" -> REQUIRED;
-            case "Size" -> TOO_LONG;
+            case "Size", "MaxCharacters" -> TOO_LONG;
             case "Pattern" -> INVALID_FORMAT;
             case "Min", "Max" -> OUT_OF_RANGE;
             case null, default -> INVALID_VALUE;

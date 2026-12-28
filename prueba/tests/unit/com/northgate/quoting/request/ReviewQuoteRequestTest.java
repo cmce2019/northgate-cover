@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -80,5 +81,27 @@ class ReviewQuoteRequestTest {
     @MethodSource("comments")
     void R07_AC5_checks_the_characters(String comment, List<String> problems) throws Exception {
         assertThat(wrong("APPROVED", comment)).isEqualTo(problems);
+    }
+
+    @Test
+    void S17_AC1_a_comment_that_nobody_can_see_is_required_and_spaces_at_its_ends_are_removed() throws Exception {
+        assertThat(wrong("APPROVED", "\u200b\u00a0\u2800")).containsExactly("comment REQUIRED");
+        assertThat(wrong("APPROVED", "\u00a0A\u200b\u00a0")).isEmpty();
+        assertThat(new ReviewQuoteRequest("APPROVED", "\u00a0Good\u00a0").comment())
+                .isEqualTo("Good");
+    }
+
+    @Test
+    void S17_AC2_a_comment_has_at_most_500_characters_and_not_utf_16_units() throws Exception {
+        String emoji = Character.toString(0x1F600);
+
+        assertThat(wrong("APPROVED", emoji.repeat(500))).isEmpty();
+        assertThat(wrong("APPROVED", emoji.repeat(501))).containsExactly("comment TOO_LONG");
+    }
+
+    @Test
+    void S17_AC3_half_a_character_in_a_comment_is_an_invalid_format() throws Exception {
+        assertThat(wrong("APPROVED", "Good\n\ud83d\ude00")).isEmpty();
+        assertThat(wrong("APPROVED", "Good\udc00")).containsExactly("comment INVALID_FORMAT");
     }
 }
