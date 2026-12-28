@@ -698,6 +698,27 @@ describe('PolicyPage when another agent changes the policy', () => {
       },
     );
 
+    it('S11_AC5_gives_no_focus_back_after_Reload_policy_of_the_notice_so_the_message_stays_in_sight', async () => {
+      const { comeBackTo, buttons, answer, alert, page, fixture } = open();
+      const scrolled = aboveTheWindow();
+      comeBackTo({ ...ENDORSED, status: 'CANCELLED' }, '"2"');
+      // It stays in the page when the forms are gone.
+      const link = page().querySelector('a.back') as HTMLElement;
+      link.focus();
+      const button = buttons('Reload policy')[0] as HTMLButtonElement;
+
+      button.focus();
+      button.click();
+      answer({ ...ENDORSED, status: 'CANCELLED' }, '"2"');
+      await vi.advanceTimersByTimeAsync(0);
+      await fixture.whenStable();
+
+      expect(alert()).toBe('This policy is cancelled.');
+      expect(link.isConnected).toBe(true);
+      expect(document.activeElement).toBe(document.body);
+      expect(scrolled.at(-1)?.getAttribute('role')).toBe('alert');
+    });
+
     it.each([
       [503, 'SERVICE_UNAVAILABLE'],
       [401, 'UNAUTHENTICATED'],
