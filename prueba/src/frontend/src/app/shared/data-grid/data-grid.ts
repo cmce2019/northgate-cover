@@ -169,6 +169,14 @@ function rendererOf<Row>(column: GridColumn<Row>, below: GridColumn<Row> | undef
   return undefined;
 }
 
+/** What the header shows: nothing when the order is of another column, and ascending without a direction. */
+function sortOf<Row>(column: GridColumn<Row>, { sort, direction }: SortOrder) {
+  if (column.sort === undefined || column.sort !== sort) {
+    return null;
+  }
+  return direction === 'DESC' ? 'desc' : 'asc';
+}
+
 /** The minimum width follows the font size, so that an amount does not break in the middle of a large text. */
 function definition<Row>(
   column: GridColumn<Row>,
@@ -176,10 +184,9 @@ function definition<Row>(
   below: GridColumn<Row> | undefined,
   order: SortOrder,
 ): ColDef<Row> {
-  const sorted = column.sort !== undefined && column.sort === order.sort;
   return {
     sortable: column.sort !== undefined,
-    sort: sorted ? (order.direction === 'DESC' ? 'desc' : 'asc') : null,
+    sort: sortOf(column, order),
     sortingOrder: ['asc', 'desc', null],
     // The rows arrive sorted, and stay as they are.
     comparator: () => 0,
