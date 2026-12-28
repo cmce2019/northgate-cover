@@ -1,6 +1,6 @@
 import {chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {dirname, join, normalize} from 'node:path';
+import {basename, dirname, join, normalize} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {parse} from 'yaml';
 import {docker, execute} from '../checkout';
@@ -556,6 +556,107 @@ test('E34_AC1 delete deletes only the local cluster, also without the access to 
   expect(lastLine(deleted.output)).not.toContain('did not finish');
 });
 
+/** The lines in which `create` says until when the access is valid. */
+const endsIn = ({stdout}: Ended): string[] => stdout.split('\n').filter((line) => /\breach the backend until\b/.test(line));
+
+test('S50_AC1 create prints the end of the access with its date, in the time zone of the machine', async () => {
+  const machine = await start();
+  machine.aks = {...machine.aks, tokensEnd: '2026-12-29T20:45:00Z'};
+  // By hand: 5 h 30 min more, which is the next day, and 5 h less.
+  for (const [zone, end] of [['Asia/Kolkata', '2026-12-30 02:15'], ['America/Bogota', '2026-12-29 15:45']]) {
+    const ended = await run(machine, 'create', [], {env: {TZ: zone}});
+    expect(ended.code, ended.output).toBe(0);
+    expect(endsIn(ended), zone).toEqual([expect.stringMatching(new RegExp(`\\buntil ${end}(?![:\\d])`))]);
+  }
+});
+
+test('S50_AC2 a second create starts the tunnel again after its new access is in the local cluster, and a first one has no tunnel to start', async () => {
+  const machine = await start();
+  const first = await run(machine, 'create');
+  expectWorked(machine, first);
+  expect(machine.restarts()).toEqual([]);
+  const second = await run(machine, 'create');
+  expectWorked(machine, second);
+  // A pod reads the access when it starts, so what counts is the one that is there at that moment.
+  expect(machine.restarts()).toEqual([{name: 'tunnel', operations: 0, run: second.id, accessOf: second.id}]);
+});
+
+test('S50_AC3 when Argo CD has given up with the backend, create starts one new operation of it and none of the page, and ends with 0 if that works and at once with the reason if not', async () => {
+  const failed = (message: string): ArgoStatus => ({sync: 'OutOfSync', health: 'Healthy', phase: 'Failed', message});
+  const [first, second] = ['reason-of-the-first-operation', 'reason-of-the-second-operation'];
+  const create = async (afterOperation: Steps, page: Steps) => {
+    const machine = await start();
+    // Some seconds pass with each question. So a create that never ends needs its 15 minutes, and the test does not.
+    machine.halves = {backend: {afterCreate: [{after: 0, status: failed(first)}], afterOperation}, page: {afterCreate: page}, answerSeconds: 5};
+    const ended = await run(machine, 'create');
+    return {machine, ended, operations: machine.operations().map(({application}) => application)};
+  };
+  // Argo CD needs 20 s for the operation. The page has failed too, and works later by itself.
+  const [works, fails] = await Promise.all([
+    create(after(20_000), [{after: 0, status: failed('reason-of-the-page')}, {after: 60_000, status: WORKS}]),
+    create(after(20_000, failed(second)), after(0)),
+  ]);
+
+  expectWorked(works.machine, works.ended);
+  expect(works.operations).toEqual(['backend']);
+
+  expect(fails.ended.code, fails.ended.output).not.toBe(0);
+  expect(fails.ended.stdout).not.toContain('Northgate Cover:');
+  expect(fails.ended.output).toContain(second);
+  expect(fails.ended.output, 'the reason from before the new operation').not.toContain(first);
+  expect(fails.operations).toEqual(['backend']);
+  // Far below the 15 minutes.
+  expect(fails.ended.seconds).toBeLessThan(5 * 60);
+  expect(fails.machine.node?.isRunning).toBe(true);
+});
+
+test('S50_AC4 create prints the address only after the API has answered there through our gateway, and not while it answers 503', async () => {
+  const [ours, another] = await Promise.all([start(), start()]);
+  const answered: number[] = [];
+  ours.status = () => {
+    answered.push(answered.length < 5 ? 503 : 200);
+    return answered.at(-1)!;
+  };
+  // The answer is 200, and our gateway did not see the question.
+  another.modes = {isLogEmpty: true};
+  const [worked, refused] = await Promise.all([run(ours, 'create'), run(another, 'create')]);
+
+  expectWorked(ours, worked);
+  expect(answered.slice(0, 6)).toEqual([503, 503, 503, 503, 503, 200]);
+
+  expect(refused.code, refused.output).not.toBe(0);
+  expect(refused.stdout).not.toContain('Northgate Cover:');
+  expect(refused.output).toContain(`does not answer at http://localhost:${another.port}`);
+});
+
+test('S50_AC5 for another backend create says that nothing was changed, and for a stopped cluster that it runs again and nothing else was changed', async () => {
+  const machine = await start();
+  expectWorked(machine, await run(machine, 'create'));
+  machine.aks = {...machine.aks, ...OTHER_AKS, world: undefined, tokens: []};
+  writeFileSync(personOf(machine), accessOf(OTHER_AKS));
+  const {aks, inLocal, node} = machine;
+  const refused = async (says: string, saysNot: string) => {
+    const ended = await run(machine, 'create');
+    expect(ended.code, ended.output).not.toBe(0);
+    expect(ended.stdout).not.toContain('Northgate Cover:');
+    expect(ended.output).toContain('delivers to another backend');
+    expect(ended.output).toMatch(/aks\.sh delete/);
+    expect(ended.output).toContain(says);
+    expect(ended.output).not.toContain(saysNot);
+    // Neither AKS, with its accounts and tokens, nor what is in the local cluster.
+    expect({aks: machine.aks, inLocal: machine.inLocal, node: machine.node}).toEqual({aks, inLocal, node});
+    return machine.clusterChanges(ended.id);
+  };
+  const [NOTHING, NOTHING_ELSE] = ['Nothing was changed.', 'The cluster runs again. Nothing else was changed.'];
+  expect(await refused(NOTHING, 'runs again')).toEqual([]);
+  // It runs, and create can ask it only after it has written its access file again.
+  rmSync(machine.local('kubeconfig'));
+  expect(await refused(NOTHING, 'runs again')).toEqual([]);
+
+  machine.node = {...node!, isRunning: false, isPublished: false};
+  expect(await refused(NOTHING_ELSE, NOTHING)).toEqual(['docker restart']);
+});
+
 
 // The two halves, as Kustomize makes them.
 
@@ -1094,8 +1195,8 @@ function manual(): string {
 const LOCAL_ACCESS = `.local/kind-${CLUSTER}.kubeconfig`;
 const PERSONAL_ACCESS = '.local/aks.kubeconfig';
 
-/** What a program got, when a person pastes a block in the root folder of a clone. */
-async function paste(block: string, shell: string): Promise<{output: string; calls: string[]; settings: string}> {
+/** What a program got, when a person pastes a block in the root folder of a clone. The program `broken` fails. */
+async function paste(block: string, shell: string, broken?: string): Promise<{output: string; calls: string[]; settings: string; hasPageSettings: boolean}> {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'northgate-aks-')));
   try {
     const [root, tools, calls] = [join(folder, 'clone'), join(folder, 'tools'), join(folder, 'calls')];
@@ -1104,13 +1205,14 @@ async function paste(block: string, shell: string): Promise<{output: string; cal
     const programs = ['kubectl', 'kind', 'docker', 'helm', 'az', 'terraform', 'kubelogin', 'open', 'curl', 'gh'].map((name) => join(tools, name));
     for (const file of [...programs, join(root, 'deploy/aks/aks.sh'), join(root, 'run.sh')]) {
       // In one line for each call, with one space between two arguments.
-      writeFileSync(file, `#!/bin/bash\nline="$(basename "$0") $*"\nprintf '%s\\n' "\${line//$'\\n'/ }" >>'${calls}'\n`);
+      writeFileSync(file, `#!/bin/bash\nline="$(basename "$0") $*"\nprintf '%s\\n' "\${line//$'\\n'/ }" >>'${calls}'\nexit ${basename(file) === broken ? 1 : 0}\n`);
       chmodSync(file, 0o755);
     }
     for (const file of ['aks.env', 'aks.kubeconfig']) {
       writeFileSync(join(root, '.local', file), '');
     }
-    writeFileSync(join(root, 'infra/page/.env'), '');
+    const pageSettings = join(root, 'infra/page/.env');
+    writeFileSync(pageSettings, '');
     const env = {HOME: folder, PATH: `${tools}:/usr/bin:/bin`, LC_ALL: 'C', TERM: 'dumb', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1'};
     expect((await execute('git', ['init', '--quiet', root], {env})).code).toBe(0);
     const zsh = shell.endsWith('zsh');
@@ -1118,7 +1220,7 @@ async function paste(block: string, shell: string): Promise<{output: string; cal
     const input = `${zsh ? 'PS1= PS2= RPS1=\nunsetopt prompt_sp prompt_cr\n' : ''}${block}\n`;
     const {output} = await execute(shell, zsh ? ['-f', '-i'] : ['--norc', '--noprofile', '-s'], {cwd: root, env, input});
     const settings = join(root, '.local/aks.env');
-    return {output, calls: readFileSync(calls, 'utf8').split('\n').filter(Boolean), settings: existsSync(settings) ? readFileSync(settings, 'utf8') : ''};
+    return {output, calls: readFileSync(calls, 'utf8').split('\n').filter(Boolean), settings: existsSync(settings) ? readFileSync(settings, 'utf8') : '', hasPageSettings: existsSync(pageSettings)};
   } finally {
     rmSync(folder, {recursive: true, force: true});
   }
@@ -1194,4 +1296,24 @@ test('E34_AC7 every file and link that the README names is there', () => {
   expect(paths).toContain('deploy/aks/aks.sh');
   expect(paths.filter((path) => !path.endsWith('.env') && !existsSync(join(ROOT, path)))).toEqual([]);
   expect(prose(text)).toMatch(/^# /m);
+});
+
+test('S50_AC6 the README names in one statement the requests that wait and fail in the first minute after the API was replaced', () => {
+  const words = [/\breplaced\b/, /\b10 s\b/, /\b503\b/, /\bminute\b/];
+  // Without the minute, another paragraph has the words, and it says something else.
+  expect(statements(manual()).filter((one) => words.every((word) => word.test(one)))).not.toEqual([]);
+});
+
+test('S50_AC6 step 9 has a block of its own that deletes the image of infra/page/ and then its settings, which stay when Docker fails', async () => {
+  const [step] = /^### 9\. [\s\S]*?(?=^#{1,3} )/m.exec(manual())!;
+  const blocks = commandBlocks(step).filter((block) => block.includes('infra/page'));
+  expect(blocks, 'blocks for infra/page/ in step 9').toHaveLength(1);
+  expect(prose(step)).toContain('If nobody needs the page of step 2 any more');
+  for (const shell of SHELLS) {
+    const [works, fails] = [await paste(blocks[0], shell), await paste(blocks[0], shell, 'docker')];
+    const calls = ['docker compose --file infra/page/compose.yaml down --rmi local'];
+    expect({calls: works.calls, hasPageSettings: works.hasPageSettings}, shell).toEqual({calls, hasPageSettings: false});
+    // Compose needs them for the next try.
+    expect({calls: fails.calls, hasPageSettings: fails.hasPageSettings}, shell).toEqual({calls, hasPageSettings: true});
+  }
 });

@@ -167,11 +167,11 @@ apply_here() {
   kube apply --server-side --force-conflicts --filename - >/dev/null
 }
 
-# A local cluster delivers to one backend. Another one would get its version and its access.
+# A local cluster delivers to one backend. Another one would get its version and its access. $1 says what was changed.
 require_same_backend() {
   followed=$(ours get configmap northgate-backend --ignore-not-found --output 'jsonpath={.data.ADDRESS}')
   [ -z "$followed" ] || [ "$followed" = "$backend_address" ] || fail "The cluster $name delivers to another backend: a rehearsal, \
-or an AKS that was created again. Nothing was changed. Delete it first, which deletes only the local cluster: $script delete$target"
+or an AKS that was created again. $1 Delete it first, which deletes only the local cluster: $script delete$target"
 }
 
 # The settings of the login for the page, as infra/page/default.conf.template answers /login.json.
@@ -424,13 +424,16 @@ create() {
   echo "Cluster $name..."
   # Before anything changes. A stopped cluster, or one without its access file, can only be asked after it runs again.
   if [ -n "$node_found" ] && [ "$node_running" = true ] && [ -f "$access" ]; then
-    require_same_backend
+    require_same_backend 'Nothing was changed.'
   fi
+  # create_cluster starts a node at whose port nothing answers.
+  local changed='Nothing was changed.'
+  [ -z "$node_found" ] || answers "$port" || changed='The cluster runs again. Nothing else was changed.'
   create_cluster
   if [ -n "$rehearsal" ]; then
     read_rehearsal_access
   fi
-  require_same_backend
+  require_same_backend "$changed"
   # The namespace of the page, for what follows. Argo CD takes it over.
   kube apply --server-side --force-conflicts --filename "$deploy/base/namespace.yaml" >/dev/null
   [ -n "$followed" ] || ours create configmap northgate-backend --from-literal="ADDRESS=$backend_address" >/dev/null

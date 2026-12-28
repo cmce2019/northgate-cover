@@ -104,7 +104,7 @@ Open the address that it prints. Log in, quote, issue, endorse, cancel and `Log 
 
 ### 4. A merge arrives by itself
 
-Merge anything into `main` and wait for its run, about 65 minutes. The pod `api` then has the image `main-` with the commit of that merge, and nobody typed a command:
+Merge anything into `main` and wait for its run, about 75 minutes. The pod `api` then has the image `main-` with the commit of that merge, and nobody typed a command:
 
 ```sh
 kubectl --kubeconfig .local/kind-northgate-aks-dev.kubeconfig --context kind-northgate-aks-dev -n northgate-dev get pods -o 'custom-columns=POD:.metadata.name,IMAGE:.spec.containers[0].image'
@@ -163,6 +163,12 @@ Then do "Delete" of [infra/aks/README.md](../../infra/aks/README.md): both group
 rm .local/aks.env .local/aks.kubeconfig
 ```
 
+If nobody needs the page of step 2 any more, delete its image and its settings:
+
+```sh
+docker compose --file infra/page/compose.yaml down --rmi local && rm infra/page/.env
+```
+
 ## The access
 
 - `create` makes two accounts in `northgate-dev`: `argocd` may change the kinds of the backend and only read pods, volume claims and replica sets. `page` may only read, and open a connection to a pod. Neither gets a `Secret` from the API of Kubernetes.
@@ -177,6 +183,7 @@ The page opens, and moving in it works. `/api/` answers `503` `SERVICE_UNAVAILAB
 
 | Limit | What to do |
 |---|---|
+| In the first minute after the API was replaced, many requests at the same moment can wait 10 s and then get `503`, and others can get `503` for about 10 s more | Try again |
 | The access ends 24 hours after `create`, or earlier if AKS gives less. Then no new version reaches either half, and what runs goes on | `create` |
 | The access has ended and the tunnel breaks, or its pod is replaced: `503` | `create` |
 | Your own internet address changed: as when the access has ended | Correct `allowed_addresses` ([infra/aks/README.md](../../infra/aks/README.md)) |
@@ -185,7 +192,7 @@ The page opens, and moving in it works. `/api/` answers `503` `SERVICE_UNAVAILAB
 | This folder was merged and the run of `main` has not ended: `deployed/dev` has no `deploy/aks/` yet, and `create` ends after 15 minutes with what Argo CD says | Wait for the job deploy of that run, then `create` |
 | A rollback to a version from before `deploy/aks/` existed takes the local `dev` back, and changes nothing here | Deliver a later version |
 | `deployed/dev` is shared: a rollback there also takes the local `dev` back | |
-| The local cluster delivers to one backend. After a rehearsal, or for an AKS that was created again, `create` changes nothing | `delete`, then `create` |
+| The local cluster delivers to one backend. After a rehearsal, or for an AKS that was created again, `create` refuses and changes nothing, except that it starts a stopped cluster to ask it | `delete`, then `create` |
 | While `create` or `delete` runs, `deploy/environment.sh` and `deploy/cluster.sh` in the same folder wait 30 s and are refused, and the other way round | Run it again after |
 | The account of Argo CD, `argocd`, can create a pod, and a pod can use the `Secret` and the other account of its namespace. So who has its token has the database of `northgate-dev` | Use only invented data |
 | The local `dev` and `prod` accept only tokens of their own Keycloak. The backend on Azure Container Apps (`infra/container-apps`), if somebody runs it, accepts the same tokens as this one | |
