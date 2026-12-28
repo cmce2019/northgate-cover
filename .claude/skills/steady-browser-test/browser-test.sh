@@ -15,21 +15,21 @@ TEXT
 keep=
 busy=
 repeat=
-while [ $# -gt 0 ]; do
+while [[ $# -gt 0 ]]; do
   case $1 in
     --keep) keep=1 ;;
     --busy) busy=1 ;;
     --repeat)
-      [ $# -gt 1 ] || usage
+      [[ $# -gt 1 ]] || usage
       shift
-      case $1 in '' | *[!0-9]* | 0) usage ;; esac
+      case $1 in '' | *[!0-9]* | 0) usage ;; *) ;; esac
       repeat=$1
       ;;
     *) break ;;
   esac
   shift
 done
-[ $# -gt 0 ] || usage
+[[ $# -gt 0 ]] || usage
 
 root=$(git rev-parse --show-toplevel)
 port=$((18080 + ${HARNESS_SLOT:-0}))
@@ -40,7 +40,7 @@ containers() {
 }
 
 # verify.sh uses the same copy, and each of the two would delete the one of the other.
-if [ -n "$(containers)" ] && [ ! -f "$kept" ]; then
+if [[ -n "$(containers)" ]] && [[ ! -f "$kept" ]]; then
   echo "The copy for checks of this checkout exists already. Is ./verify.sh running? Nothing was started or deleted." >&2
   echo "If nothing uses it: NORTHGATE_VERIFY=1 ./run.sh reset" >&2
   exit 1
@@ -48,7 +48,7 @@ fi
 
 finish() {
   status=$?
-  if [ -n "$keep" ] && [ -z "$busy" ]; then
+  if [[ -n "$keep" ]] && [[ -z "$busy" ]]; then
     echo "The copy still runs: http://localhost:$port. Remove it before ./verify.sh: NORTHGATE_VERIFY=1 ./run.sh reset"
   else
     rm -f "$kept"
@@ -58,7 +58,7 @@ finish() {
 }
 
 cd "$root/prueba/tests/e2e"
-[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci
+[[ node_modules/.package-lock.json -nt package-lock.json ]] || npm ci
 npx playwright install chromium
 
 trap finish EXIT
@@ -67,7 +67,7 @@ trap 'exit 143' TERM
 mkdir -p "$root/.local"
 touch "$kept"
 NORTHGATE_VERIFY=1 "$root/run.sh"
-if [ -n "$busy" ]; then
+if [[ -n "$busy" ]]; then
   # Only this copy gets slower, not the other stories on this machine.
   # shellcheck disable=SC2046 # one argument per container
   docker update --cpus 0.5 $(containers) >/dev/null

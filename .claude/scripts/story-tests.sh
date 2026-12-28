@@ -2,13 +2,13 @@
 # Runs the acceptance tests of one story: every Java and browser test with its ID in the name. Must work with Bash 3.2.
 set -euo pipefail
 
-[ $# -eq 1 ] && [[ $1 =~ ^[A-Z]+[0-9]+$ ]] || { echo "Usage: story-tests.sh <ID>, for example S29" >&2; exit 2; }
+[[ $# -eq 1 ]] && [[ $1 =~ ^[A-Z]+[0-9]+$ ]] || { echo "Usage: story-tests.sh <ID>, for example S29" >&2; exit 2; }
 id=$1
 cd "$(git rev-parse --show-toplevel)"
 
 # The Java tests do not read the context of the Docker CLI.
 export DOCKER_HOST="${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}"
-if [ "$(uname -s)" = Darwin ]; then
+if [[ "$(uname -s)" = Darwin ]]; then
   export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=${TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE:-/var/run/docker.sock}
 fi
 
@@ -24,7 +24,7 @@ fi
 # In the project one-file-at-a-time each test goes on with the copy of the test before it, so such a file only runs complete.
 files_of_story() (
   cd prueba/tests/e2e
-  [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci >&2
+  [[ node_modules/.package-lock.json -nt package-lock.json ]] || npm ci >&2
   BASE_URL=http://localhost npx playwright test --no-deps --list --reporter=json -g "${id}_" | node -e '
     const {suites, errors} = JSON.parse(require("fs").readFileSync(0, "utf8"));
     const wrong = errors.filter(({message}) => !message.includes("No tests found"));
@@ -46,7 +46,7 @@ browser_tests() (
 )
 if grep -rqE --include='*.ts' "${id}_" prueba/tests/e2e/tests; then
   list=$(files_of_story || true)
-  [ -n "$list" ] || { echo "Playwright cannot list the browser tests of $id." >&2; exit 1; }
+  [[ -n "$list" ]] || { echo "Playwright cannot list the browser tests of $id." >&2; exit 1; }
   found=1
   # shellcheck disable=SC2207 # no file name of a test has a space
   serial=($(sed -n 's/^serial //p' <<<"$list")) free=($(sed -n 's/^free //p' <<<"$list"))
@@ -54,12 +54,12 @@ if grep -rqE --include='*.ts' "${id}_" prueba/tests/e2e/tests; then
     echo "== Browser tests of $id: ${free[*]}"
     browser_tests free "${free[@]}" -g "${id}_" || status=1
   fi
-  if [ ${#serial[@]} -gt 0 ]; then
+  if [[ ${#serial[@]} -gt 0 ]]; then
     echo "== Complete files with browser tests of $id: ${serial[*]}"
     browser_tests serial "${serial[@]}" || status=1
   fi
 fi
-if [ -z "$found" ]; then
+if [[ -z "$found" ]]; then
   echo "No test has ${id}_ in its name." >&2
   exit 1
 fi
