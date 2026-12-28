@@ -156,6 +156,8 @@ Run every command from the root folder of the repository. The commands were trie
 | Run (`./run.sh`) | Only Docker: Engine 25 or later, and the Compose plugin. Tried with Engine 29.5.2 and Compose 5.8.1 |
 | Verify (`./verify.sh`) and correct the format | Also JDK 25 and Node 24 (24.15 or later), as in the images, and `openssl`, which macOS and Ubuntu have. Maven is not needed: `mvnw` downloads it. The browser tests download Chromium |
 
+On Linux `./verify.sh` also needs the font Roboto (package `fonts-roboto`) and the libraries of Chromium: in `prueba/tests/e2e`, run `npm ci` and then `npx playwright install-deps chromium`. `./verify.sh cluster` also needs `kind` 0.33, `kubectl` and `helm`.
+
 ### Start the backend and the frontend together
 
 1. Make sure that Docker runs.
@@ -216,6 +218,18 @@ Delete its containers, its data and the images built for it:
 ./run.sh reset
 ```
 
+### Run on Kubernetes
+
+[`deploy/README.md`](deploy/README.md) has the commands and the first delivery, step by step.
+
+- **Try it:** `deploy/cluster.sh create northgate` builds and starts everything in a local `kind` cluster and prints the address. `deploy/cluster.sh agents northgate` shows the passwords, `deploy/cluster.sh delete northgate` deletes it. It needs Docker, `kind`, `kubectl`, `helm`, `git`, `curl` and `perl`, and about 2.5 GiB of memory.
+- **Environments:** `deploy/environment.sh create dev` and `deploy/environment.sh create prod` each start a cluster with Argo CD, which runs what the branch `deployed/dev` or `deployed/prod` says. `deploy/environment.sh agents dev` and `deploy/environment.sh agents prod` show the passwords.
+- **Way of a change:** branch, `main`, development, `release`, production. A merge into `main` that passes all checks reaches development without a person. Production changes only when a person merges `main` into `release`, and all checks pass again there ([ADR-007](prueba/especificacion/adr/007-gitops.md)).
+- **When a check fails:** nothing is published, and both environments stay as they are, until the run is repeated or a later commit passes.
+- **Rollback:** an earlier version is put back in the branch, with three commands. Never a revert in `release`.
+- **Not:** high availability. One node, one database, one login server.
+- **Seen so far:** the scripts and the way of a version were tested with local clusters and a stand-in for GitHub, and the first release on GitHub reached production. *To complete by the person who delivers:* development, a second release and a rollback on GitHub.
+
 ### Run the tests
 
 This runs the architecture, backend, frontend and browser tests. It starts its own copy of the application on port 18080 and removes it at the end. It takes a long time.
@@ -223,6 +237,8 @@ This runs the architecture, backend, frontend and browser tests. It starts its o
 ```sh
 ./verify.sh
 ```
+
+`./verify.sh cluster` runs only the tests with a cluster, which `./verify.sh` shows as skipped. It takes about 40 minutes on the Mac, calculated.
 
 One part at a time. These have no browser tests:
 
@@ -266,7 +282,7 @@ Known limits of your solution, what you would do with more time, and anything el
 - All users behind one internet address share the limit of 50 requests per second, with short bursts allowed.
 - Search ignores case but not accents.
 - The backend connects to PostgreSQL as `northgate_app`. It owns no table, deletes nothing and cannot change a premium movement. The owner of the database still could.
-- `./verify.sh` has passed on the development machine and, on 2026-12-26, in a container with Ubuntu 24.04. The workflow [`verify.yaml`](.github/workflows/verify.yaml) is there to run it on GitHub for each push to a branch and each pull request. *To complete by the person who delivers:* the result of its first run there. Sonar analysed pull requests, such as the ones of S16 and S23. Its result there only informs.
+- `./verify.sh` has passed on the development machine and, on 2026-12-26, in a container with Ubuntu 24.04. The workflow [`verify.yaml`](.github/workflows/verify.yaml) is there to run it on GitHub for each push to a branch and each pull request. On 2026-12-27 its jobs `verify`, `verify-arm64` and `publish` were green there for `main` at `9d6f451`. Sonar analysed pull requests, such as the ones of S16 and S23. Its result there only informs.
 - [`hld.md`](prueba/especificacion/hld.md#accepted-limits-and-risks) lists the other accepted limits.
 
 ### What is done
