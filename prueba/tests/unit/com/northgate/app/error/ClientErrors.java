@@ -9,13 +9,16 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
+import tools.jackson.core.json.JsonWriteFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What a client gets for a wrong request, with the real error answers in front of a controller of a test. */
 public final class ClientErrors {
 
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** Only ASCII: half a pair reaches the server as its escape, as from a client that does not repair it. */
+    private static final JsonMapper JSON =
+            JsonMapper.builder().enable(JsonWriteFeature.ESCAPE_NON_ASCII).build();
 
     private ClientErrors() {}
 

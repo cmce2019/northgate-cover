@@ -537,7 +537,7 @@ components:
       type: object
       required: [businessName, businessType, insuredValue, startDate]
       properties:
-        businessName: {type: string, minLength: 1, maxLength: 200, description: Trimmed before the check. No control characters}
+        businessName: {type: string, minLength: 1, maxLength: 200, description: 'Spaces of any kind at the ends are removed before the check, and a text that nobody can see is blank. The limit counts characters, not UTF-16 units. No control characters and no lone surrogate (R01)'}
         businessType: {$ref: '#/components/schemas/BusinessType'}
         insuredValue: {$ref: '#/components/schemas/AmountInput'}
         startDate: {type: string, format: date}
@@ -547,7 +547,7 @@ components:
       required: [decision, comment]
       properties:
         decision: {$ref: '#/components/schemas/ReviewDecision'}
-        comment: {type: string, minLength: 1, maxLength: 500, description: Trimmed before the check. No control characters except line breaks and tabs}
+        comment: {type: string, minLength: 1, maxLength: 500, description: 'Spaces of any kind at the ends are removed before the check, and a text that nobody can see is blank. The limit counts characters, not UTF-16 units. No control characters except line breaks and tabs, and no lone surrogate (R01)'}
 
     Quote:
       type: object
@@ -627,14 +627,14 @@ components:
       properties:
         insuredValue: {$ref: '#/components/schemas/AmountInput'}
         effectiveDate: {type: string, format: date}
-        reason: {type: string, minLength: 1, maxLength: 500, description: Trimmed before the check. No control characters except line breaks and tabs}
+        reason: {type: string, minLength: 1, maxLength: 500, description: 'Spaces of any kind at the ends are removed before the check, and a text that nobody can see is blank. The limit counts characters, not UTF-16 units. No control characters except line breaks and tabs, and no lone surrogate (R01)'}
 
     CancelPolicyRequest:
       type: object
       required: [effectiveDate, reason]
       properties:
         effectiveDate: {type: string, format: date}
-        reason: {type: string, minLength: 1, maxLength: 500, description: Trimmed before the check. No control characters except line breaks and tabs}
+        reason: {type: string, minLength: 1, maxLength: 500, description: 'Spaces of any kind at the ends are removed before the check, and a text that nobody can see is blank. The limit counts characters, not UTF-16 units. No control characters except line breaks and tabs, and no lone surrogate (R01)'}
 
     EndorsementPreview:
       type: object
