@@ -85,6 +85,9 @@ It is reached only through `kubectl`, from this machine. The user is `admin`. In
 shows the password, and the last command keeps running. Then open the address. The certificate is one that Argo CD made
 itself. The password has no end of line, so zsh shows a `%` behind it, which is not part of the password.
 
+The page shows no `ReplicaSet` and no `Pod`, and its view of the pods is empty. That is no error: it shows only the kinds
+that `argocd/` allows. To see the pods: [Why a version failed](#why-a-version-failed).
+
 Production, at `https://localhost:8443`:
 
 ```sh
@@ -103,7 +106,8 @@ kd -n argocd port-forward service/argocd-server 8444:443
 ## The first delivery
 
 Ten steps, in this order. Each one says what has to be seen, and what to do if it is not. Run every block in a terminal at
-the root folder of the clone. Nobody has followed this list on GitHub yet: what GitHub shows or offers is from its
+the root folder of the clone. On 2026-12-27 one release went through GitHub into production, with an earlier version and
+before development existed. Nobody has done the other steps there yet: what GitHub shows or offers in them is from its
 documentation. If it differs, stop and write it down.
 
 **Before.** If you see `(END)`, press `q`.
@@ -123,7 +127,7 @@ documentation. If it differs, stop and write it down.
 - **If a script says `There is no cluster` and you created it,** or that another program uses the port, look at the Docker
   first. Do not run `create`: it could make a second, empty cluster in the wrong one.
 - **The folder.** Ask every Docker that you use. If one shows `northgate-prod-control-plane`, go on with "Production exists
-  already". If none does: a new clone whose `origin` is the repository on GitHub, and not a worktree. Only the folder that
+  already". If none does: a new clone, without `--depth` or `--single-branch`, whose `origin` is the repository on GitHub, and not a worktree. Only the folder that
   creates a cluster can use and delete it, so keep it.
 
 **Production exists already.** Do **not** make a new clone, and never delete the cluster for this list.
@@ -160,7 +164,7 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    has them.
 
 2. **Development gets its version.** Wait until the run of `main` on GitHub is green, also its job `deploy (deployed/*)`,
-   about 70 minutes, calculated. Then look at what it wrote:
+   about 65 minutes. Then look at what it wrote:
 
    ```bash
    git fetch origin
@@ -177,8 +181,8 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    commit meanwhile, wait for its run and look again. If the run is green and `publish` was skipped, the repository is not
    public.
 
-3. **Start development.** The first time it can take more than 20 minutes: do not close the
-   terminal. It ends with the address.
+3. **Start development.** It took 5 minutes for production on 2026-12-27, with nothing downloaded
+   before. With a slow network it can take more than 20: do not close the terminal. It ends with the address.
 
    ```bash
    deploy/environment.sh create dev
@@ -226,12 +230,12 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    ```
 
    Else open a pull request on GitHub from `main` into `release`, and wait for `verify`, `verify-cluster` and `release`,
-   about 70 minutes, calculated. Add the check `release` to the rules of `release`. Merge with "Create a merge commit": **this is the approval.** Until then
-   merge nothing into `main`. If a check is red, read its log, and do not merge. GitHub can keep the merge blocked, although
-   the checks of the pull request are green, until the run of `main` for the same commit has ended: wait for it.
+   about 65 minutes. Add the check `release` to the rules of `release`. GitHub blocks the merge until the run of `main` for the
+   same commit has ended too, also when the checks of the pull request are green. Merge with "Create a merge commit": **this is the approval.** Until then
+   merge nothing into `main`. If a check is red, read its log, and do not merge.
 
-5. **Production gets its version.** Wait until the run of `release` is green, also its job `deploy (deployed/*)`, about 70
-   minutes, calculated. Then the same look:
+5. **Production gets its version.** Wait until the run of `release` is green, also its job `deploy (deployed/*)`, about 65
+   minutes. Then the same look:
 
    ```bash
    git fetch origin
@@ -264,12 +268,13 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    git show origin/deployed/prod:deploy/overlays/prod/images/kustomization.yaml
    ```
 
-   To see: the same digests, as in step 3. If `create` or the look fails: as in step 3.
+   To see: the same digests, as in step 3. If `create` or the look fails: as in step 3. What Argo CD does:
+   [The page of Argo CD](#the-page-of-argo-cd).
 
    **You can stop here.** Both environments work. Steps 7 to 10 can be another day.
 
 7. **A second release, with a small change.** In `README.md`, "Run on Kubernetes", the sentence with *To complete by the
-   person who delivers* becomes what you have seen, with at most 20 words more than the old sentence and no block of code: a
+   person who delivers* becomes what you have seen, with at most 15 words more than the old sentence and no block of code: a
    test allows 250 words for the section. Start a branch:
 
    ```bash
@@ -284,8 +289,8 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    ```
 
    Open a pull request from `seen` into `main`, and merge it when its checks are green. Development should get it without
-   anybody doing something. Then steps 4 and 5 again, and production should get it by itself. Four runs, each about 70
-   minutes, calculated.
+   anybody doing something. Then steps 4 and 5 again, and production should get it by itself. Four runs, each about 65
+   minutes.
 
    To save a run, open the pull request into `release` at once. Only its check `release` is red, with
    `deployed/dev does not have`, until development has the version. Then "Re-run failed jobs" of that check.
@@ -335,7 +340,7 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    ```
 
    Open a pull request from `try-release` into `release`. **Never merge it, also when it is green.** To see: the check
-   `release` is red with `is not in main`. Then cancel every run of `try-release`, which would take about 70 minutes, close
+   `release` is red with `is not in main`. Then cancel every run of `try-release`, which would take about 65 minutes, close
    the pull request, and delete the branch:
 
    ```bash
@@ -362,12 +367,11 @@ not: a new clone has all this. In the folder of production, `git config --unset 
 
     To see: `[new tag]`. If the push is refused, the message of GitHub says which rule.
 
-**Time:** each run takes about 70 minutes, calculated. At the first release on GitHub, with an older `main`, `verify` took 50
-to 63 minutes and `verify-cluster` 29, side by side, and the images and `deploy` came after them. One after another they are seven, about 8 hours: one
-each in steps 2, 4 and 5, and four in step 7 (the pull request into `main`, `main`, the pull request into `release`,
-`release`). With both pull requests into `release` opened at once, the first one during step 2, the time is the one of five,
-about 6 hours. After step 6 both environments work, about 2.5 to 3.5 hours after the last merge. If the tag has to be there
-before steps 7 to 9, it goes on the first release.
+**Time:** each run takes about 65 minutes, measured once on 2026-12-27. The rest is calculated from it. One after another they
+are seven, about 7.5 hours: one each in steps 2, 4 and 5, and four in step 7 (the pull request into `main`, `main`, the pull
+request into `release`, `release`). With both pull requests into `release` opened at once, the first one during step 2, the
+time is the one of five, about 5.5 hours. After step 6 both environments work, about 2.5 to 3.5 hours after the last merge.
+If the tag has to be there before steps 7 to 9, it goes on the first release.
 
 **If there is time,** after the list and not a step: restart Docker with both environments, and look at `docker stats --no-stream`. Run
 `deploy/environment.sh delete dev`, which deletes the data of development, after which production still answers with its data.

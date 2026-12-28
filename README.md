@@ -228,7 +228,7 @@ Delete its containers, its data and the images built for it:
 - **When a check fails:** nothing is published, and both environments stay as they are, until the run is repeated or a later commit passes.
 - **Rollback:** an earlier version is put back in the branch, with three commands. Never a revert in `release`.
 - **Not:** high availability. One node, one database, one login server.
-- **Seen so far:** the scripts and the way of a version were tested with local clusters and a stand-in for GitHub. *To complete by the person who delivers:* the first `deploy` on GitHub, and both environments with its images.
+- **Seen so far:** the scripts and the way of a version were tested with local clusters and a stand-in for GitHub, and the first release on GitHub reached production. *To complete by the person who delivers:* development, a second release and a rollback on GitHub.
 
 ### Run the tests
 
