@@ -1,8 +1,9 @@
 import {expect, test} from '@playwright/test';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join, posix} from 'node:path';
 import {
-  anchors, commandBlocks, git, headings, images, inlineCode, prose, readme, relativeTargets, ROOT, section, statements,
+  anchors, commandBlocks, git, headings, images, inlineCode, part, prose, readme, relativeTargets, ROOT, section, statements,
 } from './readme';
 
 /** The sections of the template that had `(your answer)`, with the texts that the template itself has there. */
@@ -262,4 +263,71 @@ test('S40_AC4 the table of the tests names the folders that Git has', () => {
     .map((code) => /^([\w-]+)\//.exec(code.replace(/^prueba\/tests\//, ''))?.[1]).filter(Boolean);
   const inGit = [...files].map((file) => /^prueba\/tests\/([^/]+)\//.exec(file)?.[1]).filter(Boolean);
   expect([...new Set(named)].sort(), 'folders below prueba/tests/').toEqual([...new Set(inGit)].sort());
+});
+
+/** Statements as a reader sees them: the address of a link and a comment do not say anything. */
+const visible = (markdown: string) => statements(markdown.replace(/<!--[\s\S]*?-->/g, '').replace(/\]\([^)]*\)/g, ']'));
+const normalTargets = (markdown: string) => relativeTargets(markdown).map((target) => posix.normalize(target));
+const NOT_DELIVERED = 'What is not in this delivery';
+
+test('S51_AC1 "Observations" has a part about what is not in this delivery, with the link to the reasons in spec.md', () => {
+  expect(headings(section(readme(), 'Observations'))).toContainEqual({level: 3, text: NOT_DELIVERED});
+  expect(normalTargets(part(readme(), NOT_DELIVERED))).toContain(`${SPECIFICATION}/spec.md#what-stays-out`);
+});
+
+// Only that each one is named. If what it says is true and complete is read in the review.
+for (const {stories, what, words} of [
+  {stories: 'S12', what: 'undoing a scheduled endorsement', words: [/\bscheduled\b/i, /\bund(?:o|one)\b/i]},
+  {stories: 'S30', what: 'a second agent for an endorsement', words: [/\bendorsements?\b/i, /\b(?:second|another)\b/i, /\b(?:agent|person)\b/i]},
+  {stories: 'S32', what: 'the number and the search of quotes', words: [/\bquotes?\b/i, /\bnumber/i, /\bsearch/i]},
+  {stories: 'S38', what: 'the preview that gets 503', words: [/\bpreviews?\b/i, /\b503\b/]},
+  {stories: 'S33, S34, S35', what: 'the gaps of Log out', words: [/\blog out\b/i]},
+  {stories: 'E07', what: 'vulnerable versions and metrics', words: [/\bvulnerable\b/i, /\bmetrics\b/i]},
+  {stories: 'E11, E24', what: 'the application on AKS', words: [/\bAKS\b/i, /\bapplications?\b/i]},
+]) {
+  test(`S51_AC1 the list of what is not in this delivery names ${what} (${stories})`, () => {
+    const items = visible(part(readme(), NOT_DELIVERED)).filter((text) => /^(?:[-*]|\d+\.) /.test(text));
+    expect(items.filter((item) => words.every((word) => word.test(item))).length,
+      `points with ${words.join(' and ')} in:\n${items.join('\n')}`).toBeGreaterThan(0);
+  });
+}
+
+test('S51_AC2 "Known limits" says in one statement that a scheduled endorsement cannot be undone', () => {
+  const limits = visible(part(readme(), 'Known limits'));
+  expect(limits.filter((text) => /\bscheduled endorsements?\b/i.test(text) && /\bundone\b/i.test(text)).length,
+    `statements with "scheduled endorsement" and "undone" in:\n${limits.join('\n')}`).toBeGreaterThan(0);
+});
+
+test('S51_AC3 "How to run the tests" has a part about Azure after Kubernetes, with links to both folders and no block', () => {
+  const parts = headings(section(readme(), 'How to run the tests')).filter(({level}) => level === 3).map(({text}) => text);
+  expect(parts).toContain('Azure');
+  expect(parts).toContain('Run on Kubernetes');
+  expect(parts.indexOf('Azure'), 'after "Run on Kubernetes"').toBeGreaterThan(parts.indexOf('Run on Kubernetes'));
+  const text = part(readme(), 'Azure');
+  expect(normalTargets(text)).toEqual(expect.arrayContaining(['infra/README.md', 'deploy/aks/README.md']));
+  // A reader would run it, and what it creates costs money.
+  expect(text).not.toMatch(/^[\s>*-]*(?:```|~~~)|<pre\b/m);
+});
+
+/** The types of the blocks of a PNG, in their order. Text, the place and the time of a picture have blocks of their own. */
+function pngBlocks(image: Buffer): string[] {
+  const types: string[] = [];
+  let place = 8;
+  while (place + 12 <= image.length) {
+    types.push(image.toString('latin1', place + 4, place + 8));
+    place += 12 + image.readUInt32BE(place);
+  }
+  expect(place, 'the last block ends where the file ends').toBe(image.length);
+  return types;
+}
+
+test('S51_AC4 the picture of the policy is a new one of 1280 px, and its file holds nothing but the picture', () => {
+  const image = readFileSync(join(ROOT, 'docs/screenshots/policy.png'));
+  expect(createHash('sha256').update(image).digest('hex'), 'the picture from before the thousands separators')
+    .not.toBe('959fc97d7694153644ba9e8ff0109ad5e822b592802cd75ec2abd911699e18ec');
+  expect(image.subarray(0, 8).toString('hex'), 'signature of a PNG').toBe('89504e470d0a1a0a');
+  expect(image.readUInt32BE(16), 'width').toBe(1280);
+  const types = pngBlocks(image);
+  expect([types[0], types.at(-1)], 'first and last block').toEqual(['IHDR', 'IEND']);
+  expect([...new Set(types)], 'types of its blocks').toEqual(['IHDR', 'IDAT', 'IEND']);
 });
