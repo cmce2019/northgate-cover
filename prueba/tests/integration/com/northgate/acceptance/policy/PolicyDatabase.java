@@ -61,6 +61,11 @@ final class PolicyDatabase implements AutoCloseable {
         return container.getLogs();
     }
 
+    /** The statements that PostgreSQL has ended with SQLState 57014, by its log. The limit of a lock has another text. */
+    long cancelledStatements() {
+        return log().lines().filter(line -> line.contains("ERROR:  canceling statement due to user request")).count();
+    }
+
     /** The number of policies, versions, movements and keys. */
     Map<String, String> totals() {
         return query("""
