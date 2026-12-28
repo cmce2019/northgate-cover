@@ -18,13 +18,13 @@ export async function rememberUnfocused(page: Page): Promise<void> {
         const drawn = !part || (style.content !== 'none' && style.content !== 'normal' && style.display !== 'none');
         const sides = ['top', 'right', 'bottom', 'left'].map((side) => {
           const [width, kind, colour] = ['width', 'style', 'color'].map((name) => style.getPropertyValue(`border-${side}-${name}`));
-          return drawn && parseFloat(width) > 0 && kind !== 'none' ? `${width} ${kind} ${colour}` : '';
+          return drawn && Number.parseFloat(width) > 0 && kind !== 'none' ? `${width} ${kind} ${colour}` : '';
         });
-        const outlined = drawn && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
+        const outlined = drawn && style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0;
         return {
           element: one,
           outline: outlined ? `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}` : '',
-          inside: parseFloat(style.outlineOffset) < 0,
+          inside: Number.parseFloat(style.outlineOffset) < 0,
           borders: sides,
         };
       }));

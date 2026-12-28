@@ -463,6 +463,24 @@ for (const {name, label, open} of FORMS) {
   });
 }
 
+test('S46_AC1 new quote: on leaving, an amount with 200,000 digits has its groups of three within 5 seconds', async ({page}) => {
+  // Longer than a page that needs 20 s, so that a failure says how long it took.
+  test.setTimeout(120_000);
+  const {field} = await FORMS[0].open(page);
+  await field.click();
+  // At once, as somebody who pastes it.
+  await page.keyboard.insertText('1'.repeat(200_000));
+  expect((await field.inputValue()).length, 'digits in the field, before leaving it').toBe(200_000);
+
+  const start = Date.now();
+  await leave(field);
+  const shown = await field.inputValue();
+  const seconds = (Date.now() - start) / 1000;
+  // Not the texts themselves: a failure would print both. 200,000 digits are 2, and then 66,666 groups of three.
+  expect(shown === `11${',111'.repeat(66_666)}.00`, `the groups of three, in a text of ${shown.length} characters`).toBe(true);
+  expect(seconds, 'seconds until the field shows the groups').toBeLessThan(5);
+});
+
 test('S39_AC5 new quote: after an error the amount has its format at once, and the page loaded again is empty', async ({page}) => {
   const form = await FORMS[0].open(page);
   await type(form.field, '600000');

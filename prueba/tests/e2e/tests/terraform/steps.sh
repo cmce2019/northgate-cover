@@ -3,11 +3,11 @@ set -eu
 mkdir -p /work/refuse
 
 fail() { echo "CASE FAILED: $*"; exit 1; }
-value() { echo "$1" | terraform console | tr -d '"'; }
+value() { local expression="$1"; echo "$expression" | terraform console | tr -d '"'; }
 database() { value terraform_data.database.output.password; }
 backend() { value terraform_data.api.output.password; }
-same() { [ "$1" = "$2" ] || fail "$3: '$1' and '$2'"; }
-other() { [ "$1" != "$2" ] || fail "$3: '$1'"; }
+same() { local is="$1" wanted="$2" why="$3"; [ "$is" = "$wanted" ] || fail "$why: '$is' and '$wanted'"; }
+other() { local is="$1" unwanted="$2" why="$3"; [ "$is" != "$unwanted" ] || fail "$why: '$is'"; }
 
 # The number is the time in seconds, and in Azure a step takes longer than one.
 next_second() { now=$(date +%s); while [ "$(date +%s)" = "$now" ]; do sleep 0.1; done; }
@@ -32,13 +32,14 @@ works() {
   code=0; terraform plan -detailed-exitcode || code=$?
   same "$code" 0 "after the three steps there is something left to change"
 }
-refused() { # resource, step
-  touch "/work/refuse/$1"
-  if "$2"; then fail "$2 worked, although $1 was refused"; fi
-  rm "/work/refuse/$1"
+refused() {
+  local resource="$1" step="$2"
+  touch "/work/refuse/$resource"
+  if "$step"; then fail "$step worked, although $resource was refused"; fi
+  rm "/work/refuse/$resource"
 }
 # As the provider of Azure after an update that failed: the state has the new values, and no mark to do it again.
-forget_the_error() { terraform untaint "terraform_data.$1"; }
+forget_the_error() { local resource="$1"; terraform untaint "terraform_data.$resource"; }
 
 terraform init
 

@@ -36,7 +36,7 @@ function valuesIn(text: string): string[] {
     ...all(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi).filter((id) => id !== ZEROS),
     ...all(/[\w.-]+\.onmicrosoft\.com\b/gi),
     ...all(/[\w.+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+/gi).filter((email) => !/@(.+\.)?example\.com$/i.test(email)),
-    ...all(/(?<![\w.])\d{1,3}(\.\d{1,3}){3}(?![\w]|\.\d)/g).filter((address) => !isAllowed(address)),
+    ...all(/(?<![\w.])\d{1,3}(\.\d{1,3}){3}(?!\w|\.\d)/g).filter((address) => !isAllowed(address)),
     // The addresses of IPv6 that a person can have start with 2 or 3. 2001:db8 is for documentation.
     ...all(/(?<![\w:])[23][0-9a-f]{3}:[0-9a-f:]*[0-9a-f:]/gi).filter((address) => !/^2001:0?db8:/i.test(address)),
     // A text without ${...}, given to a password. The name of a secret, such as in secret_name, is not one.

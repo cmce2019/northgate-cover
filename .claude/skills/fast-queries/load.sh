@@ -4,7 +4,7 @@
 set -euo pipefail
 
 users=${1:-50} rows=${2:-100000}
-case "$users$rows" in *[!0-9]*) echo "Usage: load.sh [users] [policies]" >&2; exit 2 ;; esac
+case "$users$rows" in *[!0-9]*) echo "Usage: load.sh [users] [policies]" >&2; exit 2 ;; *) ;; esac
 K6=grafana/k6@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e
 here=$(cd "$(dirname "$0")" && pwd -P)
 root=$(git -C "$here" rev-parse --show-toplevel)
@@ -18,7 +18,8 @@ reset
 "$root/run.sh" >/dev/null 2>&1 || { echo "The copy did not start. Use the skill troubleshoot-app." >&2; exit 1; }
 
 service() {
-  docker ps --quiet --filter "label=com.docker.compose.service=$1" \
+  local name=$1
+  docker ps --quiet --filter "label=com.docker.compose.service=$name" \
     --filter "label=com.docker.compose.project.config_files=$root/compose.yaml" --filter "name=northgate-load-$HARNESS_SLOT-"
 }
 db=$(service db)
@@ -31,8 +32,9 @@ sql() { docker exec -i "$db" psql -qtA -F ': ' -v ON_ERROR_STOP=1 -v rows="$rows
 # One login for each part: a token lasts 5 minutes. It goes from variable to variable, never into an argument or a file.
 password=$("$root/run.sh" agents | sed -n 's/^agent-a //p')
 load() {
+  local kind=$1 people=$2 time=$3
   AGENT_PASSWORD=$password node "$root/.claude/skills/test-login/as-agent.mjs" "http://localhost:$((8080 + HARNESS_SLOT))" agent-a run \
-    docker run --rm -i --cpus 0.75 --network "$network" -e TOKEN -e M="$1" -e VUS="$2" -e D="$3" "$K6" \
+    docker run --rm -i --cpus 0.75 --network "$network" -e TOKEN -e M="$kind" -e VUS="$people" -e D="$time" "$K6" \
     run --quiet --log-output=none --no-usage-report - <"$here/load.js"
 }
 

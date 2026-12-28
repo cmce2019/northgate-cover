@@ -7,9 +7,9 @@ cluster=terraform_data.azurerm_kubernetes_cluster_aks
 budget=terraform_data.azurerm_consumption_budget_subscription_monthly
 
 fail() { echo "CASE FAILED: $*"; exit 1; }
-same() { [ "$1" = "$2" ] || fail "$3: '$1' and '$2'"; }
-exists() { terraform state list 2>/dev/null | grep -qx "$1"; }
-id() { echo "$1.id" | terraform console; }
+same() { local is="$1" wanted="$2" why="$3"; [ "$is" = "$wanted" ] || fail "$why: '$is' and '$wanted'"; }
+exists() { local resource="$1"; terraform state list 2>/dev/null | grep -qx "$resource"; }
+id() { local resource="$1"; echo "$resource.id" | terraform console; }
 
 create() { sh /work/create.sh; }
 created() { create || fail "the commands of the README do not create the environment"; nothing_left; }
@@ -18,12 +18,13 @@ nothing_left() {
   create | tee /tmp/output
   grep -q 'No changes' /tmp/output || fail "the commands of the README again do not say No changes"
 }
-create_refused() { # resource
-  touch "/work/refuse/$1"
-  if create; then fail "no error, although $1 was refused"; fi
-  rm "/work/refuse/$1"
+create_refused() {
+  local resource="$1"
+  touch "/work/refuse/$resource"
+  if create; then fail "no error, although $resource was refused"; fi
+  rm "/work/refuse/$resource"
 }
-destroy() { echo "$1" | sh /work/destroy.sh; }
+destroy() { local answer="$1"; echo "$answer" | sh /work/destroy.sh; }
 
 terraform init
 

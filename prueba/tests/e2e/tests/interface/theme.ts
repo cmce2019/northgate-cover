@@ -56,9 +56,9 @@ export function look(element: Locator): Promise<Look> {
     const box = one.getBoundingClientRect();
     const [x, y, width, height, right, bottom] = [box.x, box.y, box.width, box.height, box.right, box.bottom].map(tenth);
     return {
-      colour: hex(style.color), background: behind(one), fontSize: parseFloat(style.fontSize), bold: Number(style.fontWeight) >= 700,
-      borderColour: hex(style.borderTopColor), borderWidth: parseFloat(style.borderTopWidth), radius: parseFloat(style.borderTopLeftRadius),
-      paddingLeft: parseFloat(style.paddingLeft), x, y, width, height, right, bottom,
+      colour: hex(style.color), background: behind(one), fontSize: Number.parseFloat(style.fontSize), bold: Number(style.fontWeight) >= 700,
+      borderColour: hex(style.borderTopColor), borderWidth: Number.parseFloat(style.borderTopWidth), radius: Number.parseFloat(style.borderTopLeftRadius),
+      paddingLeft: Number.parseFloat(style.paddingLeft), x, y, width, height, right, bottom,
     };
   });
 }
@@ -77,7 +77,7 @@ export async function labelLook(text: Locator): Promise<LabelLook> {
   await expect(text).toBeVisible();
   const label = await text.evaluateHandle((element) => {
     for (let one: Element | null = element; one && !one.matches('td, th, main, [role=gridcell]'); one = one.parentElement) {
-      if (parseFloat(getComputedStyle(one).borderTopWidth) > 0) {
+      if (Number.parseFloat(getComputedStyle(one).borderTopWidth) > 0) {
         return one;
       }
     }
@@ -97,11 +97,11 @@ export function cardOf(element: Locator): Locator {
 /** Marks every card, so that `cardOf` finds them. Call it after the page changed. */
 export async function markCards(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     document.querySelectorAll('[data-card]').forEach((card) => card.removeAttribute('data-card'));
     document.querySelectorAll('main *, dialog').forEach((element) => {
       const {borderTopWidth, borderTopLeftRadius} = getComputedStyle(element);
-      if (parseFloat(borderTopWidth) > 0 && Math.abs(parseFloat(borderTopLeftRadius) - 0.75 * rem) < 0.5 && element.clientWidth > 200) {
+      if (Number.parseFloat(borderTopWidth) > 0 && Math.abs(Number.parseFloat(borderTopLeftRadius) - 0.75 * rem) < 0.5 && element.clientWidth > 200) {
         element.setAttribute('data-card', '');
       }
     });
@@ -123,12 +123,12 @@ export function outline(field: Locator): Promise<{widths: number[]; colours: str
     for (const one of [box, ...box.querySelectorAll('*')]) {
       const style = getComputedStyle(one);
       for (const side of ['top', 'right', 'bottom', 'left']) {
-        const width = parseFloat(style.getPropertyValue(`border-${side}-width`));
+        const width = Number.parseFloat(style.getPropertyValue(`border-${side}-width`));
         if (width > 0 && style.getPropertyValue(`border-${side}-style`) !== 'none' && one.checkVisibility({visibilityProperty: true})) {
           widths.add(width);
           colours.add(hex(style.getPropertyValue(`border-${side}-color`)));
           if (side === 'left') {
-            radii.push(parseFloat(style.borderTopLeftRadius));
+            radii.push(Number.parseFloat(style.borderTopLeftRadius));
           }
         }
       }
