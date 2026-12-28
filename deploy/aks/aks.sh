@@ -108,6 +108,12 @@ read_person_access() {
   authority=$(cluster_field "$person_access" certificate-authority-data) || authority=''
   [[ $backend_address =~ ^https://[A-Za-z0-9._:-]+(/[A-Za-z0-9._/-]*)?$ ]] && [[ $authority =~ ^[A-Za-z0-9+/=]+$ ]] ||
     fail "The access file .local/aks.kubeconfig has no address and authority of a cluster. $again"
+  # The access of a local cluster, such as the one of the local production, is easy to mix up with the one of AKS. kind
+  # always writes such a host, and AKS never has one.
+  local host=${backend_address#https://}
+  host=${host%%[:/]*}
+  [[ ! $host =~ ^(localhost|0\.0\.0\.0|127\..*)$ ]] ||
+    fail "The access file .local/aks.kubeconfig is for a cluster on this computer, not for AKS. $again"
   asked_at=$backend_address
 }
 
