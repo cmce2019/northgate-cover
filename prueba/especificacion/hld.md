@@ -219,7 +219,7 @@ sequenceDiagram
    connections and runs at most 5 saves at once, so saves that wait for one policy never stop the reads. Nginx waits at most 10 s for an instance. A lock that
    does not come gives `CONCURRENT_CHANGE`, every other limit `SERVICE_UNAVAILABLE`. If several saves wait for one lock, PostgreSQL rarely
    reports its limit as a cancelled statement, and that is `SERVICE_UNAVAILABLE` too (S49).
-6. Every `save` of a repository writes at once, and the commit only confirms. A commit that fails gives `SERVICE_UNAVAILABLE` for every save (S13). After a 503 the change may have been stored: the same key tells.
+6. Every `save` of a repository writes at once, and the commit only confirms. A commit that fails gives `SERVICE_UNAVAILABLE` for every save (S13), a cancelled one only since S49. After a 503 the change may have been stored: the same key tells.
    A review and a new quote have no key: a repeated review gives `QUOTE_ALREADY_REVIEWED`, and a repeated creation can add a second quote.
 7. A read takes no lock, so everything of a policy is read by one statement (E25). With several, a change saved in between mixes two states. Reads under the lock may use several.
 
