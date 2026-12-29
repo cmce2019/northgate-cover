@@ -6,24 +6,33 @@ const tseslint = require('typescript-eslint');
 const angular = require('angular-eslint');
 const importX = require('eslint-plugin-import-x');
 
+// The code of the page and its unit tests, which have the same folders. The rules are the same in both places.
+const places = ['./src/app', '../../tests/frontend'];
+/** @param {string} folder */
+const inBoth = (folder) => places.map((place) => `${place}/${folder}`);
+
 // One zone for each feature, so that a new one needs no change here. The folder may not exist yet.
-const featuresDir = join(__dirname, 'src/app/features');
-const features = existsSync(featuresDir)
-  ? readdirSync(featuresDir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
-  : [];
+const features = new Set(
+  inBoth('features')
+    .map((folder) => join(__dirname, folder))
+    .filter((folder) => existsSync(folder))
+    .flatMap((folder) => readdirSync(folder, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map(({ name }) => name),
+);
 const zones = [
-  ...features.map(({ name }) => ({
-    target: `./src/app/features/${name}`,
-    from: './src/app/features',
+  ...[...features].map((name) => ({
+    target: inBoth(`features/${name}`),
+    from: inBoth('features'),
     except: [`./${name}`],
     message: 'A feature never imports another feature.',
   })),
   {
-    target: './src/app/shared',
-    from: ['./src/app/core', './src/app/features'],
+    target: inBoth('shared'),
+    from: [...inBoth('core'), ...inBoth('features')],
     message: 'shared imports from neither core nor features.',
   },
-  { target: './src/app/core', from: './src/app/features', message: 'core never imports a feature.' },
+  { target: inBoth('core'), from: inBoth('features'), message: 'core never imports a feature.' },
 ];
 
 // The version of the API is written once. The whole text is searched, so comments and templates are no special case.
@@ -74,7 +83,7 @@ module.exports = tseslint.config(
   },
   {
     // One file, one job. The client of the API is generated; its other files count.
-    files: ['src/**/*.ts'],
+    files: ['**/*.ts'],
     ignores: ['**/*.spec.ts', 'src/app/api/schema.ts'],
     // The block above does not read the other files of api/.
     languageOptions: { parser: tseslint.parser },
@@ -86,7 +95,7 @@ module.exports = tseslint.config(
     rules: { 'max-lines-per-function': 'off' },
   },
   {
-    files: ['src/**/*.ts', 'src/**/*.html'],
+    files: ['**/*.ts', '**/*.html'],
     // The last one: the inline templates of a test are files of their own below it.
     ignores: ['src/app/core/api-address.ts', 'src/app/api/**', '**/*.spec.ts', '**/*.spec.ts/**'],
     plugins: { northgate: { rules: { 'api-address': apiAddress } } },
@@ -95,7 +104,7 @@ module.exports = tseslint.config(
   {
     // The pages and parts of a feature are in the folder of their task. A second block with this rule for the same
     // files would replace this one in silence: add another entry here.
-    files: ['src/app/features/*/*.ts'],
+    files: ['src/app/features/*/*.ts', 'features/*/*.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',

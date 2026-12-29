@@ -8,8 +8,8 @@
     "lint": "ng lint && cd ../../tests/frontend && ./node_modules/.bin/eslint .",
     "api:generate": "openapi-typescript ../../especificacion/openapi.yaml -o src/app/api/schema.ts",
     "api:check": "openapi-typescript ../../especificacion/openapi.yaml -o src/app/api/schema.ts --check",
-    "format:check": "prettier --check \"src/**/*.{ts,html,css}\" \"../../tests/frontend/**/*.ts\"",
-    "format": "prettier --write \"src/**/*.{ts,html,css}\" \"../../tests/frontend/**/*.ts\""
+    "format:check": "prettier --check \"src/**/*.{ts,html,css}\" \"../../tests/frontend/**/*.{ts,html,css}\"",
+    "format": "prettier --write \"src/**/*.{ts,html,css}\" \"../../tests/frontend/**/*.{ts,html,css}\""
   },
   "private": true,
   "packageManager": "npm@11.12.1",
