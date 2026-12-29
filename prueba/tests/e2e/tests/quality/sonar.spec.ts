@@ -1,8 +1,9 @@
-import {existsSync, readdirSync, readFileSync} from 'node:fs';
+import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs';
 import {join, relative, resolve} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {execute} from '../checkout';
 import {filesInGit} from '../terraform/repository';
+import {filesOfPageTests, PAGE_TESTS} from './project';
 
 /*
  * What Sonar found and S44 and S46 corrected does not come back. It only reads files, and starts nothing but ESLint. Each check is also proven with
@@ -17,10 +18,11 @@ const EXAMPLES = relative(ROOT, __filename);
 
 const read = (file: string): string => readFileSync(join(ROOT, file), 'utf8');
 
-/** Every `.ts` file of the browser tests and of the page, also one that is not in Git yet. */
+/** Every `.ts` file of the browser tests, of the page and of its unit tests, also one that is not in Git yet. */
 function typeScript(): string[] {
-  return [TESTS, `${FRONTEND}/src`].flatMap((folder) => readdirSync(join(ROOT, folder), {recursive: true, encoding: 'utf8'})
-    .filter((name) => name.endsWith('.ts')).map((name) => `${folder}/${name}`));
+  const files = [TESTS, `${FRONTEND}/src`].flatMap((folder) => readdirSync(join(ROOT, folder), {recursive: true, encoding: 'utf8'})
+    .map((name) => `${folder}/${name}`));
+  return [...files, ...filesOfPageTests(ROOT)].filter((name) => name.endsWith('.ts'));
 }
 
 /** `file:line` of each place, with the line where it starts. */
@@ -50,7 +52,9 @@ test('S44_AC1 every sort of the tests and the page says how it compares, and one
 
   // Sonar does not ask for it in the files *.spec.ts.
   const files = typeScript().filter((file) => !file.endsWith('.spec.ts'));
-  expect(files).toEqual(expect.arrayContaining([`${TESTS}/login/login.ts`, `${FRONTEND}/src/app/shared/narrow.ts`]));
+  expect(files).toEqual(expect.arrayContaining([
+    `${TESTS}/login/login.ts`, `${FRONTEND}/src/app/shared/narrow.ts`, `${PAGE_TESTS}/test-setup.ts`, `${PAGE_TESTS}/testing/in-sight.ts`,
+  ]));
   expect(places(textsOf(files), SORT_WITHOUT_ORDER)).toEqual([]);
 });
 
@@ -200,7 +204,8 @@ test('S44_AC6 no file of Git hides a finding from Sonar, except the documents th
   const comment = /NOSONAR/gi;
   expect(places({'wrong.ts': 'const a = 1;\nconst b = eval(text); // NOSONAR\n'}, comment)).toEqual(['wrong.ts:2']);
 
-  const files = (await filesInGit(ROOT)).filter((file) => existsSync(join(ROOT, file)));
+  // Without the link to the packages of the page, which leads to a folder and has no text of ours.
+  const files = (await filesInGit(ROOT)).filter((file) => statSync(join(ROOT, file), {throwIfNoEntry: false})?.isFile());
   expect(files).toEqual(expect.arrayContaining(['run.sh', `${SPECIFICATION}stories/S44.md`]));
   const looked = files.filter((file) => file !== EXAMPLES && !file.startsWith(SPECIFICATION));
   expect(places(textsOf(looked), comment)).toEqual([]);
