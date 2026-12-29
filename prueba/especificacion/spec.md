@@ -418,6 +418,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S51, the README | At once. Without a cluster | Nobody. Not merged during the complete check of S19 |
 | S48, GitHub was red since E13 | On `main`, and all checks are green on GitHub since 2026-12-28 | Nobody |
 | S52, GitHub is red since S11 | At once. Without a cluster. Merged after S51 and before the complete check of S19 | Nobody |
+| [S63](stories/S63.md), the unit tests of the page move to `prueba/tests/frontend/`, wished on 2026-12-28 | After S64, with a complete check of its own on top of it. The person said yes to building it on 2026-12-28, and to its protected files on 2026-12-29. Of level 4, as S64. Given up if it is not merged on 29 December at 17:00. The release does not wait for it | S64: `README.md`, `sonar-project.properties`, `quality/analysis.spec.ts` |
 | S53, the environments in the READMEs | At once. Without a cluster. Merged after S19 | Nobody. E35, if it comes: `README.md` and `deploy/aks/README.md`, S53 first |
 | S49, a rare `500` of a locked policy | At once. Without a cluster | S17: `ProblemAdvice` |
 | E27 | S48, for its first step on GitHub. E21, E22, E23, E28, and E13, for three corrections in the READMEs of `infra/`. Without a cluster, on any machine. Its tests and texts can be written before, on a copy with the four | Every story with `README.md`. With E13 there is no conflict in Git |
