@@ -289,7 +289,7 @@ Decided by the planner on 2026-12-28, 05:20, with S45 being merged. **The first 
 They share no file of the product, so they are built beside each other. `aks.spec.ts` of the verifier is changed by E26 and S50: the second one joins it by hand. E36 changes `login/login.ts` and `login/login-fails.spec.ts` of the verifier, which E26 and S17 do not. Merges stay one after another.
 
 - **The last release is the one of step 7 of "The first delivery" in `deploy/README.md`,** the delivery on GitHub and not the one to AKS. It takes what is on `main` when the person begins that step, also if that is only E26. Nobody waits for a story. All go to GitHub in one pull request with the sentence of step 7, so they cost no run more.
-- **It is the second or the third release.** The person who delivers decides if there is one before it, and has not answered yet: "One more release before?" below.
+- **It is the third release.** The person who delivers decided for one before it: "One more release before?" below.
 - **Between steps 2 and 6 nothing goes to `main` on GitHub.** A merge into the local `main` is no problem, because the steps read `origin/main`.
 - **After step 7 has begun, E26, S17, E36 and S11 are not merged any more:** each would need one more release after the last one, three or four runs of about 75 minutes. S50 may.
 
@@ -305,7 +305,12 @@ If it gets short, leave out in this order: S50, S11, E36, S17, E26. A story whos
 
 #### One more release before?
 
-**The person who delivers decides it, and was asked on 2026-12-28.** `main` on GitHub is at `d2c4161`, with E27, S47 and S49, and all its checks are green, as the coordinator reported. Production has the version of the first release, of 2026-12-27, with the fault that S49 corrects: very rarely, a save of a locked policy gets `500` in place of `409` or `503`. Nothing is stored wrongly. This has nothing to do with AKS.
+**Decided by the person who delivers: yes.** The second release reached production on 2026-12-28 at 12:55, as another session reported.
+
+- **The third release is the last one,** planned for the evening of the same day, with everything that is on `main`, also E35. It starts only when all checks are green and that person says yes.
+- **This page does not say that it arrived.** After `git fetch origin`, `git log origin/deployed/prod` shows what production has. Until the third one is there, production stays at the second one, and production on AKS cannot be created.
+
+What was known before the decision: `main` on GitHub was at `d2c4161`, with E27, S47 and S49, and all its checks were green, as the coordinator reported. Production had the version of the first release, of 2026-12-27, with the fault that S49 corrects: very rarely, a save of a locked policy gets `500` in place of `409` or `503`. Nothing is stored wrongly. This has nothing to do with AKS.
 
 | | If that version is released first | If not |
 |---|---|---|
