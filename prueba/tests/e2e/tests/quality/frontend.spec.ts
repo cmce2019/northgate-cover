@@ -1,7 +1,7 @@
 import {expect, test} from '@playwright/test';
 import {type Result} from '../checkout';
 import {git} from '../readme/readme';
-import {FRONTEND, lineOf, Project, repeat} from './project';
+import {FRONTEND, lineOf, PAGE_TESTS, Project, repeat} from './project';
 
 const APP = `${FRONTEND}/src/app`;
 
@@ -375,6 +375,108 @@ test('E12_AC5 E12_AC6 Angular code with another format fails, the documented com
   expect(passed.code, passed.output).toBe(0);
 });
 
+test('S63_AC2 a unit test in the folder of the tests with any or with another format fails with its name, and the documented command corrects it', async () => {
+  const addTest = (name: string, text: string) => {
+    added.push(`${PAGE_TESTS}/${name}`);
+    project.write(`${PAGE_TESTS}/${name}`, text);
+  };
+  const right = `it('is right', () => {\n  expect(1 + 1).toBe(2);\n});\n`;
+  const withAny = `it('has any', () => {\n  const value: any = 1;\n  expect(value).toBe(1);\n});\n`;
+  const badFormat = `it("is right", () => {\n    expect(1 + 1).toBe(2)\n})\n`;
+  // Directly in the folder and below it, a test and a helper.
+  addTest('right-example.spec.ts', right);
+  addTest('shared/right-example.spec.ts', right);
+  const wrong = ['any-example.spec.ts', 'features/policies/list/any-example.spec.ts', 'testing/any-example.ts'];
+  wrong.forEach((name) => addTest(name, withAny));
+
+  const linted = await project.verify('frontend');
+  for (const name of wrong) {
+    expect.soft(problems(linted, name, 'tests/frontend'), `${name}\n${linted.output}`).toEqual([
+      {line: 2, rule: '@typescript-eslint/no-explicit-any'},
+    ]);
+  }
+  expect.soft(linted.output).not.toContain('right-example');
+  expect.soft(linted.code, linted.output).not.toBe(0);
+
+  project.remove(...wrong.map((name) => `${PAGE_TESTS}/${name}`));
+  const unformatted: [name: string, bad: string, good: string][] = [
+    ...['format-example.spec.ts', 'features/policies/list/format-example.spec.ts', 'testing/format-example.ts']
+      .map((name): [string, string, string] => [name, badFormat, right]),
+    ['shared/format-example.html', '<p   >Text</p>\n', '<p>Text</p>\n'],
+    ['shared/format-example.css', 'p{color:red}\n', 'p {\n  color: red;\n}\n'],
+  ];
+  unformatted.forEach(([name, bad]) => addTest(name, bad));
+  const checked = await project.verify('frontend');
+  for (const [name] of unformatted) {
+    expect.soft(checked.output, 'the file that is named').toContain(`tests/frontend/${name}`);
+  }
+  expect.soft(checked.output).not.toContain('right-example');
+  expect.soft(checked.code, checked.output).not.toBe(0);
+
+  const corrected = await project.in(FRONTEND, 'npm', 'run', 'format');
+  expect(corrected.code, corrected.output).toBe(0);
+  for (const [name, , good] of unformatted) {
+    expect.soft(project.read(`${PAGE_TESTS}/${name}`), name).toBe(good);
+  }
+  // Nothing else in the folder was wrong, so with these files everything passes.
+  const passed = await project.verify('frontend');
+  expect(passed.code, passed.output).toBe(0);
+});
+
+test('S63_AC6 a wrong unit test or helper fails in the folder of the tests with the same rule as beside the code, and a right one does not', async () => {
+  const page = 'src/frontend/src/app';
+  const testWith = (name: string, from: string) => `import { ${name} } from '${from}';\n\nit('knows it', () => {\n  expect(${name}).toBeDefined();\n});\n`;
+  const component = `import { Component } from '@angular/core';
+
+@Component({ selector: 'app-example', template: '<p>Example</p>' })
+class Example {}
+
+it('knows it', () => {
+  expect(Example).toBeDefined();
+});
+`;
+  const values = (count: number) => repeat(count, (index) => `export const value${index} = ${index};\n`);
+  const boundary = 'import-x/no-restricted-paths';
+  // The table of the story: one line for each wrong file.
+  const wrong: [file: string, text: string, line: number, rule: string][] = [
+    ['shared/wrong-core.spec.ts', testWith('toApiError', `../../../${page}/core/errors/api-error`), 1, boundary],
+    ['shared/wrong-feature.spec.ts', testWith('STATUS_TEXTS', `../../../${page}/features/quotes/status-texts`), 1, boundary],
+    ['core/errors/wrong-feature.spec.ts', testWith('STATUS_TEXTS', `../../../../${page}/features/quotes/status-texts`), 1, boundary],
+    ['features/quotes/list/wrong-feature.spec.ts', testWith('PoliciesApi', `../../../../../${page}/features/policies/policies-api`), 1, boundary],
+    ['features/quotes/wrong-component.spec.ts', component, 3, 'no-restricted-syntax'],
+    ['testing/wrong-address.ts', `export const address = '/api/v1/quotes';\n`, 1, 'northgate/api-address'],
+    ['testing/wrong-length.ts', values(301), 301, 'max-lines'],
+  ];
+  const right: [file: string, text: string][] = [
+    ['core/errors/right-shared.spec.ts', testWith('isNarrow', `../../../../${page}/shared/narrow`)],
+    ['features/policies/list/right-own.spec.ts', testWith('PoliciesApi', `../../../../../${page}/features/policies/policies-api`)],
+    ['features/policies/list/right-core.spec.ts', testWith('toApiError', `../../../../../${page}/core/errors/api-error`)],
+    ['features/quotes/list/right-component.spec.ts', component],
+    ['shared/right-address.spec.ts', `it('has an address', () => {\n  expect('/api/v1/quotes').toContain('/api/v1');\n});\n`],
+    ['shared/right-length.spec.ts', `it('is long', () => {\n${repeat(310, (index) => `  expect(${index}).toBe(${index});\n`)}});\n`],
+    ['testing/right-length.ts', values(300)],
+  ];
+  for (const [file, text] of [...wrong, ...right]) {
+    added.push(`${PAGE_TESTS}/${file}`);
+    project.write(`${PAGE_TESTS}/${file}`, text);
+  }
+
+  const refused = await project.verify('frontend');
+  // Each file by itself: one rule that is silent must fail this test, also when the others are not.
+  for (const [file, , line, rule] of wrong) {
+    expect.soft(problems(refused, file, 'tests/frontend'), `${file}\n${refused.output}`).toEqual([{line, rule}]);
+  }
+  for (const [file] of right) {
+    expect.soft(problems(refused, file, 'tests/frontend'), file).toEqual([]);
+  }
+  expect.soft(refused.code, refused.output).not.toBe(0);
+
+  // Without the wrong files everything passes, so the right ones and the real ones have no error at all.
+  project.remove(...wrong.map(([file]) => `${PAGE_TESTS}/${file}`));
+  const accepted = await project.verify('frontend');
+  expect(accepted.code, accepted.output).toBe(0);
+});
+
 /** A file in src/app, removed after the test. */
 function add(file: string, text: string): void {
   added.push(`${APP}/${file}`);
@@ -382,9 +484,9 @@ function add(file: string, text: string): void {
 }
 
 /** What ESLint says about one file: the path in a line, and then one line for each problem. */
-function problems(result: Result, file: string): {line: number; rule: string}[] {
+function problems(result: Result, file: string, folder = 'src/app'): {line: number; rule: string}[] {
   const lines = result.output.replace(/\u001b\[[0-9;]*m/g, '').split('\n');
-  const start = lines.findIndex((line) => line.trim().startsWith('/') && line.trim().endsWith(`/src/app/${file}`));
+  const start = lines.findIndex((line) => line.trim().startsWith('/') && line.trim().endsWith(`/${folder}/${file}`));
   if (start < 0) {
     return [];
   }

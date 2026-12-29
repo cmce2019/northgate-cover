@@ -2,7 +2,7 @@ import {accessSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, 
 import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {execute, type Result} from '../checkout';
-import {BACKEND, FRONTEND, Project, TESTS} from './project';
+import {BACKEND, FRONTEND, PAGE_TESTS, Project, TESTS} from './project';
 
 /*
  * The hooks in a repository of their own in a temporary folder, made from the files of this checkout. This repository and
@@ -26,6 +26,10 @@ final class Example {
 const BAD_JAVA = GOOD_JAVA.replace('    int one() {', '  int one( ) {');
 const GOOD_TS = `export const label = 'label';\n`;
 const BAD_TS = `export const label = "label"\n`;
+const PAGE_TEST = `${PAGE_TESTS}/shared/example.spec.ts`;
+const GOOD_PAGE_TEST = `it('adds', () => {\n  expect(1 + 1).toBe(2);\n});\n`;
+const BAD_PAGE_TEST = GOOD_PAGE_TEST.replace('  expect', '    expect');
+const PAGE_TEST_WITH_ANY = GOOD_PAGE_TEST.replace('  expect(1 + 1)', '  const sum: any = 1 + 1;\n  expect(sum)');
 
 test.describe.configure({timeout: 5 * 60_000});
 
@@ -70,6 +74,12 @@ for (const [name, file, text] of [
   ...REJECTED.map(([name, file, text]) => [`E12_AC7 ${name}`, file, text]),
   ...REJECTED_IN_PRESENTATION,
   ['S37_AC8 a Java test of integration with another format', INTEGRATION_TEST, BAD_JAVA.replace('class Example', 'class ExampleTest')],
+  ['S63_AC2 a unit test of the page with another format', PAGE_TEST, BAD_PAGE_TEST],
+  ['S63_AC2 a unit test of the page with any', PAGE_TEST, PAGE_TEST_WITH_ANY],
+  ['S63_AC2 a helper directly in the folder of the unit tests of the page with any', `${PAGE_TESTS}/two words.ts`, 'export const label: any = 1;\n'],
+  ['S63_AC2 a template beside the unit tests of the page with another format', `${PAGE_TESTS}/shared/example.html`, '<p   >Text</p>\n'],
+  ['S63_AC2 a style sheet beside the unit tests of the page with another format', `${PAGE_TESTS}/shared/example.css`, 'p{color:red}\n'],
+  ['S63_AC2 a template beside the unit tests of the page that breaks a lint rule', `${PAGE_TESTS}/shared/example.html`, '<img src="example.png" />\n'],
 ]) {
   test(`${name} is rejected and nothing changes`, async () => {
     project.write(file, text);
@@ -157,6 +167,105 @@ test('E12_AC7 a commit of all changes in another worktree is checked too', async
   } finally {
     await git('worktree', 'remove', '--force', worktree);
   }
+});
+
+test('S63_AC2 correct files beside the unit tests of the page are accepted, and a commit with a wrong file on each side names both', async () => {
+  // Alone, because the lint rules do not read a style sheet.
+  project.write(`${PAGE_TESTS}/shared/example.css`, 'p {\n  color: red;\n}\n');
+  await git('add', '--all');
+  await expectAccepted(await commit());
+
+  await git('reset', '--quiet', '--soft', first);
+  project.write(PAGE_TEST, GOOD_PAGE_TEST);
+  project.write(`${PAGE_TESTS}/shared/example.html`, '<p>Text</p>\n');
+  project.write(`${SHARED}/example.ts`, GOOD_TS);
+  await git('add', '--all');
+  await expectAccepted(await commit());
+
+  await git('reset', '--quiet', '--hard', first);
+  project.write(PAGE_TEST, BAD_PAGE_TEST);
+  project.write(`${SHARED}/other.ts`, BAD_TS);
+  await git('add', '--all');
+  // The correction is not staged, so it must not hide the error.
+  project.write(PAGE_TEST, GOOD_PAGE_TEST);
+  const result = await commit();
+  expect(result.code, result.output).not.toBe(0);
+  expect(result.output).toContain('shared/example.spec.ts');
+  expect(result.output).toContain('shared/other.ts');
+});
+
+test('S63_AC2 without node_modules a unit test of the page is rejected and the message says npm ci', async () => {
+  // The opposite first: with the packages it is accepted.
+  project.write(PAGE_TEST, GOOD_PAGE_TEST);
+  await git('add', '--all');
+  await expectAccepted(await commit());
+  await git('reset', '--quiet', '--soft', first);
+
+  const installed = join(project.path, FRONTEND, 'node_modules');
+  const aside = join(project.tools, 'node_modules');
+  renameSync(installed, aside);
+  try {
+    const result = await commit();
+    expect(result.code, result.output).not.toBe(0);
+    expect(result.output).toContain('npm ci');
+  } finally {
+    renameSync(aside, installed);
+  }
+});
+
+/** A hook of the agents, as Claude Code starts it: after an edit of this file, or when a developer wants to finish. */
+function agentHook(name: string, mode: 'edit' | 'finish', file: string): Promise<Result> {
+  const transcript = join(project.tools, 'transcript.jsonl');
+  writeFileSync(transcript, '{}\n');
+  const event = mode === 'edit' ? {cwd: project.path, tool_input: {file_path: join(project.path, file)}}
+    : {agent_type: 'dev-harness:developer', agent_transcript_path: transcript};
+  return execute('python3', ['-B', join(project.path, '.claude/hooks', name), mode], {
+    cwd: project.path, env: {...cleanEnv(), CLAUDE_PROJECT_DIR: project.path}, input: JSON.stringify(event),
+  });
+}
+
+const REFUSED_BY_THE_AGENT_HOOKS: [name: string, hook: string, file: string, wrong: string, right: string, says: string][] = [
+  ['a unit test of the page with another format', 'angular_quality.py', PAGE_TEST, BAD_PAGE_TEST, GOOD_PAGE_TEST, 'Wrong format'],
+  ['a unit test of the page with any', 'angular_quality.py', PAGE_TEST, PAGE_TEST_WITH_ANY, GOOD_PAGE_TEST, 'no-explicit-any'],
+  ['a unit test of the page that uses a private member', 'unit_tests.py', PAGE_TEST,
+    GOOD_PAGE_TEST.replace('  expect', `  page['load']();\n  expect`), GOOD_PAGE_TEST, 'uses private members'],
+];
+
+for (const mode of ['edit', 'finish'] as const) {
+  for (const [name, hook, file, wrong, right, says] of REFUSED_BY_THE_AGENT_HOOKS) {
+    test(`S63_AC2 the hook of the agents (${mode}) refuses ${name}, names it, and accepts the right one`, async () => {
+      project.write(file, wrong);
+      const refused = await agentHook(hook, mode, file);
+      expect(refused.output).toContain(says);
+      expect(refused.output).toContain('shared/example.spec.ts');
+      expect(refused.code, refused.output).toBe(2);
+
+      project.write(file, right);
+      for (const each of ['angular_quality.py', 'unit_tests.py']) {
+        const accepted = await agentHook(each, mode, file);
+        expect(accepted.output, each).toBe('');
+        expect(accepted.code, each).toBe(0);
+      }
+    });
+  }
+}
+
+test('S63_AC2 the hook of the agents names a wrong file of the page and a wrong unit test of it, and each one alone', async () => {
+  const file = `${SHARED}/example.ts`;
+  const expectRefused = async (named: string[], notNamed: string[]) => {
+    const {code, output} = await agentHook('angular_quality.py', 'finish', file);
+    expect(code, output).toBe(2);
+    named.forEach((name) => expect(output).toContain(name));
+    notNamed.forEach((name) => expect(output).not.toContain(name));
+  };
+  project.write(file, BAD_TS);
+  project.write(PAGE_TEST, BAD_PAGE_TEST);
+  await expectRefused(['shared/example.ts', 'shared/example.spec.ts'], []);
+  project.write(file, GOOD_TS);
+  await expectRefused(['shared/example.spec.ts'], ['shared/example.ts']);
+  project.write(file, BAD_TS);
+  project.write(PAGE_TEST, GOOD_PAGE_TEST);
+  await expectRefused(['shared/example.ts'], ['shared/example.spec.ts']);
 });
 
 test('E12_AC7 removed files are not checked', async () => {

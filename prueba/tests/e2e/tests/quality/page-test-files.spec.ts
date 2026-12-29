@@ -2,13 +2,15 @@ import {readFileSync} from 'node:fs';
 import {basename, join} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {execute, type Result} from '../checkout';
-import {FRONTEND, Project} from './project';
+import {FRONTEND, PAGE_TESTS, Project} from './project';
 
 /*
  * The files of the unit tests of the page share one page of jsdom, so what one of them leaves behind can break the next one.
  * These tests run the real `ng test` in a copy. It has its own node_modules, because Vite may write there.
  */
-const EXAMPLES = `${FRONTEND}/src/app/shared/leftovers`;
+const EXAMPLES = `${PAGE_TESTS}/shared/leftovers`;
+/** The same folder for `--include`, which counts from `src/` of the page. */
+const FROM_THE_PAGE = '../../../tests/frontend';
 const ORDER = 'order.config.mts';
 const REPORT = 'unit-tests.json';
 
@@ -53,7 +55,7 @@ async function unitTests(...names: string[]): Promise<Run> {
   }
   project.remove(`${FRONTEND}/${REPORT}`);
   const result = await execute('npx', [
-    'ng', 'test', '--watch=false', '--no-coverage', ...together, ...names.flatMap((name) => ['--include', `**/${name}`]),
+    'ng', 'test', '--watch=false', '--no-coverage', ...together, ...names.flatMap((name) => ['--include', `${FROM_THE_PAGE}/**/${name}`]),
     '--reporters=default', '--reporters=json', `--output-file=${REPORT}`,
   ], {cwd: join(project.path, FRONTEND), env: {...process.env, FORCE_COLOR: undefined, NO_COLOR: '1'}});
   let report: Report;

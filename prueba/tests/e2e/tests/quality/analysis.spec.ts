@@ -1,9 +1,10 @@
-import {existsSync, readFileSync, statSync} from 'node:fs';
+import {existsSync, readFileSync, readlinkSync, statSync} from 'node:fs';
 import {basename, join, resolve} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {CLASSES, JAVA_REPORT, PAGE_REPORT, SCAN} from '../ci/sonar';
-import {readWorkflow, VERIFY} from '../ci/workflows';
+import {parsed, readWorkflow, VERIFY, type Step, type Workflow} from '../ci/workflows';
 import {git} from '../readme/readme';
+import {filesOfPageTests, PAGE_TESTS} from './project';
 
 /*
  * What Sonar analyses, without a scanner and without Sonar: the patterns of `sonar-project.properties` with the files of Git, and the
@@ -68,7 +69,8 @@ function expectedKind(path: string): Kind | undefined {
   if (path.startsWith('prueba/tests/')) {
     return /\.(java|ts)$/.test(path) ? 'test' : 'left out';
   }
-  return /\.spec\.ts$|^prueba\/src\/frontend\/src\/(testing\/|test-setup\.ts$)/.test(path) ? 'test' : 'source';
+  // Since S63 a unit test of the page is in prueba/tests/. One that is still beside the code is no code of the product.
+  return /\.spec\.ts$|^prueba\/src\/frontend\/src\/(testing\/|test-setup\.ts$)/.test(path) ? 'left out' : 'source';
 }
 
 /** Settings that leave out more, or make a red job of a failed gate. */
@@ -119,21 +121,27 @@ test('E14_AC3 the reports and the classes are where the settings say, and Java h
 });
 
 test('E14_AC3 a setting that counts a file twice, wrongly or not at all is found', async () => {
-  const [right, paths] = [realSettings(), await filesOfGit()];
+  const [right, ofGit] = [realSettings(), await filesOfGit()];
   const API = 'prueba/src/frontend/src/app/api/schema.ts';
-  const SETUP = 'prueba/src/frontend/src/test-setup.ts';
-  const SPEC = 'prueba/src/frontend/src/app/shared/amount.pipe.spec.ts';
+  const SETUP = 'prueba/tests/frontend/test-setup.ts';
+  const SPEC = 'prueba/tests/frontend/shared/amount.pipe.spec.ts';
+  // Where they were before S63. Somebody can put one there again.
+  const OLD_SETUP = 'prueba/src/frontend/src/test-setup.ts';
+  const OLD_SPEC = 'prueba/src/frontend/src/app/shared/amount.pipe.spec.ts';
   const APPLICATION = 'prueba/src/backend/bootstrap/src/main/java/com/northgate/app/NorthgateApplication.java';
   const THIS = EXAMPLES;
-  expect(paths).toEqual(expect.arrayContaining([API, SETUP, SPEC, APPLICATION, THIS]));
+  expect(ofGit).toEqual(expect.arrayContaining([API, SETUP, SPEC, APPLICATION, THIS]));
+  const paths = [...ofGit, OLD_SETUP, OLD_SPEC];
+  expect(analysisProblems(right, paths)).toEqual([]);
   const without = (key: string, pattern: string) => ({[key]: listOf(right, key).filter((one) => one !== pattern).join()});
   const broken: [name: string, change: Settings, problem: string][] = [
     ['the generated code is analysed', without('sonar.exclusions', '**/src/app/api/**'), `${API} is source, not left out`],
-    ['a test of the page is also a source', without('sonar.exclusions', '**/*.spec.ts'), `${SPEC} is both, not test`],
-    ['a test of the page is nothing', without('sonar.test.inclusions', '**/*.spec.ts'), `${SPEC} is left out, not test`],
-    ['the setup of the tests is a source', {'sonar.exclusions': '**/*.spec.ts,**/src/app/api/**', 'sonar.test.inclusions': '**/*.spec.ts,prueba/tests/**'},
-      `${SETUP} is source, not test`],
-    ['every file of the page is also a test', {'sonar.test.inclusions': ''}, 'prueba/src/frontend/src/main.ts is both, not source'],
+    ['a test beside the code is a source', without('sonar.exclusions', '**/*.spec.ts'), `${OLD_SPEC} is source, not left out`],
+    ['a test of the page is also a source', {'sonar.sources': 'prueba/src,prueba/tests/frontend', 'sonar.exclusions': '**/src/app/api/**'}, `${SPEC} is both, not test`],
+    ['a test of the page is nothing', {'sonar.tests': 'prueba/src/frontend/src,prueba/tests/e2e'}, `${SPEC} is left out, not test`],
+    ['the setup of the tests is nothing', {'sonar.test.inclusions': '**/*.spec.ts,**/src/test-setup.ts'}, `${SETUP} is left out, not test`],
+    ['the setup of the tests is a source', {'sonar.exclusions': '**/*.spec.ts,**/src/app/api/**'}, `${OLD_SETUP} is source, not left out`],
+    ['every file of the page is also a test', {'sonar.tests': 'prueba', 'sonar.test.inclusions': ''}, 'prueba/src/frontend/src/main.ts is both, not source'],
     ['no Java', {'sonar.sources': 'prueba/src/frontend/src'}, `${APPLICATION} is left out, not source`],
     ['the tests are sources', {'sonar.sources': 'prueba', 'sonar.tests': 'prueba/src/frontend/src'}, 'prueba/tests/e2e/playwright.config.ts is source, not test'],
     ['the browser tests are nothing', without('sonar.test.inclusions', 'prueba/tests/**/*.ts'), 'prueba/tests/e2e/playwright.config.ts is left out, not test'],
@@ -147,6 +155,30 @@ test('E14_AC3 a setting that counts a file twice, wrongly or not at all is found
   for (const [name, change, problem] of broken) {
     expect.soft(analysisProblems({...right, ...change}, paths), name).toEqual(expect.arrayContaining([expect.stringContaining(problem)]));
   }
+});
+
+/** What a step does more than to use an action, or an action that gives a program of Node: with packages the link leads somewhere. */
+const installs = (steps: Step[]) => steps.filter(({run, uses}) => run !== undefined || /^actions\/(?:setup-node|cache)\b/.test(uses ?? ''));
+
+test('S63_AC4 each unit test of the page is a test for Sonar and never a source, and no package is there', async () => {
+  const [settings, paths] = [realSettings(), await filesOfGit()];
+  const ours = filesOfPageTests(ROOT).filter((path) => path.endsWith('.ts'));
+  expect(ours).toEqual(expect.arrayContaining(['app.spec.ts', 'test-setup.ts', 'testing/in-sight.ts'].map((file) => `${PAGE_TESTS}/${file}`)));
+  expect(paths).toEqual(expect.arrayContaining(ours));
+  expect(ours.map((path) => `${path} is ${kindOf(settings, path)}`)).toEqual(ours.map((path) => `${path} is test`));
+
+  // 120000 is a link. With a folder there Git would have the packages, and Sonar would read them.
+  const link = `${PAGE_TESTS}/node_modules`;
+  const inGit = (await git('ls-files', '--stage', '--full-name', '--', join(ROOT, link))).trim().split('\n');
+  expect(inGit.map((line) => line.replace(/ .*\t/, ' '))).toEqual([`120000 ${link}`]);
+  expect(readlinkSync(join(ROOT, link))).toBe('../../src/frontend/node_modules');
+
+  const {jobs} = parsed(readWorkflow(VERIFY)).toJS() as Workflow;
+  const steps = jobs.sonar.steps ?? [];
+  expect(steps.length).toBeGreaterThan(0);
+  expect(installs(steps)).toEqual([]);
+  // The same look at the job that does install.
+  expect(installs(jobs.verify.steps ?? []).some(({run}) => run?.includes('npm ci'))).toBe(true);
 });
 
 /** What each file outside the Java and the page is, by S47. `undefined`: S47 says nothing about it. */

@@ -1,4 +1,6 @@
-import {constants, cpSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync} from 'node:fs';
+import {
+  constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync,
+} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {Checkout, execute, type Result} from '../checkout';
 
@@ -6,11 +8,31 @@ const ROOT = resolve(__dirname, '../../../../..');
 export const BACKEND = 'prueba/src/backend';
 export const FRONTEND = 'prueba/src/frontend';
 export const TESTS = 'prueba/tests';
+/** The unit tests of the page (S63). */
+export const PAGE_TESTS = `${TESTS}/frontend`;
+const LINK = `${PAGE_TESTS}/node_modules`;
+
+/** Every file of the unit tests of the page. `node_modules` is a link to the packages, whose own tests are not ours. */
+export function filesOfPageTests(tree: string, folder = PAGE_TESTS): string[] {
+  if (!existsSync(join(tree, folder))) {
+    return [];
+  }
+  return readdirSync(join(tree, folder), {withFileTypes: true}).filter(({name}) => name !== 'node_modules')
+    .flatMap((entry) => entry.isDirectory() ? filesOfPageTests(tree, `${folder}/${entry.name}`) : [`${folder}/${entry.name}`]);
+}
+
+/** The unit tests of the page, their setup and their helpers that are still beside the code. Git does not know an empty folder. */
+export const pageTestsBesideTheCode = (tree: string): string[] => readdirSync(join(tree, FRONTEND, 'src'), {recursive: true, encoding: 'utf8'})
+  .filter((file) => /\.spec\.ts$|^test-setup\.ts$|^testing\/.*\./.test(file)).map((file) => `${FRONTEND}/src/${file}`);
 
 /** A copy of the checkout, where the tests put broken examples and run the real tools. */
 export class Project extends Checkout {
   /** A copy and not a link: `npm ci` deletes node_modules, and it must never delete the one of the checkout. */
   installFrontend(): void {
+    // The link of the checkout as it is, so that a wrong or a missing one is not corrected here.
+    if (lstatSync(join(ROOT, LINK), {throwIfNoEntry: false})?.isSymbolicLink()) {
+      symlinkSync(readlinkSync(join(ROOT, LINK)), join(this.path, LINK));
+    }
     const installed = join(ROOT, FRONTEND, 'node_modules');
     if (!existsSync(installed)) {
       return; // verify.sh installs it.

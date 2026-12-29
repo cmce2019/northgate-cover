@@ -4,7 +4,7 @@ import {join, resolve} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {execute} from '../checkout';
 import {git, gitEnvironment} from '../readme/readme';
-import {BACKEND, FRONTEND, Project, TESTS} from './project';
+import {BACKEND, FRONTEND, PAGE_TESTS, Project, TESTS} from './project';
 
 /*
  * The two reports that Sonar and a reviewer read. `./verify.sh` runs the backend and the frontend before these tests, so the first two tests
@@ -104,10 +104,11 @@ test.describe('in a copy where nearly nothing is tested', () => {
 
   test('E14_AC1 a coverage near zero does not fail the tests of the page, and a new file is measured, but not one of api', async () => {
     project.installFrontend();
-    const specs = (await git('ls-files', '--full-name', '--', APP)).split('\n').filter((file) => file.endsWith('.spec.ts'));
+    const specs = (await git('ls-files', '--full-name', '--', PAGE_TESTS)).split('\n').filter((file) => file.endsWith('.spec.ts'));
+    expect(specs.length, `unit tests in ${PAGE_TESTS}`).toBeGreaterThan(0);
     project.remove(...specs);
     project.write(`${APP}shared/tested-example.ts`, 'export function twice(value: number): number {\n  return value * 2;\n}\n');
-    project.write(`${APP}shared/tested-example.spec.ts`, `import { twice } from './tested-example';
+    project.write(`${PAGE_TESTS}/shared/tested-example.spec.ts`, `import { twice } from '../../../src/frontend/src/app/shared/tested-example';
 
 it('doubles', () => {
   expect(twice(2)).toBe(4);
