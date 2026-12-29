@@ -44,7 +44,7 @@ The first build takes extra time, which is not in these minutes.
 ### Production with its backend on AKS
 
 - The released version. It runs `release`, and the login is Entra ID, which needs `.local/aks.env`.
-- The last release must have the folder `deploy/aks/`. First say yes to the cost and [create AKS](infra/aks/README.md). Then `deploy/aks/aks.sh create` prints the address.
+- The last release must have the folder `deploy/aks/overlays/prod`. First say yes to the cost and [create AKS](infra/aks/README.md). Then `deploy/aks/aks.sh create` prints the address.
 - Its access ends after 24 hours at most, and `create` renews it.
 - A new version arrives only by a merge into `release`. To go back: [Roll back](deploy/README.md#roll-back).
 - `deploy/aks/aks.sh delete` does **not** delete AKS. Deleting AKS ends the data there.
@@ -241,7 +241,18 @@ docker ps --quiet --filter "label=com.docker.compose.project.working_dir=$(pwd -
   grep '"event":"transaction"' || echo "No line to show: start the application and save a change, then run this again"
 ```
 
-A restart that replaces the containers, such as one with a changed setting, starts new logs.
+A restart that replaces the containers, such as one with a changed setting, starts new logs: a replaced container takes its log with it.
+
+To have the log of the API in one file, `logs/applog.txt`, run one of these. It only reads, and a second call replaces the file. The lines of one instance are in order of time, one instance after the other.
+
+- `./logs.sh`: every API container of the local copy, also a stopped one
+- `./logs.sh dev`: every API pod of development in kind
+
+Then, for example:
+
+- The lines of one `correlationId`: `grep '<correlationId>' logs/applog.txt`
+- All requests with `403`: `grep '"event":"request".*"status":403' logs/applog.txt`
+- The 5 slowest requests, the slowest first, each with its time in front: `grep '"event":"request"' logs/applog.txt | sed -n 's/.*"durationMs":\([0-9]*\).*/\1 &/p' | sort -rn | head -5`
 
 ### Stop or delete
 
