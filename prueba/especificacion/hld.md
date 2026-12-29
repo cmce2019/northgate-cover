@@ -56,7 +56,7 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured with `/load-test`. S10 is not in this delivery |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | S09, S14, S15, S61, S62. E07 is not in this delivery |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
-| RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27, S51, S53, S61 |
+| RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27, S51, S53, S61, S64 |
 | RISK-9 | Several agents write the code, and its quality and style drift apart | E12, E14, S21, S27, S36, S37, S38, S40, S41, S42, S43, S44, S45, S46, S47, S55, S60 |
 | RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, E29, E30, E31, E33, E36, S07, S14, S52, S65 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
@@ -523,6 +523,12 @@ flowchart LR
   E35 --> S62 --> S65
   S15 --> S61
   E09 --> S61
+  S61 --> S64
+  S62 --> S64
+  S55 --> S64
+  S60 --> S64
+  E23 --> S64
+  E28 --> S64
   E22 --> E26
   E19 --> E26
   E18 --> E20 --> E10 --> E11

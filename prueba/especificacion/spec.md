@@ -276,6 +276,8 @@ Changed by the person who delivers on 2026-12-28: [E35](stories/E35.md), product
 Wished by the person who delivers on 2026-12-28, for after the last release: [S60](stories/S60.md), one factory for a new policy, in level 4.
 Wished by the person who delivers on 2026-12-28, for after production was seen on AKS: [S62](stories/S62.md), the logs of the API on AKS in Azure, in level 4.
 
+Planned for 29 December: [S64](stories/S64.md) moves `deploy/`, `infra/` and `docs/` to `extras/`. It comes after [S62](stories/S62.md) and [S55](stories/S55.md), and is given up if it is not merged at 13:00. It is of level 4, because it needs S55, S60 and S62, which are of that level. S57, S58 and S59 are not built. The person who delivers said yes to building it on 2026-12-28, and to its protected files on 2026-12-29. One line of a cluster test has no answer yet: "What the person approves" in the story.
+
 ### After E34
 
 Decided by the planner on 2026-12-28, 05:20, with S45 being merged. **The first delivery on GitHub, the work of a person on AKS, the final verdict and the delivery report wait for none of these stories.**
