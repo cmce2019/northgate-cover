@@ -6,6 +6,8 @@ import {basename, delimiter, join, resolve} from 'node:path';
 const ROOT = resolve(__dirname, '../../../..');
 const NOT_IN_A_CLEAN_CHECKOUT = new Set([
   '.git', '.harness', '.worktrees', '.local', 'node_modules', 'target', 'dist', '.angular', 'test-results', 'playwright-report',
+  // What logs.sh writes.
+  'logs',
 ]);
 
 export type Result = {code: number; stdout: string; output: string};
