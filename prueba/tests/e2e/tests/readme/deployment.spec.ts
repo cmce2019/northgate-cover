@@ -2,6 +2,7 @@ import {expect, test} from '@playwright/test';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {join, posix} from 'node:path';
 import {execute} from '../checkout';
+import {pathProblems} from '../extras/places';
 import {anchors, commandBlocks, git, headings, inlineCode, part, plain, prose, readme, relativeTargets, ROOT, statements} from './readme';
 import {digest, GITHUB_REFUSES, PASSWORD, shellErrors, SHELLS, Terminal, type Call, type Environment} from './terminal';
 
@@ -9,7 +10,7 @@ import {digest, GITHUB_REFUSES, PASSWORD, shellErrors, SHELLS, Terminal, type Ca
  * What a person needs from the two READMEs to deliver (E27). The commands are pasted into real shells, with false programs in place of the
  * ones that start a cluster (terminal.ts), so another text that works passes. If a text is clear and complete is read in the review.
  */
-const DEPLOYMENT = 'deploy/README.md';
+const DEPLOYMENT = 'extras/deploy/README.md';
 const deployment = (): string => readFileSync(join(ROOT, DEPLOYMENT), 'utf8');
 const inOneLine = (text: string) => text.replace(/\s+/g, ' ');
 
@@ -69,7 +70,7 @@ async function afterTheDelivery(): Promise<void> {
   terminal.start('dev', 'prod');
 }
 
-test('E27_AC1 the README has a short section about Kubernetes without a block, which names the commands and leads to deploy/README.md', () => {
+test('E27_AC1 the README has a short section about Kubernetes without a block, which names the commands and leads to extras/deploy/README.md', () => {
   const all = headings(readme());
   const titles = all.map(({text}) => text);
   expect(titles).toContain('Run on Kubernetes');
@@ -85,7 +86,7 @@ test('E27_AC1 the README has a short section about Kubernetes without a block, w
   expect(targets).toEqual(expect.arrayContaining([DEPLOYMENT, 'prueba/especificacion/adr/007-gitops.md']));
   const codes = inlineCode(text).join('\n');
   for (const command of ['cluster.sh create ', 'cluster.sh agents ', 'cluster.sh delete ', 'environment.sh create ']) {
-    expect.soft(codes).toContain(`deploy/${command}`);
+    expect.soft(codes).toContain(`extras/deploy/${command}`);
   }
   // The script can stand only in front of the first one.
   for (const command of ['create dev', 'create prod', 'agents dev', 'agents prod']) {
@@ -107,7 +108,7 @@ test('E27_AC3 the README says what a check needs on Linux and for a cluster, and
   expect.soft(part(readme(), 'Known limits')).not.toMatch(/to complete by the person/i);
 });
 
-test('E27_AC2 deploy/README.md has each heading that a person is sent to, once and in the order of the work', () => {
+test('E27_AC2 extras/deploy/README.md has each heading that a person is sent to, once and in the order of the work', () => {
   const all = headings(deployment()).map(({level, text}) => `${'#'.repeat(level)} ${plain(text)}`);
   const order = [
     '## Environments', '### Both at once', '### The page of Argo CD', '## The first delivery', '## A release', '## Roll back',
@@ -124,17 +125,17 @@ test('E27_AC2 deploy/README.md has each heading that a person is sent to, once a
 
   // The messages of the scripts and of the jobs send there.
   const sources = [
-    ...readdirSync(join(ROOT, 'deploy')).filter((name) => name.endsWith('.sh')).map((name) => `deploy/${name}`),
+    ...readdirSync(join(ROOT, 'extras/deploy')).filter((name) => name.endsWith('.sh')).map((name) => `extras/deploy/${name}`),
     ...readdirSync(join(ROOT, '.github/workflows')).map((name) => `.github/workflows/${name}`),
   ].map((file) => readFileSync(join(ROOT, file), 'utf8'));
-  const named = new Set(sources.flatMap((text) => [...text.matchAll(/"([^"\\]+)\\?" in deploy\/README\.md/g)].map(([, title]) => title)));
+  const named = new Set(sources.flatMap((text) => [...text.matchAll(/"([^"\\]+)\\?" in (?:extras\/)?deploy\/README\.md/g)].map(([, title]) => title)));
   expect(named).toContain('Roll back');
   for (const title of [...named, 'When something goes wrong']) {
     expect(all.filter((heading) => heading.replace(/^#+ /, '') === title), `"${title}" of a message`).toHaveLength(1);
   }
 
   const start = deployment().split(/^## /m)[0];
-  expect(start).toContain('deploy/environment.sh create dev');
+  expect(start).toContain('extras/deploy/environment.sh create dev');
   expect(relativeTargets(start)).toContain('#the-first-delivery');
 });
 
@@ -348,7 +349,7 @@ test('E27_AC2 without a branch release on GitHub, the push of the text makes it 
   const result = await terminal.paste(`git fetch --prune origin\n${push[0]}`);
   expect(failed(result.calls), result.output).toEqual([]);
   expect(await terminal.onServer('rev-parse', 'release')).toBe(await terminal.onServer('rev-parse', 'main'));
-  expect((await terminal.paste('git fetch origin\ndeploy/check-release.sh')).output).toContain('Nothing to release');
+  expect((await terminal.paste('git fetch origin\nextras/deploy/check-release.sh')).output).toContain('Nothing to release');
 });
 
 test('E27_AC2 "If the job deploy fails" starts with a repetition, and its command says whether a commit is still in release', async () => {
@@ -415,7 +416,7 @@ test('E27_AC2 before each block of "Roll back" a person reads to take the short 
 
 test('E27_AC2 "A release" asks the check before the merge, and warns of a squash', () => {
   const text = inOneLine(part(deployment(), 'A release'));
-  const [check, merge] = ['deploy/check-release.sh', 'Create a merge commit'].map((words) => text.indexOf(words));
+  const [check, merge] = ['extras/deploy/check-release.sh', 'Create a merge commit'].map((words) => text.indexOf(words));
   expect(check).toBeGreaterThanOrEqual(0);
   expect(merge).toBeGreaterThan(check);
   expect(text).toMatch(/\bsquash\b/i);
@@ -471,10 +472,10 @@ test('E27_AC2 "Environments" has development with its cluster, port and branch, 
   expect(names[1]).toEqual(names[0]);
 });
 
-test('E27_AC2 "Folders" names each overlay and each script of deploy/', async () => {
+test('E27_AC2 "Folders" names each overlay and each script of extras/deploy/', async () => {
   const text = part(deployment(), 'Folders');
-  const files = (await git('ls-files', '-z', 'deploy')).split('\0');
-  const wanted = [...new Set(files.map((file) => /^deploy\/(overlays\/[^/]+\/|[\w-]+\.sh$)/.exec(file)?.[1]).filter(Boolean))] as string[];
+  const files = (await git('ls-files', '-z', 'extras/deploy')).split('\0');
+  const wanted = [...new Set(files.map((file) => /^extras\/deploy\/(overlays\/[^/]+\/|[\w-]+\.sh$)/.exec(file)?.[1]).filter(Boolean))] as string[];
   expect(wanted).toEqual(expect.arrayContaining(['overlays/prod/', 'cluster.sh']));
   expect(wanted.filter((name) => !text.includes(name))).toEqual([]);
 });
@@ -487,17 +488,17 @@ test('E27_AC3 each command of the scripts in both files is one that the script k
     return (/\.sh \[?([a-z|]+)/.exec(output)?.[1] ?? '').split('|');
   };
   const words = {
-    'cluster.sh': await known('deploy/cluster.sh'), 'environment.sh': await known('deploy/environment.sh'), 'verify.sh': await known('verify.sh'),
+    'cluster.sh': await known('extras/deploy/cluster.sh'), 'environment.sh': await known('extras/deploy/environment.sh'), 'verify.sh': await known('verify.sh'),
   };
   expect(words['environment.sh']).toContain('create');
   expect(words['verify.sh']).toContain('cluster');
 
   const named = [['README.md', readme()], [DEPLOYMENT, deployment()]].flatMap(([file, text]) =>
     [...inlineCode(text), ...blocks(text).flatMap((block) => block.split('\n'))].flatMap((code) =>
-      [...code.matchAll(/(?:^|[\s;&|(])(deploy\/|\.\/)?(cluster|environment|verify)\.sh +([a-z][\w-]*)(?: +([\w<>-]+))?/g)]
+      [...code.matchAll(/(?:^|[\s;&|(])((?:[\w.-]+\/)*)(cluster|environment|verify)\.sh +([a-z][\w-]*)(?: +([\w<>-]+))?/g)]
         .map(([, folder = '', name, word, target = '']) => ({file, script: `${name}.sh` as keyof typeof words, folder, word, target}))));
   const wrong = named.filter(({script, folder, word, target}) => !words[script].includes(word)
-    || (script === 'verify.sh' ? folder !== './' : folder !== 'deploy/')
+    || (script === 'verify.sh' ? folder !== './' : folder !== 'extras/deploy/')
     || (script === 'environment.sh' && !['dev', 'prod'].includes(target))
     // The two names that cluster.sh refuses.
     || (script === 'cluster.sh' && (target === '' || /^northgate-(dev|prod)$/.test(target))));
@@ -507,26 +508,27 @@ test('E27_AC3 each command of the scripts in both files is one that the script k
   }
 });
 
-test('E27_AC3 each link of deploy/README.md and each path deploy/... of both files leads to a file of the repository', async () => {
+test('E27_AC3 each link of extras/deploy/README.md and each path extras/deploy/... of both files leads to a file of the repository', async () => {
   const files = new Set((await git('ls-files', '-z')).split('\0').filter(Boolean));
   const isInRepository = (path: string) => files.has(path) || [...files].some((file) => file.startsWith(`${path.replace(/\/$/, '')}/`));
   const targets = relativeTargets(deployment());
   expect(targets.length).toBeGreaterThan(0);
   for (const target of targets) {
     const [path, anchor] = decodeURI(target).split('#');
-    const file = path === '' ? DEPLOYMENT : posix.normalize(posix.join('deploy', path));
+    const file = path === '' ? DEPLOYMENT : posix.normalize(posix.join('extras/deploy', path));
     expect.soft(isInRepository(file), target).toBe(true);
     if (anchor && files.has(file) && file.endsWith('.md')) {
       expect.soft([...anchors(readFileSync(join(ROOT, file), 'utf8'))], `heading of ${target}`).toContain(anchor);
     }
   }
-  // Also behind a commit, as in origin/main:deploy/base.
-  const paths = [readme(), deployment()].flatMap((text) => [...text.matchAll(/(?<![\w/.-])deploy\/[\w/-]+(?:\.[\w-]+)*/g)].map(([path]) => path));
-  expect(paths).toContain('deploy/cluster.sh');
-  expect(paths.filter((path) => !isInRepository(path))).toEqual([]);
+  // Also behind a commit, as in origin/main:extras/deploy/base. Without extras/ it has to be the folder of a branch deployed/*.
+  const paths = [readme(), deployment()].flatMap((text) => [...text.matchAll(/(?<![\w/.-])(?:extras\/)?deploy\/[\w/-]+(?:\.[\w-]+)*/g)].map(([path]) => path));
+  expect(paths).toContain('extras/deploy/cluster.sh');
+  expect(paths.filter((path) => !isInRepository(`extras/${path.replace(/^extras\//, '')}`))).toEqual([]);
+  expect([readme(), deployment()].flatMap((text) => pathProblems(text, [...files]))).toEqual([]);
 });
 
-test('E27_AC3 no block of deploy/README.md has a comment, and each shell can read it', async () => {
+test('E27_AC3 no block of extras/deploy/README.md has a comment, and each shell can read it', async () => {
   const all = blocks(deployment());
   expect(all.length).toBeGreaterThan(0);
   // An interactive zsh takes the words behind # as arguments.
@@ -541,7 +543,7 @@ test('E27_AC3 no block of deploy/README.md has a comment, and each shell can rea
 });
 
 for (const shell of SHELLS) {
-  test(`E27_AC3 each block of deploy/README.md outside the first delivery works alone in a new ${shell}, for one environment, and its long command is the last one`, async () => {
+  test(`E27_AC3 each block of extras/deploy/README.md outside the first delivery works alone in a new ${shell}, for one environment, and its long command is the last one`, async () => {
     test.setTimeout(180_000);
     await afterTheDelivery();
     // A new terminal and not a new clone. The steps of the delivery need the ones before them, so they have a test of their own.
@@ -603,7 +605,7 @@ test('S53_AC2 "When something goes wrong" says what to do when a new version doe
 
 test('S53_AC8 the table of commands in "Environments" has create, delete and agents for development and for production', () => {
   const cells = part(deployment(), 'Environments').split('\n').filter((line) => /^\s*\|/.test(line)).map((line) => line.trim().split(/(?<!\\)\|/)[1]);
-  const wanted = ['create', 'delete', 'agents'].flatMap((command) => ['dev', 'prod'].map((environment) => `deploy/environment.sh ${command} ${environment}`));
+  const wanted = ['create', 'delete', 'agents'].flatMap((command) => ['dev', 'prod'].map((environment) => `extras/deploy/environment.sh ${command} ${environment}`));
   const named = cells.flatMap(inlineCode);
   expect(wanted.filter((command) => !named.includes(command)), `missing in the first cells: ${named.join(', ')}`).toEqual([]);
 });

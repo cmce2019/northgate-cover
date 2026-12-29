@@ -132,7 +132,7 @@ test('S08_AC2 the section about the tests has the required programs with their v
 
 for (const name of ['quote', 'policy']) {
   test(`S08_AC2 the README shows the ${name} in an image of 1280 px, with a text that describes it`, () => {
-    const file = `docs/screenshots/${name}.png`;
+    const file = `extras/docs/screenshots/${name}.png`;
     const found = images(readme()).filter(({target}) => posix.normalize(target) === file);
     expect(found, `one image ${file}`).toHaveLength(1);
     // For somebody who cannot see it. The name of the file is not a description.
@@ -306,7 +306,7 @@ test('S51_AC3 "How to run the tests" has a part about Azure after Kubernetes, wi
   expect(parts).toContain('Run on Kubernetes');
   expect(parts.indexOf('Azure'), 'after "Run on Kubernetes"').toBeGreaterThan(parts.indexOf('Run on Kubernetes'));
   const text = part(readme(), 'Azure');
-  expect(normalTargets(text)).toEqual(expect.arrayContaining(['infra/README.md', 'deploy/aks/README.md']));
+  expect(normalTargets(text)).toEqual(expect.arrayContaining(['extras/infra/README.md', 'extras/deploy/aks/README.md']));
   // A reader would run it, and what it creates costs money.
   expect(text).not.toMatch(/^[\s>*-]*(?:```|~~~)|<pre\b/m);
 });
@@ -318,15 +318,15 @@ test('E35_AC6 it says in one statement that nobody has seen production on AKS', 
 
 test('E35_AC6 the row of AKS is production with the version of release and Terraform first, and the local production is the way back', () => {
   const rows = readme().split('\n').filter((line) => line.startsWith('|'));
-  const onAks = rows.filter((row) => row.includes('deploy/aks/aks.sh create'));
+  const onAks = rows.filter((row) => row.includes('extras/deploy/aks/aks.sh create'));
   expect(onAks, 'rows with the command that delivers to AKS').toHaveLength(1);
   expect(onAks[0]).toMatch(/\bproduction\b/i);
   expect(onAks[0]).toMatch(/\breleased?\b/i);
   expect(onAks[0]).not.toMatch(/\bdevelopment\b/i);
-  const terraform = onAks[0].indexOf('infra/aks');
-  expect(terraform, 'infra/aks in the row').toBeGreaterThan(-1);
-  expect(terraform, 'before aks.sh create').toBeLessThan(onAks[0].indexOf('deploy/aks/aks.sh create'));
-  const local = rows.filter((row) => row.includes('deploy/environment.sh create prod'));
+  const terraform = onAks[0].indexOf('extras/infra/aks');
+  expect(terraform, 'extras/infra/aks in the row').toBeGreaterThan(-1);
+  expect(terraform, 'before aks.sh create').toBeLessThan(onAks[0].indexOf('extras/deploy/aks/aks.sh create'));
+  const local = rows.filter((row) => row.includes('extras/deploy/environment.sh create prod'));
   expect(local, 'rows with the local production').toHaveLength(1);
   expect(local[0]).toMatch(/\bway back\b/i);
   expect(local[0]).toMatch(/\bAKS\b/);
@@ -345,7 +345,7 @@ function pngBlocks(image: Buffer): string[] {
 }
 
 test('S51_AC4 the picture of the policy is a new one of 1280 px, and its file holds nothing but the picture', () => {
-  const image = readFileSync(join(ROOT, 'docs/screenshots/policy.png'));
+  const image = readFileSync(join(ROOT, 'extras/docs/screenshots/policy.png'));
   expect(createHash('sha256').update(image).digest('hex'), 'the picture from before the thousands separators')
     .not.toBe('959fc97d7694153644ba9e8ff0109ad5e822b592802cd75ec2abd911699e18ec');
   expect(image.subarray(0, 8).toString('hex'), 'signature of a PNG').toBe('89504e470d0a1a0a');
@@ -360,9 +360,9 @@ const COLUMNS = [/\benvironment/i, /\bcommand|\bstart|\bcreate/i, /\bwhere\b|\br
 /** What creates each environment, and what deletes it. */
 const COMMANDS = {
   'the local copy': {create: /^\.\/run\.sh(?: demo)?$/, remove: './run.sh reset'},
-  development: {create: /^deploy\/environment\.sh create dev$/, remove: 'deploy/environment.sh delete dev'},
-  production: {create: /^deploy\/environment\.sh create prod$/, remove: 'deploy/environment.sh delete prod'},
-  'the backend on AKS': {create: /^deploy\/aks\/aks\.sh create$/, remove: 'deploy/aks/aks.sh delete'},
+  development: {create: /^extras\/deploy\/environment\.sh create dev$/, remove: 'extras/deploy/environment.sh delete dev'},
+  production: {create: /^extras\/deploy\/environment\.sh create prod$/, remove: 'extras/deploy/environment.sh delete prod'},
+  'the backend on AKS': {create: /^extras\/deploy\/aks\/aks\.sh create$/, remove: 'extras/deploy/aks/aks.sh delete'},
 };
 type Row = Record<'environment' | 'command' | 'where' | 'time' | 'cost' | 'remove', string>;
 
@@ -416,11 +416,11 @@ test('S53_AC5 each environment has a row with the command that creates it, the o
   }
   expect.soft(rows['the backend on AKS'].cost, 'an amount in USD').toMatch(/\d.*\bUSD\b|\bUSD\b.*\d/);
   // The script deletes only the local cluster, and AKS goes on costing money.
-  expect.soft(normalTargets(rows['the backend on AKS'].remove), 'how to delete AKS').toContain('infra/aks/README.md#delete');
+  expect.soft(normalTargets(rows['the backend on AKS'].remove), 'how to delete AKS').toContain('extras/infra/aks/README.md#delete');
 });
 
 test('S53_AC5 the row of AKS names the environment that aks.sh delivers, and the two of environment.sh their own', () => {
-  const script = readFileSync(join(ROOT, 'deploy/aks/aks.sh'), 'utf8');
+  const script = readFileSync(join(ROOT, 'extras/deploy/aks/aks.sh'), 'utf8');
   const branches = [...script.matchAll(/^\s*branch=["']?deployed\/(\w+)/gm)].map(([, branch]) => branch);
   expect(branches, 'the branch that aks.sh follows').toHaveLength(1);
   const name = {dev: 'development', prod: 'production'}[branches[0]];
@@ -435,7 +435,7 @@ test('S53_AC5 the row of AKS names the environment that aks.sh delivers, and the
 test('S53_AC5 S53_AC6 every command in "Where it runs" is one that its script knows', async () => {
   const text = part(readme(), WHERE);
   const scripts: Record<string, string> = {
-    'run.sh': './run.sh', 'verify.sh': './verify.sh', 'cluster.sh': 'deploy/cluster.sh', 'environment.sh': 'deploy/environment.sh', 'aks.sh': 'deploy/aks/aks.sh',
+    'run.sh': './run.sh', 'verify.sh': './verify.sh', 'cluster.sh': 'extras/deploy/cluster.sh', 'environment.sh': 'extras/deploy/environment.sh', 'aks.sh': 'extras/deploy/aks/aks.sh',
   };
   const known: Record<string, string[]> = {};
   for (const [name, script] of Object.entries(scripts)) {
@@ -481,4 +481,14 @@ test('S53_AC7 the README says that the application ran on AKS on 2026-12-28, and
   expect(neverTriedInAzure('**The application was not tried in Azure.** You need no account.')).toEqual(['The application was not tried in Azure.']);
   expect.soft(neverTriedInAzure(readme()), 'what was true until 2026-12-28').toEqual([]);
   expect(ranOnAks(readme()).length, 'statements about the application on AKS on 2026-12-28').toBeGreaterThan(0);
+});
+
+test('S64_AC7 "What each folder contains" has extras/ with its three folders, and says that they were in the root before', () => {
+  const text = part(readme(), 'What each folder contains');
+  const named = text.split('\n').filter((line) => /^\s*\|/.test(line)).flatMap((line) => inlineCode(line.split('|')[1]));
+  expect(named).toEqual(expect.arrayContaining(['extras/deploy/', 'extras/infra/', 'extras/docs/', 'prueba/src/backend/']));
+  expect(named.filter((name) => /^(?:deploy|infra|docs)\b/.test(name)), 'folders with their old place').toEqual([]);
+  expect(named.filter((name) => !isInRepository(name)), 'folders that are not there').toEqual([]);
+  const says = [/\broot\b/i, /\b(?:before|earlier|until|used to|moved|were)\b/i, /\bdocuments?\b/i, /\bcommits?\b/i];
+  expect(statements(text).filter((one) => says.every((words) => words.test(one))), `one statement with ${says.join(' and ')}`).not.toEqual([]);
 });
