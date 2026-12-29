@@ -1,5 +1,8 @@
-import { isNarrow } from '../narrow';
-import { orderColumns, type GridColumn } from './columns';
+import { isNarrow } from '../../../../src/frontend/src/app/shared/narrow';
+import {
+  orderColumns,
+  type GridColumn,
+} from '../../../../src/frontend/src/app/shared/data-grid/columns';
 
 const column = (header: string, first?: boolean): GridColumn<object> => ({
   header,

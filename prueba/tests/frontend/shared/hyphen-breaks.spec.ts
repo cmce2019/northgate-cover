@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { HyphenBreaks } from './hyphen-breaks';
+import { HyphenBreaks } from '../../../src/frontend/src/app/shared/hyphen-breaks';
 
 @Component({
   imports: [HyphenBreaks],

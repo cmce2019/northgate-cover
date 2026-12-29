@@ -3,9 +3,9 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { App } from './app';
-import { apiError, type ApiError } from './core/errors/api-error';
-import { Session } from './core/login/session';
+import { App } from '../../src/frontend/src/app/app';
+import { apiError, type ApiError } from '../../src/frontend/src/app/core/errors/api-error';
+import { Session } from '../../src/frontend/src/app/core/login/session';
 
 describe('App', () => {
   const logOut = vi.fn();

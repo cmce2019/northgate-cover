@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { AmountField, plainAmount } from './amount-field';
+import { AmountField, plainAmount } from '../../../src/frontend/src/app/shared/amount-field';
 
 @Component({
   imports: [AmountField, ReactiveFormsModule],

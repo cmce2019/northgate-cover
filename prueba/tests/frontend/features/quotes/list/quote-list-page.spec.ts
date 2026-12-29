@@ -3,8 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
-import { apiErrorInterceptor } from '../../../core/errors/api-error';
-import { QuoteListPage } from './quote-list-page';
+import { apiErrorInterceptor } from '../../../../../src/frontend/src/app/core/errors/api-error';
+import { QuoteListPage } from '../../../../../src/frontend/src/app/features/quotes/list/quote-list-page';
 
 const ITEM = {
   id: 'q1',

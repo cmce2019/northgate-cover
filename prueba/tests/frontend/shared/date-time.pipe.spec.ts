@@ -1,4 +1,4 @@
-import { DateTimePipe } from './date-time.pipe';
+import { DateTimePipe } from '../../../src/frontend/src/app/shared/date-time.pipe';
 
 describe('DateTimePipe', () => {
   it.each([

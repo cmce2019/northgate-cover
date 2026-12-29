@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { apiError } from './api-error';
-import { ErrorAlert } from './error-alert';
+import { apiError } from '../../../../src/frontend/src/app/core/errors/api-error';
+import { ErrorAlert } from '../../../../src/frontend/src/app/core/errors/error-alert';
 
 describe('ErrorAlert', () => {
   function show(status: number, code: string): HTMLElement {

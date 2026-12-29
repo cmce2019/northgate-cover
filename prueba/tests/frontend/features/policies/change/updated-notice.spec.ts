@@ -1,6 +1,9 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { isBehindNotice, UpdatedNotice } from './updated-notice';
+import {
+  isBehindNotice,
+  UpdatedNotice,
+} from '../../../../../src/frontend/src/app/features/policies/change/updated-notice';
 
 /* The window around the notice (S11_AC2). jsdom has no layout, so the places are given here. */
 

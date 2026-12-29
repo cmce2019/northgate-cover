@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import type { ApiError } from '../../../core/errors/api-error';
-import { ReviewForm } from './review-form';
-import { aboveTheWindow, restoreTheWindow } from '../../../../testing/in-sight';
+import type { ApiError } from '../../../../../src/frontend/src/app/core/errors/api-error';
+import { ReviewForm } from '../../../../../src/frontend/src/app/features/quotes/details/review-form';
+import { aboveTheWindow, restoreTheWindow } from '../../../testing/in-sight';
 
 const HINT = 'Do not write personal or health data.';
 

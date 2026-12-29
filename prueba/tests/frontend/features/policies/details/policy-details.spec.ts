@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { Policy } from '../policies-api';
-import { PolicyDetails } from './policy-details';
+import type { Policy } from '../../../../../src/frontend/src/app/features/policies/policies-api';
+import { PolicyDetails } from '../../../../../src/frontend/src/app/features/policies/details/policy-details';
 
 const RATING = {
   ratePerThousand: '2.10',

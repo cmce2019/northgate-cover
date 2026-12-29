@@ -1,4 +1,4 @@
-import { keepPlace } from './page-place';
+import { keepPlace } from '../../../../../src/frontend/src/app/features/policies/change/page-place';
 
 describe('keepPlace', () => {
   afterEach(() => vi.unstubAllGlobals());

@@ -1,6 +1,6 @@
 import { FormControl, FormGroup } from '@angular/forms';
-import type { ApiError } from './api-error';
-import { applyFieldErrors } from './field-errors';
+import type { ApiError } from '../../../../src/frontend/src/app/core/errors/api-error';
+import { applyFieldErrors } from '../../../../src/frontend/src/app/core/errors/field-errors';
 
 const error = (code: string, fieldCode: 'REQUIRED' | 'OUT_OF_RANGE'): ApiError => ({
   kind: 'api-error',

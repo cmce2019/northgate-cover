@@ -4,8 +4,8 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Session } from '../login/session';
-import { Navigation } from './navigation';
+import { Session } from '../../../../src/frontend/src/app/core/login/session';
+import { Navigation } from '../../../../src/frontend/src/app/core/layout/navigation';
 
 @Component({ template: '' })
 class Page {}

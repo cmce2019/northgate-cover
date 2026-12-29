@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { unknownIfNotAnId } from './unknown-id';
+import { unknownIfNotAnId } from '../../../../src/frontend/src/app/core/errors/unknown-id';
 
 describe('unknownIfNotAnId', () => {
   const read = (status: number, code: string) =>

@@ -3,9 +3,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
-import { apiErrorInterceptor } from '../../../core/errors/api-error';
-import { aboveTheWindow, restoreTheWindow } from '../../../../testing/in-sight';
-import { PolicyPage } from './policy-page';
+import { apiErrorInterceptor } from '../../../../../src/frontend/src/app/core/errors/api-error';
+import { aboveTheWindow, restoreTheWindow } from '../../../testing/in-sight';
+import { PolicyPage } from '../../../../../src/frontend/src/app/features/policies/details/policy-page';
 
 /* A policy that another agent changes while it is open (S11). */
 

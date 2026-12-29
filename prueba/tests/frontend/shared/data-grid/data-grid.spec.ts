@@ -2,8 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { AgGridAngular } from 'ag-grid-angular';
-import type { GridColumn, SortClick, SortOrder } from './columns';
-import { DataGrid } from './data-grid';
+import type {
+  GridColumn,
+  SortClick,
+  SortOrder,
+} from '../../../../src/frontend/src/app/shared/data-grid/columns';
+import { DataGrid } from '../../../../src/frontend/src/app/shared/data-grid/data-grid';
 
 interface Row {
   id: string;

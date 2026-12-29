@@ -1,5 +1,5 @@
-import type { ApiError } from './api-error';
-import { messageFor } from './error-messages';
+import type { ApiError } from '../../../../src/frontend/src/app/core/errors/api-error';
+import { messageFor } from '../../../../src/frontend/src/app/core/errors/error-messages';
 
 const error = (code: string | null, params: Record<string, string> = {}): ApiError => ({
   kind: 'api-error',

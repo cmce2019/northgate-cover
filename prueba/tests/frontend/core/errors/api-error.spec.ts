@@ -1,5 +1,5 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { toApiError } from './api-error';
+import { toApiError } from '../../../../src/frontend/src/app/core/errors/api-error';
 
 const problem = {
   type: 'urn:northgate:error:POLICY_CANCELLED',

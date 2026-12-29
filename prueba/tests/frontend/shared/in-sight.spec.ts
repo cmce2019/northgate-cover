@@ -1,4 +1,4 @@
-import { bringIntoSight, focusInPlace } from './in-sight';
+import { bringIntoSight, focusInPlace } from '../../../src/frontend/src/app/shared/in-sight';
 
 describe('focusInPlace', () => {
   function button(

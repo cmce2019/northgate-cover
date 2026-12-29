@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { StatusLabel } from './status-label';
+import { StatusLabel } from '../../../src/frontend/src/app/shared/status-label';
 
 describe('StatusLabel', () => {
   it('S18_AC3_shows_the_text_with_the_colour_of_its_tone', () => {

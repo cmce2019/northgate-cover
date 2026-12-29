@@ -1,4 +1,4 @@
-import { DayPipe } from './day.pipe';
+import { DayPipe } from '../../../src/frontend/src/app/shared/day.pipe';
 
 describe('DayPipe', () => {
   it.each([

@@ -1,4 +1,4 @@
-import { AmountPipe, groupThousands } from './amount.pipe';
+import { AmountPipe, groupThousands } from '../../../src/frontend/src/app/shared/amount.pipe';
 
 describe('AmountPipe', () => {
   it.each([

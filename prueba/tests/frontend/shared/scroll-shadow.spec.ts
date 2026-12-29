@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ScrollShadow } from './scroll-shadow';
+import { ScrollShadow } from '../../../src/frontend/src/app/shared/scroll-shadow';
 
 @Component({
   imports: [ScrollShadow],
