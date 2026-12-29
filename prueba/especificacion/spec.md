@@ -419,6 +419,7 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S53, the environments in the READMEs | At once. Without a cluster. Merged after S19 | Nobody. E35, if it comes: `README.md` and `deploy/aks/README.md`, S53 first |
 | S49, a rare `500` of a locked policy | At once. Without a cluster | S17: `ProblemAdvice` |
 | E27 | S48, for its first step on GitHub. E21, E22, E23, E28, and E13, for three corrections in the READMEs of `infra/`. Without a cluster, on any machine. Its tests and texts can be written before, on a copy with the four | Every story with `README.md`. With E13 there is no conflict in Git |
+| [S65](stories/S65.md), a test of the logs of AKS that fails by chance, found on 2026-12-29 | After S55, and before S64 only if S64 does not wait for it. Without a cluster | S64: `terraform/aks-steps.sh`, `terraform/aks-steps.spec.ts` |
 
 - **The board does not see the files of the verifier.** `ci/workflows.ts` and `ci/publish.ts` are changed by S44, E14 and E28, and what E28 expects of `verify.sh cluster` by E31: the pairs are in [E28](stories/E28.md), "Joined with other stories". `script.spec.ts` and the false programs of `kubernetes/` are changed by E09 and E21. The second one joins them by hand and runs its tests again before the seal.
 - **E31 and E14 must be merged before E09 is, or they wait until after E28 and E22.** Nothing holds back the critical path.
