@@ -273,6 +273,7 @@ Changed by the same person on 2026-12-27: E13, the backend on Azure, goes from l
 Changed by the same person on 2026-12-28: [E34](stories/E34.md), a merge that reaches the backend on AKS by itself, enters level 2, before S45. E11 and E24 stay in level 4.
 Decided by the planner on 2026-12-28, after E34: eight stories go from level 3 to level 4, and S19 comes back the same day. [What stays out](#what-stays-out) has the reasons. The person who delivers has not confirmed it yet.
 Changed by the person who delivers on 2026-12-28: [E35](stories/E35.md), production with its backend on AKS and development only on the Mac, enters level 3. See [Production on AKS](#production-on-aks).
+Wished by the person who delivers on 2026-12-28, for after the last release: [S60](stories/S60.md), one factory for a new policy, in level 4.
 
 ### After E34
 

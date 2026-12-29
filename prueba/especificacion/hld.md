@@ -101,7 +101,7 @@ From S21 each layer is a Maven project ([ADR-010](adr/010-one-project-per-layer.
 | Project | Folders of a module |
 |---|---|
 | `domain` | `model`, `error`, `repository`, `contract`, `review` and `service` of `rating`. Also `shared` |
-| `application` | `service`, one class for each action, `command`, `result`, `port` |
+| `application` | `service`, one class for each action, and from S60 `PolicyFactory`, which makes a new policy (RISK-9). `command`, `result`, `port` |
 | `infrastructure` | Settings, clock, ids and current agent, from `app` |
 | `persistence` | `entity`, `jpa` |
 | `migrations` | The migrations |
@@ -504,6 +504,7 @@ flowchart LR
   E09 --> E28
   E05 --> E14
   S37 --> E14
+  S37 --> S60
   E18 --> E06 --> E09 --> E21 --> E11
   E04 --> E21
   E28 --> E22 --> E27
