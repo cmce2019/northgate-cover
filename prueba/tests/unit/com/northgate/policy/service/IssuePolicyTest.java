@@ -114,9 +114,7 @@ class IssuePolicyTest {
                     quotes,
                     policies,
                     keys,
-                    () -> PolicyNumber.of(++sequence),
-                    UUID::randomUUID,
-                    agent,
+                    new PolicyFactory(() -> PolicyNumber.of(++sequence), UUID::randomUUID, agent),
                     CLOCK,
                     MADRID),
             agent);
