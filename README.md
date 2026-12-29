@@ -330,7 +330,7 @@ One part at a time. These have no browser tests:
 
 | Folder | Tests |
 |---|---|
-| `prueba/tests/frontend/` | Unit tests of the Angular code (`*.spec.ts`). Their `node_modules` is a link in Git to the packages of the page. On Windows Git makes it only with `core.symlinks` turned on: without it these tests do not start |
+| `prueba/tests/frontend/` | Unit tests of the Angular code (`*.spec.ts`). Their `node_modules` is a link in Git to the packages of the page: without it they fail with many `Cannot find module '@angular/…'` errors. On Windows Git makes it only with `core.symlinks` turned on: without it these tests do not start. A clone without the link gets it with `git config core.symlinks true` and then `git checkout -- prueba/tests/frontend/node_modules`. Windows may also need Developer Mode. Nobody has tried this on Windows |
 | `prueba/tests/` | Unit tests of the Java code (`unit/`), integration tests, also of the database (`integration/`), with the acceptance tests of the backend (`integration/com/northgate/acceptance/`), checks of the architecture rules (`architecture/`), tests with Playwright of the pages, the scripts and this README (`e2e/`), and patches that each break an architecture rule, to prove that its check fails (`evals/`). `./verify.sh` does not apply the patches |
 
 ### Git hooks
