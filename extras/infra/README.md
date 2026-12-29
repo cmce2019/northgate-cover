@@ -15,8 +15,9 @@ Apps is in Azure and is not lost: never "Start from zero" for this.
    Move no old plan.
 3. For each environment that exists in Azure, connect its folder to the state again: AKS with the block of
    ["Values and state"](aks/README.md#values-and-state), Container Apps with step 5 of ["Prepare"](#prepare).
-4. In that folder, if it has an `errored.tfstate`: first `terraform state push errored.tfstate`. Then `terraform plan`. It must
-   say `No changes`. If not, or if it asks for a value, apply nothing.
+4. In that folder, if it has an `errored.tfstate`: first `terraform state push errored.tfstate`. Never with `-force`: if
+   Terraform refuses the file, stop, because Azure has a newer or another state. Then `terraform plan`. It must say
+   `No changes`. If not, also after an `apply` that was cut off, or if it asks for a value: apply nothing and ask for help.
 
 ## Resources
 

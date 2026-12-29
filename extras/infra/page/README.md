@@ -64,7 +64,7 @@ docker compose --file extras/infra/page/compose.yaml down --rmi local && rm extr
 - Not even `http://localhost:8080/` answers, and the container runs: Docker does not see the folder of the repository, so Nginx has no configuration.
 - The login works, and the page says at once `Your session has ended. Log in again to continue.`, also after a new login: the API refuses the token. Check in this order: `requestedAccessTokenVersion` of `northgate-api` is `2`; `login_audience` is the ID of `northgate-api`, without `api://`; `login_issuer` ends in `/v2.0`. After a change in Entra ID, log in again. After a change in `terraform.tfvars`, do the three steps of [`../README.md`](../README.md). Never paste a token into a web page to look at it.
 - `Logging out…` stays: reload the page. If the application opens again, the session at Microsoft was still open: press `Log out` again.
-- Compose says that a variable is missing: it is missing or empty in `extras/infra/page/.env`.
+- Compose says that a variable is missing: it is missing or empty in `extras/infra/page/.env`. A file from before the folder moved is [still in the old one](../README.md#used-terraform-here-before-this-folder-moved).
 - In that log, `upstreamStatus` `502` means that nobody answers or that the certificate is refused, and `504` that the answer took too long. This command names the reason, with the same authorities as Nginx and without a token. It prints nothing when the backend can be reached:
 
   ```sh
