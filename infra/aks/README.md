@@ -105,7 +105,9 @@ Create AKS without `logs`, and turn it on later, when the application works: [`L
 
 1. To create, to change the budget, the email or the addresses, and after anything that ended with an error or that somebody stopped, except "Delete": **both steps.** If the error names something of yours (a value, the login, a permission), correct it first. If Azure has a problem, or says that another operation is running, wait and repeat. To stop a run, press Ctrl+C once and wait. After a run that stopped or failed while the cluster was created, the next plan replaces the cluster: that is right.
 2. To change the region, the machine or the version, also because Azure refused it: first "Delete", then change it, then create.
-3. If Terraform says `already exists`, or the same error comes back after that, or the state is lost: **"Start from zero"**, then both steps. Not for the budget.
+3. If Terraform says `already exists`, or the same error comes back after that, or the state is lost: **"Start from zero"**, then both steps. Not for the budget, and not for the logs.
+
+**An error of turning the logs on or off,** also one that names the cluster: never "Start from zero", which deletes the data of production. Turn them off, as in step 5 of [`LOGS.md`](LOGS.md).
 
 **If the budget is the only error,** none of the three: the cluster is there and works, without that warning. Azure can refuse a budget in the first 48 hours of a subscription: do both steps on a later day. If it says `already exists`, or it is refused again: `az consumption budget delete --budget-name northgate-aks`, then both steps.
 
