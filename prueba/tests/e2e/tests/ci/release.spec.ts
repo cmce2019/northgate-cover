@@ -5,7 +5,7 @@ import {dirname, join, resolve} from 'node:path';
 import {parse, type Document} from 'yaml';
 import {execute, type Result} from '../checkout';
 import {IMAGES_FILE, imagesFile, type Image} from '../kubernetes/deployed';
-import {FalseGitHub, Repository as RepositoryOfGitHub, resultsOf, type Call} from './deploy';
+import {FalseGitHub, inCommit, Repository as RepositoryOfGitHub, resultsOf, type Call} from './deploy';
 import {runJob, type Published} from './publish';
 import {changed, parsed, pullRequest, push, readWorkflow, rightsProblems, VERIFY, workflowFiles, type Run} from './workflows';
 
@@ -15,7 +15,7 @@ import {changed, parsed, pullRequest, push, readWorkflow, rightsProblems, VERIFY
  * with the false GitHub of `deploy.ts`.
  */
 const ROOT = resolve(__dirname, '../../../../..');
-const SCRIPT = 'deploy/check-release.sh';
+const SCRIPT = 'extras/deploy/check-release.sh';
 const RELEASE = 'release.yaml';
 const IMAGES = 'deploy/overlays/dev/images/kustomization.yaml';
 const MIGRATIONS = 'prueba/src/backend/migrations/src/main/resources/db/migration';
@@ -48,7 +48,7 @@ class Repository {
     expect(existsSync(join(ROOT, SCRIPT)), `${SCRIPT} exists`).toBe(true);
     await this.git('init', '--quiet', '--initial-branch=work');
     this.write({[`${MIGRATIONS}/V1__first.sql`]: 'create table first (id int);\n', 'app.txt': 'one\n', 'other.txt': 'one\n'});
-    mkdirSync(join(this.path, 'deploy'), {recursive: true});
+    mkdirSync(join(this.path, 'extras/deploy'), {recursive: true});
     cpSync(join(ROOT, SCRIPT), join(this.path, SCRIPT));
     this.released = await this.commit('S01: The first version');
     await this.move('main', this.released);
@@ -165,6 +165,7 @@ class Repository {
 }
 
 type Environment = 'dev' | 'prod';
+/** In `deployed/*`. In a commit of `main` or `release` it is below `extras/`. */
 const overlay = (environment: Environment) => `deploy/${IMAGES_FILE.replace('/prod/', `/${environment}/`)}`;
 
 /** The job `deploy` of `verify.yaml`, with a false GitHub that has one commit of `main` and its merge into `release`. */
@@ -182,7 +183,7 @@ class DeployJob {
     new FalseGitHub(this.tools, this.github.bare);
     const example = (source: string): Image => ({newName: 'ghcr.io/owner/example', newTag: `${source}-${'0'.repeat(40)}`, digest: `sha256:${'0'.repeat(64)}`});
     const file = (source: string) => ({text: imagesFile({'northgate-api': example(source), 'northgate-keycloak': example(source), 'northgate-web': example(source)})});
-    const files = {'deploy/README.md': {text: 'Deploy\n'}, [overlay('dev')]: file('main'), [overlay('prod')]: file('release')};
+    const files = {'extras/deploy/README.md': {text: 'Deploy\n'}, [inCommit(overlay('dev'))]: file('main'), [inCommit(overlay('prod'))]: file('release')};
     this.merged = this.github.commit('S01: The first version', [], files);
     this.released = this.github.commit('Merge main into release', [this.merged], files);
     this.github.move('refs/heads/main', this.merged);
@@ -601,7 +602,7 @@ test('E23_AC3 without a new migration it says nothing about migrations and a rol
   expect(withMigration.output).toMatch(/rollback/i);
   await repository.release(await repository.git('rev-parse', 'refs/remotes/origin/main'));
   // A file that is not a migration, and one that release already has.
-  await repository.deploy(await repository.merge('S05: Only a text', {'other.txt': 'five\n', 'docs/db.sql': 'select 1;\n'}));
+  await repository.deploy(await repository.merge('S05: Only a text', {'other.txt': 'five\n', 'extras/docs/db.sql': 'select 1;\n'}));
   const result = await repository.check();
   expectPassed(result);
   expect(LINES(result.stdout).filter((line) => line.includes('S05: Only a text'))).toHaveLength(1);
@@ -775,7 +776,7 @@ async function runStep(text: string, folder: string, commit: string): Promise<Re
 async function runWithFalseScript(text: string, code: number, commit = 'c'.repeat(40)): Promise<Result & {summary: string; calls: string}> {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'northgate-release-false-')));
   try {
-    mkdirSync(join(folder, 'deploy'));
+    mkdirSync(join(folder, 'extras/deploy'), {recursive: true});
     writeFileSync(join(folder, SCRIPT), `#!/bin/bash\necho "$# $*" >> calls.txt\necho '# S03: *A title*'\necho 'S04: <b>Another</b>'\necho 'Refused: *why*' >&2\nexit ${code}\n`);
     chmodSync(join(folder, SCRIPT), 0o755);
     const result = await runStep(text, folder, commit);

@@ -9,11 +9,13 @@ import {evaluate, parsed, plain, push, type Job, type Run, type Step, type Workf
  * place of GitHub. `false-gh.cjs` answers the calls. Nothing leaves this machine.
  */
 export type Environment = 'dev' | 'prod';
-/** What decides the environment, the branch that it follows, and the file with its images. The tags of its images start with `source`. */
+/** What decides the environment, the branch that it follows, and the file with its images there. The tags of its images start with `source`. */
 export const ENVIRONMENTS = {
   dev: {source: 'main', branch: 'deployed/dev', images: 'deploy/overlays/dev/images/kustomization.yaml'},
   prod: {source: 'release', branch: 'deployed/prod', images: 'deploy/overlays/prod/images/kustomization.yaml'},
 } as const;
+/** Where the folder `deploy/` of a branch `deployed/*` is in a commit of `main` or `release`. */
+export const inCommit = (path: string): string => `extras/${path}`;
 export const otherThan = (environment: Environment): Environment => (environment === 'dev' ? 'prod' : 'dev');
 /** GitHub shows it, and one job writes for both environments. */
 const NAME = 'deploy (deployed/*)';
@@ -144,8 +146,12 @@ type Trouble = {method?: string; path?: string; nth?: number; last?: number | nu
   /** Somebody else moves a branch just before the call: the first time to the first commit, and so on. */
   | {what: 'move'; ref: string; commit: string[]}
   /** The Bash of the step gets it while the call runs, as from a person who cancels the job. GitHub still does the call. */
-  | {what: 'signal'; signal: 'SIGINT' | 'SIGTERM'});
-export type Call = {method: string; path: string; body: Record<string, unknown>; args: string[]};
+  | {what: 'signal'; signal: 'SIGINT' | 'SIGTERM'}
+  /** Every new tree with a folder `deploy/` gets these files too, or loses the ones with `null`, or is `tree`. The answer names the changed one. */
+  | {what: 'spoil'; files?: Record<string, {text: string; mode?: string} | null>; tree?: string}
+  /** GitHub cuts a list of all files off after so many entries, and says so in `truncated`, as the documentation tells. */
+  | {what: 'cut'; entries: number});
+export type Call = {method: string; path: string; query: Record<string, string>; body: Record<string, unknown>; args: string[]};
 export type Outputs = Record<'api' | 'web' | 'keycloak', string>;
 /** A pause of the job, after this number of calls. */
 export type Pause = {calls: number; time: string};
@@ -269,6 +275,15 @@ export class Repository {
 
   message(commit: string): string {
     return this.run(['show', '--no-patch', '--format=%B', commit]);
+  }
+
+  tree(commit: string): string {
+    return this.run(['rev-parse', `${commit}^{tree}`]);
+  }
+
+  /** The tree without a file. */
+  emptyTree(): string {
+    return this.run(['mktree'], {}, undefined);
   }
 
   /** Every file with its mode and its content. */

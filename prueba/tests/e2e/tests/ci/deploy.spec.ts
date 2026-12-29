@@ -6,7 +6,7 @@ import {expect, test} from '@playwright/test';
 import {parse} from 'yaml';
 import {imagesFile, type Image} from '../kubernetes/deployed';
 import {
-  ENVIRONMENTS, FalseGitHub, forbiddenIn, otherThan, Repository, type Call, type Deployed, type Environment, type Outputs, type Tree,
+  ENVIRONMENTS, FalseGitHub, forbiddenIn, inCommit, otherThan, Repository, type Call, type Deployed, type Environment, type Outputs, type Tree,
 } from './deploy';
 import {readWorkflow, VERIFY} from './workflows';
 
@@ -25,23 +25,29 @@ function example(environment: Environment): string {
   return imagesFile({'northgate-api': image('api'), 'northgate-keycloak': image('keycloak'), 'northgate-web': image('web')});
 }
 
-/** What the files of a commit of `main` are. The third one changes only the code, so its folder `deploy/` is the one of the second. */
+/** What the files of a commit of `main` are. The third one changes only the code, so its folder `extras/deploy/` is the one of the second. */
 function files(version: 1 | 2 | 3): Tree {
   const deploy = Math.min(version, 2);
   return {
     '.github/workflows/verify.yaml': {text: 'name: verify\n'},
     'README.md': {text: `Version ${version}\n`},
     'prueba/deploy/not-this-one.yaml': {text: 'kind: Other\n'},
-    'deploy/README.md': {text: `Deploy version ${deploy}\n`},
-    'deploy/cluster.sh': {text: '#!/bin/bash\n', mode: '100755'},
-    'deploy/base/kustomization.yaml': {text: `# Version ${deploy}\n`},
-    ...(deploy === 1 ? {'deploy/base/only-in-version-one.yaml': {text: 'kind: Job\n'}} : {'deploy/base/new in two.yaml': {text: 'kind: Service\n'}}),
-    'deploy/overlays/dev/kustomization.yaml': {text: 'components: [images] # dev\n'},
-    'deploy/overlays/prod/kustomization.yaml': {text: 'components: [images] # prod\n'},
-    [ENVIRONMENTS.dev.images]: {text: example('dev')},
-    [ENVIRONMENTS.prod.images]: {text: example('prod')},
+    'extras/docs/not-this-one.md': {text: 'Text\n'},
+    'extras/infra/not-this-one.tf': {text: '# None\n'},
+    'extras/deploy/README.md': {text: `Deploy version ${deploy}\n`},
+    'extras/deploy/cluster.sh': {text: '#!/bin/bash\n', mode: '100755'},
+    'extras/deploy/base/kustomization.yaml': {text: `# Version ${deploy}\n`},
+    ...(deploy === 1 ? {'extras/deploy/base/only-in-version-one.yaml': {text: 'kind: Job\n'}} : {'extras/deploy/base/new in two.yaml': {text: 'kind: Service\n'}}),
+    'extras/deploy/overlays/dev/kustomization.yaml': {text: 'components: [images] # dev\n'},
+    'extras/deploy/overlays/prod/kustomization.yaml': {text: 'components: [images] # prod\n'},
+    [inCommit(ENVIRONMENTS.dev.images)]: {text: example('dev')},
+    [inCommit(ENVIRONMENTS.prod.images)]: {text: example('prod')},
   };
 }
+
+/** What a branch `deployed/*` gets of these files: the folder `extras/deploy/`, as `deploy/`. */
+const folderOf = (tree: Tree): Tree => Object.fromEntries(Object.entries(tree).filter(([path]) => path.startsWith('extras/deploy/'))
+  .map(([path, file]) => [path.replace('extras/', ''), file]));
 
 const REGISTRY = 'ghcr.io/some-owner/northgate-cover';
 /** What `publish` gives for this commit of `main` or `release`. Another build gives other digests. */
@@ -123,7 +129,7 @@ class World {
     // It only starts with the same name.
     this.repository.move(`${this.ref}-of-somebody`, one);
     // The other environment has a version, which is never the one before a version of this one.
-    const {[other.images]: _, ...deploy} = Object.fromEntries(Object.entries(files(1)).filter(([path]) => path.startsWith('deploy/')));
+    const {[other.images]: _, ...deploy} = folderOf(files(1));
     const ofOther = this.repository.commit(`Deploy ${one}`, [], {...deploy, [other.images]: {text: deploy[own.images].text.replaceAll(own.source, other.source)}});
     this.repository.move(`refs/heads/${other.branch}`, ofOther);
   }
@@ -187,10 +193,11 @@ class World {
     expect({...rest, images: images.sort((one, other) => one.name.localeCompare(other.name))}).toEqual(fileOf(this.source, commit, outputs, registry));
   }
 
-  /** The folder `deploy/` of the commit and nothing else. The file of the images is compared apart. */
+  /** The folder `extras/deploy/` of the commit as `deploy/`, and nothing else. The file of the images is compared apart. */
   private expectFiles(tip: string, commit: string): void {
     const only = (tree: Tree) => Object.fromEntries(Object.entries(tree).map(([path, file]) => [path, path === this.images ? {mode: file.mode} : file]));
-    const wanted = Object.fromEntries(Object.entries(this.repository.files(commit)).filter(([path]) => path.startsWith('deploy/')));
+    const wanted = folderOf(this.repository.files(commit));
+    expect(Object.keys(wanted), 'files of extras/deploy/ in the commit').toContain(this.images);
     expect(only(this.repository.files(tip))).toEqual(only(wanted));
   }
 
@@ -203,7 +210,7 @@ class World {
     return this.tip!;
   }
 
-  /** What "Roll back" of deploy/README.md does. */
+  /** What "Roll back" of extras/deploy/README.md does. */
   rollBack(version: string): string {
     const commit = this.repository.commitTree(`Roll back to ${version}`, [this.tip!], `${version}^{tree}`);
     this.repository.move(this.ref, commit);
@@ -238,7 +245,7 @@ function forBoth(title: string, body: () => Promise<void>): void {
   }
 }
 
-forBoth('the first release makes the branch: only the folder deploy/ of its commit, with its three images', async () => {
+forBoth('the first release makes the branch: only the folder extras/deploy/ of its commit, with its three images', async () => {
   const [one] = world.releases;
   await world.release(one);
   expect(world.repository.parents(world.tip!)).toEqual([]);
@@ -466,7 +473,7 @@ forBoth('a file of images without a readable commit stops the job before it writ
       expect.soft(writesOf(result), name).toEqual([]);
       expect.soft(world.tip, name).toBe(changed);
       expectWayOut(said, name);
-      expect.soft(said, name).toContain('deploy/README.md');
+      expect.soft(said, name).toContain('extras/deploy/README.md');
       const words = said.split(/[^\w-]+/);
       expect.soft(tags.filter((tag) => !words.includes(tag)), `${name}: tags that are not in the message\n${said}`).toEqual([]);
       world.repository.move(world.ref, changed);
@@ -685,4 +692,159 @@ test('E22_AC2 a run of main and one of release for the same commit at the same m
     expect((parse(text) as {images: {name: string}[]}).images.sort((one, two) => one.name.localeCompare(two.name)))
       .toEqual((fileOf(source, commit, publishedFrom(source, commit)) as {images: object[]}).images);
   }
+});
+
+/** The files of version two of a commit with other ones too, or without the ones that are `undefined`. */
+const changedFiles = (changes: Record<string, Tree[string] | undefined>): Tree =>
+  Object.fromEntries(Object.entries({...files(2), ...changes}).filter((entry): entry is [string, Tree[string]] => entry[1] !== undefined));
+const withoutTheFolder = (): Tree => Object.fromEntries(Object.entries(files(2)).filter(([path]) => !path.startsWith('extras/deploy/')));
+
+/** The job refuses this version before it makes a commit, says why, and the branch stays. `world.deploy` checks what it says about the branch. */
+async function expectRefused(name: string, commit: string, says: RegExp[], troubles: Parameters<World['deploy']>[2] = []): Promise<void> {
+  const tip = world.tip;
+  const result = await world.deploy(commit, undefined, troubles);
+  expect.soft(result.code, `${name}\n${result.output}`).not.toBe(0);
+  for (const words of [commit, 'extras/deploy/']) {
+    expect.soft(result.output, name).toContain(words);
+  }
+  for (const words of says) {
+    expect.soft(result.output, name).toMatch(words);
+  }
+  expect.soft(writesOf(result).filter((write) => write !== 'POST git/trees' && write !== 'POST git/blobs'), `${name}: no commit and no branch`).toEqual([]);
+  expect.soft(result.pauses, `${name}: another try gives the same`).toEqual([]);
+  expect.soft(world.tip, name).toBe(tip);
+  world.repository.move(world.ref, tip);
+}
+
+/** The same rules for both environments: once for a branch that has a version, and once for one that its first version creates. */
+function forEachBranch(title: string, body: (start: string | undefined) => Promise<void>): void {
+  for (const [environment, isNew] of [['dev', false], ['prod', true]] as const) {
+    test(`${title}, in deployed/${environment} ${isNew ? 'that does not exist' : 'with a version'}`, async () => {
+      test.setTimeout(4 * 60_000);
+      world = new World(environment);
+      await body(isNew ? undefined : await world.release(world.releases[0]));
+    });
+  }
+}
+
+forEachBranch('S64_AC2 a commit without the folder extras/deploy/ is refused, also with a deploy/ in its root', async () => {
+  const [one, two] = world.releases;
+  const oldFolder = folderOf(files(2));
+  for (const [name, tree] of [
+    ['no extras/ and no deploy/', Object.fromEntries(Object.entries(files(2)).filter(([path]) => !path.startsWith('extras/')))],
+    ['extras/ without deploy/', withoutTheFolder()],
+    ['only deploy/ in the root, as before the move', {...Object.fromEntries(Object.entries(files(2)).filter(([path]) => !path.startsWith('extras/'))), ...oldFolder}],
+    ['deploy/ in the root and extras/ without it', {...withoutTheFolder(), ...oldFolder}],
+    ['extras/deploy is a file', {...withoutTheFolder(), 'extras/deploy': {text: 'A file\n'}, ...oldFolder}],
+    ['extras is a file', {...Object.fromEntries(Object.entries(files(2)).filter(([path]) => !path.startsWith('extras/'))), extras: {text: 'A file\n'}, ...oldFolder}],
+  ] as [string, Tree][]) {
+    await expectRefused(name, world.repository.commit(name, [one], tree), [/\bno\b[^.]*\bextras\/deploy\//]);
+  }
+  // The next commit that has it arrives.
+  await world.release(two);
+});
+
+forEachBranch('S64_AC2 with another deploy/ in the root and in other folders, the branch gets the files and modes of extras/deploy/ and no other one', async () => {
+  const [one] = world.releases;
+  const others = {
+    'deploy/README.md': {text: 'Of the root\n'}, 'deploy/base/of-the-root.yaml': {text: 'kind: Other\n'}, [world.images]: {text: 'of the root\n'},
+    'extras/deploy/deploy/inside.yaml': {text: 'kind: Inside\n'}, 'extras/infra/deploy/not-this-one.yaml': {text: 'kind: Other\n'},
+    'extras/deploy/aks/aks.sh': {text: '#!/bin/bash\n', mode: '100755'},
+  };
+  const commit = world.repository.commit('Two folders', [one], {...files(2), ...others});
+  await world.release(commit);
+  const found = world.repository.files(world.tip!);
+  expect(Object.keys(found).sort()).toEqual([
+    'deploy/README.md', 'deploy/aks/aks.sh', 'deploy/base/kustomization.yaml', 'deploy/base/new in two.yaml', 'deploy/cluster.sh', 'deploy/deploy/inside.yaml',
+    'deploy/overlays/dev/images/kustomization.yaml', 'deploy/overlays/dev/kustomization.yaml',
+    'deploy/overlays/prod/images/kustomization.yaml', 'deploy/overlays/prod/kustomization.yaml',
+  ].sort());
+  expect(found['deploy/README.md']).toEqual({text: 'Deploy version 2\n', mode: '100644'});
+  expect([found['deploy/cluster.sh'].mode, found['deploy/aks/aks.sh'].mode]).toEqual(['100755', '100755']);
+  // The example of the other environment, as the commit has it.
+  const other = otherThan(world.environment);
+  expect(found[ENVIRONMENTS[other].images].text).toBe(example(other));
+});
+
+forEachBranch('S64_AC3 a new version with a file missing, too many or changed is refused before its commit', async () => {
+  const two = world.releases[1];
+  const other = ENVIRONMENTS[otherThan(world.environment)].images;
+  type Spoiled = {files?: Record<string, {text: string; mode?: string} | null>; tree?: string};
+  const treeOf = (tree: Tree) => world.repository.tree(world.repository.commit('Only for its tree', [], tree));
+  const right = folderOf(files(2));
+  const cases: [name: string, spoiled: Spoiled][] = [
+    ['a file is missing', {files: {'deploy/base/kustomization.yaml': null}}],
+    ['the last file is missing', {files: {'deploy/overlays/prod/kustomization.yaml': null}}],
+    ['the first file is missing', {files: {'deploy/README.md': null}}],
+    ['the images of this environment are missing', {files: {[world.images]: null}}],
+    ['the images of the other environment are missing', {files: {[other]: null}}],
+    ['one file more', {files: {'deploy/base/stranger.yaml': {text: 'kind: Other\n'}}}],
+    ['one file more beside deploy/', {files: {'stranger.txt': {text: 'x\n'}}}],
+    ['one file more in a folder beside deploy/', {files: {'extras/deploy/README.md': {text: 'Deploy version 2\n'}}}],
+    ['a file with another content', {files: {'deploy/base/kustomization.yaml': {text: '# Version 1\n'}}}],
+    ['the overlay of this environment with another content', {files: {[`deploy/overlays/${world.environment}/kustomization.yaml`]: {text: 'components: []\n'}}}],
+    ['the images of the other environment with another content', {files: {[other]: {text: 'images: []\n'}}}],
+    ['a script that nobody can start', {files: {'deploy/cluster.sh': {text: '#!/bin/bash\n', mode: '100644'}}}],
+    ['a manifest that is a program', {files: {'deploy/base/kustomization.yaml': {text: '# Version 2\n', mode: '100755'}}}],
+    ['a file with another name', {files: {'deploy/README.md': null, 'deploy/READYOU.md': {text: 'Deploy version 2\n'}}}],
+    ['the folder of the version before', {tree: treeOf(folderOf(files(1)))}],
+    ['another folder with the name deploy', {tree: treeOf({'deploy/not-this-one.yaml': {text: 'kind: Other\n'}, [world.images]: right[world.images]})}],
+    ['only the images', {tree: treeOf({[world.images]: right[world.images]})}],
+    ['nothing', {tree: world.repository.emptyTree()}],
+    ['the whole commit', {tree: treeOf(files(2))}],
+  ];
+  for (const [name, spoiled] of cases) {
+    await expectRefused(name, two, [], [{method: 'POST', path: '^git/trees$', last: null, what: 'spoil', ...spoiled}]);
+  }
+  // Nothing of them stays in the way, and the same helper without a change breaks nothing.
+  const before = world.tip;
+  const result = await world.deploy(two, undefined, [{method: 'POST', path: '^git/trees$', last: null, what: 'spoil', files: {'deploy/README.md': {text: 'Deploy version 2\n'}}}]);
+  expect(result.code, result.output).toBe(0);
+  world.expectVersion(two, before);
+});
+
+forEachBranch('S64_AC3 a commit without the file for the images of this environment is refused, and one without another file is not', async () => {
+  const [one, two] = world.releases;
+  const own = inCommit(world.images);
+  const folder = own.replace('/kustomization.yaml', '');
+  await expectRefused('no file', world.repository.commit('No images', [one], changedFiles({[own]: undefined})), []);
+  await expectRefused('another name', world.repository.commit('Other name', [one], changedFiles({[own]: undefined, [`${folder}/kustomization.yml`]: files(2)[own]})), []);
+  const commit = world.repository.commit('Without a file', [two], changedFiles({'extras/deploy/base/kustomization.yaml': undefined}));
+  await world.release(commit);
+  expect(Object.keys(world.repository.files(world.tip!))).not.toContain('deploy/base/kustomization.yaml');
+});
+
+forEachBranch('S64_AC3 a list of files that GitHub cut off is refused, whether it is one of the two or both', async () => {
+  const two = world.releases[1];
+  const start = world.tip;
+  const {calls, code, output} = await world.deploy(two);
+  expect(code, output).toBe(0);
+  world.repository.move(world.ref, start);
+  // By the number of the call, because both lists have the same kind of address.
+  const lists = calls.flatMap(({method, path, query}, index) => (method === 'GET' && path.startsWith('git/trees/') && query.recursive !== undefined ? [index + 1] : []));
+  expect(lists, 'the calls that ask for a complete list').toHaveLength(2);
+  for (const [name, nths] of [['the first list', [lists[0]]], ['the second list', [lists[1]]], ['both lists', lists]] as const) {
+    // With all its files, with none, and with half of them.
+    for (const entries of [1000, 0, 5]) {
+      await expectRefused(`${name}, ${entries} entries`, two, [], nths.map((nth) => ({nth, what: 'cut' as const, entries})));
+    }
+  }
+  await world.release(two);
+});
+
+forEachBranch('S64_AC3 when somebody else writes meanwhile, the second try compares again and refuses a wrong tree', async (start) => {
+  const two = world.releases[1];
+  const {length} = (await world.deploy(two)).calls;
+  world.repository.move(world.ref, start);
+  // The last call of the first try is refused, and only after it GitHub gives a wrong tree.
+  const trees = (await world.deploy(two)).calls.filter(({method, path}) => `${method} ${path}` === 'POST git/trees').length;
+  world.repository.move(world.ref, start);
+  const result = await world.deploy(two, undefined, [
+    {nth: length, what: 'refuse', status: 422, message: 'Update is not a fast forward'},
+    {method: 'POST', path: '^git/trees$', nth: trees + 1, last: null, what: 'spoil', files: {'deploy/README.md': null}},
+  ]);
+  expect(result.code, result.output).not.toBe(0);
+  expect(result.calls.filter(isLast)).toHaveLength(1);
+  expect(writesOf(result).filter((write) => write === 'POST git/commits')).toHaveLength(1);
+  expect(world.tip).toBe(start);
 });
