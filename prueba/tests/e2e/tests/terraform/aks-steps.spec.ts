@@ -20,7 +20,7 @@ const CASES: [string, string][] = [
   ['delete', 'E10_AC6 terraform destroy asks, works again after an error and with other values, and with a lost state it says that there is nothing'],
   ['logs-on-and-off', 'S62_AC4 logs on and off: the same cluster and budget, and the cluster lets go of the workspace before it is deleted'],
   ['logs-workspace-refused', 'S62_AC4 the workspace is refused: the cluster is not touched, and the same commands go on, or go back without logs'],
-  ['logs-workspace-stored-and-then-refused', 'S62_AC4 a step after the creation of the workspace is refused: the same commands say already exists each time, and off and then on works'],
+  ['logs-workspace-stored-and-then-refused', 'S62_AC4 S65_AC1 S65_AC3 a step after the creation of the workspace is refused: the same commands say already exists each time, and off and then on works'],
   ['logs-rule-refused', 'S62_AC4 the rule is refused: the cluster stays, and the same commands go on, or go back without logs'],
   ['logs-link-refused', 'S62_AC4 the link is refused: the cluster stays, and the same commands go on, or go back without logs'],
   ['logs-change-of-the-cluster-refused', 'S62_AC4 the change of the cluster is refused after the workspace exists: the same cluster stays, and the same commands go on, or go back'],
