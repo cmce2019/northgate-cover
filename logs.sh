@@ -36,10 +36,10 @@ if [[ $target == local ]]; then
   done <<<"$found"
   [[ ${#instances[@]} -gt 0 ]] || fail "There is no container of the API of this copy. ./run.sh creates and starts them."
 else
-  [[ -f $access ]] || fail "$access is missing. deploy/environment.sh create dev creates development."
+  [[ -f $access ]] || fail "$access is missing. extras/deploy/environment.sh create dev creates development."
   found=$(kube get pods --selector app.kubernetes.io/name=api --request-timeout=20s \
     --output 'jsonpath={range .items[*]}{.metadata.name}{" "}{.status.containerStatuses[?(@.name=="api")].containerID}{"\n"}{end}') || exit 1
-  [[ -n $found ]] || fail "There is no pod of the API. deploy/environment.sh create dev creates them."
+  [[ -n $found ]] || fail "There is no pod of the API. extras/deploy/environment.sh create dev creates them."
   # A pod whose container has never started has no containerID, and no log.
   while read -r pod id; do
     if [[ -n $id ]]; then

@@ -6,6 +6,8 @@
 
 Input: `spec.md`, `openapi.yaml`, `decisions.md`, `.claude/rules/`. This file adds only what they leave open.
 
+Since S64 `deploy/`, `infra/` and `docs/` are in `extras/`. Before that they were in the root, so the stories, the ADRs, `decisions.md`, `ai-log.md` and the plans in `spec.md` name them there.
+
 ## Containers
 
 ```mermaid
@@ -56,9 +58,9 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured with `/load-test`. S10 is not in this delivery |
 | RISK-6 | Vulnerable dependencies or failures nobody sees | S09, S14, S15, S61, S62. E07 is not in this delivery |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
-| RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27, S51, S53, S61 |
-| RISK-9 | Several agents write the code, and its quality and style drift apart | E12, E14, S21, S27, S36, S37, S38, S40, S41, S42, S43, S44, S45, S46, S47, S55, S60 |
-| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, E29, E30, E31, E33, E36, S07, S14, S52 |
+| RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27, S51, S53, S61, S64 |
+| RISK-9 | Several agents write the code, and its quality and style drift apart | E12, E14, S21, S27, S36, S37, S38, S40, S41, S42, S43, S44, S45, S46, S47, S55, S60, S63 |
+| RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, E29, E30, E31, E33, E36, S07, S14, S52, S65 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
 | RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18, S22, S23, S25, S26, S28, S29, S31, S32, S39 |
 
@@ -261,7 +263,7 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
 - An error is thrown, and logged once where it is answered.
 - Never in a log: request bodies, query strings, business names, reasons, comments, agent names or tokens.
 - No log server in this delivery. `./logs.sh` copies the console output of all API instances into `logs/applog.txt`, for the local copy and for development (S61). Splunk, or any tool that collects the console output of containers, can index the JSON without a change in the code.
-- For production on AKS, a person can send the lines of the API to Log Analytics with a switch of `infra/aks`, which is off by default (S62). It costs money, and keeps the ID of each agent in Azure for up to 30 days.
+- For production on AKS, a person can send the lines of the API to Log Analytics with a switch of `extras/infra/aks`, which is off by default (S62). It costs money, and keeps the ID of each agent in Azure for up to 30 days.
 
 ### Data
 
@@ -344,18 +346,18 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `./verify.sh backend` | Format, likely bugs, length and complexity (E12), then all Java tests, and PIT on the project `domain` with at least 85% |
 | `./verify.sh frontend` | Generated types are current, format (E12), lint, production build, unit tests |
 | `./verify.sh` | The three above, then the browser tests on its own temporary copy of the application. From E31 it first downloads the base images that are missing, with three tries each |
-| `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. A second `create` finishes one that was stopped, and keeps the data: only `delete` deletes. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
-| `deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. It runs what the branch `deployed/prod` says, which CI writes from E28 on. A second `create` finishes one that was stopped. Only a person uses it. The tests use the same command with the cluster `northgate` |
-| `deploy/environment.sh create dev`, `… delete dev`, from E22 | The same for `northgate-dev`, at port 28180 + slot, with the branch `deployed/dev` |
-| `deploy/aks/aks.sh create`, `… delete`, from E34 | Development in two halves: the page in the local cluster `northgate-aks-dev`, at port 28380 + slot, and the backend on an AKS that exists. `create` again renews its access of at most 24 hours. `delete` does not delete AKS. With `--rehearsal` the local cluster plays both parts. Only a person uses it with AKS. From E35: production in place of development, in the local cluster `northgate-aks-prod` |
-| `deploy/check-release.sh`, from E23 | Whether a commit of `main`, by default the last one, may enter `release`, and what it brings. Reads only the local copy of the branches |
-| `deploy/cluster.sh agents northgate`, `deploy/environment.sh agents prod`, from E21 | The passwords of the two demo agents of that cluster |
+| `extras/deploy/cluster.sh create northgate`, `extras/deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. A second `create` finishes one that was stopped, and keeps the data: only `delete` deletes. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
+| `extras/deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. It runs what the branch `deployed/prod` says, which CI writes from E28 on. A second `create` finishes one that was stopped. Only a person uses it. The tests use the same command with the cluster `northgate` |
+| `extras/deploy/environment.sh create dev`, `… delete dev`, from E22 | The same for `northgate-dev`, at port 28180 + slot, with the branch `deployed/dev` |
+| `extras/deploy/aks/aks.sh create`, `… delete`, from E34 | Development in two halves: the page in the local cluster `northgate-aks-dev`, at port 28380 + slot, and the backend on an AKS that exists. `create` again renews its access of at most 24 hours. `delete` does not delete AKS. With `--rehearsal` the local cluster plays both parts. Only a person uses it with AKS. From E35: production in place of development, in the local cluster `northgate-aks-prod` |
+| `extras/deploy/check-release.sh`, from E23 | Whether a commit of `main`, by default the last one, may enter `release`, and what it brings. Reads only the local copy of the branches |
+| `extras/deploy/cluster.sh agents northgate`, `extras/deploy/environment.sh agents prod`, from E21 | The passwords of the two demo agents of that cluster |
 | `NORTHGATE_IMAGES=<folder> ./verify.sh`, from E08 | Also leaves the three images that the browser tests used, if every check passed. For CI |
 | `./verify.sh cluster`, from E28 | Only the tests with a cluster, as the job `verify-cluster` of CI runs them. It first downloads the base images and the one of the `kind` node, with three tries each |
-| `infra/check.sh`, from E20 | Format, `validate` and tests of Terraform with simulated providers, in Docker |
+| `extras/infra/check.sh`, from E20 | Format, `validate` and tests of Terraform with simulated providers, in Docker |
 
 The checks of the workflow (E05), the manifests (E06) and Terraform (E20) are Playwright files in `prueba/tests/e2e/tests/ci/`, `kubernetes/` and `terraform/`, so `./verify.sh` runs them without a change. Their tools run in containers with a fixed version: a reviewer needs only Docker, JDK 25 and Node 24.
-The tests with a cluster need up to 2.4 GiB more and 9 to 12 minutes, and with Argo CD about 3.1 GiB (E09), so they run only with `NORTHGATE_CLUSTER=1`. The harness sets it for the stories that change what runs in a cluster, by their ID (`harness.json`). E23 changes `deploy/` and needs none. Without it each one is in the list of results as skipped, with the reason in its name.
+The tests with a cluster need up to 2.4 GiB more and 9 to 12 minutes, and with Argo CD about 3.1 GiB (E09), so they run only with `NORTHGATE_CLUSTER=1`. The harness sets it for the stories that change what runs in a cluster, by their ID (`harness.json`). Not for S64: with them its check does not fit in the 90 minutes of one check, so they ran separately ([S64](stories/S64.md#harnessjson)). E23 changes `extras/deploy/` and needs none. Without it each one is in the list of results as skipped, with the reason in its name.
 
 Stories are built at the same time, each in its own worktree. The harness gives each one `HARNESS_SLOT` (1 to 90) and
 `COMPOSE_PROJECT_NAME`, which contains the story ID. Without them the slot is 0 and `<name>` is `northgate`; with them `<name>` is
@@ -394,7 +396,7 @@ Stories are built at the same time, each in its own worktree. The harness gives 
 |---|---|---|
 | `prueba/tests/unit/`, from S37 | Developer | Java tests without database and without Spring context |
 | `prueba/tests/integration/`, from S37 | Developer | Java tests with a container or a Spring context |
-| `prueba/src/frontend/src/**/*.spec.ts` | Developer | Components and services |
+| `prueba/src/frontend/src/**/*.spec.ts`, from S63 on `prueba/tests/frontend/**/*.spec.ts` | Developer | Components and services of the page |
 | `prueba/tests/integration/com/northgate/acceptance/` | Verifier | HTTP tests of the API |
 | `prueba/tests/architecture/` | Verifier | The ARC tests, and the checks of the files |
 | `prueba/tests/e2e/` | Verifier | Own `package.json`. Run with `npm ci`, `npx playwright install chromium`, `BASE_URL=... npx playwright test` |
@@ -520,9 +522,19 @@ flowchart LR
   S11 --> S51
   S51 --> S53 --> S61
   E35 --> S61
-  E35 --> S62
+  E35 --> S62 --> S65
   S15 --> S61
   E09 --> S61
+  S61 --> S64
+  S62 --> S64
+  S55 --> S64
+  S60 --> S64
+  E23 --> S64
+  E28 --> S64
+  S64 --> S63
+  S55 --> S63
+  S45 --> S63
+  S52 --> S63
   E22 --> E26
   E19 --> E26
   E18 --> E20 --> E10 --> E11
@@ -582,7 +594,7 @@ flowchart LR
 |---|---|---|
 | `main` | Pull requests | What is finished |
 | `release` | Only merges of `main`, approved by a person, after the check `release` (E23) | What may run in production |
-| `deployed/dev`, `deployed/prod` | CI, and a person for a rollback | What runs: the folder `deploy/` of one commit, with the digests of its images |
+| `deployed/dev`, `deployed/prod` | CI, and a person for a rollback | What runs: `extras/deploy/` of one commit, as the folder `deploy/`, with the digests of its images |
 
 CI runs all checks for `main` and for `release` (E05), and publishes from each one the images that it tested there (E08). Nothing is built from `deployed/*`. How a release works is in E28, how the cluster follows and a rollback in E09, each with every case that was thought of.
 
@@ -603,12 +615,12 @@ flowchart LR
   E[Microsoft Entra ID] -.->|login| B
 ```
 
-The database user and the tables must exist before the backend starts, so a person creates it in three steps: what the migrations need, the migrations, the backend. The budget counts both resource groups, ours and the one where Azure puts the load balancer and its address (E20). The image is the one of CI, so a person first checks that it can be read without a login (E13). A folder of its own, `infra/page/`, starts the local page with the login of Entra ID, so `./run.sh` does not change (E13).
+The database user and the tables must exist before the backend starts, so a person creates it in three steps: what the migrations need, the migrations, the backend. The budget counts both resource groups, ours and the one where Azure puts the load balancer and its address (E20). The image is the one of CI, so a person first checks that it can be read without a login (E13). A folder of its own, `extras/infra/page/`, starts the local page with the login of Entra ID, so `./run.sh` does not change (E13).
 
-AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/aks/` creates only the cluster, and Argo CD what
-runs in it. They never manage the same thing. Since E35 only the backend of production is prepared for it, in `deploy/aks/overlays/`, with an Argo CD on the Mac (below). The complete application inside AKS, with an overlay of its own, is E11, which is not built. A person creates and deletes it with the commands of `infra/aks/README.md` (E10). Both Azure environments keep their state in the group `northgate-state`, so it is deleted only when both are gone.
+AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `extras/infra/aks/` creates only the cluster, and Argo CD what
+runs in it. They never manage the same thing. Since E35 only the backend of production is prepared for it, in `extras/deploy/aks/overlays/`, with an Argo CD on the Mac (below). The complete application inside AKS, with an overlay of its own, is E11, which is not built. A person creates and deletes it with the commands of `extras/infra/aks/README.md` (E10). Both Azure environments keep their state in the group `northgate-state`, so it is deleted only when both are gone.
 
-From E34 development can also run in two halves ([ADR-007](adr/007-gitops.md), "Development with its backend on AKS"). An Argo CD on the Mac follows `deployed/dev` and gives the page to a local cluster and the backend to AKS. Two pods in the local cluster carry `/api/` to the API of Kubernetes on AKS, so there is no public entry and no CORS. Everything is in `deploy/aks/`, and the two local environments do not know it. It is tested without AKS. It ran there for the first time on 2026-12-28 (S53, "What ran on AKS"):
+From E34 development can also run in two halves ([ADR-007](adr/007-gitops.md), "Development with its backend on AKS"). An Argo CD on the Mac follows `deployed/dev` and gives the page to a local cluster and the backend to AKS. Two pods in the local cluster carry `/api/` to the API of Kubernetes on AKS, so there is no public entry and no CORS. Everything is in `extras/deploy/aks/`, and the two local environments do not know it. It is tested without AKS. It ran there for the first time on 2026-12-28 (S53, "What ran on AKS"):
 
 ```mermaid
 flowchart LR
@@ -655,7 +667,7 @@ flowchart LR
 | `./run.sh` can fail once, or answer 503 for some seconds, when both API containers were stopped and a person started only one again by hand. With a paused API it exits 1 with the message of Docker | Rare, and nothing is lost. The next run works, for a paused API after `docker unpause` (S14) |
 | With Colima, Ryuk (the cleanup container of Testcontainers) or a container of `NginxErrorsTest` can get a port that a Mac program has, and the checks fail | Rare and loud, never a false pass. Testcontainers offers no retry for Ryuk (E17) |
 | Without an account Docker Hub gives 100 downloads in 6 hours to one internet address. Many people behind one address can use them up | `./run.sh` needs 5 the first time. GitHub says that its machines have no limit there. `docker login` with a free account gives 200 (E30) |
-| On Linux, `terraform init` of `infra/check.sh` adds one network interface beside the browser tests on a new machine, and a page that is loading at that moment can stay empty | Once in a run, and never when one test runs at a time. If it is seen, the Terraform tests go behind the ones of the pages (E30) |
+| On Linux, `terraform init` of `extras/infra/check.sh` adds one network interface beside the browser tests on a new machine, and a page that is loading at that moment can stay empty | Once in a run, and never when one test runs at a time. If it is seen, the Terraform tests go behind the ones of the pages (E30) |
 | If a script of the page does not arrive, for example because the network changes while it loads, the page stays empty and says nothing | A reload corrects it and nothing is lost, because nobody has typed anything yet. A text inside `<app-root>` in `index.html` that says to reload would end it, but people would see it for a moment at each start |
 | If the terminal is closed while `./verify.sh` tests the pages or removes its copy, the containers of the copy stay. With `NORTHGATE_IMAGES` a folder `unfinished.XXXXXX` with images can stay there too, and no later run deletes it (E08) | The next `./verify.sh` removes the containers. Only CI sets that variable, and it has no terminal. A person deletes the folder by hand |
 | If Docker hangs while `./verify.sh` removes its copy, Ctrl-C does nothing. Until E31 no text says so (E08) | Ctrl-\ ends it. In exchange, an ordinary Ctrl-C leaves no container |
@@ -675,11 +687,11 @@ flowchart LR
 | From E35 production on AKS starts empty, and its data ends when AKS is deleted | AKS costs money each day and is only for a demonstration, with invented data. The local production keeps its own data (E35) |
 | From E35 a release and a rollback change the local production and the one on AKS | Both follow `deployed/prod`. Either one can be stopped (E35) |
 | The check of a release proves that CI gave the version to development, not that somebody looked at it or that it worked | GitHub cannot see the Mac. The person who merges looks (E23) |
-| `deploy/environment.sh delete prod` deletes the data of production without a question | It is a demo with invented data. The version comes back from Git, the data does not (E23) |
+| `extras/deploy/environment.sh delete prod` deletes the data of production without a question | It is a demo with invented data. The version comes back from Git, the data does not (E23) |
 | After a version that failed, Argo CD corrects no manual change in the cluster until another version arrives or `create` is repeated | The old version goes on, and a rollback or `create` ends it (E09) |
 | The repository is public, so a stranger can open a pull request that changes its own checks, and perhaps cancel a run of `main` or `release` | Its run gets no secret and no right to write, and a stranger cannot merge. A cancelled run publishes and deploys nothing and can be repeated. GitHub can ask for an approval before each run of a stranger (E08, E28) |
 | Whoever may write in the repository can write in `deployed/prod` | One person can. The history shows it (ADR-007) |
-| Nobody runs the tests with a cluster in CI until E28 | `./verify.sh` shows them as skipped. The harness runs them for each story that changes `deploy/`. From E28 on the job `verify-cluster` runs them beside `verify`, because both together do not fit in 120 minutes |
+| Nobody runs the tests with a cluster in CI until E28 | `./verify.sh` shows them as skipped. The harness runs them for each story that changes `extras/deploy/`. From E28 on the job `verify-cluster` runs them beside `verify`, because both together do not fit in 120 minutes |
 | With a wide font of the system, such as DejaVu Sans on Linux, a premium such as €2,000,000.00 breaks into two lines on a phone, and part of the state of a version is outside the table until it is scrolled | Nothing is lost. Phones have narrower fonts: Roboto and San Francisco are fine. An own font would end it, for about 100 kB more (E05) |
 | Nginx holds about 4,000 connections at once. With 4,000 new ones it drops about 1 in 10, without an answer. 2,000 were all answered (S14) | A browser opens about 6. The limit of requests does not count connections. A limit per address would also affect an office behind one address |
 | With Colima, all copies together share about 1,000 connections, and more are dropped | Only tests open so many. S14 makes them use 50 |
