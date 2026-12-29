@@ -40,9 +40,9 @@ The two steps of "Create" are in [`README.md`](README.md#create-change-go-on-aft
 
 3. **On.** Add the line `logs = true` to `infra/aks/terraform.tfvars`. Then both steps of "Create". **Read the plan** before the second one: it says `3 to add, 1 to change, 0 to destroy`, and the cluster `will be updated in-place`.
 
-   If it says `must be replaced` or wants to destroy something: stop and apply nothing. If only names that end in `.logs[0]` are affected, an error left one of them half made: do step 5 (Off), then this step again. If it is anything else, such as the cluster, take the line out and ask for help. Replacing the cluster deletes the data of production.
+   If it says `must be replaced` or wants to destroy something: stop and apply nothing. If only names that end in `.logs[0]` `must be replaced` or `will be destroyed` (the cluster may still say `will be updated in-place`), an error left one of them half made: do step 5 (Off), then this step again. If it is anything else, such as the cluster, take the line out and ask for help. Replacing the cluster deletes the data of production.
 
-   **After an error,** run both steps again. The plan can have fewer to add (after a refused workspace it says `3 to add` again). If the error stays or says `already exists`: **never "Start from zero" for an error of the logs**, even if `README.md` says so. It deletes production. Do step 5 (Off).
+   **After an error,** run both steps again. The plan can have fewer to add (after a refused workspace it says `3 to add` again). If the error stays or says `already exists`: **never "Start from zero" for an error of the logs**, even if `README.md` says so. It deletes production. Do step 5 (Off). If On says `already exists` again after Off, Azure has something that Terraform does not know. If the error names the workspace: with the logs off, run the command of step 7, then this step again. If it names the rule (`MSCI-...`) or its link: leave the logs off and ask for help.
 
 4. **See.** The pods `ama-logs` are `Running` (with the file of "See" in `README.md`), and the page still works:
 
@@ -52,7 +52,7 @@ The two steps of "Create" are in [`README.md`](README.md#create-change-go-on-aft
 
    The first lines can need 15 minutes. In the portal: the workspace `northgate-aks`, "Logs". Choose "KQL mode", set the time range up to 30 days (it starts with the last 24 hours), and run one of the queries below.
 
-5. **Off,** also when something is wrong: take the line `logs = true` out, then both steps. The plan says `0 to add, 1 to change, 3 to destroy`, fewer to destroy after an error. The logs are gone for good, production stays. If Azure shows the cluster as `Failed` after it refused a change, this is a way out too. If Off has an error, run both steps again, and never "Start from zero" for it: if it stays, ask for help. Production works as it is.
+5. **Off,** also when something is wrong: take the line `logs = true` out, then both steps. The plan says `0 to add, 1 to change, 3 to destroy`, fewer to destroy after an error. After an early error it can also say `0 to change` or `No changes`. If the cluster `must be replaced`: apply nothing and ask for help. The logs are gone for good, production stays. If Azure shows the cluster as `Failed` after it refused a change, this is a way out too. If Off has an error, run both steps again, and never "Start from zero" for it: if it stays, ask for help. Production works as it is.
 
 6. **After AKS is deleted,** with `terraform destroy`, the logs are deleted too. Take the line out before AKS is created again: AKS is created without the logs.
 
