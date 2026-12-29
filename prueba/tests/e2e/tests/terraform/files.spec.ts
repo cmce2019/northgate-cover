@@ -12,6 +12,7 @@ const APPS = join(ROOT, 'infra/container-apps');
 const README = join(ROOT, 'infra/README.md');
 const AKS = join(ROOT, 'infra/aks');
 const AKS_README = join(AKS, 'README.md');
+const AKS_LOGS = join(AKS, 'LOGS.md');
 const LOCK = '.terraform.lock.hcl';
 
 // The hashes of the registry for Linux and macOS (arm64 and amd64) and Windows (amd64), from terraform providers lock.
@@ -329,10 +330,15 @@ for (const [name, steps, good] of STEPS) {
 test('E10_AC5 aks is only its group, the cluster and the budget, without a role, an address, another pool or a script', async () => {
   const all = blocks(AKS);
   expect(all.filter(({kind}) => kind === 'resource' || kind === 'module' || kind === 'ephemeral').map(({labels}) => labels.join('.')).sort()).toEqual([
-    'azurerm_consumption_budget_subscription.monthly', 'azurerm_kubernetes_cluster.aks', 'azurerm_resource_group.aks',
+    'azurerm_consumption_budget_subscription.monthly', 'azurerm_kubernetes_cluster.aks', 'azurerm_log_analytics_workspace.logs',
+    'azurerm_monitor_data_collection_rule.logs', 'azurerm_monitor_data_collection_rule_association.logs', 'azurerm_resource_group.aks',
   ]);
+  // The three of S62 exist only with a switch that is off. aks-logs.spec.ts looks at the plan without it.
+  const ofLogs = all.filter(({kind, labels}) => kind === 'resource' && labels[1] === 'logs');
+  expect(ofLogs.filter(({body}) => !/^ {2}count\s*=.*\bvar\.logs\b/m.test(body)).map(({labels}) => labels[0]), 'always created').toEqual([]);
+  expect(all.find(({kind, labels}) => kind === 'variable' && labels[0] === 'logs')?.body, 'the variable logs').toMatch(/^ {2}default\s*=\s*false$/m);
   expect(all.filter(({kind}) => kind === 'variable').map(({labels}) => labels[0]).sort())
-    .toEqual(['allowed_addresses', 'budget_email', 'kubernetes_version', 'location', 'machine_type', 'monthly_budget', 'subscription_id']);
+    .toEqual(['allowed_addresses', 'budget_email', 'kubernetes_version', 'location', 'logs', 'machine_type', 'monthly_budget', 'subscription_id']);
   expect((await filesInGit(ROOT, 'infra')).filter((file) => file.endsWith('.sh')), 'scripts of infra/').toEqual(['infra/check.sh']);
 });
 
@@ -807,6 +813,170 @@ test('E13_AC12 the main README names openssl as a program of ./verify.sh, and no
   expect(having, 'rows of "Required programs" with openssl').toHaveLength(1);
   expect(having[0].split('|')[1]).toContain('./verify.sh');
 });
+
+test('S62_AC2 the logs of aks give no key, no ID and no role to an output, a file or a text', async () => {
+  const all = blocks(AKS);
+  expect(all.filter(({labels}) => labels[0] === 'azurerm_log_analytics_workspace'), 'the workspace').toHaveLength(1);
+  expect(all.filter(({kind}) => kind === 'output').map(({labels}) => labels[0]), 'outputs').toEqual([]);
+  expect(all.filter(({kind, labels}) => kind === 'resource' && !labels[0].startsWith('azurerm_')).map(({labels}) => labels.join('.')), 'local files, scripts').toEqual([]);
+  expect(source(AKS)).not.toMatch(/\b(primary|secondary)_shared_key\b|\bworkspace_id\s*=.*\.workspace_id\b|\bprovisioner\b/);
+  expect(await filesInGit(ROOT, 'infra/aks/LOGS.md'), 'LOGS.md in Git, where E20_AC4 looks for IDs').toEqual(['infra/aks/LOGS.md']);
+  expect(logs()).not.toMatch(/get-shared-keys|SharedKey/i);
+});
+
+test('S62_AC5 LOGS.md says what a person has to know before its first command that changes something', () => {
+  const text = logs();
+  const first = text.search(/\baz provider register\b|\bterraform apply\b|\baz \S.* (create|delete)\b/);
+  expect(first, 'the first command that changes something').toBeGreaterThan(-1);
+  const before = text.slice(0, first);
+  for (const [what, pattern] of [
+    ['nobody tried it in Azure', /\bnot (been |yet )?tried\b/i],
+    ['AKS must work first', /\baks\.sh create\b/],
+    ['the plan of an AKS that works', /\bNo changes\b/],
+    ['the cost', /\b45 USD\b|\bUSD 45\b/],
+    ['the daily limit', /\b0\.5 GB\b/],
+    ['how long Azure keeps the lines', /\b30 days\b/],
+    ['whose ID goes to Azure', /\bID of (each|every|the) agent\b/i],
+  ] as const) {
+    expect.soft(before, what).toMatch(pattern);
+  }
+  const readers = paragraphs(before).filter((part) => /\bread\b/i.test(part) && /\brole\b/i.test(part) && /\bsubscription\b/i.test(part));
+  expect.soft(readers, 'who can read it').not.toEqual([]);
+  expect(servicesIn(text), 'one block that registers exactly the approved services')
+    .toEqual([['Microsoft.Insights', 'Microsoft.OperationalInsights', 'Microsoft.OperationsManagement']]);
+});
+
+test('S62_AC5 the steps of LOGS.md are in their order, and a plan that replaces or destroys something is a reason to stop', () => {
+  const text = logs();
+  let at = 0;
+  for (const step of [
+    /\bNo changes\b/, /\baz provider register\b/, /\blogs *= *true\b/, /\b3 to add, 1 to change, 0 to destroy\b/, /\bama-logs\b/,
+    /\b0 to add, 1 to change, 3 to destroy\b/, /\baz monitor log-analytics workspace delete\b/,
+  ]) {
+    const found = text.slice(at).search(step);
+    expect(found, `${step} after the step before it`).toBeGreaterThan(-1);
+    at += found;
+  }
+  const on = text.slice(text.search(/\blogs *= *true\b/), text.search(/\bama-logs\b/));
+  const stop = paragraphs(on).filter((part) => [/must be replaced/, /\bstop\b/i, /\bdestroy/i, /\bapply nothing\b/i].every((word) => word.test(part)));
+  expect(stop, 'a paragraph that stops at "must be replaced", before the logs are there').not.toEqual([]);
+  // The two steps of "Create" of the README are the only way.
+  const others = [...text.matchAll(/\bterraform (?:plan|apply|destroy)\b[^`\n]*/g)].map(([command]) => command.trim());
+  expect(others.filter((command) => !['terraform plan', 'terraform apply', 'terraform destroy', ...TWO.split('\n')].includes(command)), 'other ways').toEqual([]);
+  expect(text, 'a link to the two steps').toMatch(/\]\((\.\/)?README\.md(#create[\w-]*)?\)/);
+});
+
+test('S62_AC5 LOGS.md leads out of an error of the logs with Off and never with "Start from zero", and says how to look at the lines', () => {
+  const steps = numbered(logs());
+  for (const step of [3, 5]) {
+    const zero = sentences(steps[step] ?? '').filter((text) => /start from zero/i.test(text));
+    expect(zero, `"Start from zero" in step ${step}`).not.toEqual([]);
+    expect(zero.filter((text) => !NOT.test(text)), `step ${step} sends a person to "Start from zero"`).toEqual([]);
+  }
+  expect(steps[3], 'the way out of an error').toMatch(/\bOff\b|\bstep 5\b|\blogs *= *false\b/i);
+  expect(steps[4], 'the mode of the portal').toMatch(/\bKQL\b/);
+  expect(steps[4], 'the time range').toMatch(/\btime range\b/i);
+});
+
+test('S62_AC7 rule 3 of the README of aks does not send an error of the logs to "Start from zero"', () => {
+  const rule = numbered(readFileSync(AKS_README, 'utf8').split('**The rule:**')[1] ?? '')[3] ?? '';
+  expect(rule, 'rule 3').toMatch(/`already exists`[\s\S]*start from zero/i);
+  expect(sentences(rule).filter((text) => /\blogs\b/i.test(text) && NOT.test(text)), 'the exception for the logs').not.toEqual([]);
+  expect(rule, 'where the way out is').toMatch(/LOGS\.md/);
+});
+
+const NOT = /\b(not|never|no|except|unless|instead|without)\b/i;
+
+/** The points of the first numbered list, or the numbered headings, by their number. A point ends at the next heading. */
+function numbered(text: string): Record<number, string> {
+  const found: Record<number, string> = {};
+  for (const part of text.split(/^(?=(?:#+ )?\d+\. |#+ (?!\d))/m)) {
+    const number = Number(/^(?:#+ )?(\d+)\. /.exec(part)?.[1]);
+    if (number > 0) {
+      found[number] ??= part;
+    }
+  }
+  return found;
+}
+
+function sentences(text: string): string[] {
+  return paragraphs(text).flatMap((part) => part.split(/(?<=[.:;]\**) /));
+}
+
+/**
+ * What the API writes: the fields of RequestLog (S14) and TransactionLog (S15), and correlationId, which CorrelationFilter adds to every line of a
+ * request. RequestLines and TransactionLines of the acceptance tests read them from the running API.
+ */
+const FIELDS = [
+  'event', 'correlationId', 'agentId', 'errorCode', 'durationMs', 'method', 'route', 'status',
+  'operation', 'outcome', 'transaction', 'quoteId', 'policyId', 'movementIds', 'idempotencyKey', 'replayed',
+];
+
+test('S62_AC6 LOGS.md finds the lines of one correlation ID, all requests with 403 and the 5 slowest, with the fields of the API', () => {
+  const queries = [...logs().matchAll(/^ *```kusto\n([\s\S]*?)^ *```/gm)].map(([, text]) => text.replace(/\s+/g, ' ').trim());
+  expect(queries).toHaveLength(3);
+  for (const query of queries) {
+    const steps = query.split(/ ?\| ?/);
+    expect(steps.slice(0, 2), query).toEqual(['ContainerLogV2', 'extend line = parse_json(tostring(LogMessage))']);
+    const fields = [...query.matchAll(/\bline(?:\.(\w+)|\[["'](\w+)["']\])/g)].map(([, dot, bracket]) => dot ?? bracket);
+    expect(fields.length, query).toBeGreaterThan(0);
+    expect(fields.filter((field) => !FIELDS.includes(field)), `fields that the API does not write: ${query}`).toEqual([]);
+  }
+  const [byId, forbidden, slowest] = queries;
+  const conditions = (query: string) => query.split(/ ?\| ?/).filter((step) => step.startsWith('where ')).flatMap((step) => step.slice(6).split(' and ')).sort();
+  expect(conditions(byId)).toEqual([expect.stringMatching(/^tostring\(line\.correlationId\) == "<[^"]+>"$/)]);
+  expect(conditions(forbidden)).toEqual(['toint(line.status) == 403', 'tostring(line.event) == "request"']);
+  expect(conditions(slowest)).toEqual(['tostring(line.event) == "request"']);
+  // All of them: neither has a limit.
+  expect([byId, forbidden].filter((query) => /\| ?(take|limit|top|sample)\b/.test(query))).toEqual([]);
+  const [, column] = slowest.match(/\| top 5 by (\w+) desc$/) ?? [];
+  expect(column, slowest).toBeDefined();
+  // Azure sorts numbers, and not a value of an unknown type.
+  expect(slowest).toMatch(new RegExp(`\\b${column} = to(long|int)\\(line\\.durationMs\\)`));
+});
+
+test('S62_AC7 Azure deletes the logs of aks at once, and does not keep them for 14 days', () => {
+  const providers = blocks(AKS).filter(({kind, labels}) => kind === 'provider' && labels[0] === 'azurerm');
+  expect(providers.length, 'provider "azurerm" in infra/aks').toBe(1);
+  expect(providers[0].body).toMatch(/\blog_analytics_workspace\s*\{[^}]*\bpermanently_delete_on_destroy\s*=\s*true\b/);
+  // Without Terraform the group is deleted, and then Azure would keep them.
+  const deletes = commands(logs()).map(({text}) => option(text)).filter(({name}) => /\bdelete$/.test(name));
+  expect(deletes).toEqual([{
+    name: 'az monitor log-analytics workspace delete', options: {'resource-group': 'northgate-aks', 'workspace-name': 'northgate-aks', force: ''},
+  }]);
+});
+
+test('S62_AC7 the README of aks creates without logs, and says what to do with them before it deletes', () => {
+  const readme = readFileSync(AKS_README, 'utf8');
+  const link = /\]\((\.\/)?LOGS\.md(#[\w-]+)?\)|`LOGS\.md`/;
+  const row = readme.split('\n').filter((line) => /^\| *`logs` *\| *`false` *\|/.test(line));
+  expect(row, 'the row of logs in the table of variables').toHaveLength(1);
+  expect(row[0]).toMatch(link);
+  expect(row[0]).toMatch(/\bnot when AKS is created\b/i);
+  expect(paragraphs(section(readme, /create, change/i)), 'create without logs').toContainEqual(expect.stringMatching(/^(?=.*`logs`)(?=.*\bwithout\b)(?=.*\blater\b)/i));
+  const remove = paragraphs(section(readme, /delete/i));
+  expect(remove, 'the logs are deleted too').toContainEqual(expect.stringMatching(/\bdeletes\b(?:[^.]|\.(?! ))*\blogs\b/i));
+  expect(remove, 'the switch before AKS is created again').toContainEqual(expect.stringMatching(/`logs`(?:[^.]|\.(?! ))*\bcreated?\b(?:[^.]|\.(?! ))*\bagain\b/i));
+  const zero = section(readme, /start from zero/i);
+  expect(zero.slice(0, zero.indexOf('az group delete --name')).match(link), 'LOGS.md before the first command that deletes').not.toBeNull();
+  expect(section(readme, /cost/i), 'the cost').toMatch(/\]\((\.\/)?LOGS\.md(#[\w-]+)?\)/);
+});
+
+function logs(): string {
+  expect(existsSync(AKS_LOGS), 'infra/aks/LOGS.md').toBe(true);
+  return readFileSync(AKS_LOGS, 'utf8');
+}
+
+/** The services that each block of code registers. */
+function servicesIn(text: string): string[][] {
+  return codeBlocks(text).filter(({text: code}) => /\baz provider register --namespace\b.* --wait\b/.test(code))
+    .map(({text: code}) => [...code.matchAll(/\bMicrosoft\.\w+/g)].map(([name]) => name).sort());
+}
+
+/** The paragraphs and the points of the lists, each in one line. */
+function paragraphs(text: string): string[] {
+  return withoutBlocks(text).split(/\n\s*\n|\n(?=\s*(?:[-*|]|\d+\.) )/).map((part) => part.replace(/\s+/g, ' ').trim());
+}
 
 type Command = {text: string; at: number};
 
