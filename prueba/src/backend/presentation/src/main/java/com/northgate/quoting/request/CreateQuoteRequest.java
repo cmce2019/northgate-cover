@@ -1,12 +1,12 @@
 package com.northgate.quoting.request;
 
 import com.northgate.quoting.model.QuoteTerms;
-import com.northgate.quoting.validation.IsoDate;
 import com.northgate.quoting.validation.KnownBusinessType;
-import com.northgate.quoting.validation.MaxCharacters;
-import com.northgate.quoting.validation.ReadableText;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.shared.Money;
+import com.northgate.shared.validation.IsoDate;
+import com.northgate.shared.validation.MaxCharacters;
+import com.northgate.shared.validation.ReadableText;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;

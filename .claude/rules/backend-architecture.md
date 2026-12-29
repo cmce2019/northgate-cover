@@ -24,7 +24,7 @@ flowchart LR
 | `bootstrap` | The start of the application. It joins the others |
 
 Inside a project the packages are `com.northgate.<module>` (`quoting`, `policy`, `rating`), then what a class is, such as `model` or `controller`.
-`com.northgate.app` has what belongs to no module, and `com.northgate.shared` only `Money` and error types.
+`com.northgate.app` has what belongs to no module, and `com.northgate.shared` only `Money` and error types. The one exception is `com.northgate.shared.validation`, in `presentation`: checks of payloads that several modules use and that name no concept of a module.
 
 | ID | Rule | Checked by |
 |---|---|---|

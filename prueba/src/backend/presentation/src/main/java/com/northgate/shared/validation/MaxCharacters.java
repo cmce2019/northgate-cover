@@ -1,4 +1,4 @@
-package com.northgate.policy.validation;
+package com.northgate.shared.validation;
 
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
@@ -11,7 +11,7 @@ import java.lang.annotation.Target;
 
 /**
  * At most so many characters, counted as the contract and PostgreSQL do: a pair of UTF-16 units is one. A missing
- * value is left to {@code NotBlank}. A copy of the one of quoting, as {@code IsoDate}.
+ * value is left to {@code NotBlank}.
  */
 @Target({ElementType.FIELD, ElementType.RECORD_COMPONENT})
 @Retention(RetentionPolicy.RUNTIME)

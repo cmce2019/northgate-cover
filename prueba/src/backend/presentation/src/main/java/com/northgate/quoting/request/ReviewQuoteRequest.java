@@ -2,8 +2,8 @@ package com.northgate.quoting.request;
 
 import com.northgate.quoting.model.ReviewDecision;
 import com.northgate.quoting.validation.KnownDecision;
-import com.northgate.quoting.validation.MaxCharacters;
-import com.northgate.quoting.validation.ReadableText;
+import com.northgate.shared.validation.MaxCharacters;
+import com.northgate.shared.validation.ReadableText;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 
