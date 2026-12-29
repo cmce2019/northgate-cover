@@ -60,6 +60,7 @@ allowed_addresses = ["192.0.2.7/32"] # your public address, followed by /32
 | `location` | `spaincentral` | Region |
 | `machine_type` | `Standard_D4s_v5` | Or `Standard_D4as_v5` |
 | `kubernetes_version` | `1.37` | Version of Kubernetes |
+| `logs` | `false` | Sends the logs of the API to Azure. See [`LOGS.md`](LOGS.md). Not when AKS is created |
 
 Then connect this folder to the state, once on each computer, from any folder of the repository. On a `403`, the permission does not work yet: wait and repeat.
 
@@ -97,6 +98,8 @@ It takes 5 to 10 minutes. A second time, the plan says `No changes`. `Failed to 
 One person at a time: if two work at once, one gets an error about the lock or `Saved plan is stale`, and does both steps again.
 
 If Terraform could not save its state and left the file `errored.tfstate`: first `terraform state push errored.tfstate` in `infra/aks`, and only then another `apply`.
+
+Create AKS without `logs`, and turn it on later, when the application works: [`LOGS.md`](LOGS.md).
 
 **The rule:**
 
@@ -144,6 +147,8 @@ Then this command alone, because it asks a question: only `yes` deletes.
 terraform destroy
 ```
 
+It deletes the logs too, if they were on. Take `logs` out of `terraform.tfvars` before AKS is created again.
+
 After an error, correct what is yours (the login, a permission) and run it again. If the error comes back: "Start from zero".
 
 Then, always, also when it said that all went well. These commands ask the subscription that `az` is on, so it must be the one of `subscription_id` (`az account show`):
@@ -160,6 +165,8 @@ Both must say `false`. If one says `true`, the environment is there and costs mo
 ## Start from zero
 
 Deletes this environment without Terraform, from any folder, signed in on the subscription of `subscription_id` (`az account show`): on another one, everything is "not found" and the cluster stays. Nothing in it has to be kept. Run one command at a time: `az group delete` asks a question, which can swallow the next pasted lines. "Not found" is fine; after another error, run the same command again.
+
+If the logs were on, first the last step of [`LOGS.md`](LOGS.md): without it Azure keeps them for 14 more days.
 
 ```sh
 account=$(az storage account list --resource-group northgate-state --query '[0].name' --output tsv)
@@ -184,6 +191,8 @@ Public prices of Spain Central in USD on 2026-12-26 (`prices.azure.com`), withou
 | Disk of 64 GB | 0.37 |
 | **Total** | **6.23** |
 | A price called `FreeTierInfrastructureCost`, since 2026-10-01, that no page explains and the page of prices contradicts | perhaps 1.20 |
+
+The logs, which are off unless you turn them on, cost extra: see [`LOGS.md`](LOGS.md#cost).
 
 So a day costs 6 to 8 USD, and a month 190 to 225. A free trial has 200 USD for 30 days. Then, or when they are spent, Azure disables the subscription, and a person decides in the portal what happens next. **The budget only warns,** up to two days late, and stops nothing.
 
