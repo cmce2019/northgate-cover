@@ -265,13 +265,15 @@ None of these is in the requirements. **High** impact means a different answer c
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S22-S26, S28, S49, S52 |
 | 2 Should | OAuth 2.0 (E18, E19, E04), the version of the API in one place, errors and amounts that are easy to read, security headers, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure, the backend there, and development with its backend on AKS, tested without AKS | All on `main`, except S45. E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S36, S40, S29, S39, S31, S09, S42, S43, S46, S47, E34, S45. Beside them E25, E05, E08, E13, E14, E06, E09, E28, E20, E10, E22, E23. E30, the registry of the base images, as soon as possible, and E31 after E08. E33, a slow Keycloak, before every story that has not started. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10, and S46, its findings of style, after S44 and E14. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
-| 3 Could | The label of development, names that look empty, two agents on one policy, what the review of E34 left, a slow login that fails a test, what the README does not say, sorted lists | E26, S17, E36, S11, S50, in this order ([After E34](#after-e34)), then S51 and S19 ([S19 comes back](#s19-comes-back)). S51 is of this level only because it needs S11, and a story of a higher level would stop the start of S19: it is not left out, because `ENUNCIADO.md` asks for its first criterion |
-| 4 Not in this delivery | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended`. Since 2026-12-28 also: quote numbers and search, undoing a scheduled endorsement, approval of large changes, clearer code, repeated code, scanning and metrics, load test | E11, E24, S33, S34, S35, S32, S12, S30, S38, S27, E07, S10 |
+| 3 Could | The label of development, names that look empty, two agents on one policy, what the review of E34 left, a slow login that fails a test, what the README does not say, sorted lists, a table of the environments and what the first real use showed | E26, S17, E36, S11, S50, in this order ([After E34](#after-e34)), then S51 and S19 ([S19 comes back](#s19-comes-back)), [S53](stories/S53.md), and after the last release [S61](stories/S61.md), the logs of the API in one file. S51 is of this level only because it needs S11, and a story of a higher level would stop the start of S19: it is not left out, because `ENUNCIADO.md` asks for its first criterion |
+| 4 Not in this delivery | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended`. Since 2026-12-28 also: quote numbers and search, undoing a scheduled endorsement, approval of large changes, clearer code, repeated code, scanning and metrics, load test, one package for the checks of texts and dates | E11, E24, S33, S34, S35, S32, S12, S30, S38, S27, E07, S10, [S55](stories/S55.md) |
 
 Decided by the person who delivers on 2026-12-26, four days before the delivery: level 2 is what is delivered. Level 3 is built only if there is time, and level 4 most likely not. The README names what is missing.
 Changed by the same person on 2026-12-27: E13, the backend on Azure, goes from level 3 to level 2 and is built right after E08. It is finished without Azure. That it runs there is confirmed by a person, and nothing says so before.
 Changed by the same person on 2026-12-28: [E34](stories/E34.md), a merge that reaches the backend on AKS by itself, enters level 2, before S45. E11 and E24 stay in level 4.
 Decided by the planner on 2026-12-28, after E34: eight stories go from level 3 to level 4, and S19 comes back the same day. [What stays out](#what-stays-out) has the reasons. The person who delivers has not confirmed it yet.
+Changed by the person who delivers on 2026-12-28: [E35](stories/E35.md), production with its backend on AKS and development only on the Mac, enters level 3. See [Production on AKS](#production-on-aks).
+Wished by the person who delivers on 2026-12-28, for after the last release: [S60](stories/S60.md), one factory for a new policy, in level 4.
 
 ### After E34
 
@@ -288,7 +290,7 @@ Decided by the planner on 2026-12-28, 05:20, with S45 being merged. **The first 
 They share no file of the product, so they are built beside each other. `aks.spec.ts` of the verifier is changed by E26 and S50: the second one joins it by hand. E36 changes `login/login.ts` and `login/login-fails.spec.ts` of the verifier, which E26 and S17 do not. Merges stay one after another.
 
 - **The last release is the one of step 7 of "The first delivery" in `deploy/README.md`,** the delivery on GitHub and not the one to AKS. It takes what is on `main` when the person begins that step, also if that is only E26. Nobody waits for a story. All go to GitHub in one pull request with the sentence of step 7, so they cost no run more.
-- **It is the second or the third release.** The person who delivers decides if there is one before it, and has not answered yet: "One more release before?" below.
+- **It is the third release.** The person who delivers decided for one before it: "One more release before?" below.
 - **Between steps 2 and 6 nothing goes to `main` on GitHub.** A merge into the local `main` is no problem, because the steps read `origin/main`.
 - **After step 7 has begun, E26, S17, E36 and S11 are not merged any more:** each would need one more release after the last one, three or four runs of about 75 minutes. S50 may.
 
@@ -304,7 +306,12 @@ If it gets short, leave out in this order: S50, S11, E36, S17, E26. A story whos
 
 #### One more release before?
 
-**The person who delivers decides it, and was asked on 2026-12-28.** `main` on GitHub is at `d2c4161`, with E27, S47 and S49, and all its checks are green, as the coordinator reported. Production has the version of the first release, of 2026-12-27, with the fault that S49 corrects: very rarely, a save of a locked policy gets `500` in place of `409` or `503`. Nothing is stored wrongly. This has nothing to do with AKS.
+**Decided by the person who delivers: yes.** The second release reached production on 2026-12-28 at 12:55, as another session reported.
+
+- **The third release is the last one,** planned for the evening of the same day, with everything that is on `main`, also E35. It starts only when all checks are green and that person says yes.
+- **This page does not say that it arrived.** After `git fetch origin`, `git log origin/deployed/prod` shows what production has. Until the third one is there, production stays at the second one, and production on AKS cannot be created.
+
+What was known before the decision: `main` on GitHub was at `d2c4161`, with E27, S47 and S49, and all its checks were green, as the coordinator reported. Production had the version of the first release, of 2026-12-27, with the fault that S49 corrects: very rarely, a save of a locked policy gets `500` in place of `409` or `503`. Nothing is stored wrongly. This has nothing to do with AKS.
 
 | | If that version is released first | If not |
 |---|---|---|
@@ -315,6 +322,15 @@ If it gets short, leave out in this order: S50, S11, E36, S17, E26. A story whos
 
 - 75 minutes were measured for `main` on 2026-12-28 ([E27](stories/E27.md)). The 2.5 hours are calculated from it.
 - **The moments above stay the same in both cases:** they count back from the last release. So one before it makes sense only if its run of `release` has ended by 29 December, 08:00: its pull request is opened by 05:30 at the latest. Later, the last release brings S49 too.
+
+#### Production on AKS
+
+Decided by the person who delivers on 2026-12-28: [E35](stories/E35.md) is built before the last release, because it fits. Creating AKS and the release each need another yes.
+
+- **Order:** S19, then S53 (the table of the environments in the README), then E35. S53 and E35 change the same READMEs, so they are never built together.
+- **Given up** if its last complete check has not started on 29 December at 06:00, or at its second failed review. Then `deploy/aks/` delivers development, as today, and production stays on the Mac.
+- It goes to GitHub with the last release and costs no run more. Production on AKS can be seen for the first time after that release, and a rollback there only after one more.
+- It goes in the first version after it is done. E24, both environments complete on AKS, stays in level 4.
 
 #### S19 comes back
 
@@ -392,12 +408,14 @@ Decided on 2026-12-26, so that the delivery of 2026-12-30 has as much as possibl
 | S46, the style that Sonar found | S44, E14. Only when none of E09, E28, E21, E22, E23 and E13 waits for the same place | S45: `shared/amount.pipe.ts` |
 | S47, what Sonar reads | On `main` since 2026-12-28 | Nobody |
 | E34, the backend of development on AKS | On `main` since 2026-12-28, 05:16, reviewed in a rehearsal in kind. On AKS only a person can see it | Nobody. A rehearsal never shares a Docker with the tests with a cluster |
+| E35, production on AKS | S19 and S53. Without a cluster, except the rehearsal of the reviewer | S53: `README.md`, `deploy/aks/README.md` |
 | S45, the page | Everything that it waits for is on `main`. It is being merged | E26, S11: `src/app/` |
 | E26, S17, E36, S11, S50 | E26 and S11 after S45, the others at once: [After E34](#after-e34) | Nobody |
 | S19 | At once, also while S11 is checked | Nobody |
 | S51, the README | At once. Without a cluster | Nobody. Not merged during the complete check of S19 |
 | S48, GitHub was red since E13 | On `main`, and all checks are green on GitHub since 2026-12-28 | Nobody |
 | S52, GitHub is red since S11 | At once. Without a cluster. Merged after S51 and before the complete check of S19 | Nobody |
+| S53, the environments in the READMEs | At once. Without a cluster. Merged after S19 | Nobody. E35, if it comes: `README.md` and `deploy/aks/README.md`, S53 first |
 | S49, a rare `500` of a locked policy | At once. Without a cluster | S17: `ProblemAdvice` |
 | E27 | S48, for its first step on GitHub. E21, E22, E23, E28, and E13, for three corrections in the READMEs of `infra/`. Without a cluster, on any machine. Its tests and texts can be written before, on a copy with the four | Every story with `README.md`. With E13 there is no conflict in Git |
 
@@ -467,7 +485,7 @@ false (`stories/S08.md`).
 The login comes before the changes of the pages. Its tests are written or planned for the pages of today, and each later story is then built and tested once, with two real agents (S31_AC4). The price: S31 takes one screenshot again and changes the steps of the README that E04 writes.
 E05, E08, E14, E06 and E09 were of type `story`, and E10 of level 3, until E19 failed three reviews on 2026-12-26: the harness builds no story while an enabler of its level is open, so they waited for a login that they do not need. They are now enablers of level 2, with E20, the part of E13 that needs no login, and are built beside it. E21 then adds the login to the cluster. Since the same day a story waits only for what is in its `depends_on`, not for every enabler of its level: S29 for the login, and S31, S11 and S09 also for S36, so that the later pages start with the new folders and version. A person confirms the first run of E05 and E14, and everything in Azure, afterwards. For E14 the coverage was seen on 2026-12-27 (E14_AC5).
 
-S09, S11, S17, S19, S31, S36, S39, S40, S42, S43, S44, S45, S46, S47, S50, S51, S52, E26, E34 and E36 go in the first version after they are done, and so do the stories of level 4, if somebody builds them after the delivery. Next, not planned: the page in the cloud, with a public domain.
+S09, S11, S17, S19, S31, S36, S39, S40, S42, S43, S44, S45, S46, S47, S50, S51, S52, S53, S61, E26, E34 and E36 go in the first version after they are done, and so do the stories of level 4, if somebody builds them after the delivery. Next, not planned: the page in the cloud, with a public domain.
 
 Concurrency tests are part of S02, S03, S04 and S07. S13 adds ten agents at once and a save that gets stuck. S11 only helps the agent: the data is already safe without it. Architecture tests are part of E01. If time runs out, cut from the bottom and say so
 in the README.

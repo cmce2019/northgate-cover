@@ -52,12 +52,12 @@ The arrows show calls. See [Layers inside a module](#layers-inside-a-module). In
 | RISK-1 | Stories cannot be built in parallel or checked without a running base | E01 |
 | RISK-2 | The author of a movement is not proven | E18, E19, E04, S33, S34, S35 |
 | RISK-3 | Checks pass only on one machine | E05, E29, E30, S48 |
-| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E20, E21, E22, E23, E24, E26, E27, E28, E34, S50 |
+| RISK-4 | The deployment is tied to Compose, and nobody knows which version runs | E06, E08, E09, E20, E21, E22, E23, E24, E26, E27, E28, E34, E35, S50 |
 | RISK-5 | Nobody knows how it behaves with many users | Two instances in E01, lists with an index in S24, measured with `/load-test`. S10 is not in this delivery |
-| RISK-6 | Vulnerable dependencies or failures nobody sees | S09, S14, S15. E07 is not in this delivery |
+| RISK-6 | Vulnerable dependencies or failures nobody sees | S09, S14, S15, S61. E07 is not in this delivery |
 | RISK-7 | One client exhausts the API | Limit in Nginx, E02 |
-| RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27, S51 |
-| RISK-9 | Several agents write the code, and its quality and style drift apart | E12, E14, S27, S36, S38, S40, S42, S43, S44, S45, S46, S47 |
+| RISK-8 | A reviewer cannot run or understand the delivery | S08, S09, E27, S51, S53, S61 |
+| RISK-9 | Several agents write the code, and its quality and style drift apart | E12, E14, S27, S36, S38, S40, S42, S43, S44, S45, S46, S47, S55 |
 | RISK-10 | A check fails for a reason that is not the code, such as a taken port or a database that is just coming back | E15, E16, E17, E29, E30, E31, E33, E36, S07, S14, S52 |
 | RISK-11 | Someone who controls the backend changes the history, or personal data ends where nobody expects it | S16, S14, E13 |
 | RISK-12 | The application works, but an agent or a reviewer finds it hard to read and does not trust it | S18, S22, S23, S25, S26, S28, S29, S31, S32, S39 |
@@ -76,7 +76,7 @@ flowchart TD
 `com.northgate.app` is the composition root, not a module. It holds what belongs to no module: main class, `Clock` bean, error
 advice, correlation filter, and the adapters of `CurrentAgent` and `IdGenerator`. It may implement ports of the modules. Nothing
 depends on it. ArchUnit allows exactly that: `app` may use the `port` package of a module, never its domain or its database.
-`shared` stays limited to `Money` and error types, so `quoting` and `policy` each declare the small ports they need.
+`shared` stays limited to `Money` and error types, so `quoting` and `policy` each declare the small ports they need. From S55 there is one exception, `com.northgate.shared.validation` in `presentation`: the checks of typed texts and dates that both modules use.
 
 | Module | Public `contract` | Owns |
 |---|---|---|
@@ -101,11 +101,11 @@ Each layer is a Maven project ([ADR-010](adr/010-one-project-per-layer.md)), so 
 | Project | Folders of a module |
 |---|---|
 | `domain` | `model`, `error`, `repository`, `contract`, `review` and `service` of `rating`. Also `shared` |
-| `application` | `service`, one class for each action, `command`, `result`, `port` |
+| `application` | `service`, one class for each action, and from S60 `PolicyFactory`, which makes a new policy (RISK-9). `command`, `result`, `port` |
 | `infrastructure` | Settings, clock, ids and current agent, from `app` |
 | `persistence` | `entity`, `jpa` |
 | `migrations` | The migrations |
-| `presentation` | `controller`, `request`, `response`, `validation`. Also `app`: errors, filters and the version of the API |
+| `presentation` | `controller`, `request`, `response`, `validation`. Also `app`: errors, filters and the version of the API. From S55 also `shared/validation` |
 | `bootstrap` | `configuration`, and the start in `app` |
 
 An endorsement goes through every layer:
@@ -260,7 +260,7 @@ Logs are for finding problems and can be deleted. They are not the audit trail: 
   reports a rollback also when the database stored the change and only its answer was lost.
 - An error is thrown, and logged once where it is answered.
 - Never in a log: request bodies, query strings, business names, reasons, comments, agent names or tokens.
-- No log server in this delivery. Splunk, or any tool that collects the console output of containers, can index the JSON without a change in the code.
+- No log server in this delivery. `./logs.sh` copies the console output of all API instances into `logs/applog.txt`, for the local copy and for development (S61). Splunk, or any tool that collects the console output of containers, can index the JSON without a change in the code.
 
 ### Data
 
@@ -346,7 +346,7 @@ After issuing, the quote page navigates to the policy by URL, so the features do
 | `deploy/cluster.sh create northgate`, `deploy/cluster.sh delete northgate`, from E06 | The application in a local `kind` cluster with one node, at port 28080 + slot. A second `create` finishes one that was stopped, and keeps the data: only `delete` deletes. Needs `kind`, `kubectl` and `helm`. Its access file is `.local/kind-<name>.kubeconfig`, never `~/.kube/config` |
 | `deploy/environment.sh create prod`, `… delete prod`, from E09 | The cluster `northgate-prod` with Argo CD, at port 28280 + slot. It runs what the branch `deployed/prod` says, which CI writes from E28 on. A second `create` finishes one that was stopped. Only a person uses it. The tests use the same command with the cluster `northgate` |
 | `deploy/environment.sh create dev`, `… delete dev`, from E22 | The same for `northgate-dev`, at port 28180 + slot, with the branch `deployed/dev` |
-| `deploy/aks/aks.sh create`, `… delete`, from E34 | Development in two halves: the page in the local cluster `northgate-aks-dev`, at port 28380 + slot, and the backend on an AKS that exists. `create` again renews its access of at most 24 hours. `delete` does not delete AKS. With `--rehearsal` the local cluster plays both parts. Only a person uses it with AKS |
+| `deploy/aks/aks.sh create`, `… delete`, from E34 | Development in two halves: the page in the local cluster `northgate-aks-dev`, at port 28380 + slot, and the backend on an AKS that exists. `create` again renews its access of at most 24 hours. `delete` does not delete AKS. With `--rehearsal` the local cluster plays both parts. Only a person uses it with AKS. From E35: production in place of development, in the local cluster `northgate-aks-prod` |
 | `deploy/check-release.sh`, from E23 | Whether a commit of `main`, by default the last one, may enter `release`, and what it brings. Reads only the local copy of the branches |
 | `deploy/cluster.sh agents northgate`, `deploy/environment.sh agents prod`, from E21 | The passwords of the two demo agents of that cluster |
 | `NORTHGATE_IMAGES=<folder> ./verify.sh`, from E08 | Also leaves the three images that the browser tests used, if every check passed. For CI |
@@ -493,7 +493,7 @@ flowchart LR
   E15 --> E17
   S18 --> S22 --> S23 --> S08
   E01 --> E16
-  S31 --> S17
+  S31 --> S17 --> S55
   E05 --> E08 --> E28
   E09 --> E28
   E05 --> E14
@@ -504,11 +504,15 @@ flowchart LR
   E28 --> E23 --> E27
   E21 --> E27
   E13 --> E27
-  E10 --> E34
+  E10 --> E34 --> E35
   E27 --> E34 --> S50
   E34 --> S51
   S09 --> S51
   S11 --> S51
+  S51 --> S53 --> S61
+  E35 --> S61
+  S15 --> S61
+  E09 --> S61
   E22 --> E26
   E19 --> E26
   E18 --> E20 --> E10 --> E11
@@ -591,9 +595,9 @@ flowchart LR
 The database user and the tables must exist before the backend starts, so a person creates it in three steps: what the migrations need, the migrations, the backend. The budget counts both resource groups, ours and the one where Azure puts the load balancer and its address (E20). The image is the one of CI, so a person first checks that it can be read without a login (E13). A folder of its own, `infra/page/`, starts the local page with the login of Entra ID, so `./run.sh` does not change (E13).
 
 AKS is another temporary environment ([ADR-008](adr/008-aks-terraform.md)). Terraform in `infra/aks/` creates only the cluster, and Argo CD what
-runs in it. They never manage the same thing. Only the backend of development is prepared for it, in `deploy/aks/overlays/`, with an Argo CD on the Mac (E34, below). The complete application inside AKS, with an overlay of its own, is E11, which is not built. A person creates and deletes it with the commands of `infra/aks/README.md` (E10). Both Azure environments keep their state in the group `northgate-state`, so it is deleted only when both are gone.
+runs in it. They never manage the same thing. Since E35 only the backend of production is prepared for it, in `deploy/aks/overlays/`, with an Argo CD on the Mac (below). The complete application inside AKS, with an overlay of its own, is E11, which is not built. A person creates and deletes it with the commands of `infra/aks/README.md` (E10). Both Azure environments keep their state in the group `northgate-state`, so it is deleted only when both are gone.
 
-From E34 development can also run in two halves ([ADR-007](adr/007-gitops.md), "Development with its backend on AKS"). An Argo CD on the Mac follows `deployed/dev` and gives the page to a local cluster and the backend to AKS. Two pods in the local cluster carry `/api/` to the API of Kubernetes on AKS, so there is no public entry and no CORS. Everything is in `deploy/aks/`, and the two local environments do not know it. It is tested without AKS, and nobody has seen it there yet:
+From E34 development can also run in two halves ([ADR-007](adr/007-gitops.md), "Development with its backend on AKS"). An Argo CD on the Mac follows `deployed/dev` and gives the page to a local cluster and the backend to AKS. Two pods in the local cluster carry `/api/` to the API of Kubernetes on AKS, so there is no public entry and no CORS. Everything is in `deploy/aks/`, and the two local environments do not know it. It is tested without AKS. It ran there for the first time on 2026-12-28 (S53, "What ran on AKS"):
 
 ```mermaid
 flowchart LR
@@ -611,6 +615,8 @@ flowchart LR
   T -->|token, 24 hours| K
   E[Microsoft Entra ID] -.->|login| B
 ```
+
+**From E35 it is production, and no longer development, that runs in these two halves.** In the picture above, `deployed/dev` becomes `deployed/prod`, `northgate-aks-dev` becomes `northgate-aks-prod`, and `northgate-dev` becomes `northgate-prod`. The API has two instances there. The local production stays possible, with its own data.
 
 ## Accepted limits and risks
 
@@ -655,6 +661,8 @@ flowchart LR
 | From E34 the page of development with AKS follows a rollback up to about 5 minutes after its backend | It first waits to the end for the version that failed. Each page works with the next API (E34) |
 | From E34 no machine tests in a cluster that the two halves with AKS work | A test with a cluster would be a condition for publishing the local environments too. A person runs the rehearsal before each use (E34) |
 | From E34 who has the token of Argo CD for AKS has the database of that development | It lives 24 hours and is only on the Mac, and the data is invented (E34) |
+| From E35 production on AKS starts empty, and its data ends when AKS is deleted | AKS costs money each day and is only for a demonstration, with invented data. The local production keeps its own data (E35) |
+| From E35 a release and a rollback change the local production and the one on AKS | Both follow `deployed/prod`. Either one can be stopped (E35) |
 | The check of a release proves that CI gave the version to development, not that somebody looked at it or that it worked | GitHub cannot see the Mac. The person who merges looks (E23) |
 | `deploy/environment.sh delete prod` deletes the data of production without a question | It is a demo with invented data. The version comes back from Git, the data does not (E23) |
 | After a version that failed, Argo CD corrects no manual change in the cluster until another version arrives or `create` is repeated | The old version goes on, and a rollback or `create` ends it (E09) |

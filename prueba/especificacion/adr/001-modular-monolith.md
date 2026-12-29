@@ -22,6 +22,7 @@ One deployable with modules `quoting`, `policy` and `rating`. `com.northgate.app
 - Issuing a policy is one local transaction
 - ArchUnit must check the limits (ARC-1 to ARC-4), because the compiler does not
 - `quoting` and `policy` each declare small ports such as `CurrentAgent`. This repeats a few lines and keeps `shared` small
+- One exception from S55: the checks of typed texts and dates are in `com.northgate.shared.validation`, in the project `presentation`. They name no concept of a module, and a correction in only one copy would let the same text pass in one module and not in the other
 
 ## Reconsider when
 
