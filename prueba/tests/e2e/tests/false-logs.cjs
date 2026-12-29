@@ -32,7 +32,18 @@ function end(code, message = '') {
 }
 
 const unknown = (what) => end(97, `The false ${program} does not know: ${what}`);
-const wait = () => setInterval(() => undefined, 1000);
+
+// After Ctrl-C the real ones do not die of the signal: `docker logs` ends with 0, as if the log were complete, and `kubectl logs` with 1. Tried
+// on 2026-12-28 with docker 29.10.2 and kubectl 1.38.0. Before the call is written down, because a test then sends the signal.
+if (args.includes('logs')) process.on('SIGINT', () => process.exit(program === 'docker' ? 0 : 1));
+
+/** For ever, for the script. It ends when the script is gone, when the test has deleted its folder, and after a minute at the latest. */
+function wait() {
+  const [parent, start] = [process.ppid, Date.now()];
+  setInterval(() => {
+    if (process.ppid !== parent || !fs.existsSync(process.env.FALSE_LOGS_STATE) || Date.now() - start > 60_000) process.exit(96);
+  }, 100);
+}
 
 /** `values` are the options with a value. `short` gives the long name of a letter. */
 function parse(words, {values, flags, short}) {

@@ -134,6 +134,19 @@ test('S61_AC1 S61_AC2 two very long logs arrive complete', async () => {
   expectLogs(other, one);
 });
 
+test('S61_AC1 S61_AC2 a log that ends without the end of its line does not join the first line of the next one', async () => {
+  const [one, other] = ['{"message":"one"}', '{"message":"other"}'];
+  const [first, second] = [one, other].map((text): {pieces: Pieces} => ({pieces: [[1, text]]}));
+  machine.set({
+    docker: {containers: [machine.container('api-1', first), machine.container('api-2', second)]},
+    kubectl: {pods: [pod('api-a', first), pod('api-b', second)]},
+  });
+  for (const args of [[], ['dev']]) {
+    expectSaid(await machine.run(args), 2);
+    expect([`${one}\n${other}`, `${other}\n${one}`], ['logs.sh', ...args].join(' ')).toContain(machine.content().replace(/\n$/, ''));
+  }
+});
+
 test('S61_AC2 S61_AC4 dev writes the logs of every pod of the API, only with the access of development, and without Docker', async () => {
   machine.leaveOlderFile();
   // More than the 10 lines that kubectl gives for a selector.
