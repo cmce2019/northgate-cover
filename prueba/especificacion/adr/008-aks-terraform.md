@@ -15,6 +15,7 @@ A local cluster cannot show that the same images and the same release process wo
 - The application is not reachable from the internet. A person opens a tunnel with `kubectl port-forward`.
 - PostgreSQL and Keycloak run inside the cluster, only with demo data.
 - Names inside the cluster: the default of AKS stays (LocalDNS, on from Kubernetes 1.37.2), and a network rule that only AKS has opens it (added on 2026-12-26, E11).
+- The logs of the API can go to Log Analytics, with a switch that is off by default, so the creation of the cluster never depends on them (S62).
 
 ## Rejected
 
