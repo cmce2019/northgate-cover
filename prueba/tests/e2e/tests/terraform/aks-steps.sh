@@ -56,6 +56,12 @@ cluster_not_touched() {
     fail "the cluster was touched, although there is no workspace that works"
   fi
 }
+# What Azure leaves after it refused a name that is taken: the workspace $workspace_id, tainted, and no other copy of it.
+only_the_workspace_of_before() {
+  if grep -q '"deposed"' terraform.tfstate; then fail "the state has a left-over copy of the workspace"; fi
+  same "$(id "$workspace[0]")" "$workspace_id" "the state has another workspace than before"
+  terraform state show "$workspace[0]" | grep -qF "$workspace[0]: (tainted)" || fail "the workspace of before is not tainted"
+}
 # Azure refuses $1 when a person turns the logs on. Then the same commands go on, and in a second try they go back.
 logs_refused() {
   local resource="$1"
@@ -187,10 +193,17 @@ case "$1" in
     cat /tmp/output
     [ -d "/work/names/$workspace" ] || fail "this case needs a workspace that exists"
     cluster_not_touched
+    workspace_id=$(id "$workspace[0]")
+    only_the_workspace_of_before
     for time in first second; do
+      cp terraform.tfstate /tmp/before
       if create > /tmp/output 2>&1; then cat /tmp/output; fail "the same commands go on, although the name of the workspace is taken"; fi
+      # Azure creates nothing with a taken name, and then Terraform keeps the workspace of before as it was. Here the refused stand-in
+      # would stay in the state beside it. Off can then fail, because Terraform plans the leftover and the cluster in no fixed order.
+      cp /tmp/before terraform.tfstate
       cat /tmp/output
       before "$workspace[0] is tainted, so must be replaced" "Azure: $workspace already exists"
+      only_the_workspace_of_before
       cluster_not_touched
       same_cluster_and_budget
     done
