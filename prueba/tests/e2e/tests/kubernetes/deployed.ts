@@ -1,10 +1,10 @@
 import {createHash} from 'node:crypto';
 
-/** The file by which `deployed/prod` names a version. Everything else of the branch is the folder `deploy/` of one commit. */
+/** The file by which `deployed/prod` names a version. Everything else of the branch is the folder `extras/deploy/` of one commit. */
 export const IMAGES_FILE = 'overlays/prod/images/kustomization.yaml';
 
 export type Image = {newName: string; newTag: string; digest: string};
-/** By the name that `deploy/base` gives them. */
+/** By the name that `extras/deploy/base` gives them. */
 export type Version = Record<'northgate-api' | 'northgate-keycloak' | 'northgate-web', Image>;
 
 /** As the job of CI writes it (E09, "What is in deployed/prod"). */

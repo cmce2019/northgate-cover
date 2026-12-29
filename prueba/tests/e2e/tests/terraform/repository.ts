@@ -24,9 +24,9 @@ export async function forbiddenNames(folder: string): Promise<string[]> {
 
 const ZEROS = '00000000-0000-0000-0000-000000000000';
 
-/** Everything in infra/ that says who, where or with which password, as `file: value`. */
+/** Everything in extras/infra/ that says who, where or with which password, as `file: value`. */
 export async function forbiddenValues(folder: string): Promise<string[]> {
-  return (await filesInGit(folder, 'infra')).flatMap((file) =>
+  return (await filesInGit(folder, 'extras/infra')).flatMap((file) =>
     valuesIn(readFileSync(join(folder, file), 'utf8')).map((value) => `${file}: ${value}`));
 }
 

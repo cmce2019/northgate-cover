@@ -26,7 +26,7 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 /** E21_AC5: from the moment that Keycloak is ready again. */
 const WORKS_AGAIN = 2 * MINUTE;
-const HOW_TO_LOG_IN = `Log in as agent-a or agent-b. deploy/cluster.sh agents ${NAME} shows their passwords.`;
+const HOW_TO_LOG_IN = `Log in as agent-a or agent-b. extras/deploy/cluster.sh agents ${NAME} shows their passwords.`;
 
 /** With the tag, `verify.sh cluster` finds them (E28). */
 function clusterTest(title: string, body: (browser: Browser) => Promise<void>): void {

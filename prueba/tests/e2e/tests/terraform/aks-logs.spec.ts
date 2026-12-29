@@ -3,7 +3,7 @@ import {fixture} from './infra';
 import {type Change, type Outcome, planned, type Values} from './plans';
 
 /*
- * What the switch `logs` of infra/aks changes in the plan (S62): nothing when it is off. Azure is simulated: no account, and no plan or
+ * What the switch `logs` of extras/infra/aks changes in the plan (S62): nothing when it is off. Azure is simulated: no account, and no plan or
  * apply with a real provider. The simulated provider never says "must be replaced", so these tests look at which settings change instead.
  */
 test.describe.configure({timeout: 15 * 60_000});

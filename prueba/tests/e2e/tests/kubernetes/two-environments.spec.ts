@@ -4,7 +4,7 @@ import {expect, test} from '@playwright/test';
 import {FalseMachine, PROGRAMS, type Ended, type Steps} from './false-machine';
 
 /*
- * deploy/environment.sh for development and production in one checkout, with the false programs of environment.spec.ts and the files of the
+ * extras/deploy/environment.sh for development and production in one checkout, with the false programs of environment.spec.ts and the files of the
  * checkout as they are. What `create` and `delete` do in any environment is tested there. Here is that one never reaches the other.
  */
 test.describe.configure({mode: 'parallel', timeout: 120_000});

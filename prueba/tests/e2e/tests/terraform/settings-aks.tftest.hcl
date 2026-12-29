@@ -1,7 +1,7 @@
 # The table of settings of the story. Where null is accepted, it is the same value in the provider.
 run "names" {
   assert {
-    # The names in the commands of infra/aks/README.md.
+    # The names in the commands of extras/infra/aks/README.md.
     condition     = azurerm_resource_group.aks.name == "northgate-aks" && azurerm_kubernetes_cluster.aks.name == "northgate" && azurerm_kubernetes_cluster.aks.resource_group_name == "northgate-aks" && azurerm_kubernetes_cluster.aks.node_resource_group == "northgate-aks-nodes"
     error_message = "The cluster is not northgate in northgate-aks, with its machine in northgate-aks-nodes."
   }

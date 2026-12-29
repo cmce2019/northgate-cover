@@ -6,7 +6,7 @@ import {imagesFile, madeUp, reference} from './deployed';
 import {containersOf, DEPLOY, LOGIN_FILE, read, render, valuesIn, withoutOwnLogin, workload, workloads, type KubeObject, type Mount, type Volume} from './manifests';
 
 /*
- * Development and production run the same deploy/base: only the images, the number of API instances and the login.json with the name of
+ * Development and production run the same extras/deploy/base: only the images, the number of API instances and the login.json with the name of
  * development are different. These tests need only Docker,
  * so they run in every ./verify.sh, and their message names each other difference.
  */
@@ -50,7 +50,7 @@ function differences(dev: KubeObject[], prod: KubeObject[]): string[] {
 function linesOfArgo(deploy: string): string[] {
   const [dev, prod] = ['dev', 'prod'].map((name) => {
     const file = join(deploy, 'argocd', `${name}.yaml`);
-    expect(existsSync(file), `deploy/argocd/${name}.yaml exists`).toBe(true);
+    expect(existsSync(file), `extras/deploy/argocd/${name}.yaml exists`).toBe(true);
     return readFileSync(file, 'utf8');
   });
   const [lines, wanted] = [dev.split('\n'), prod.replaceAll(/\bprod\b/g, 'dev').split('\n')];
@@ -58,7 +58,7 @@ function linesOfArgo(deploy: string): string[] {
     .map((index) => `line ${index + 1}: ${lines[index] ?? 'nothing'}, not ${wanted[index] ?? 'nothing'}`);
 }
 
-/** Copies of deploy/ that the test may change. */
+/** Copies of extras/deploy/ that the test may change. */
 async function withCopies<T>(body: (copy: (change: (deploy: string) => void) => string) => Promise<T>): Promise<T> {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'northgate-overlays-')));
   try {
@@ -73,7 +73,7 @@ async function withCopies<T>(body: (copy: (change: (deploy: string) => void) => 
   }
 }
 
-const expectImagesFile = () => expect(existsSync(join(DEPLOY, DEV_IMAGES)), `deploy/${DEV_IMAGES} exists`).toBe(true);
+const expectImagesFile = () => expect(existsSync(join(DEPLOY, DEV_IMAGES)), `extras/deploy/${DEV_IMAGES} exists`).toBe(true);
 const apis = (objects: KubeObject[]): number => workload(objects, 'Deployment', 'api').spec.replicas as number;
 
 /** Development with one thing more: the overlay of the checkout below, and this patch on top of it. */

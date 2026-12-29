@@ -179,7 +179,7 @@ test('S61_AC2 dev leaves out the pods whose container has not started, names the
 
 const REFUSED = 'The connection to the server was refused: the false cluster is off';
 const ENDED = 'unexpected EOF while the log was read';
-const START = {local: './run.sh', dev: 'deploy/environment.sh create dev'};
+const START = {local: './run.sh', dev: 'extras/deploy/environment.sh create dev'};
 
 /** Each of these ends with 1. `missing`: it names the command that starts it. `error`: it shows this text, and no command. */
 const FAILURES: {when: string; args?: string[]; state: () => Partial<State>; before?: () => void; missing?: string; error?: string; says?: RegExp}[] = [

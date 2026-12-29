@@ -6,7 +6,7 @@ import {execute, type Result} from '../checkout';
 import {DEPLOY, passwordCommand} from './manifests';
 
 /*
- * The commands of "Roll back" in deploy/README.md, as a person pastes them, in repositories of the test. A false git takes only the push:
+ * The commands of "Roll back" in extras/deploy/README.md, as a person pastes them, in repositories of the test. A false git takes only the push:
  * it changes the folder that is the server here, refuses what GitHub refuses, and deletes the branch when nothing is before the `:`.
  */
 const REAL_GIT = ['/usr/bin/git', '/bin/git'].find((file) => existsSync(file));
@@ -89,7 +89,7 @@ async function twoVersions(): Promise<[string, string]> {
   return [first, second];
 }
 
-/** The part of deploy/README.md below a heading. */
+/** The part of extras/deploy/README.md below a heading. */
 function section(title: RegExp): string {
   const parts = readFileSync(join(DEPLOY, 'README.md'), 'utf8').split(/^(?=#{2,} )/m).filter((part) => title.test(part.split('\n')[0]));
   expect(parts, `one part with the heading ${title}`).toHaveLength(1);

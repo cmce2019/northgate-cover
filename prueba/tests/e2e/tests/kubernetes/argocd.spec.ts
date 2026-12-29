@@ -406,7 +406,7 @@ clusterTest('E09_AC4 E09_AC3 a version whose API never gets ready changes nothin
   test.setTimeout(20 * MINUTE);
   const before = await instances('api', 'web', 'keycloak');
   await whileItAnswers(async () => {
-    // The 5 minutes of deploy/base are a test of the files.
+    // The 5 minutes of extras/deploy/base are a test of the files.
     await servers!.publish('Version 3', versions.three, {more: `patches:
   - patch: |
       apiVersion: apps/v1

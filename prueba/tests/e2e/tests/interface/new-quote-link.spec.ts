@@ -118,7 +118,7 @@ test('S26_AC3 the page of a policy keeps Back to policies', async ({page}) => {
  * The reviewer opens the picture next to the running application for that.
  */
 test('S26_AC4 the picture of a quote in the README is a new one, 1280 px wide', () => {
-  const file = 'docs/screenshots/quote.png';
+  const file = 'extras/docs/screenshots/quote.png';
   expect(images(readme()).filter(({target}) => posix.normalize(target) === file)).toHaveLength(1);
   const picture = readFileSync(join(ROOT, file));
   expect(picture.subarray(0, 8).toString('hex'), 'signature of a PNG').toBe('89504e470d0a1a0a');

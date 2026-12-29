@@ -8,11 +8,11 @@ import {blocks, ROOT} from './infra';
 /*
  * The rows of "Every case" of the story that Terraform shows without Azure: errors in the middle of the three steps.
  * terraform test cannot go on after an error of apply. So these run the real commands in a build of Docker, with the
- * terraform_data and the local values of infra/, and resources that do nothing in the place of the ones of Azure.
+ * terraform_data and the local values of extras/infra/, and resources that do nothing in the place of the ones of Azure.
  */
 test.describe.configure({timeout: 5 * 60_000});
 
-const APPS = join(ROOT, 'infra/container-apps');
+const APPS = join(ROOT, 'extras/infra/container-apps');
 const CASES: [string, string][] = [
   ['first-step-fails', 'step 1 fails in the first creation: the three steps go on'],
   ['password-refused', 'a new password is refused: step 1 again writes another one everywhere'],
@@ -41,12 +41,12 @@ for (const [name, text] of CASES) {
   });
 }
 
-/** terraform_data.passwords and .created of infra/, with password_version, suffix and the local values that they use. */
+/** terraform_data.passwords and .created of extras/infra/, with password_version, suffix and the local values that they use. */
 function passwords(): string {
   const all = blocks(APPS);
   const found = ['passwords', 'created'].map((name) => {
     const block = all.find(({kind, labels}) => kind === 'resource' && labels.join('.') === `terraform_data.${name}`);
-    expect(block, `terraform_data.${name} in infra/container-apps`).toBeDefined();
+    expect(block, `terraform_data.${name} in extras/infra/container-apps`).toBeDefined();
     return `resource "terraform_data" "${name}" {\n${block!.body}}\n`;
   });
   const locals = all.filter(({kind}) => kind === 'locals').map(({body}) => body).join('\n');
@@ -69,7 +69,7 @@ function namesIn(text: string): string[] {
 /** The value of a local, which goes on in the next lines while a bracket is open. */
 function expression(locals: string, name: string): string {
   const start = locals.match(new RegExp(`^ {2}${name}\\s*=\\s*`, 'm'));
-  expect(start, `local.${name} in infra/container-apps`).not.toBeNull();
+  expect(start, `local.${name} in extras/infra/container-apps`).not.toBeNull();
   const text = locals.slice(start!.index! + start![0].length);
   let open = 0;
   let end = 0;

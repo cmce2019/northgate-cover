@@ -7,7 +7,7 @@ import {expectProblem, type Answer} from '../errors/problem';
 import {configurationOfCompose, configurationOfGateway, NOBODY, withNginx} from './nginx';
 import {code, containersOf, DEPLOY, LOGIN_CLOSED_WITH_EXTENSION, ofKind, read, render, workload, type KubeObject} from './manifests';
 
-// What the login needs from deploy/, without a cluster. They need only Docker, so they run in every ./verify.sh.
+// What the login needs from extras/deploy/, without a cluster. They need only Docker, so they run in every ./verify.sh.
 test.describe.configure({timeout: 3 * 60_000});
 
 // Each overlay that is there, also one of a later story.
@@ -179,15 +179,15 @@ for (const folder of FOLDERS) {
   });
 }
 
-test('E21_AC2 nothing in deploy/ names an agent for the API: it takes the agent from the token', () => {
+test('E21_AC2 nothing in extras/deploy/ names an agent for the API: it takes the agent from the token', () => {
   const texts = code();
   expect(texts.some((text) => text.includes('OIDC_ISSUER_URI')), 'the settings of the token are there').toBe(true);
   expect(texts.filter((text) => text.includes('NORTHGATE_AGENT_'))).toEqual([]);
 });
 
-test('E21_AC3 deploy/README.md shows the passwords only with agents, and no longer says that the login may fail', () => {
-  const text = read('deploy/README.md');
-  for (const command of ['deploy/cluster.sh agents', 'deploy/environment.sh agents']) {
+test('E21_AC3 extras/deploy/README.md shows the passwords only with agents, and no longer says that the login may fail', () => {
+  const text = read('extras/deploy/README.md');
+  for (const command of ['extras/deploy/cluster.sh agents', 'extras/deploy/environment.sh agents']) {
     expect(text).toContain(command);
   }
   // The one of Argo CD stays: it is another Secret.

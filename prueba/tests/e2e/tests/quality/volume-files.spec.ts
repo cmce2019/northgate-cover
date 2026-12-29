@@ -84,7 +84,7 @@ test('S48_AC1 every volume with a subpath has nocopy in the tests and the Compos
   const ofTheTests = readdirSync(join(ROOT, TESTS), {withFileTypes: true, recursive: true})
     .filter((entry) => entry.isFile() && /\.(?:[cm]?[jt]s|sh|ya?ml|json)$/.test(entry.name)).map((entry) => relative(ROOT, join(entry.parentPath, entry.name)));
   const ofCompose = (await filesInGit(ROOT)).filter((file) => /(?:^|\/)(?:docker-)?compose[^/]*\.ya?ml$/.test(file));
-  expect(ofCompose).toEqual(expect.arrayContaining(['compose.yaml', 'infra/page/compose.yaml']));
+  expect(ofCompose).toEqual(expect.arrayContaining(['compose.yaml', 'extras/infra/page/compose.yaml']));
   const looked = [...new Set([...ofTheTests, ...ofCompose])].filter((file) => file !== EXAMPLES);
   const texts = Object.fromEntries(looked.map((file) => [file, readFileSync(join(ROOT, file), 'utf8')]));
   // The volume of E13, so that a search in no file does not pass.

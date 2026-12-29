@@ -65,7 +65,7 @@ function instructions(dockerfile: string): string[] {
   return dockerfile.replace(/^\s*#.*\n/gm, '').replace(/\\\n/g, ' ').split('\n').map((line) => line.trim().replace(/\s+/g, ' ')).filter(Boolean);
 }
 
-/** What is wrong in how the image of `infra/check.sh` gets the folders that have files of Terraform. */
+/** What is wrong in how the image of `extras/infra/check.sh` gets the folders that have files of Terraform. */
 function copyProblems(dockerfile: string, folders: string[]): string[] {
   const copies = instructions(dockerfile).filter((line) => /^(COPY|ADD) /i.test(line))
     .map((line) => ({line, words: line.split(' ').slice(1).filter((word) => !word.startsWith('--')).map((word) => word.replace(/(?<=.)\/$/, ''))}));
@@ -76,7 +76,7 @@ function copyProblems(dockerfile: string, folders: string[]): string[] {
   ];
 }
 
-test('S44_AC3 the image that checks infra/ copies each folder with Terraform by its name, and not everything', () => {
+test('S44_AC3 the image that checks extras/infra/ copies each folder with Terraform by its name, and not everything', () => {
   const versions = 'FROM terraform\nCOPY aks/versions.tf aks/.terraform.lock.hcl aks/\n';
   const three = `${versions}COPY bootstrap bootstrap\nCOPY container-apps/ container-apps/\n# The last one.\nCOPY aks \\\n  aks\n`;
   expect(copyProblems(three, ['bootstrap', 'container-apps', 'aks'])).toEqual([]);
@@ -87,10 +87,10 @@ test('S44_AC3 the image that checks infra/ copies each folder with Terraform by 
     expect(copyProblems(`${three}${everything}\n`, ['aks']), everything).toEqual([`takes everything: ${everything}`]);
   }
 
-  const files = readdirSync(join(ROOT, 'infra'), {recursive: true, encoding: 'utf8'});
+  const files = readdirSync(join(ROOT, 'extras/infra'), {recursive: true, encoding: 'utf8'});
   const folders = [...new Set(files.filter((file) => /^[^/.]+\/.*\.tf$/.test(file) && !file.includes('/.terraform/')).map((file) => file.split('/')[0]))];
   expect(folders).toEqual(expect.arrayContaining(['bootstrap', 'container-apps', 'aks']));
-  expect(copyProblems(read('infra/Dockerfile'), folders)).toEqual([]);
+  expect(copyProblems(read('extras/infra/Dockerfile'), folders)).toEqual([]);
 });
 
 /** The user that the last stage of a Dockerfile names, and nothing if it only gets the one of its base image. */

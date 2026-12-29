@@ -1,4 +1,4 @@
-# The commands of infra/aks/README.md with resources that do nothing. $1 is the case. Each check that fails says why and stops.
+# The commands of extras/infra/aks/README.md with resources that do nothing. $1 is the case. Each check that fails says why and stops.
 # create.sh has the plan and the apply of the README, and destroy.sh its terraform destroy, as a person pastes them.
 set -eu
 mkdir -p /work/refuse /work/wait /work/started /work/names

@@ -8,7 +8,7 @@ import {HEALTH, LOGIN, WebServer} from './other-program';
 import {ReservedPort} from '../ports';
 
 /*
- * deploy/cluster.sh with false programs: see false-machine.ts. Each test has its own copy of the checkout and its own port, so
+ * extras/deploy/cluster.sh with false programs: see false-machine.ts. Each test has its own copy of the checkout and its own port, so
  * they can run at the same time. Many run `create` to its end, which needs about 4 s here, and some of the ones about the lock need the 30 s
  * that it waits. A `sleep` of the script is short, and its SECONDS and the false Docker go on as if it was not: see false-clock.sh.
  * The time is for three of them on a machine that is busy with other checks.
@@ -21,16 +21,16 @@ const [TRY, OTHER_TRY] = ['d4'.repeat(24), 'e5'.repeat(24)];
 const IMAGE = 'northgate-api:of-an-earlier-commit';
 const NOTHING_CHANGED = 'Nothing was changed.';
 const LAST_LINE = `create did not finish. Correct the reason above and run it again: it goes on and keeps the data. If it fails again in the same way: \
-deploy/cluster.sh delete ${NAME}, and then create. That deletes the data.`;
-const LAST_LINE_OF_DELETE = `delete did not finish. Correct the reason above and run it again: deploy/cluster.sh delete ${NAME}`;
+extras/deploy/cluster.sh delete ${NAME}, and then create. That deletes the data.`;
+const LAST_LINE_OF_DELETE = `delete did not finish. Correct the reason above and run it again: extras/deploy/cluster.sh delete ${NAME}`;
 const NODE = `${NAME}-control-plane`;
 const WAITS = 'Another create or delete of this checkout is still running. Waiting, at most 30 s.';
 const REFUSED = 'Another create or delete of this checkout is still running. Nothing was changed. Try again when it has ended.';
 const CREATES_NODE = 'Creating the node. This step runs to its end, also after Ctrl-C.';
 const LOST_FOLDER = 'The folder that created the cluster is gone';
 const NOT_OURS = `A cluster named ${NAME} exists and this checkout did not create it. Nothing was changed. \
-Use and delete it in the folder that created it. If that folder is gone: "${LOST_FOLDER}" in deploy/README.md.`;
-const USAGE = 'Usage: deploy/cluster.sh create|delete|agents <name>';
+Use and delete it in the folder that created it. If that folder is gone: "${LOST_FOLDER}" in extras/deploy/README.md.`;
+const USAGE = 'Usage: extras/deploy/cluster.sh create|delete|agents <name>';
 const PASSWORDS = 'secret/northgate-passwords';
 const MIB = 1024 ** 2;
 const WAITS_FOR_NODE = /^kubectl .*\bwait .*--for=condition=Ready .*\bnode\//;
@@ -130,8 +130,8 @@ for (const command of ['create', 'delete']) {
   }
 }
 
-test('E06_AC7 deploy/README.md has the part that the message names, with the command after the words that it deletes the data', () => {
-  const part = read('deploy/README.md').split(/^(?=#+ )/m).find((text) => text.startsWith(`### ${LOST_FOLDER}\n`));
+test('E06_AC7 extras/deploy/README.md has the part that the message names, with the command after the words that it deletes the data', () => {
+  const part = read('extras/deploy/README.md').split(/^(?=#+ )/m).find((text) => text.startsWith(`### ${LOST_FOLDER}\n`));
   expect(part, LOST_FOLDER).toMatch(/delet\w+[^.]*\bdata\b[^]*kind delete cluster --name/);
 });
 
@@ -425,7 +425,7 @@ test('E06_AC8 create downloads the image of the node first, and makes no node wh
 
   const again = await machine.run('create');
   expectWorked(again);
-  const [, image] = /^\s*image: (\S+)$/m.exec(read('deploy/overlays/local/kind.yaml'))!;
+  const [, image] = /^\s*image: (\S+)$/m.exec(read('extras/deploy/overlays/local/kind.yaml'))!;
   const pulls = machine.changes(again.id).filter((call) => PULL.test(call));
   expect(pulls).toHaveLength(1);
   expect(pulls[0]).toContain(image);
@@ -965,8 +965,8 @@ const replaced = (path: string): void => {
 };
 // As a switch of the branch, an editor or `git clean` do it. In the draft `delete` ended with 0 and the cluster came after it.
 for (const [what, change] of [
-  ['kind.yaml is a new file', (path: string) => replaced(join(path, 'deploy/overlays/local/kind.yaml'))],
-  ['deploy/ is a new folder', (path: string) => replaced(join(path, 'deploy'))],
+  ['kind.yaml is a new file', (path: string) => replaced(join(path, 'extras/deploy/overlays/local/kind.yaml'))],
+  ['extras/deploy/ is a new folder', (path: string) => replaced(join(path, 'extras/deploy'))],
   ['.local/ is gone', (path: string) => rmSync(join(path, '.local'), {recursive: true})],
 ] as const) {
   test(`E06_AC8 delete waits for a create that works, and leaves no node, also when ${what}`, async () => {
@@ -1016,7 +1016,7 @@ for (const [command, at] of [['create', /^docker (buildx )?build\b/], ['delete',
     machine.install(...PROGRAMS);
     machine.publish();
     withData();
-    const file = join(machine.checkout.path, 'deploy/cluster.sh');
+    const file = join(machine.checkout.path, 'extras/deploy/cluster.sh');
     const {ino, size} = statSync(file);
     const run = machine.start(command, {fault: {at, does: 'hold', when: 'before'}});
     await machine.held(run);

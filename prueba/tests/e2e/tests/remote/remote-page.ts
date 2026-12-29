@@ -6,7 +6,7 @@ import {join, resolve} from 'node:path';
 import {docker, dockerLines, execute, projectPrefix, type Result} from '../checkout';
 
 const ROOT = resolve(__dirname, '../../../../..');
-export const FOLDER = join(ROOT, 'infra/page');
+export const FOLDER = join(ROOT, 'extras/infra/page');
 const COMPOSE = join(FOLDER, 'compose.yaml');
 
 /** The names that the page can get as API_HOST. No DNS outside of the test knows them. */
@@ -39,7 +39,7 @@ type Service = Record<string, unknown> & {environment: Record<string, string>; v
 
 const settingsFor = (host: string) => ({API_HOST: host, LOGIN_TENANT: TENANT, WEB_CLIENT_ID: PAGE, API_CLIENT_ID: API});
 
-/** `docker compose` with infra/page/compose.yaml, without a file `.env` that a person has there. */
+/** `docker compose` with extras/infra/page/compose.yaml, without a file `.env` that a person has there. */
 export function compose(args: string[], settings: Record<string, string>): Promise<Result> {
   const none = {API_HOST: undefined, LOGIN_TENANT: undefined, WEB_CLIENT_ID: undefined, API_CLIENT_ID: undefined, WEB_PORT: undefined};
   return execute('docker', ['compose', '--env-file', '/dev/null', '--file', COMPOSE, ...args], {env: {...process.env, ...none, ...settings}});
@@ -55,7 +55,7 @@ export async function configuration(settings: Record<string, string> = settingsF
 }
 
 /**
- * The service `web` of infra/page/compose.yaml, once for each name in HOSTS, and `local`, the same image with the settings of `./run.sh`.
+ * The service `web` of extras/infra/page/compose.yaml, once for each name in HOSTS, and `local`, the same image with the settings of `./run.sh`.
  * In the same network a simulated backend. Docker can be on another machine, which does not see our files: so what
  * Compose mounts from a folder comes from a volume with the same content here, at the same place. `nocopy`, because Docker 28 otherwise
  * copies what the image has at that place into the volume, and with a single file it then fails.
@@ -88,7 +88,7 @@ export class RemotePages {
       build = web.build;
       const mounts = (web.volumes ?? []).map(({type, source, target}, index) => {
         if (type !== 'bind') {
-          throw new Error(`Another kind of mount than a file of infra/page: ${type}`);
+          throw new Error(`Another kind of mount than a file of extras/infra/page: ${type}`);
         }
         writeFileSync(join(content, `mount-${index}`), readFileSync(source));
         return {type: 'volume', source: 'files', target, read_only: true, volume: {subpath: `mount-${index}`, nocopy: true}};

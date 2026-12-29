@@ -115,7 +115,7 @@ run "without_replace_nothing_changes" {
   }
 }
 
-# The first step of infra/README.md, when the environment exists. The ID and not the number: two runs can be in the same second.
+# The first step of extras/infra/README.md, when the environment exists. The ID and not the number: two runs can be in the same second.
 run "with_replace_all_is_written_again" {
   plan_options {
     target = [

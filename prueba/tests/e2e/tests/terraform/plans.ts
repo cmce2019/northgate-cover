@@ -19,16 +19,16 @@ type Line = {
 };
 
 /**
- * terraform test in infra/aks of a copy of the checkout, for each of these files of runs on its own, and what it planned as JSON. Azure
- * is simulated. The image of infra/check.sh is used until it has the files of aks, so its providers are not downloaded again.
+ * terraform test in extras/infra/aks of a copy of the checkout, for each of these files of runs on its own, and what it planned as JSON. Azure
+ * is simulated. The image of extras/infra/check.sh is used until it has the files of aks, so its providers are not downloaded again.
  */
 export async function planned(files: Record<string, string>): Promise<Record<string, Outcome>> {
   const infra = new Infra();
   const out = mkdtempSync(join(tmpdir(), 'northgate-plans-'));
   try {
-    const steps = readFileSync(join(infra.path, 'infra/Dockerfile'), 'utf8').match(/^[\s\S]*?^COPY aks aks\/?\n/m)?.[0];
+    const steps = readFileSync(join(infra.path, 'extras/infra/Dockerfile'), 'utf8').match(/^[\s\S]*?^COPY aks aks\/?\n/m)?.[0];
     if (steps === undefined) {
-      throw new Error('infra/Dockerfile has no step COPY aks aks');
+      throw new Error('extras/infra/Dockerfile has no step COPY aks aks');
     }
     const names = Object.keys(files);
     for (const name of names) {
@@ -38,9 +38,9 @@ export async function planned(files: Record<string, string>): Promise<Record<str
     // terraform test ends with an error when a run fails. The errors are in the JSON.
     const runs = names.map((name) => `RUN --network=none terraform -chdir=aks test -json -verbose -filter=verifier_${name}.tftest.hcl > /${name}.jsonl || true\n`);
     const results = names.map((name) => `COPY --from=runs /${name}.jsonl /\n`);
-    const file = join(infra.path, 'infra/verifier.Dockerfile');
+    const file = join(infra.path, 'extras/infra/verifier.Dockerfile');
     writeFileSync(file, `${steps.replace(/^(FROM \S+)$/m, '$1 AS runs')}${runs.join('')}FROM scratch\n${results.join('')}`);
-    const result = await execute('docker', ['build', '--progress=plain', '--output', `type=local,dest=${out}`, '--file', file, join(infra.path, 'infra')]);
+    const result = await execute('docker', ['build', '--progress=plain', '--output', `type=local,dest=${out}`, '--file', file, join(infra.path, 'extras/infra')]);
     if (result.code !== 0) {
       throw new Error(result.output);
     }

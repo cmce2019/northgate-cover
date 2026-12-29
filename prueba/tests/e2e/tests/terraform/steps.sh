@@ -1,4 +1,4 @@
-# The steps of infra/README.md with resources that do nothing. $1 is the case. Each check that fails says why and stops.
+# The steps of extras/infra/README.md with resources that do nothing. $1 is the case. Each check that fails says why and stops.
 set -eu
 mkdir -p /work/refuse
 

@@ -34,7 +34,7 @@ test.beforeEach(async () => {
   machine.remote = {refs: {'refs/heads/deployed/dev': 'c0'.repeat(20), 'refs/heads/deployed/prod': 'c1'.repeat(20)}};
   machine.argocd = {afterCreate: SOON, afterOperation: SOON};
   // Development gets its file with E22. What is in it does not matter here.
-  const [dev, prod] = ['dev', 'prod'].map((one) => join(machine.checkout.path, 'deploy/argocd', `${one}.yaml`));
+  const [dev, prod] = ['dev', 'prod'].map((one) => join(machine.checkout.path, 'extras/deploy/argocd', `${one}.yaml`));
   if (!existsSync(dev)) {
     writeFileSync(dev, readFileSync(prod, 'utf8').replaceAll(/\bprod\b/g, 'dev'));
   }
@@ -110,7 +110,7 @@ for (const [environment, other] of BOTH) {
     const own = `northgate-${environment}`;
     await withClusterOf(environment);
     for (const command of COMMANDS) {
-      await expectRefused('cluster.sh', command, [own], `The cluster ${own} belongs to the environment ${environment}: use deploy/environment.sh. Nothing was changed.`);
+      await expectRefused('cluster.sh', command, [own], `The cluster ${own} belongs to the environment ${environment}: use extras/deploy/environment.sh. Nothing was changed.`);
     }
     // The command that the message names works.
     await expectWorks('delete', [environment]);

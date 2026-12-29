@@ -6,7 +6,7 @@ import {Checkout, docker, execute} from '../checkout';
 import {byName} from '../order';
 
 export const ROOT = resolve(__dirname, '../../../../..');
-export const DEPLOY = join(ROOT, 'deploy');
+export const DEPLOY = join(ROOT, 'extras/deploy');
 export const NAMESPACE = 'northgate';
 /** Where the API reads the keys of the tokens, without the gateway in between. */
 export const JWK_SET_URI = 'http://keycloak:8080/auth/realms/northgate/protocol/openid-connect/certs';
@@ -53,18 +53,18 @@ export type PodSpec = {
 };
 export type Workload = {kind: string; name: string; labels: Labels; spec: any; pod: PodSpec};
 
-/** The objects of a folder of `deploy/`, or of a copy of it, made by the kubectl of a container, so that the machine needs only Docker. */
+/** The objects of a folder of `extras/deploy/`, or of a copy of it, made by the kubectl of a container, so that the machine needs only Docker. */
 export function render(
   folder: 'base' | 'overlays/local' | 'overlays/dev' | 'overlays/prod' | 'aks/overlays/prod/page' | 'aks/overlays/prod/backend', deploy = DEPLOY,
 ): Promise<KubeObject[]> {
   return toObjects(folder, '-k', deploy);
 }
 
-/** The objects of one file of `deploy/`. */
+/** The objects of one file of `extras/deploy/`. */
 export const objectsIn = (file: string): Promise<KubeObject[]> => toObjects(file, '-f', DEPLOY);
 
 async function toObjects(path: string, option: '-k' | '-f', deploy: string): Promise<KubeObject[]> {
-  expect(existsSync(join(deploy, path)), `deploy/${path} exists`).toBe(true);
+  expect(existsSync(join(deploy, path)), `extras/deploy/${path} exists`).toBe(true);
   // `patch --local` with nothing to change is the way of kubectl to write JSON without a cluster.
   // On Linux a container with a network can break a page that another test loads (E05).
   const id = await docker('create', '--network', 'none', KUBECTL, 'patch', '--local', option, `/deploy/${path}`, '--type=merge', '-p', '{}', '-o', 'json');
@@ -75,7 +75,7 @@ async function toObjects(path: string, option: '-k' | '-f', deploy: string): Pro
     expect(code, output).toBe(0);
     // One JSON after another, and each one starts and ends at the beginning of a line.
     const objects = stdout.split(/^(?=\{$)/m).filter((text) => text.trim() !== '').map((text) => JSON.parse(text) as KubeObject);
-    expect(objects.length, `objects of deploy/${path}`).toBeGreaterThan(0);
+    expect(objects.length, `objects of extras/deploy/${path}`).toBeGreaterThan(0);
     return objects;
   } finally {
     await docker('rm', '--force', id);
@@ -215,7 +215,7 @@ export async function composeServices(): Promise<Record<string, ComposeService>>
 export const PASSWORDS = ['DB_PASSWORD', 'DB_APP_PASSWORD', 'AGENT_A_PASSWORD', 'AGENT_B_PASSWORD'];
 
 export function filesOfDeploy(folder = DEPLOY): string[] {
-  expect(existsSync(DEPLOY), 'the folder deploy/ exists').toBe(true);
+  expect(existsSync(DEPLOY), 'the folder extras/deploy/ exists').toBe(true);
   return readdirSync(folder, {withFileTypes: true, recursive: true})
     .filter((entry) => entry.isFile()).map((entry) => relative(ROOT, join(entry.parentPath, entry.name)));
 }
@@ -275,14 +275,14 @@ export const LOGIN_CLOSED_WITH_EXTENSION = [
   '/auth/resources/a;b', '/auth/%61dmin/x', '//auth/admin/x', '/auth/resources/%2e%2e/admin/x',
 ].flatMap((address) => EXTENSIONS.filter((extension) => extension !== '').map((extension) => `${address}${extension}`));
 
-/** The command of deploy/README.md that shows the password of the page of Argo CD, for the environment prod. A person copies it as it is. */
+/** The command of extras/deploy/README.md that shows the password of the page of Argo CD, for the environment prod. A person copies it as it is. */
 export function passwordCommand(): string {
   const readme = readFileSync(join(DEPLOY, 'README.md'), 'utf8').replace(/\\\n\s*/g, ' ');
   const blocks = [...readme.matchAll(/^```\w*\n([\s\S]*?)^```/gm)].flatMap(([, block]) => block.split('\n'));
   const inText = [...readme.replace(/^```[\s\S]*?^```/gm, '').matchAll(/`([^`\n]+)`/g)].map(([, text]) => text);
   // In a cell of a table, Markdown needs a \ before each |.
   const commands = [...blocks, ...inText.map((text) => text.replaceAll('\\|', '|'))].filter((line) => /^[^#]*\bkubectl\b.*\bargocd-initial-admin-secret\b/.test(line));
-  expect(commands, 'one command with argocd-initial-admin-secret in deploy/README.md').toHaveLength(1);
+  expect(commands, 'one command with argocd-initial-admin-secret in extras/deploy/README.md').toHaveLength(1);
   // Without it the command would ask the cluster that is active on the machine of the person.
   expect(commands[0]).toContain('.local/kind-northgate-prod.kubeconfig');
   return commands[0].trim();

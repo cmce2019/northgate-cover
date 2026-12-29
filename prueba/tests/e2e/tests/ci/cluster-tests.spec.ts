@@ -53,12 +53,12 @@ async function verify(args: string[], cluster?: string): Promise<{result: Result
  */
 function baseImages(...more: string[]): string[] {
   const source = join(checkout.path, 'prueba/src');
-  const files = [...more, 'compose.yaml', 'infra/Dockerfile', ...readdirSync(source).map((name) => join('prueba/src', name, 'Dockerfile'))];
+  const files = [...more, 'compose.yaml', 'extras/infra/Dockerfile', ...readdirSync(source).map((name) => join('prueba/src', name, 'Dockerfile'))];
   const texts = files.map((name) => join(checkout.path, name)).filter((file) => existsSync(file)).map((file) => readFileSync(file, 'utf8'));
   return [...new Set(texts.flatMap((text) => text.match(/(?<=^(?:FROM|\s*image:)\s.*?)[^\s=]+@sha256:[0-9a-f]{64}/gm) ?? []))];
 }
 
-const NODE = 'deploy/overlays/local/kind.yaml';
+const NODE = 'extras/deploy/overlays/local/kind.yaml';
 const testsOf = (called: Call[]) => called.filter(({tool, args}) => tool === 'npx' && args.slice(0, 2).join(' ') === 'playwright test');
 
 test('E28_AC3 verify.sh cluster only installs and calls Playwright once, for the tests with the tag, and starts no copy of the application', async () => {

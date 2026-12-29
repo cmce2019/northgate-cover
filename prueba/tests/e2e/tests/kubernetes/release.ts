@@ -136,7 +136,7 @@ export class ReleaseServers {
   }
 
   /**
-   * One more commit in the branch, with the folder deploy/ of this checkout and the images of the version. `more` goes at the end of the file
+   * One more commit in the branch, with the folder extras/deploy/ of this checkout and the images of the version. `more` goes at the end of the file
    * with the images, which is a Component and can have patches, and `change` can change the other files.
    */
   async publish(message: string, version: Version, {more = '', change}: {more?: string; change?: (deploy: string) => void} = {}): Promise<string> {
@@ -220,10 +220,10 @@ export class ReleaseServers {
     return this.commit(branch, 'Files of a test', (tree) => write(tree, files));
   }
 
-  /** One more commit of `release`, with the folder deploy/ of this checkout and a file that no environment gets. */
+  /** One more commit of `release`, with the folder extras/deploy/ of this checkout and a file that no environment gets. */
   private approve(message: string): Promise<string> {
     return this.commit('release', message, (tree) => {
-      cpSync(DEPLOY, join(tree, 'deploy'), {recursive: true});
+      cpSync(DEPLOY, join(tree, 'extras/deploy'), {recursive: true});
       write(tree, {'README.md': message});
     });
   }

@@ -6,7 +6,7 @@ import {IMAGES_FILE, imagesFile, madeUp, reference} from './deployed';
 import {allows, namespaceLabels, pod, type Place} from './policies';
 import {code, containersOf, DEPLOY, fixedPart, NAMESPACE, objectsIn, ofKind, render, valuesIn, workloads, type KubeObject} from './manifests';
 
-// deploy/overlays/prod and deploy/argocd without a cluster. They need only Docker, so they run in every ./verify.sh.
+// extras/deploy/overlays/prod and extras/deploy/argocd without a cluster. They need only Docker, so they run in every ./verify.sh.
 test.describe.configure({timeout: 3 * 60_000});
 
 // One render for all tests of a worker.
