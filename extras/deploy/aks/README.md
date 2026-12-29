@@ -44,23 +44,23 @@ A person confirms these three points on AKS after step 7. So far only E34_AC9 wa
 | A release and a rollback | A release changes both, and a rollback changes both: the local production and the one on AKS |
 | How long does the data stay? | Its data ends when AKS is deleted. There is no backup, and AKS costs money each day, so it is not a place for data that must stay. Use only invented data |
 | Who can log in? | Every user of the tenant can sign in at Microsoft. Only one with the role `agent` of `northgate-api` gets data. The others get `403`. A new user needs a phone for an authenticator app |
-| Who else accepts these tokens? | The backend on Azure Container Apps (`infra/container-apps`), if somebody runs it, accepts the same tokens. The local environments do not |
+| Who else accepts these tokens? | The backend on Azure Container Apps (`extras/infra/container-apps`), if somebody runs it, accepts the same tokens. The local environments do not |
 | Which way leads to the API? | Only the tunnel. No service has an entry from outside. The API of Kubernetes answers only `allowed_addresses`, and the token of the page can only read and open a connection |
 | Somebody forgets AKS | 6 to 8 USD a day, about 190 to 225 a month. The budget only warns, up to two days late. A free trial ends with its credit, and Azure then disables the subscription |
-| Production on AKS does not start | The local production is the way back: `deploy/environment.sh create prod`. Development on AKS is not, because `main` no longer has it |
+| Production on AKS does not start | The local production is the way back: `extras/deploy/environment.sh create prod`. Development on AKS is not, because `main` no longer has it |
 | One AKS or two? | The subscription allows 4 processors in a region, and one AKS uses all. So an AKS with development has to be deleted first |
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `deploy/aks/aks.sh create` | Creates the cluster `northgate-aks-prod` if there is none, gives Argo CD and the page an access of 24 hours to AKS, waits until both halves work and prints the address. A second time it keeps the data and the passwords, and renews the access |
-| `deploy/aks/aks.sh delete` | Deletes **only the local cluster**. AKS stays and costs money |
-| `deploy/aks/aks.sh create --rehearsal` | The same with the local cluster in the place of AKS: no Azure, and no cost. Delete it before you use AKS |
+| `extras/deploy/aks/aks.sh create` | Creates the cluster `northgate-aks-prod` if there is none, gives Argo CD and the page an access of 24 hours to AKS, waits until both halves work and prints the address. A second time it keeps the data and the passwords, and renews the access |
+| `extras/deploy/aks/aks.sh delete` | Deletes **only the local cluster**. AKS stays and costs money |
+| `extras/deploy/aks/aks.sh create --rehearsal` | The same with the local cluster in the place of AKS: no Azure, and no cost. Delete it before you use AKS |
 
 The port is 28380, plus `HARNESS_SLOT` if it is set. `--cluster` and `--repository` exist only with `--rehearsal`, and are for tests.
 
-You need what [deploy/README.md](../README.md) names under "What is needed", with 3,200 MiB of memory for Docker, and for AKS also what [infra/aks/README.md](../../infra/aks/README.md) names. With the local `dev`, the local `prod` or a check, one Docker can be too small. To stop `dev` and keep its data: `docker stop northgate-dev-control-plane`.
+You need what [extras/deploy/README.md](../README.md) names under "What is needed", with 3,200 MiB of memory for Docker, and for AKS also what [extras/infra/aks/README.md](../../infra/aks/README.md) names. With the local `dev`, the local `prod` or a check, one Docker can be too small. To stop `dev` and keep its data: `docker stop northgate-dev-control-plane`.
 
 ## The login
 
@@ -72,7 +72,7 @@ WEB_CLIENT_ID=00000000-0000-0000-0000-000000000000
 API_CLIENT_ID=00000000-0000-0000-0000-000000000000
 ```
 
-They are the IDs of [infra/page/README.md](../../infra/page/README.md), "Settings". No new redirect address is needed: Microsoft ignores the port of `http://localhost`.
+They are the IDs of [extras/infra/page/README.md](../../infra/page/README.md), "Settings". No new redirect address is needed: Microsoft ignores the port of `http://localhost`.
 
 After you correct a setting, run `create` again. The page has it after about a minute. The API reads its values only when it starts. On AKS:
 
@@ -92,40 +92,40 @@ Run every block at the root folder of the clone. It takes about 2 hours 40 of yo
 
 ### Before the first use
 
-This folder delivered development before. First delete its local cluster `northgate-aks-dev`, in the folder that created it, and then AKS ("Delete" of [infra/aks/README.md](../../infra/aks/README.md)). While it runs, it has the port 28380, and AKS goes on costing money. That folder deletes it with its own script. In that same folder, the script of this version deletes it too: `deploy/aks/aks.sh delete --rehearsal --cluster northgate-aks-dev`. In any other folder it refuses. If the folder that created it is gone: ["The folder that created the cluster is gone"](../README.md#the-folder-that-created-the-cluster-is-gone).
+This folder delivered development before. First delete its local cluster `northgate-aks-dev`, in the folder that created it, and then AKS ("Delete" of [extras/infra/aks/README.md](../../infra/aks/README.md)). While it runs, it has the port 28380, and AKS goes on costing money. That folder deletes it with its own script. In that same folder, the script of this version deletes it too: `extras/deploy/aks/aks.sh delete --rehearsal --cluster northgate-aks-dev`. In any other folder it refuses. If the folder that created it is gone: ["The folder that created the cluster is gone"](../README.md#the-folder-that-created-the-cluster-is-gone).
 
 ### 1. Entra ID
 
-Register the two applications and the test user as in "What a person needs" of [infra/README.md](../../infra/README.md).
+Register the two applications and the test user as in "What a person needs" of [extras/infra/README.md](../../infra/README.md).
 
 ### 2. The first real login
 
-Write `infra/page/.env` as [infra/page/README.md](../../infra/page/README.md) says, with `API_HOST=backend.invalid`. Then:
+Write `extras/infra/page/.env` as [extras/infra/page/README.md](../../infra/page/README.md) says, with `API_HOST=backend.invalid`. Then:
 
 ```sh
 ./run.sh stop
-docker compose --file infra/page/compose.yaml up --detach --wait --build
+docker compose --file extras/infra/page/compose.yaml up --detach --wait --build
 ```
 
 `up` says `unhealthy`, which is right here. Open `http://localhost:8080/` and log in. At the first login of a new user, Entra ID asks to register an authenticator app and offers no way to skip it. Have a phone ready: about 3 minutes for each user. To see: the login at Microsoft, back to the page, then `The service is not available. Try again in a moment.` Then:
 
 ```sh
-docker compose --file infra/page/compose.yaml down
+docker compose --file extras/infra/page/compose.yaml down
 ```
 
 ### 3. The rehearsal
 
-This folder reaches `deployed/prod` with a release, which is a merge of `main` into `release`: "A release" of [deploy/README.md](../README.md). It needs its own yes. Wait for the green run of `release`, with its job `deploy (deployed/*)`. Write `.local/aks.env` as in "The login". Then:
+This folder reaches `deployed/prod` with a release, which is a merge of `main` into `release`: "A release" of [extras/deploy/README.md](../README.md). It needs its own yes. Wait for the green run of `release`, with its job `deploy (deployed/*)`. Write `.local/aks.env` as in "The login". Then:
 
 ```sh
-deploy/aks/aks.sh create --rehearsal
+extras/deploy/aks/aks.sh create --rehearsal
 ```
 
 Open the address that it prints. Log in, quote, issue, endorse, cancel and `Log out`. All works.
 
 ### 4. A release arrives by itself
 
-Make one more release, as in "A release" of [deploy/README.md](../README.md). A release takes two runs of about 75 minutes each: the one of `main` and then the one of `release`. The two pods `api` then have the image `release-` with the commit of that release, and nobody typed a command:
+Make one more release, as in "A release" of [extras/deploy/README.md](../README.md). A release takes two runs of about 75 minutes each: the one of `main` and then the one of `release`. The two pods `api` then have the image `release-` with the commit of that release, and nobody typed a command:
 
 ```sh
 kubectl --kubeconfig .local/kind-northgate-aks-prod.kubeconfig --context kind-northgate-aks-prod -n northgate-prod get pods -o 'custom-columns=POD:.metadata.name,IMAGE:.spec.containers[0].image'
@@ -145,15 +145,15 @@ To see: two lines, one of them `deploy/aks/overlays/prod`. Without that line, do
 **From here AKS costs 0.26 to 0.31 USD an hour, until step 9.** Each time that AKS is created, it needs a new yes of the person who pays for it. Delete the rehearsal first:
 
 ```sh
-deploy/aks/aks.sh delete
+extras/deploy/aks/aks.sh delete
 ```
 
-Then create AKS and do "See" of [infra/aks/README.md](../../infra/aks/README.md), which writes `.local/aks.kubeconfig`. To see: one machine that is `Ready`.
+Then create AKS and do "See" of [extras/infra/aks/README.md](../../infra/aks/README.md), which writes `.local/aks.kubeconfig`. To see: one machine that is `Ready`.
 
 ### 6. Deliver to AKS
 
 ```sh
-deploy/aks/aks.sh create
+extras/deploy/aks/aks.sh create
 ```
 
 To see: until when the access is valid, as date and time of your Mac, and the address. If it says that the backend refuses the token, go to step 9 and tell who planned this.
@@ -168,7 +168,7 @@ To see: until when the access is valid, as date and time of your Mac, and the ad
   ```
 
 - With a user that has no role of the application, the page says that the access is refused (`403`).
-- Make a release and wait for it, which takes two runs of about 75 minutes: the new version arrives by itself. Then do "Roll back" of [deploy/README.md](../README.md), its first block, which is for `deployed/prod`. Both halves go back, and the policies stay. The local production goes back too. To roll back here you need two releases that were published with `deploy/aks/`. After the first one there is none to go back to.
+- Make a release and wait for it, which takes two runs of about 75 minutes: the new version arrives by itself. Then do "Roll back" of [extras/deploy/README.md](../README.md), its first block, which is for `deployed/prod`. Both halves go back, and the policies stay. The local production goes back too. To roll back here you need two releases that were published with `deploy/aks/`. After the first one there is none to go back to.
 - Nothing is public. No line has the type `LoadBalancer` or `NodePort`:
 
   ```sh
@@ -179,15 +179,15 @@ To see: until when the access is valid, as date and time of your Mac, and the ad
 
 ### 8. Keep the evidence
 
-Save the commands, their output and screenshots in `docs/aks/`, **without** IDs, email addresses or IP addresses. Look at each file before you commit it.
+Save the commands, their output and screenshots in `extras/docs/aks/`, **without** IDs, email addresses or IP addresses. Look at each file before you commit it.
 
 ### 9. Delete everything
 
 ```sh
-deploy/aks/aks.sh delete
+extras/deploy/aks/aks.sh delete
 ```
 
-Then do "Delete" of [infra/aks/README.md](../../infra/aks/README.md): both groups must say `false`. Then:
+Then do "Delete" of [extras/infra/aks/README.md](../../infra/aks/README.md): both groups must say `false`. Then:
 
 ```sh
 rm .local/aks.env .local/aks.kubeconfig
@@ -196,7 +196,7 @@ rm .local/aks.env .local/aks.kubeconfig
 If nobody needs the page of step 2 any more, delete its image and its settings:
 
 ```sh
-docker compose --file infra/page/compose.yaml down --rmi local && rm infra/page/.env
+docker compose --file extras/infra/page/compose.yaml down --rmi local && rm extras/infra/page/.env
 ```
 
 ## The access
@@ -218,16 +218,16 @@ The page opens, and moving in it works. `/api/` answers `503` `SERVICE_UNAVAILAB
 | In the first minute after the API was replaced, many requests at the same moment can wait 10 s and then get `503`, and others can get `503` for about 10 s more | Try again |
 | The access ends 24 hours after `create`, or earlier if AKS gives less. Then no new version reaches either half, and what runs goes on | `create` |
 | The access has ended and the tunnel breaks, or its pod is replaced: `503` | `create` |
-| Your own internet address changed: as when the access has ended | Correct `allowed_addresses` ([infra/aks/README.md](../../infra/aks/README.md)) |
+| Your own internet address changed: as when the access has ended | Correct `allowed_addresses` ([extras/infra/aks/README.md](../../infra/aks/README.md)) |
 | After the Mac or Docker starts again, it works by itself inside the 24 hours | Else `create` |
 | The page follows a rollback late, up to about 5 minutes: it first waits for the image that never came. The page before works with the new API | Wait |
 | This folder is new: until the run of `release` that brings it has ended, `deployed/prod` has no `deploy/aks/overlays/prod`, and `create` ends after 15 minutes with what Argo CD says | Wait for the job deploy of that run, then `create` |
 | A rollback to a version from before `deploy/aks/overlays/prod` existed takes the local production back, and changes nothing here: Argo CD reports an error, and what runs goes on | Do not roll back that far. If it happened, deliver a later release, and then do "After a version without this folder" below: that release arrives without its migrations |
 | `deployed/prod` is shared with the local production: a release and a rollback change both | Say which one you show |
 | The local cluster delivers to one backend. After a rehearsal, or for an AKS that was created again, `create` refuses and changes nothing, except that it starts a stopped cluster to ask it | `delete`, then `create` |
-| While `create` or `delete` runs, `deploy/environment.sh` and `deploy/cluster.sh` in the same folder wait 30 s and are refused, and the other way round | Run it again after |
+| While `create` or `delete` runs, `extras/deploy/environment.sh` and `extras/deploy/cluster.sh` in the same folder wait 30 s and are refused, and the other way round | Run it again after |
 | The account of Argo CD, `argocd`, can create a pod, and a pod can use the `Secret` and the other account of its namespace. So who has its token has the database of `northgate-prod` | Use only invented data |
-| The local `dev` and `prod` accept only tokens of their own Keycloak. The backend on Azure Container Apps (`infra/container-apps`), if somebody runs it, accepts the same tokens as this one | |
+| The local `dev` and `prod` accept only tokens of their own Keycloak. The backend on Azure Container Apps (`extras/infra/container-apps`), if somebody runs it, accepts the same tokens as this one | |
 | If a version failed for a reason outside Git, such as a registry that did not answer, `create` tries the backend once more. That this corrects it was not tried | `create` |
 | One machine and one database, without backup. No machine checks each day that the two halves work in a cluster | Run the rehearsal before each use on AKS |
 

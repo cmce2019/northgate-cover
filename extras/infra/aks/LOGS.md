@@ -28,7 +28,7 @@ Who can read it: whoever has a reading role on the workspace, on the group `nort
 
 The two steps of "Create" are in [`README.md`](README.md#create-change-go-on-after-an-error).
 
-1. **Before.** `deploy/aks/aks.sh create` ended well, and the plan of `infra/aks` says `No changes`. If not, correct that first.
+1. **Before.** `extras/deploy/aks/aks.sh create` ended well, and the plan of `extras/infra/aks` says `No changes`. If not, correct that first.
 
 2. **The services,** registered once. First check that `az account show` shows the subscription of `subscription_id`. They stay registered, also after everything is deleted. If Azure asks for another one, stop: somebody has to approve it first.
 
@@ -38,7 +38,7 @@ The two steps of "Create" are in [`README.md`](README.md#create-change-go-on-aft
    done
    ```
 
-3. **On.** Add the line `logs = true` to `infra/aks/terraform.tfvars`. Then both steps of "Create". **Read the plan** before the second one: it says `3 to add, 1 to change, 0 to destroy`, and the cluster `will be updated in-place`.
+3. **On.** Add the line `logs = true` to `extras/infra/aks/terraform.tfvars`. Then both steps of "Create". **Read the plan** before the second one: it says `3 to add, 1 to change, 0 to destroy`, and the cluster `will be updated in-place`.
 
    If it says `must be replaced` or wants to destroy something: stop and apply nothing. If only names that end in `.logs[0]` `must be replaced` or `will be destroyed` (the cluster may still say `will be updated in-place`), an error left one of them half made: do step 5 (Off), then this step again. If it is anything else, such as the cluster, take the line out and ask for help. Replacing the cluster deletes the data of production.
 

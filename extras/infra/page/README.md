@@ -7,7 +7,7 @@
 
 ## Settings
 
-Write them in the new file `infra/page/.env`, which Git does not get:
+Write them in the new file `extras/infra/page/.env`, which Git does not get:
 
 ```sh
 API_HOST=api.example.com
@@ -26,7 +26,7 @@ API_CLIENT_ID=00000000-0000-0000-0000-000000000000
 The command for `API_HOST`, from the root of the repository:
 
 ```sh
-(cd infra/container-apps && terraform output -raw api_url) | sed 's|https://||'; echo
+(cd extras/infra/container-apps && terraform output -raw api_url) | sed 's|https://||'; echo
 ```
 
 The IDs are in the Microsoft Entra admin center, under "App registrations", in "Overview" of each application. To register them, see "What a person needs" in [`../README.md`](../README.md).
@@ -39,7 +39,7 @@ Entra ID knows only the address `http://localhost:8080/`, so the local applicati
 
 ```sh
 ./run.sh stop
-docker compose --file infra/page/compose.yaml up --detach --wait --build
+docker compose --file extras/infra/page/compose.yaml up --detach --wait --build
 ```
 
 `up` can take 3 minutes before it says `unhealthy`. Do not stop it.
@@ -47,27 +47,27 @@ docker compose --file infra/page/compose.yaml up --detach --wait --build
 Then open `http://localhost:8080/`. The backend must answer from your address: it must be in `allowed_addresses`. To stop:
 
 ```sh
-docker compose --file infra/page/compose.yaml down
+docker compose --file extras/infra/page/compose.yaml down
 ```
 
 When nobody needs the page any more, delete its image and then its settings. Keep this order: without `.env`, Compose refuses `down`.
 
 ```sh
-docker compose --file infra/page/compose.yaml down --rmi local && rm infra/page/.env
+docker compose --file extras/infra/page/compose.yaml down --rmi local && rm extras/infra/page/.env
 ```
 
 ## If it does not work
 
 - `up` ends with `unhealthy`: the page runs, and the backend did not answer. Check `API_HOST`, your address in `allowed_addresses`, and the backend ("See" in [`../README.md`](../README.md)). The page answers `503` as long as it cannot reach it, also for a certificate that is not the one of `API_HOST`.
-- The log of Nginx: `docker compose --file infra/page/compose.yaml logs web`. It has no address of a client, no query and no token.
+- The log of Nginx: `docker compose --file extras/infra/page/compose.yaml logs web`. It has no address of a client, no query and no token.
 - `up` ends and the container has `Exited`: look at the log of Nginx (above). `invalid host in upstream` means that `API_HOST` has `https://` or a `/`, `invalid port in upstream` that it has a port, and `invalid parameter` that it has a space. The command with `exec web` cannot work then.
 - Not even `http://localhost:8080/` answers, and the container runs: Docker does not see the folder of the repository, so Nginx has no configuration.
 - The login works, and the page says at once `Your session has ended. Log in again to continue.`, also after a new login: the API refuses the token. Check in this order: `requestedAccessTokenVersion` of `northgate-api` is `2`; `login_audience` is the ID of `northgate-api`, without `api://`; `login_issuer` ends in `/v2.0`. After a change in Entra ID, log in again. After a change in `terraform.tfvars`, do the three steps of [`../README.md`](../README.md). Never paste a token into a web page to look at it.
 - `Logging out…` stays: reload the page. If the application opens again, the session at Microsoft was still open: press `Log out` again.
-- Compose says that a variable is missing: it is missing or empty in `infra/page/.env`.
+- Compose says that a variable is missing: it is missing or empty in `extras/infra/page/.env`.
 - In that log, `upstreamStatus` `502` means that nobody answers or that the certificate is refused, and `504` that the answer took too long. This command names the reason, with the same authorities as Nginx and without a token. It prints nothing when the backend can be reached:
 
   ```sh
-  docker compose --file infra/page/compose.yaml exec web \
+  docker compose --file extras/infra/page/compose.yaml exec web \
     sh -c 'curl --silent --show-error --max-time 15 --output /dev/null "https://$API_HOST/api/v1/health"'
   ```
