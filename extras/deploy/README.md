@@ -150,8 +150,7 @@ offers in them is from its documentation. If it differs, stop and write it down.
 - In step 5 it gets the new version by itself. In step 6 `create prod` keeps the data, the passwords and the port, which can
   be another one than 28280.
 - The list of step 8 then has more than two lines.
-- If you also used Terraform in this folder before it moved to `extras/infra/`, move its local files there by hand first, as
-  [A temporary AKS cluster](../infra/aks/README.md) says.
+- If you also used Terraform in this folder before it moved to `extras/infra/`: [do this first](../infra/README.md#used-terraform-here-before-this-folder-moved).
 
 Then, in the folder that you use. With the Git hooks on, each `git push` first runs `./verify.sh`, which takes long:
 

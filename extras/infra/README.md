@@ -4,6 +4,20 @@
 - It costs money while it exists. The page of your machine can use this backend: see [`page/`](page/README.md).
 - `./extras/infra/check.sh` checks the three folders with only Docker (with buildx), without an Azure account. `./verify.sh` runs it.
 
+## Used Terraform here before this folder moved
+
+Your values and a few files stay in the old folder `infra` in the root, which Git now hides. The state of AKS and of Container
+Apps is in Azure and is not lost: never "Start from zero" for this.
+
+1. End a running page before `git pull`, with the `down` command of the README that you had: the page has a file of the old
+   folder mounted. If you have pulled already, do step 2 first, and then `down` of ["Start and stop"](page/README.md#start-and-stop).
+2. Move your `*.tfvars`, `errored.tfstate`, `bootstrap/terraform.tfstate` and `page/.env` to the same places in `extras/infra`.
+   Move no old plan.
+3. For each environment that exists in Azure, connect its folder to the state again: AKS with the block of
+   ["Values and state"](aks/README.md#values-and-state), Container Apps with step 5 of ["Prepare"](#prepare).
+4. In that folder, if it has an `errored.tfstate`: first `terraform state push errored.tfstate`. Then `terraform plan`. It must
+   say `No changes`. If not, or if it asks for a value, apply nothing.
+
 ## Resources
 
 | Resource | What it is |

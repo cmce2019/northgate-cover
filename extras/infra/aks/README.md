@@ -3,7 +3,8 @@
 - Terraform for [ADR-008](../../../prueba/especificacion/adr/008-aks-terraform.md): one resource group, a cluster with one machine, and a budget. **Tried twice in Azure.** On 2026-12-26: created in 5 min 23 s, a second plan without changes, deleted in 5 min 59 s. On 2026-12-28, to try an access token ([E34](../../../prueba/especificacion/stories/E34.md)): created in 6 minutes, deleted in 5. The same day once more, for the application: created in 4 min 54 s.
 - **A day costs 6 to 8 USD while it exists.** Delete it when you have seen it: see "Delete".
 - It has **no application**: only an empty Kubernetes cluster.
-- **Used Terraform here before the folder moved to `extras/`?** Before any Terraform command, move your local files by hand from the old folder `infra` in the root to the same places in `extras/infra` (`*.tfvars`, `bootstrap/terraform.tfstate`, `errored.tfstate`, `page/.env`), and run `terraform init` again. Git hides the old folder, and without them Terraform in the new one does not know what you have in Azure.
+
+**Used Terraform here before the folder moved to `extras/`?** [Do this first](../README.md#used-terraform-here-before-this-folder-moved).
 
 | Resource | What it is |
 |---|---|
