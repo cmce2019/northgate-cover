@@ -90,7 +90,7 @@ for (const {file, title, text, right, wrong} of [
   },
   {
     file: 'README.md', title: 'Production with its backend on AKS', text: readme,
-    right: 'The last release must have the folder `extras/deploy/aks/overlays/prod`.', wrong: 'The last release must have the folder `extras/deploy/aks/`.',
+    right: 'The last release must have the folder `deploy/aks/overlays/prod`.', wrong: 'The last release must have the folder `deploy/aks/`.',
   },
 ]) {
   test(`S61_AC6 "${title}" of ${file} has the right sentence, and not the old one`, () => {
