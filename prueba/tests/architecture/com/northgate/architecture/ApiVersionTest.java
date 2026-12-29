@@ -47,8 +47,8 @@ class ApiVersionTest {
     /** The example of an error in the contract is the answer of one request, so it has a complete address. */
     private static final Pattern EXAMPLE = Pattern.compile("\\s*instance: /api/v\\d+/\\w+");
 
-    /** They have the address of the health check in many forms, so only the number counts. {@code deploy} comes with E06. */
-    private static final List<String> CLOUD = List.of("infra", "deploy");
+    /** They have the address of the health check in many forms, so only the number counts. Both must be there. */
+    private static final List<String> CLOUD = List.of("extras/infra", "extras/deploy");
     private static final Pattern CLOUD_FILE = Pattern.compile("(?!(.*/)?\\.).*\\.(tf|yaml|sh|md)");
 
     private static final Pattern VERSION = Pattern.compile("/api/v(\\d+)");
@@ -123,23 +123,31 @@ class ApiVersionTest {
         write(root, "compose.yaml", "      test: [\"CMD\", \"wget\", \"http://127.0.0.1:8080/api/v1/health\"]\n");
         write(root, CONTRACT, "servers:\n  - url: /api/v1\n        instance: /api/v1/quotes\n");
         write(root, PAGE, "export const API = '/api/v1';\n");
-        write(root, "infra/README.md", "None.\n");
-        assertThat(wrongPlaces(root)).containsExactly("infra: no file has the address of the health check");
+        String nothingInDeploy = "extras/deploy: no file has the address of the health check";
+        // The place from before S64 does not count.
+        write(root, "deploy/base/api.yaml", "path: /api/v1/health/liveness\n");
         write(root, "infra/container-apps/main.tf", "path = \"/api/v1/health/liveness\"\n");
+        assertThat(wrongPlaces(root)).as("without both folders")
+                .containsExactly(nothingInDeploy, "extras/infra: no file has the address of the health check");
+        write(root, "extras/infra/README.md", "None.\n");
+        write(root, "extras/deploy/README.md", "None.\n");
+        assertThat(wrongPlaces(root)).as("without the address in them")
+                .containsExactly(nothingInDeploy, "extras/infra: no file has the address of the health check");
+        write(root, "extras/infra/container-apps/main.tf", "path = \"/api/v1/health/liveness\"\n");
         String controller = BACKEND + "presentation/src/main/java/com/northgate/policy/controller/PolicyController.java";
         write(root, controller, "@RequestMapping(path = \"/policies\", version = \"1\")\n");
+        assertThat(wrongPlaces(root)).containsExactly(nothingInDeploy);
+
+        write(root, "extras/infra/aks/.terraform/modules/README.md", "/api/v3/health\n");
+        write(root, "extras/infra/lock.json", "/api/v3/health\n");
+        assertThat(wrongPlaces(root)).as("files that nobody wrote here").containsExactly(nothingInDeploy);
+        write(root, "extras/deploy/base/api.yaml", "path: /api/v1/health/liveness\n");
         assertThat(wrongPlaces(root)).isEmpty();
 
-        write(root, "infra/aks/.terraform/modules/README.md", "/api/v3/health\n");
-        write(root, "infra/lock.json", "/api/v3/health\n");
-        assertThat(wrongPlaces(root)).as("without deploy, and files that nobody wrote here").isEmpty();
-        write(root, "deploy/base/api.yaml", "path: /api/v1/health/liveness\n");
-        assertThat(wrongPlaces(root)).isEmpty();
-
-        write(root, "infra/README.md", "curl /api/v1/health /api/v2/health\n");
-        write(root, "infra/container-apps/main.tf", "# None.\n");
-        write(root, "deploy/base/api.yaml", "\npath: /api/v2/health/liveness\n");
-        write(root, "deploy/cluster.sh", "curl /api/v3/health\n");
+        write(root, "extras/infra/README.md", "curl /api/v1/health /api/v2/health\n");
+        write(root, "extras/infra/container-apps/main.tf", "# None.\n");
+        write(root, "extras/deploy/base/api.yaml", "\npath: /api/v2/health/liveness\n");
+        write(root, "extras/deploy/cluster.sh", "curl /api/v3/health\n");
         write(root, controller, "\n// Below /api/v1.\nString PATH = \"/api/v2/policies\";\n");
         write(root, SETTINGS, "web:\n  base-path: /api/v1\n# See /api/v1.\n");
         write(root, NGINX, "\"~^200 /api/v1/health(/|$)\" 0;\nlocation /api/v1/ {}\n");
@@ -148,9 +156,9 @@ class ApiVersionTest {
 
         assertThat(wrongPlaces(root)).containsExactly(
                 "compose.yaml: the version is not where it must be",
-                "deploy/base/api.yaml:2: version 2, and the application has 1",
-                "deploy/cluster.sh:1: version 3, and the application has 1",
-                "infra/README.md:1 (2): version 2, and the application has 1",
+                "extras/deploy/base/api.yaml:2: version 2, and the application has 1",
+                "extras/deploy/cluster.sh:1: version 3, and the application has 1",
+                "extras/infra/README.md:1 (2): version 2, and the application has 1",
                 CONTRACT + ":2: version 2, and the application has 1",
                 SETTINGS + ":3: # See /api/v1.",
                 controller + ":2: // Below /api/v1.",
@@ -237,7 +245,7 @@ class ApiVersionTest {
                     }
                 }
             }
-            if (found.isEmpty() && (exists || folder.equals("infra"))) {
+            if (found.isEmpty()) {
                 wrong.add(folder + ": no file has the address of the health check");
             }
             numbers.putAll(found);
