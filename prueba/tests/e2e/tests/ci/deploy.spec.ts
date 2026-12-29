@@ -355,11 +355,11 @@ forBoth('when GitHub refuses three times to move or to make the branch the job f
   await world.release(two);
 });
 
-forBoth('after a last call, also a refused one, an error in the next try says that the branch may have changed, and before it that it did not', async () => {
-  test.setTimeout(3 * 60_000);
-  const [one, two] = world.releases;
-  for (const [commit, start] of [[one, undefined], [two, await world.release(one)]] as const) {
-    world.repository.move(world.ref, start);
+for (const [state, isNew] of [['the branch does not exist', true], ['the branch has a version', false]] as const) {
+  forBoth(`after a last call, also a refused one, an error in the next try says that the branch may have changed, and before it that it did not: ${state}`, async () => {
+    test.setTimeout(3 * 60_000);
+    const [one, two] = world.releases;
+    const [commit, start] = isNew ? [one, undefined] : [two, await world.release(one)];
     const {calls} = await world.deploy(commit);
     // Before the last call, and then each call of the second try.
     for (let nth = calls.length - 1; nth < calls.length * 2; nth++) {
@@ -372,8 +372,8 @@ forBoth('after a last call, also a refused one, an error in the next try says th
       expect(failed.output).toContain(`${nth < calls.length ? 'did not change' : 'may have changed'} ${ENVIRONMENTS[world.environment].branch}`);
       expect(world.tip).toBe(start);
     }
-  }
-});
+  });
+}
 
 forBoth('the release after a rollback brings its own version, on top of the rollback', async () => {
   const [one, two, three] = world.releases;
@@ -500,8 +500,20 @@ forBoth('without the file of images, or with a commit that GitHub does not have,
   await world.release(two);
 });
 
-for (const [state, isNew] of [['the branch does not exist', true], ['the branch has a version', false]] as const) {
-  forBoth(`an error in any call leaves no part of a version, and the same job again finishes: ${state}`, async () => {
+/** What goes wrong in one call. `says` is the message of gh. */
+const ERRORS = [
+  // GitHub did this call and nothing after it, as when the job is cancelled at that moment.
+  {name: 'nothing works after it', isLost: true, what: 'lost', last: null, says: 'connection reset by peer'},
+  // Only this call. An error of the last one is a try, any other one ends the job.
+  {name: 'the network', isLost: false, what: 'network', says: 'error connecting to api.github.com'},
+  // Its body comes on the standard output, as every answer.
+  {name: 'an error of GitHub', isLost: false, what: 'refuse', status: 503, message: 'No server is currently available', says: 'No server is currently available'},
+] as const;
+
+const STATES = [['the branch does not exist', true], ['the branch has a version', false]] as const;
+// Each error has a test of its own, because all of them in one run the job too often for its time on a busy machine.
+for (const [[state, isNew], {name, isLost, says, ...trouble}] of STATES.flatMap((one) => ERRORS.map((error) => [one, error] as const))) {
+  forBoth(`an error in any call leaves no part of a version, and the same job again finishes: ${state}, ${name}`, async () => {
     test.setTimeout(4 * 60_000);
     const [one, two] = world.releases;
     const commit = isNew ? one : two;
@@ -514,41 +526,32 @@ for (const [state, isNew] of [['the branch does not exist', true], ['the branch 
     expect(length).toBeGreaterThanOrEqual(isNew ? 4 : 5);
 
     for (let nth = 1; nth <= length; nth++) {
-      for (const {name, isLost, says, ...trouble} of [
-        // GitHub did this call and nothing after it, as when the job is cancelled at that moment.
-        {name: 'nothing works after it', isLost: true, what: 'lost', last: null, says: 'connection reset by peer'},
-        // Only this call. An error of the last one is a try, any other one ends the job.
-        {name: 'the network', isLost: false, what: 'network', says: 'error connecting to api.github.com'},
-        // Its body comes on the standard output, as every answer.
-        {name: 'an error of GitHub', isLost: false, what: 'refuse', status: 503, message: 'No server is currently available', says: 'No server is currently available'},
-      ] as const) {
-        const where = `call ${nth} of ${length}: ${name}`;
-        world.repository.move(world.ref, start);
-        const failed = await world.deploy(commit, undefined, [{nth, ...trouble}]);
-        if (isLost) {
-          expect(failed.code, `${where}\n${failed.output}`).not.toBe(0);
-        }
-        if (nth < length) {
-          expect(failed.code, `${where}\n${failed.output}`).not.toBe(0);
-          expect(failed.calls, `${where}: nothing comes after it`).toHaveLength(nth);
-          expect(failed.output, `${where}: the message of gh`).toContain(says);
-        } else if (!isLost) {
-          expect(failed.code, `${where}\n${failed.output}`).toBe(0);
-        }
-        const isWritten = world.tip !== start;
-        if (isWritten) {
-          world.expectVersion(commit, start);
-        }
-        if (failed.code !== 0) {
-          const again = await world.deploy(commit);
-          expect(again.code, `${where}, again\n${again.output}`).toBe(0);
-        }
-        expect(world.repository.files(world.tip!), where).toEqual(right);
-        const history = world.history();
-        // Twice only when the version was already there.
-        expect(history.length, where).toBeLessThanOrEqual((isNew ? 1 : 2) + (isLost && isWritten ? 1 : 0));
-        expect(isNew || history.includes(start!), `${where}: the version from before is in the history`).toBe(true);
+      const where = `call ${nth} of ${length}: ${name}`;
+      world.repository.move(world.ref, start);
+      const failed = await world.deploy(commit, undefined, [{nth, ...trouble}]);
+      if (isLost) {
+        expect(failed.code, `${where}\n${failed.output}`).not.toBe(0);
       }
+      if (nth < length) {
+        expect(failed.code, `${where}\n${failed.output}`).not.toBe(0);
+        expect(failed.calls, `${where}: nothing comes after it`).toHaveLength(nth);
+        expect(failed.output, `${where}: the message of gh`).toContain(says);
+      } else if (!isLost) {
+        expect(failed.code, `${where}\n${failed.output}`).toBe(0);
+      }
+      const isWritten = world.tip !== start;
+      if (isWritten) {
+        world.expectVersion(commit, start);
+      }
+      if (failed.code !== 0) {
+        const again = await world.deploy(commit);
+        expect(again.code, `${where}, again\n${again.output}`).toBe(0);
+      }
+      expect(world.repository.files(world.tip!), where).toEqual(right);
+      const history = world.history();
+      // Twice only when the version was already there.
+      expect(history.length, where).toBeLessThanOrEqual((isNew ? 1 : 2) + (isLost && isWritten ? 1 : 0));
+      expect(isNew || history.includes(start!), `${where}: the version from before is in the history`).toBe(true);
     }
   });
 }
