@@ -12,6 +12,10 @@ Docker (any engine), `kind` 0.33, `kubectl`, `helm`, `git`, `curl` and `perl`. A
 what else runs, and 3,200 MiB for an environment with Argo CD. Colima has 2 GiB when nobody says more. The first `create`
 downloads images and charts.
 
+At least 3 processors for Docker, for one environment or for both. The first `create` also works with 2, but then a later
+version of production cannot start: during an update the old and the new pods run beside each other. Colima has 2 when nobody
+says more.
+
 Both environments at once need about 5.8 GiB of memory for Docker, estimated and not measured. `deploy/check-release.sh`
 needs Git 2.38 or later.
 
@@ -57,11 +61,12 @@ Development is the same with `dev`: the cluster `northgate-dev`, the port 28180 
 
 | Command | What it does |
 |---|---|
-| `deploy/environment.sh create prod` | Creates the cluster `northgate-prod` with the gateway and Argo CD, waits until the version works and prints its address. A second time it keeps the data, the passwords and the port |
-| `deploy/environment.sh delete prod` | Deletes the cluster and its files in `.local/`. **The data ends with it** |
-| `deploy/environment.sh agents prod` | Prints the passwords of the two agents, one line each. It only reads |
+| `deploy/environment.sh create dev`, `deploy/environment.sh create prod` | Creates the cluster `northgate-dev` or `northgate-prod` with the gateway and Argo CD, waits until the version works and prints its address. A second time it keeps the data, the passwords and the port |
+| `deploy/environment.sh delete dev`, `deploy/environment.sh delete prod` | Deletes the cluster and its files in `.local/`. **The data ends with it** |
+| `deploy/environment.sh agents dev`, `deploy/environment.sh agents prod` | Prints the passwords of the two agents, one line each. It only reads |
 
-- The port is 28280, plus `HARNESS_SLOT` if it is set.
+- The port of production is 28280, plus `HARNESS_SLOT` if it is set.
+- The first `create` takes about 5 minutes, and with a slow network more than 20.
 - Until there is a release, `create prod` says so and creates nothing.
 - Argo CD reads the repository of `origin` over HTTPS, without a login, so the repository has to be public. With another kind of
   `origin`: `--repository <address>`.
@@ -78,6 +83,8 @@ The access to the cluster is as above, with `northgate-prod` or `northgate-dev` 
   and does not see another cluster that runs. `docker stats --no-stream` shows what runs.
 - To stop one and keep its data: `docker stop northgate-dev-control-plane`. Later: `docker start northgate-dev-control-plane`.
   If it does not work by itself: `deploy/environment.sh create dev`.
+- 3 processors are enough for both, because each cluster counts all processors of the machine as its own. How fast both are
+  together was not measured.
 
 ### The page of Argo CD
 
@@ -107,8 +114,10 @@ kd -n argocd port-forward service/argocd-server 8444:443
 
 Ten steps, in this order. Each one says what has to be seen, and what to do if it is not. Run every block in a terminal at
 the root folder of the clone. On 2026-12-27 one release went through GitHub into production, with an earlier version and
-before development existed. Nobody has done the other steps there yet: what GitHub shows or offers in them is from its
-documentation. If it differs, stop and write it down.
+before development existed. On 2026-12-28 step 2 was seen: CI wrote `deployed/dev`. The cluster of development was created
+in 4 min 37 s from a copy just cloned from GitHub, without a login in a browser, and an update reached production once
+Docker had 3 processors. Not done yet: a rollback, the refused pushes and the tag. What GitHub shows or offers in them is
+from its documentation. If it differs, stop and write it down.
 
 **Before.** If you see `(END)`, press `q`.
 
@@ -117,13 +126,14 @@ documentation. If it differs, stop and write it down.
   `docker context use` does not help where the shell sets `DOCKER_HOST`. Then:
 
   ```bash
-  docker info --format '{{.Name}} {{.MemTotal}}'
+  docker info --format '{{.Name}} {{.NCPU}} {{.MemTotal}}'
   docker ps --all --filter 'name=-control-plane' --format '{{.Names}} {{.Status}}'
   ```
 
-  To see: the right machine, with at least `6300000000` for both environments, or `3400000000` for one alone. With less:
-  "Docker has less memory" in [When something goes wrong](#when-something-goes-wrong), **before** step 3. `create` does not
-  see that another cluster needs memory too.
+  To see: the right machine, at least 3 processors, and at least `6300000000` of memory for both environments, or
+  `3400000000` for one alone. With less: "Docker has fewer than 3 processors" and "Docker has less memory" in
+  [When something goes wrong](#when-something-goes-wrong), **before** step 3. `create` does not see that another cluster needs
+  memory too.
 - **If a script says `There is no cluster` and you created it,** or that another program uses the port, look at the Docker
   first. Do not run `create`: it could make a second, empty cluster in the wrong one.
 - **The folder.** Ask every Docker that you use. If one shows `northgate-prod-control-plane`, go on with "Production exists
@@ -164,7 +174,7 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    has them.
 
 2. **Development gets its version.** Wait until the run of `main` on GitHub is green, also its job `deploy (deployed/*)`,
-   about 65 minutes. Then look at what it wrote:
+   about 75 minutes. Then look at what it wrote:
 
    ```bash
    git fetch origin
@@ -230,11 +240,11 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    ```
 
    Else open a pull request on GitHub from `main` into `release`, and wait for `verify`, `verify-cluster` and `release`,
-   about 65 minutes. Add the check `release` to the rules of `release`. GitHub blocks the merge until the run of `main` for the
+   about 75 minutes. Add the check `release` to the rules of `release`. GitHub blocks the merge until the run of `main` for the
    same commit has ended too, also when the checks of the pull request are green. Merge with "Create a merge commit": **this is the approval.** Until then
    merge nothing into `main`. If a check is red, read its log, and do not merge.
 
-5. **Production gets its version.** Wait until the run of `release` is green, also its job `deploy (deployed/*)`, about 65
+5. **Production gets its version.** Wait until the run of `release` is green, also its job `deploy (deployed/*)`, about 75
    minutes. Then the same look:
 
    ```bash
@@ -289,7 +299,7 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    ```
 
    Open a pull request from `seen` into `main`, and merge it when its checks are green. Development should get it without
-   anybody doing something. Then steps 4 and 5 again, and production should get it by itself. Four runs, each about 65
+   anybody doing something. Then steps 4 and 5 again, and production should get it by itself. Four runs, each about 75
    minutes.
 
    To save a run, open the pull request into `release` at once. Only its check `release` is red, with
@@ -340,7 +350,7 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    ```
 
    Open a pull request from `try-release` into `release`. **Never merge it, also when it is green.** To see: the check
-   `release` is red with `is not in main`. Then cancel every run of `try-release`, which would take about 65 minutes, close
+   `release` is red with `is not in main`. Then cancel every run of `try-release`, which would take about 75 minutes, close
    the pull request, and delete the branch:
 
    ```bash
@@ -367,10 +377,10 @@ not: a new clone has all this. In the folder of production, `git config --unset 
 
     To see: `[new tag]`. If the push is refused, the message of GitHub says which rule.
 
-**Time:** each run takes about 65 minutes, measured once on 2026-12-27. The rest is calculated from it. One after another they
-are seven, about 7.5 hours: one each in steps 2, 4 and 5, and four in step 7 (the pull request into `main`, `main`, the pull
+**Time:** each run takes about 75 minutes, measured for `main` on 2026-12-28. The rest is calculated from it. One after another they
+are seven, about 9 hours: one each in steps 2, 4 and 5, and four in step 7 (the pull request into `main`, `main`, the pull
 request into `release`, `release`). With both pull requests into `release` opened at once, the first one during step 2, the
-time is the one of five, about 5.5 hours. After step 6 both environments work, about 2.5 to 3.5 hours after the last merge.
+time is the one of five, about 6.5 hours. After step 6 both environments work, about 3 to 4 hours after the last merge.
 If the tag has to be there before steps 7 to 9, it goes on the first release.
 
 **If there is time,** after the list and not a step: restart Docker with both environments, and look at `docker stats --no-stream`. Run
@@ -491,6 +501,7 @@ Only an environment:
 |---|---|---|
 | `create` ended with an error of the version | The cluster, with what Argo CD says | The reason is outside of Git, such as the registry, the network or a full disk: correct it, and `create` again. It is in the version: "Roll back", or wait for the next one |
 | A version failed later | The old version answers | The same |
+| Docker has fewer than 3 processors: a new version does not start, and `kp -n northgate get events` says `Insufficient cpu` ([Why a version failed](#why-a-version-failed) has `kp`) | The old version answers | Give Docker 3 processors. With Colima: `colima stop --profile <profile>`, then `colima start --profile <profile> --cpus 3`. Without a profile of your own it is `default`. This stops everything in that Docker for some minutes. The data stays. Then `create` again |
 | The version that was put back does not work either | The last one that worked goes on answering | An earlier one, with the same commands |
 | `create` says that Argo CD is still trying | The old version, or none yet | `create` again: it goes on waiting |
 | `create` says that there is no release yet, or no version yet | Nothing changed | Wait for the first release. With `dev`: wait until the run of `main` is green, also its job `deploy`. It needs no release |
@@ -571,7 +582,7 @@ The images that `cluster.sh` builds have the commit in their tag. A change that 
 | `gateway/` | Gateway API 1.7.0 and the values of the chart of NGINX Gateway Fabric 2.9.2 |
 | `base/` | The manifests. The label `northgate.dev/step` says when `cluster.sh` applies each one, and the annotation `sync-wave` when Argo CD does |
 | `overlays/local/` | The configuration of `kind`, for every cluster, and the images of this machine |
-| `overlays/dev/` | The same as `overlays/prod/` for development, with one instance of the API |
+| `overlays/dev/` | The same as `overlays/prod/` for development, with one instance of the API and a `login.json` that gives the page the name `Development` |
 | `overlays/prod/` | The images by their digests, and the setting of the migrations for a rollback |
 | `argocd/` | Argo CD: the values of its chart, its namespace and what it follows in each environment |
 | `check-release.sh` | Says whether a commit may enter `release` |

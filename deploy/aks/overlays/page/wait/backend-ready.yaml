@@ -1,0 +1,86 @@
+# The page changes only when this job is good: the backend has the image of the same commit and is ready. A hook, as
+# migrations. Three steps, each with its own limit. The first is only for the first version: without it the second fails at
+# once. $(IMAGE) is filled in by Kubernetes, and the value of IMAGE by the replacements of kustomization.yaml.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: backend-ready
+  labels: {northgate.dev/step: application}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 0
+  # More than the three limits together.
+  activeDeadlineSeconds: 720
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: backend-ready}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: exists
+          image: registry.k8s.io/kubectl:v1.37.0@sha256:5ed410ebac5dc976cc717098994dcdb29bbbd38f6bd65f582311f5be4ba719cf
+          command: [/bin/kubectl]
+          args: [wait, deployment/api, --for=create, --timeout=3m]
+          env:
+            - {name: KUBECONFIG, value: /access/kubeconfig}
+            - {name: HOME, value: /tmp}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: access, mountPath: /access, readOnly: true}
+        - name: image
+          image: registry.k8s.io/kubectl:v1.37.0@sha256:5ed410ebac5dc976cc717098994dcdb29bbbd38f6bd65f582311f5be4ba719cf
+          command: [/bin/kubectl]
+          args: [wait, deployment/api, '--for=jsonpath={.spec.template.spec.containers[0].image}=$(IMAGE)', --timeout=3m]
+          env:
+            - {name: KUBECONFIG, value: /access/kubeconfig}
+            - {name: HOME, value: /tmp}
+            - {name: IMAGE, value: northgate-api}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: access, mountPath: /access, readOnly: true}
+      containers:
+        - name: ready
+          image: registry.k8s.io/kubectl:v1.37.0@sha256:5ed410ebac5dc976cc717098994dcdb29bbbd38f6bd65f582311f5be4ba719cf
+          command: [/bin/kubectl]
+          args: [rollout, status, deployment/api, --timeout=5m]
+          env:
+            - {name: KUBECONFIG, value: /access/kubeconfig}
+            - {name: HOME, value: /tmp}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: access, mountPath: /access, readOnly: true}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        - name: access
+          secret: {secretName: northgate-backend-access}

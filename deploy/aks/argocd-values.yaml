@@ -1,0 +1,6 @@
+# Beside ../argocd/values.yaml, for the cluster of aks.sh only.
+configs:
+  cm:
+    # On the backend Argo CD may see only the kinds of the Role argocd. Without this it asks for every kind, is refused, and
+    # shows nothing.
+    resource.respectRBAC: normal
