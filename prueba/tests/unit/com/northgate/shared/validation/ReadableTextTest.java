@@ -1,4 +1,4 @@
-package com.northgate.quoting.validation;
+package com.northgate.shared.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,7 +40,11 @@ class ReadableTextTest {
 
     /** The neighbours of the fixed list, and what another check has to see: control characters and half a pair. */
     @ParameterizedTest
-    @ValueSource(ints = {0x00, 0x07, 0x85, 0x350, 0x115E, 0x1161, 0x2801, 0x3165, 0xFE10, 0xD800, 0xE01F0})
+    @ValueSource(
+            ints = {
+                0x00, 0x07, 0x85, 0x34E, 0x350, 0x115E, 0x1161, 0x17B3, 0x17B6, 0x180A, 0x1810, 0x27FF, 0x2801, 0x3163,
+                0x3165, 0xFDFF, 0xFE10, 0xFF9F, 0xFFA1, 0xD800, 0xE00FF, 0xE01F0
+            })
     void S17_AC1_any_other_character_is_left_alone(int other) {
         assertThat(ReadableText.of("\u200B" + Character.toString(other)))
                 .isEqualTo("\u200B" + Character.toString(other));

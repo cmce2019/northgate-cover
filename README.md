@@ -16,6 +16,28 @@ The first build takes extra time, which is not in these minutes.
 2. Open `http://localhost:8080` and log in as `agent-a`. Create a quote, issue it, and endorse the policy.
 3. Read three files of the design: [`spec.md`](prueba/especificacion/spec.md) for what was asked and assumed, [`Policy.java`](prueba/src/backend/domain/src/main/java/com/northgate/policy/model/Policy.java) for the rules of the money, and [`ai-log.md`](prueba/especificacion/ai-log.md) for how the AI was corrected.
 
+### What each folder contains
+
+From the client's package. The names and places are unchanged:
+
+| Folder | Content |
+|---|---|
+| `cuestionario/` | The questionnaire |
+| `prueba/especificacion/` | Requirements, design, decisions, stories, and the contract of the API |
+| `prueba/src/backend/` | The Java API, divided into Maven modules |
+| `prueba/src/frontend/` | The Angular page, with its unit tests next to the code |
+| `prueba/tests/` | All other tests: see [Run the tests](#run-the-tests) |
+
+Added by this project. `./run.sh` needs only the first one of them:
+
+| Folder | Content |
+|---|---|
+| `prueba/src/keycloak/` | The login server. It is ours, although it is inside `prueba/` |
+| `deploy/` | Kubernetes and Argo CD, for the environments in [Where it runs](#where-it-runs) |
+| `infra/` | Terraform for Azure |
+| `docs/` | The screenshots of this README |
+| `.github/`, `.githooks/`, `.claude/` | The checks on GitHub, the Git hooks, and the setup of the AI agents |
+
 ## Where it runs
 
 | Environment | Command | Where it runs | How long | Cost | Delete it |
@@ -339,7 +361,6 @@ Known limits of your solution, what you would do with more time, and anything el
 - After a logout, an access token that somebody copied works up to 6 minutes more: it lasts 5 minutes, and the API allows 1 minute because clocks can differ.
 - All users behind one internet address share the limit of 50 requests per second, with short bursts allowed.
 - Search ignores case but not accents.
-- The checks of typed texts and dates exist twice, once in `quoting` and once in `policy`, because a module may not use the code of another. Tests compare the two for texts, not for dates. Next step: one shared validation package in the web layer.
 - The backend connects to PostgreSQL as `northgate_app`. It owns no table, deletes nothing and cannot change a premium movement. The owner of the database still could.
 - `./verify.sh` has passed on the development machine and, on 2026-12-26, in a container with Ubuntu 24.04. The workflow [`verify.yaml`](.github/workflows/verify.yaml) is there to run it on GitHub for each push to a branch and each pull request. On 2026-12-27 its jobs `verify`, `verify-arm64` and `publish` were green there for `main` at `9d6f451`. Sonar analysed pull requests, such as the ones of S16 and S23. Its result there only informs.
 - [`hld.md`](prueba/especificacion/hld.md#accepted-limits-and-risks) lists the other accepted limits.
