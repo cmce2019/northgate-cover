@@ -14,7 +14,7 @@ const COMPOSE = 'compose.yaml';
 const BACKEND = 'prueba/src/backend/Dockerfile';
 const FRONTEND = 'prueba/src/frontend/Dockerfile';
 const KEYCLOAK = 'prueba/src/keycloak/Dockerfile';
-const INFRA = 'infra/Dockerfile';
+const INFRA = 'extras/infra/Dockerfile';
 const TESTS = 'prueba/tests/';
 const BROWSER_TESTS = `${TESTS}e2e/tests/`;
 /** This file: its examples are wrong on purpose. */
@@ -95,7 +95,7 @@ const amazonProblems = (files: Files): string[] => Object.entries(files)
 /** E30_AC2 */
 function originProblems(files: Files): string[] {
   const images = Object.entries(files).flatMap(([path, text]) => {
-    if (isDockerfile(path) && /^(prueba\/src|infra)\//.test(path)) {
+    if (isDockerfile(path) && /^(prueba\/src|extras\/infra)\//.test(path)) {
       return imagesOf(text).map((image) => [path, image]);
     }
     return path === COMPOSE ? downloadedBy(text).map((image) => [path, image]) : [];
@@ -198,7 +198,7 @@ test('E30_AC1 no Dockerfile and no Compose file names public.ecr.aws, also not i
   for (const path of Object.keys(files)) {
     expect(nameProblems({...files, [path]: `# Not public.ecr.aws\n${files[path]}`})).toEqual([`${path} names public.ecr.aws`]);
   }
-  for (const path of ['Dockerfile', 'prueba/tests/new.Dockerfile', 'infra/new/Dockerfile.checks', 'infra/compose.override.yml',
+  for (const path of ['Dockerfile', 'prueba/tests/new.Dockerfile', 'extras/infra/new/Dockerfile.checks', 'extras/infra/compose.override.yml',
     'docker-compose.yaml']) {
     expect(isDockerfile(path) || isCompose(path), path).toBe(true);
     expect(nameProblems({...files, [path]: `COPY --from=public.ecr.aws/a/b:1 /c /c\n`})).toEqual([`${path} names public.ecr.aws`]);
@@ -211,7 +211,7 @@ test('E30_AC1 no browser test and no YAML file names public.ecr.aws', () => {
   expect(Object.keys(files)).toEqual(expect.arrayContaining(some));
   expect(amazonProblems(files)).toEqual([]);
 
-  for (const path of [...some, 'deploy/new/values.yml', `${BROWSER_TESTS}new/new.spec.ts`]) {
+  for (const path of [...some, 'extras/deploy/new/values.yml', `${BROWSER_TESTS}new/new.spec.ts`]) {
     expect(namesImages(path), path).toBe(true);
     for (const [text, name] of [
       ['FROM public.ecr.aws/docker/library/alpine:3.22', 'public.ecr.aws'],
@@ -257,7 +257,7 @@ test('E30_AC2 every image that we download has a version and a digest and comes 
 test('E30_AC2 in a new Dockerfile or service only a stage of the same file and an image that we build need no version and no digest', () => {
   const files = filesOfTheRepository();
   const right = `FROM --platform=linux/amd64 node:24@${DIGEST} AS Build\nFROM build AS test\nFROM quay.io/a/b:1@${DIGEST}\n`;
-  for (const path of ['prueba/src/new/Dockerfile', 'infra/new/checks.Dockerfile']) {
+  for (const path of ['prueba/src/new/Dockerfile', 'extras/infra/new/checks.Dockerfile']) {
     const problems = (text: string) => originProblems({...files, [path]: text});
     expect(problems(right)).toEqual([]);
     expect(problems(`${right}from --platform=linux/amd64 \\\n  ghcr.io/a/b:1@${DIGEST} as last\n`))
@@ -279,7 +279,7 @@ test('E30_AC2 in a new Dockerfile or service only a stage of the same file and a
 
 const filesOfTheBuilds = () => filesOfTheRepository((path) => isDockerfile(path) || (path.startsWith(BROWSER_TESTS) && path.endsWith('.ts')));
 
-test('E30_AC3 in infra/Dockerfile only the step that downloads the providers has a network', () => {
+test('E30_AC3 in extras/infra/Dockerfile only the step that downloads the providers has a network', () => {
   const files = filesOfTheBuilds();
   expect(networkProblems(files)).toEqual([]);
 

@@ -23,29 +23,30 @@ From the client's package. The names and places are unchanged:
 | Folder | Content |
 |---|---|
 | `cuestionario/` | The questionnaire |
+| `prueba/ENUNCIADO.md` | The assignment, unchanged |
 | `prueba/especificacion/` | Requirements, design, decisions, stories, and the contract of the API |
 | `prueba/src/backend/` | The Java API, divided into Maven modules |
 | `prueba/src/frontend/` | The Angular page, with its unit tests next to the code |
-| `prueba/tests/` | All other tests: see [Run the tests](#run-the-tests) |
+| `prueba/tests/` | All other tests of the application: see [Run the tests](#run-the-tests) |
 
-Added by this project. `./run.sh` needs only the first one of them:
+Added by this project. `./run.sh` needs only the first one of them. The three in `extras/` were in the root before, so older documents and commits name them there:
 
 | Folder | Content |
 |---|---|
 | `prueba/src/keycloak/` | The login server. It is ours, although it is inside `prueba/` |
-| `deploy/` | Kubernetes and Argo CD, for the environments in [Where it runs](#where-it-runs) |
-| `infra/` | Terraform for Azure |
-| `docs/` | The screenshots of this README |
-| `.github/`, `.githooks/`, `.claude/` | The checks on GitHub, the Git hooks, and the setup of the AI agents |
+| `extras/deploy/` | Kubernetes and Argo CD, for the environments in [Where it runs](#where-it-runs) |
+| `extras/infra/` | Terraform for Azure |
+| `extras/docs/` | The screenshots of this README |
+| `.github/`, `.githooks/`, `.claude/` | The checks and the delivery on GitHub, the Git hooks, and the setup of the AI agents |
 
 ## Where it runs
 
 | Environment | Command | Where it runs | How long | Cost | Delete it |
 |---|---|---|---|---|---|
 | Local copy, to try something out while you write code | `./run.sh` | Docker Compose on your machine | The first build takes longest, not measured | Nothing | `./run.sh reset` |
-| Development, to check what is merged | `deploy/environment.sh create dev` | A local cluster, with the version of `main` | About 5 minutes, measured once | Nothing | `deploy/environment.sh delete dev` |
-| Production, the released version | First [create AKS](infra/aks/README.md), then `deploy/aks/aks.sh create` | Page, gateway and Argo CD on your machine, API and database in Azure, with the version of `release` and the login of Entra ID | About 5 minutes for AKS and 5 more, estimated | **6 to 8 USD a day until AKS is deleted** | `deploy/aks/aks.sh delete`, **then [delete AKS](infra/aks/README.md#delete)** |
-| Production only on your machine, the way back if AKS does not work | `deploy/environment.sh create prod` | A local cluster, with the version of `release` | About 5 minutes, measured once | Nothing | `deploy/environment.sh delete prod` |
+| Development, to check what is merged | `extras/deploy/environment.sh create dev` | A local cluster, with the version of `main` | About 5 minutes, measured once | Nothing | `extras/deploy/environment.sh delete dev` |
+| Production, the released version | First [create AKS](extras/infra/aks/README.md), then `extras/deploy/aks/aks.sh create` | Page, gateway and Argo CD on your machine, API and database in Azure, with the version of `release` and the login of Entra ID | About 5 minutes for AKS and 5 more, estimated | **6 to 8 USD a day until AKS is deleted** | `extras/deploy/aks/aks.sh delete`, **then [delete AKS](extras/infra/aks/README.md#delete)** |
+| Production only on your machine, the way back if AKS does not work | `extras/deploy/environment.sh create prod` | A local cluster, with the version of `release` | About 5 minutes, measured once | Nothing | `extras/deploy/environment.sh delete prod` |
 
 ### Local copy
 
@@ -57,25 +58,25 @@ Added by this project. `./run.sh` needs only the first one of them:
 ### Development
 
 - To check what is merged. It runs `main`, with a Keycloak of its own.
-- It needs 3 processors for Docker, and what [deploy/README.md](deploy/README.md#what-is-needed) names.
-- Run `deploy/environment.sh create dev`, then open `http://localhost:28180`.
-- Log in as `agent-a`, with the password that `deploy/environment.sh agents dev` shows.
+- It needs 3 processors for Docker, and what [extras/deploy/README.md](extras/deploy/README.md#what-is-needed) names.
+- Run `extras/deploy/environment.sh create dev`, then open `http://localhost:28180`.
+- Log in as `agent-a`, with the password that `extras/deploy/environment.sh agents dev` shows.
 - A merge into `main` arrives by itself after a green run.
 - Deleting it ends its data.
 
 ### Production with its backend on AKS
 
 - The released version. It runs `release`, and the login is Entra ID, which needs `.local/aks.env`.
-- The last release must have the folder `deploy/aks/overlays/prod`. First say yes to the cost and [create AKS](infra/aks/README.md). Then `deploy/aks/aks.sh create` prints the address.
+- The last release must have the folder `deploy/aks/overlays/prod`. Look for it in the branch `deployed/prod`, as [step 5 of the way to AKS](extras/deploy/aks/README.md#5-say-yes-to-the-cost-then-create-aks) shows. First say yes to the cost and [create AKS](extras/infra/aks/README.md). Then `extras/deploy/aks/aks.sh create` prints the address.
 - Its access ends after 24 hours at most, and `create` renews it.
-- A new version arrives only by a merge into `release`. To go back: [Roll back](deploy/README.md#roll-back).
-- `deploy/aks/aks.sh delete` does **not** delete AKS. Deleting AKS ends the data there.
+- A new version arrives only by a merge into `release`. To go back: [Roll back](extras/deploy/README.md#roll-back).
+- `extras/deploy/aks/aks.sh delete` does **not** delete AKS. Deleting AKS ends the data there.
 - Development ran on AKS on 2026-12-28, with a quote, a policy, a new version that arrived by itself and a rollback. Production was not tried on AKS.
-- What was seen, and the way step by step: [`deploy/aks/README.md`](deploy/aks/README.md).
+- What was seen, and the way step by step: [`extras/deploy/aks/README.md`](extras/deploy/aks/README.md).
 
 ### Production only on your machine
 
-- It runs `release`, with a Keycloak and data of its own, at `http://localhost:28280` after `deploy/environment.sh create prod`; `deploy/environment.sh agents prod` shows the password of `agent-a`, and only `deploy/environment.sh delete prod` ends its data.
+- It runs `release`, with a Keycloak and data of its own, at `http://localhost:28280` after `extras/deploy/environment.sh create prod`; `extras/deploy/environment.sh agents prod` shows the password of `agent-a`, and only `extras/deploy/environment.sh delete prod` ends its data.
 
 ## Before you start
 
@@ -141,9 +142,9 @@ The full text is [`spec.md`](prueba/especificacion/spec.md). The design is [`hld
 
 The data in the pictures is invented.
 
-![A quote of a restaurant for 600,000 euros, approved by Bruno Field, with the button to issue the policy](docs/screenshots/quote.png)
+![A quote of a restaurant for 600,000 euros, approved by Bruno Field, with the button to issue the policy](extras/docs/screenshots/quote.png)
 
-![A policy with its premium in force, a scheduled version, its premium movements and the forms to endorse and cancel](docs/screenshots/policy.png)
+![A policy with its premium in force, a scheduled version, its premium movements and the forms to endorse and cancel](extras/docs/screenshots/policy.png)
 
 ## Decisions taken
 
@@ -292,10 +293,10 @@ Delete its containers, its data and the images built for it:
 
 ### Run on Kubernetes
 
-[`deploy/README.md`](deploy/README.md) has the commands and the first delivery, step by step.
+[`extras/deploy/README.md`](extras/deploy/README.md) has the commands and the first delivery, step by step.
 
-- **Try it:** `deploy/cluster.sh create northgate` builds and starts everything in a local `kind` cluster and prints the address. `deploy/cluster.sh agents northgate` shows the passwords, `deploy/cluster.sh delete northgate` deletes it. It needs Docker, `kind`, `kubectl`, `helm`, `git`, `curl` and `perl`, and about 2.5 GiB of memory.
-- **Environments:** `deploy/environment.sh create dev` and `deploy/environment.sh create prod` each start a cluster with Argo CD, which runs what the branch `deployed/dev` or `deployed/prod` says. `deploy/environment.sh agents dev` and `deploy/environment.sh agents prod` show the passwords.
+- **Try it:** `extras/deploy/cluster.sh create northgate` builds and starts everything in a local `kind` cluster and prints the address. `extras/deploy/cluster.sh agents northgate` shows the passwords, `extras/deploy/cluster.sh delete northgate` deletes it. It needs Docker, `kind`, `kubectl`, `helm`, `git`, `curl` and `perl`, and about 2.5 GiB of memory.
+- **Environments:** `extras/deploy/environment.sh create dev` and `extras/deploy/environment.sh create prod` each start a cluster with Argo CD, which runs what the branch `deployed/dev` or `deployed/prod` says. `extras/deploy/environment.sh agents dev` and `extras/deploy/environment.sh agents prod` show the passwords.
 - **Way of a change:** branch, `main`, development, `release`, production. A merge into `main` that passes all checks reaches development without a person. Production changes only when a person merges `main` into `release`, and all checks pass again there ([ADR-007](prueba/especificacion/adr/007-gitops.md)).
 - **When a check fails:** nothing is published, and both environments stay as they are, until the run is repeated or a later commit passes.
 - **Rollback:** an earlier version is put back in the branch, with three commands. Never a revert in `release`.
@@ -306,8 +307,8 @@ Delete its containers, its data and the images built for it:
 
 You need no Azure account to run or check the delivery. What you create there costs money until you delete it.
 
-- [`infra/`](infra/README.md): Terraform for the backend on Azure Container Apps, which was never applied. The page on your machine is made to use that backend, and was tried only with a simulated one. `infra/` also has [an AKS cluster](infra/aks/README.md) without the application, which was created and deleted on 2026-12-26 and again on 2026-12-28, and created once more on 2026-12-28 for the application.
-- [`deploy/aks/`](deploy/aks/README.md): made so that a release reaches the backend of production on AKS by itself, with the page in a local cluster. Development ran on AKS on 2026-12-28, with a quote, a policy, a new version that arrived by itself and a rollback. Production was not tried on AKS.
+- [`extras/infra/`](extras/infra/README.md): Terraform for the backend on Azure Container Apps, which was never applied. The page on your machine is made to use that backend, and was tried only with a simulated one. `extras/infra/` also has [an AKS cluster](extras/infra/aks/README.md) without the application, which was created and deleted on 2026-12-26 and again on 2026-12-28, and created once more on 2026-12-28 for the application.
+- [`extras/deploy/aks/`](extras/deploy/aks/README.md): made so that a release reaches the backend of production on AKS by itself, with the page in a local cluster. Development ran on AKS on 2026-12-28, with a quote, a policy, a new version that arrived by itself and a rollback. Production was not tried on AKS.
 
 ### Run the tests
 

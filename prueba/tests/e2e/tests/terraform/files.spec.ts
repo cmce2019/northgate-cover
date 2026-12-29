@@ -7,10 +7,10 @@ import {byName} from '../order';
 import {type Block, blocks, FOLDERS, Infra, ROOT, source} from './infra';
 import {filesInGit, forbiddenNames, forbiddenValues, git} from './repository';
 
-/* What the text of infra/ and Git say, without Docker. terraform test does not show a write-only value. */
-const APPS = join(ROOT, 'infra/container-apps');
-const README = join(ROOT, 'infra/README.md');
-const AKS = join(ROOT, 'infra/aks');
+/* What the text of extras/infra/ and Git say, without Docker. terraform test does not show a write-only value. */
+const APPS = join(ROOT, 'extras/infra/container-apps');
+const README = join(ROOT, 'extras/infra/README.md');
+const AKS = join(ROOT, 'extras/infra/aks');
 const AKS_README = join(AKS, 'README.md');
 const AKS_LOGS = join(AKS, 'LOGS.md');
 const LOCK = '.terraform.lock.hcl';
@@ -58,7 +58,7 @@ test('E20_AC3 Key Vault gets two different random passwords that Terraform does 
 
 test('E20_AC3 no password is in the state, an output or a variable', () => {
   const all = blocks(APPS);
-  expect(all.length, 'blocks in infra/container-apps').toBeGreaterThan(0);
+  expect(all.length, 'blocks in extras/infra/container-apps').toBeGreaterThan(0);
   const addresses = all.filter(({kind}) => kind === 'resource' || kind === 'data').map(({kind, labels}) => `${kind} ${labels[0]}`);
   expect(addresses, 'a normal random_password stays in the state').not.toContain('resource random_password');
   expect(addresses, 'the value that data reads stays in the state').not.toContain('data azurerm_key_vault_secret');
@@ -74,12 +74,12 @@ test('E20_AC4 Git has no state, plan, tfvars or .terraform folder in the whole r
   expect(await forbiddenNames(ROOT)).toEqual([]);
 });
 
-test('E20_AC4 infra/ in Git has no ID, email, address or password', async () => {
-  expect((await filesInGit(ROOT, 'infra')).length, 'files of infra/ in Git').toBeGreaterThan(0);
+test('E20_AC4 extras/infra/ in Git has no ID, email, address or password', async () => {
+  expect((await filesInGit(ROOT, 'extras/infra')).length, 'files of extras/infra/ in Git').toBeGreaterThan(0);
   expect(await forbiddenValues(ROOT)).toEqual([]);
 });
 
-test('E20_AC4 infra/.gitignore ignores what Terraform writes and the values of a person, but not the lock file', async () => {
+test('E20_AC4 extras/infra/.gitignore ignores what Terraform writes and the values of a person, but not the lock file', async () => {
   await inOwnRepository(async (folder) => {
     // With the name of the plan that the README uses, if there is one.
     const plans = [...readFileSync(README, 'utf8').matchAll(/-out[= ]"?([\w./-]+)/g)].map(([, name]) => name);
@@ -88,18 +88,18 @@ test('E20_AC4 infra/.gitignore ignores what Terraform writes and the values of a
         'terraform.tfstate', 'terraform.tfstate.backup', 'terraform.tfstate.1700000000.backup', 'example.tfplan',
         'terraform.tfvars', 'example.auto.tfvars', '.terraform/environment', '.terraform/providers/example', ...plans,
       ]) {
-        const result = await git(folder, 'check-ignore', '--verbose', '--no-index', join('infra', part, name));
-        expect(result.output, `${part}/${name}`).toMatch(/^infra\/(.+\/)?\.gitignore:/);
+        const result = await git(folder, 'check-ignore', '--verbose', '--no-index', join('extras/infra', part, name));
+        expect(result.output, `${part}/${name}`).toMatch(/^extras\/infra\/(.+\/)?\.gitignore:/);
       }
-      expect((await git(folder, 'check-ignore', '--no-index', `infra/${part}/${LOCK}`)).code, `${part}/${LOCK}`).toBe(1);
+      expect((await git(folder, 'check-ignore', '--no-index', `extras/infra/${part}/${LOCK}`)).code, `${part}/${LOCK}`).toBe(1);
     }
   });
 });
 
 const BAD_NAMES = [
-  'infra/container-apps/terraform.tfstate', 'infra/container-apps/terraform.tfstate.backup', 'infra/bootstrap/example.tfplan',
-  'infra/bootstrap/tfplan', 'infra/container-apps/terraform.tfvars', 'infra/container-apps/example.auto.tfvars',
-  'infra/container-apps/.terraform/environment', 'example/other.tfstate',
+  'extras/infra/container-apps/terraform.tfstate', 'extras/infra/container-apps/terraform.tfstate.backup', 'extras/infra/bootstrap/example.tfplan',
+  'extras/infra/bootstrap/tfplan', 'extras/infra/container-apps/terraform.tfvars', 'extras/infra/container-apps/example.auto.tfvars',
+  'extras/infra/container-apps/.terraform/environment', 'example/other.tfstate',
 ];
 const BAD_VALUES = [
   '12345678-1234-1234-1234-123456789abc', 'example.onmicrosoft.com', 'person@example.org', '203.0.113.7', '2600:1f00::7',
@@ -119,27 +119,27 @@ test('E20_AC4 a bad file that somebody adds with --force is found', async () => 
       write(join(folder, name), 'example\n');
     }
     for (const [index, value] of BAD_VALUES.entries()) {
-      write(join(folder, `infra/bad-${index}.txt`), `${value}\n`);
+      write(join(folder, `extras/infra/bad-${index}.txt`), `${value}\n`);
     }
     for (const [index, value] of GOOD_VALUES.entries()) {
-      write(join(folder, `infra/good-${index}.txt`), `${value}\n`);
+      write(join(folder, `extras/infra/good-${index}.txt`), `${value}\n`);
     }
     await git(folder, 'add', '--all', '--force');
     expect((await forbiddenNames(folder)).sort()).toEqual([...BAD_NAMES].sort());
     const found = (await forbiddenValues(folder)).filter((value) => !before.includes(value));
-    expect(found.sort()).toEqual(BAD_VALUES.map((value, index) => `infra/bad-${index}.txt: ${value}`).sort());
+    expect(found.sort()).toEqual(BAD_VALUES.map((value, index) => `extras/infra/bad-${index}.txt: ${value}`).sort());
   });
 });
 
 for (const folder of FOLDERS) {
   test(`${folder === 'aks' ? 'E10_AC5' : 'E20_AC5'} ${folder} has exact versions, and its lock file in Git has the hashes for the five systems`, async () => {
-    const text = source(join(ROOT, 'infra', folder));
+    const text = source(join(ROOT, 'extras/infra', folder));
     expect(text).toMatch(/^\s*required_version\s*=\s*"(= ?)?1\.17\.3"/m);
     const versions = [...text.matchAll(/\bsource\s*=\s*"(?:registry\.terraform\.io\/)?(hashicorp\/\w+)"\s*\n\s*version\s*=\s*"([^"]+)"/g)]
       .map(([, name, version]) => `${name} ${version.replace(/^= ?/, '')}`);
     expect(versions.sort()).toEqual(PROVIDERS[folder].map((name) => `${name} ${HASHES[name].version}`));
 
-    const file = `infra/${folder}/${LOCK}`;
+    const file = `extras/infra/${folder}/${LOCK}`;
     expect(await filesInGit(ROOT, file)).toEqual([file]);
     const locked = readFileSync(join(ROOT, file), 'utf8').split(/^provider /m).slice(1);
     expect(locked.map((text) => text.match(/^"registry\.terraform\.io\/([^"]+)"/)?.[1]).sort()).toEqual(PROVIDERS[folder]);
@@ -152,7 +152,7 @@ for (const folder of FOLDERS) {
 }
 
 test('E20_AC5 the image of check.sh has the version and the digest of the story', () => {
-  expect(readFileSync(join(ROOT, 'infra/Dockerfile'), 'utf8'))
+  expect(readFileSync(join(ROOT, 'extras/infra/Dockerfile'), 'utf8'))
     .toContain('hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f');
 });
 
@@ -163,7 +163,7 @@ test('E20 design: later plans ignore the start of the budget and the zone of the
 
 test('E20 design: only bootstrap has prevent_destroy, and container-apps gets the settings of its state from init', () => {
   expect(source(APPS)).not.toMatch(/prevent_destroy\s*=\s*true/);
-  const state = join(ROOT, 'infra/bootstrap');
+  const state = join(ROOT, 'extras/infra/bootstrap');
   for (const type of ['azurerm_resource_group', 'azurerm_storage_account', 'azurerm_storage_container']) {
     const found = blocks(state).filter(({kind, labels}) => kind === 'resource' && labels[0] === type);
     expect(found.length, type).toBeGreaterThan(0);
@@ -199,7 +199,7 @@ test('E20_AC6 Terraform gives no role to the person who applies, who needs it be
 
 test('E20 design: Azure deletes the logs at once, and does not keep them for 14 days', () => {
   const providers = blocks(APPS).filter(({kind, labels}) => kind === 'provider' && labels[0] === 'azurerm');
-  expect(providers.length, 'provider "azurerm" in infra/container-apps').toBe(1);
+  expect(providers.length, 'provider "azurerm" in extras/infra/container-apps').toBe(1);
   expect(providers[0].body).toMatch(/\blog_analytics_workspace\s*\{[^}]*\bpermanently_delete_on_destroy\s*=\s*true\b/);
 });
 
@@ -209,14 +209,14 @@ test('E20 design: the README has the variables and the three risks that only a p
     'monthly_budget', 'budget_email', 'allowed_addresses', 'subscription_id', 'image', 'login_issuer', 'login_audience', 'location',
     'SUPERUSER', '403', 'Key Vault Secrets Officer',
   ];
-  expect(words.filter((word) => !readme.includes(word)), 'not in infra/README.md').toEqual([]);
+  expect(words.filter((word) => !readme.includes(word)), 'not in extras/infra/README.md').toEqual([]);
 });
 
 test('E20_AC6 the README says what it costs, the smallest budget, what stays, and how to see if the region has the database', () => {
   const readme = readFileSync(README, 'utf8');
   // 59 and 93: the total of a month in the story.
   const words = ['Standard_B1ms', 'list-skus', 'NetworkWatcherRG', 'northgate-state', 'Succeeded'];
-  expect(words.filter((word) => !readme.includes(word)), 'not in infra/README.md').toEqual([]);
+  expect(words.filter((word) => !readme.includes(word)), 'not in extras/infra/README.md').toEqual([]);
   expect(readme, 'the cost of a month').toMatch(/\b59\b[^\n]{0,20}\b93\b/);
   expect(readme, 'the currency of the cost').toMatch(/\bUSD\b|\bdollars?\b/i);
   const budget = readme.split(/\n\s*\n/).filter((paragraph) => /budget/i.test(paragraph));
@@ -231,7 +231,7 @@ test('E20 design: the README does not restart a revision, which a new password d
 test('E20_AC6 the README says what to do after an error, and raises no number for new passwords', () => {
   const readme = readFileSync(README, 'utf8');
   const words = ['already exists', 'cannot be destroyed', 'force-unlock', 'terraform destroy', 'az group delete --name northgate-state'];
-  expect(words.filter((word) => !readme.includes(word)), 'not in infra/README.md').toEqual([]);
+  expect(words.filter((word) => !readme.includes(word)), 'not in extras/infra/README.md').toEqual([]);
   expect(readme).not.toContain('password_version');
   const logs = commandsAnywhere(readme).filter(({name}) => name === 'az containerapp job logs show').map(({options}) => options);
   expect(logs, 'the logs of the migrations').toContainEqual({name: 'northgate-migrations', 'resource-group': 'northgate-container-apps', container: 'migrations'});
@@ -339,12 +339,12 @@ test('E10_AC5 aks is only its group, the cluster and the budget, without a role,
   expect(all.find(({kind, labels}) => kind === 'variable' && labels[0] === 'logs')?.body, 'the variable logs').toMatch(/^ {2}default\s*=\s*false$/m);
   expect(all.filter(({kind}) => kind === 'variable').map(({labels}) => labels[0]).sort())
     .toEqual(['allowed_addresses', 'budget_email', 'kubernetes_version', 'location', 'logs', 'machine_type', 'monthly_budget', 'subscription_id']);
-  expect((await filesInGit(ROOT, 'infra')).filter((file) => file.endsWith('.sh')), 'scripts of infra/').toEqual(['infra/check.sh']);
+  expect((await filesInGit(ROOT, 'extras/infra')).filter((file) => file.endsWith('.sh')), 'scripts of extras/infra/').toEqual(['extras/infra/check.sh']);
 });
 
 test('E10_AC3 no output and no local file of Terraform has an access file of the cluster', () => {
   const text = source(AKS);
-  expect(text, 'the cluster in infra/aks').toContain('resource "azurerm_kubernetes_cluster" "aks"');
+  expect(text, 'the cluster in extras/infra/aks').toContain('resource "azurerm_kubernetes_cluster" "aks"');
   // kube_config, kube_config_raw, kube_admin_config and kube_admin_config_raw of the resource, or of its data.
   expect(text).not.toMatch(/\bkube_(admin_)?config/);
   const outputs = blocks(AKS).filter(({kind}) => kind === 'output');
@@ -371,10 +371,10 @@ test('E10_AC5 the image of check.sh gets no state, plan, value of a person or .t
     for (const file of FOLDERS.flatMap((folder) => never.map((name) => `${folder}/${name}`))) {
       infra.write(file, 'example\n');
     }
-    const image = readFileSync(join(ROOT, 'infra/Dockerfile'), 'utf8').match(/^FROM (\S+)/m)?.[1];
+    const image = readFileSync(join(ROOT, 'extras/infra/Dockerfile'), 'utf8').match(/^FROM (\S+)/m)?.[1];
     // The time, so that Docker does not answer with a result that it kept, which has no text.
     writeFileSync(join(own, 'Dockerfile'), `FROM ${image}\nWORKDIR /context\nCOPY . .\nRUN --network=none echo ${Date.now()} && find . -type f | sed 's/^/FOUND /'\n`);
-    const result = await execute('docker', ['build', '--progress=plain', '--output', 'type=cacheonly', '--file', join(own, 'Dockerfile'), join(infra.path, 'infra')]);
+    const result = await execute('docker', ['build', '--progress=plain', '--output', 'type=cacheonly', '--file', join(own, 'Dockerfile'), join(infra.path, 'extras/infra')]);
     expect(result.code, result.output).toBe(0);
     const found = [...result.output.matchAll(/ FOUND \.\/(\S+)/g)].map(([, file]) => file);
     expect(found, 'the files of Git are there').toEqual(expect.arrayContaining(FOLDERS.flatMap((folder) => [`${folder}/versions.tf`, `${folder}/${LOCK}`])));
@@ -402,14 +402,14 @@ test('E10_AC6 the README of aks registers the services, and looks at the machine
     expect(before, 'commands before terraform init').toContainEqual(option(command));
   }
   const words = ['Standard_D4as_v5', 'machine_type', 'kubernetes_version', 'location', '1.37', 'Restrictions', 'Total Regional vCPUs'];
-  expect(words.filter((word) => !readme.includes(word)), 'not in infra/aks/README.md').toEqual([]);
+  expect(words.filter((word) => !readme.includes(word)), 'not in extras/infra/aks/README.md').toEqual([]);
 });
 
 test('E10_AC6 the README of aks has one plan and the apply of that plan, after an init with the state of aks', () => {
   expect(wrongInTheTwoCommands(readFileSync(AKS_README, 'utf8'))).toEqual([]);
 });
 
-const INIT = `cd "$(git rev-parse --show-toplevel)/infra/aks"
+const INIT = `cd "$(git rev-parse --show-toplevel)/extras/infra/aks"
 account=$(az storage account list --resource-group northgate-state --query '[0].name' --output tsv)
 terraform init -reconfigure \\
   -backend-config=resource_group_name=northgate-state \\
@@ -427,7 +427,7 @@ const TWO_CASES: [string, string, string, string, boolean][] = [
   ['the state of container-apps', INIT.replace('aks.tfstate', 'container-apps.tfstate'), TWO, '', false],
   ['a storage that somebody writes', INIT.replace('$account"', 'example"'), TWO, '', false],
   ['a storage that is not from Azure', INIT.replace(/^account=.*$/m, 'account=example'), TWO, '', false],
-  ['an init in another folder', INIT.replace('infra/aks', 'infra/container-apps'), TWO, '', false],
+  ['an init in another folder', INIT.replace('extras/infra/aks', 'extras/infra/container-apps'), TWO, '', false],
   ['a plan with a target', INIT, TWO.replace(' -out', ' -target=azurerm_kubernetes_cluster.aks -out'), '', false],
   ['a plan that does not read Azure', INIT, TWO.replace(' -out', ' -refresh=false -out'), '', false],
   ['a plan that is not applied', INIT, TWO.split('\n')[0], '', false],
@@ -491,7 +491,7 @@ test('E10_AC6 "Start from zero" of aks deletes only its own group, budget and st
 test('E10_AC6 the README of aks says what to do after an error, also if only the budget is refused', () => {
   const readme = readFileSync(AKS_README, 'utf8');
   const words = ['already exists', 'terraform force-unlock', 'terraform destroy', 'terraform.tfvars', '403'];
-  expect(words.filter((word) => !readme.includes(word)), 'not in infra/aks/README.md').toEqual([]);
+  expect(words.filter((word) => !readme.includes(word)), 'not in extras/infra/aks/README.md').toEqual([]);
   const budget = option('az consumption budget delete --budget-name northgate-aks');
   const zero = section(readme, /start from zero/i);
   expect(commandsAnywhere(readme.replace(zero, '')), 'outside of "Start from zero"').toContainEqual(budget);
@@ -500,7 +500,7 @@ test('E10_AC6 the README of aks says what to do after an error, also if only the
 test('E10_AC6 the README of aks says what a day and a month cost, and what stays', () => {
   const readme = readFileSync(AKS_README, 'utf8');
   const words = ['USD', 'NetworkWatcherRG', 'northgate-state', 'Standard_D4s_v5'];
-  expect(words.filter((word) => !readme.includes(word)), 'not in infra/aks/README.md').toEqual([]);
+  expect(words.filter((word) => !readme.includes(word)), 'not in extras/infra/aks/README.md').toEqual([]);
   expect(readme, 'the cost of a day').toMatch(/\b6\b[^\n.]{0,10}\b8\b/);
   expect(readme, 'the cost of a month').toMatch(/\b190\b[^\n.]{0,10}\b225\b/);
 });
@@ -508,7 +508,7 @@ test('E10_AC6 the README of aks says what a day and a month cost, and what stays
 test('E10_AC5 the access file of a person is only in a folder that Git ignores, and has the login of Entra ID', async () => {
   const lines = codeBlocks(readFileSync(AKS_README, 'utf8')).flatMap(({text}) => text.replace(/\\\n/g, ' ').split('\n')).map((line) => line.trim().replace(/["']/g, '').replace(/\s+/g, ' '));
   const file = lines.map((line) => line.match(/^file=\$\(git rev-parse --show-toplevel\)\/(\S+)$/)?.[1]).find((name) => name !== undefined);
-  expect(file, 'file=… in infra/aks/README.md').toBeDefined();
+  expect(file, 'file=… in extras/infra/aks/README.md').toBeDefined();
   expect((await git(ROOT, 'check-ignore', '--no-index', file!)).code, `Git ignores ${file}`).toBe(0);
 
   const at = (pattern: RegExp) => lines.findIndex((line) => pattern.test(line));
@@ -522,11 +522,11 @@ test('E10_AC5 the access file of a person is only in a folder that Git ignores, 
   expect(steps).toEqual([...steps].sort((a, b) => a - b));
 });
 
-test('E10_AC7 the README of infra/ deletes the group of the state in one place, after both environments are gone', () => {
+test('E10_AC7 the README of extras/infra/ deletes the group of the state in one place, after both environments are gone', () => {
   expect(wrongInTheStateToo(readFileSync(README, 'utf8'))).toEqual([]);
 });
 
-test('E10_AC7 the README of infra/ names both environments before the storage or the subscription changes, and looks after terraform destroy', () => {
+test('E10_AC7 the README of extras/infra/ names both environments before the storage or the subscription changes, and looks after terraform destroy', () => {
   const readme = readFileSync(README, 'utf8');
   expect(readme, 'a link to the README of aks').toMatch(/\]\((\.\/)?aks\/README\.md\)/);
   const prepare = section(readme, /prepare/i).split(/\n\s*\n/).filter((paragraph) => paragraph.includes('cannot be destroyed'));
@@ -542,23 +542,23 @@ test('E10_AC7 the README of infra/ names both environments before the storage or
   expect(between).toMatch(/\bfalse\b/);
 });
 
-test('S44_AC8 S53_AC4 the READMEs of infra/ say what was seen in Azure, and nowhere that nothing was applied', async () => {
+test('S44_AC8 S53_AC4 the READMEs of extras/infra/ say what was seen in Azure, and nowhere that nothing was applied', async () => {
   // Without the marks of code, which do not change what a person reads.
-  const readmes = Object.fromEntries((await filesInGit(ROOT, 'infra/*README.md'))
+  const readmes = Object.fromEntries((await filesInGit(ROOT, 'extras/infra/*README.md'))
     .map((file) => [file, readFileSync(join(ROOT, file), 'utf8').replaceAll('`', '').replace(/\s+/g, ' ')]));
-  expect(Object.keys(readmes)).toEqual(expect.arrayContaining(['infra/README.md', 'infra/aks/README.md']));
+  expect(Object.keys(readmes)).toEqual(expect.arrayContaining(['extras/infra/README.md', 'extras/infra/aks/README.md']));
   const nothing = /nothing here has been applied/i;
   expect('**Nothing here has been applied to Azure yet.**').toMatch(nothing);
   expect(Object.keys(readmes).filter((file) => nothing.test(readmes[file])), 'says that nothing was applied').toEqual([]);
 
   const missing = (file: string, ...sentences: string[]) => sentences.filter((sentence) => !readmes[file].includes(sentence));
-  expect(missing('infra/README.md',
+  expect(missing('extras/infra/README.md',
     // Without the full stop: that it was deleted again can follow.
     '**container-apps/ has not been applied to Azure yet.** aks/ was created and deleted twice, on 2026-12-26 and on 2026-12-28, '
       + 'and created once more on 2026-12-28 for the application')).toEqual([]);
-  expect(missing('infra/aks/README.md',
+  expect(missing('extras/infra/aks/README.md',
     '**Tried twice in Azure.** On 2026-12-26: created in 5 min 23 s, a second plan without changes, deleted in 5 min 59 s. '
-      + 'On 2026-12-28, to try an access token ([E34](../../prueba/especificacion/stories/E34.md)): created in 6 minutes, deleted in 5. '
+      + 'On 2026-12-28, to try an access token ([E34](../../../prueba/especificacion/stories/E34.md)): created in 6 minutes, deleted in 5. '
       + 'The same day once more, for the application: created in 4 min 54 s',
     'It takes 5 to 10 minutes.',
     'two groups, and both are expected: northgate-state, which container-apps uses too, and NetworkWatcherRG, which Azure creates by itself and which costs nothing.',
@@ -567,13 +567,13 @@ test('S44_AC8 S53_AC4 the READMEs of infra/ say what was seen in Azure, and nowh
     'Another subscription or another day can answer differently: look first ("Before creating").',
     'AKS turned on LocalDNS by itself, with Kubernetes 1.37.2.',
     'pods then find no names until a rule opens port 53 of the machine: see "Names" in the story',
-    '](../../prueba/especificacion/stories/E11.md)')).toEqual([]);
+    '](../../../prueba/especificacion/stories/E11.md)')).toEqual([]);
   // What these sentences replace.
   const old = [
     'It takes some minutes.', 'perhaps the group NetworkWatcherRG', 'Only Azure can show if the budget accepts',
     'aks/ was created and deleted once, on 2026-12-26.', '**Tried once in Azure, on 2026-12-26:**',
   ];
-  const still = ['infra/README.md', 'infra/aks/README.md'].flatMap((file) => old.filter((sentence) => readmes[file].includes(sentence)).map((sentence) => `${file}: ${sentence}`));
+  const still = ['extras/infra/README.md', 'extras/infra/aks/README.md'].flatMap((file) => old.filter((sentence) => readmes[file].includes(sentence)).map((sentence) => `${file}: ${sentence}`));
   expect(still, 'is still there').toEqual([]);
 });
 
@@ -590,7 +590,7 @@ const block = (...lines: string[]) => ['```sh', ...lines, '```'].join('\n');
 const STATE_CASES: [string, string, string, boolean][] = [
   ['one place after both groups', 'Delete the state as in "The state too".', `${block(...LOOK)}\n\nBoth must say \`false\`. Then \`${REMOVE}\`.`, true],
   ['the answer before the block, and the command in a block of its own', '', `Both must say \`false\`:\n\n${block(...LOOK)}\n\nThen:\n\n${block(REMOVE.replace('--name', '-n'))}`, true],
-  ['the text of before aks', `Without that group: \`${REMOVE}\`, delete \`terraform.tfstate\` here, start again.`, `**The state too,** only when the environment is gone: \`${REMOVE}\`, and delete \`infra/bootstrap/terraform.tfstate\` if it is there.`, false],
+  ['the text of before aks', `Without that group: \`${REMOVE}\`, delete \`terraform.tfstate\` here, start again.`, `**The state too,** only when the environment is gone: \`${REMOVE}\`, and delete \`extras/infra/bootstrap/terraform.tfstate\` if it is there.`, false],
   ['a second place in a sentence', `Or \`${REMOVE}\`.`, `${block(...LOOK)}\n\nBoth must say \`false\`. Then \`${REMOVE}\`.`, false],
   ['a second place in a block, with --yes', block(`${REMOVE} --yes`), `${block(...LOOK)}\n\nBoth must say \`false\`. Then \`${REMOVE}\`.`, false],
   ['one place that is not in "Delete"', `${block(...LOOK)}\n\nBoth must say \`false\`. Then \`${REMOVE}\`.`, '', false],
@@ -657,9 +657,9 @@ for (const [name, parts, good] of IMAGE_CASES) {
   });
 }
 
-test('E13_AC12 no file of Git below infra/ names a registry in Azure', async () => {
-  const files = await filesInGit(ROOT, 'infra');
-  expect(files).toEqual(expect.arrayContaining(['infra/README.md', 'infra/container-apps/container-apps.tf']));
+test('E13_AC12 no file of Git below extras/infra/ names a registry in Azure', async () => {
+  const files = await filesInGit(ROOT, 'extras/infra');
+  expect(files).toEqual(expect.arrayContaining(['extras/infra/README.md', 'extras/infra/container-apps/container-apps.tf']));
   const named = files.flatMap((file) => registriesInAzure(readFileSync(join(ROOT, file), 'utf8')).map((name) => `${file}: ${name}`));
   expect(named).toEqual([]);
 
@@ -708,7 +708,7 @@ test('E13_AC12 "Delete" looks at the subscription before its first command', () 
   expect(at('az account show')).toBeLessThan(at('az group exists --name northgate-container-apps'));
 });
 
-for (const [name, path] of [['infra/', README], ['aks', AKS_README]]) {
+for (const [name, path] of [['extras/infra/', README], ['aks', AKS_README]]) {
   test(`E13_AC12 the README of ${name} saves a state that Terraform could not save, before another apply`, () => {
     const text = readFileSync(path, 'utf8').replace(/\s+/g, ' ');
     const push = text.indexOf('terraform state push errored.tfstate');
@@ -765,15 +765,15 @@ test('E13_AC12 the README names the two settings of northgate-api that the login
 
 test('E13_AC12 "Delete" names what Terraform does not know: the applications in Entra ID, and the files with the values of a person', () => {
   const remove = section(readFileSync(README, 'utf8'), /delete/i);
-  expect(['Entra ID', 'terraform.tfvars', '.tfplan', 'infra/page/.env'].filter((word) => !remove.includes(word)), 'not in "Delete"').toEqual([]);
+  expect(['Entra ID', 'terraform.tfvars', '.tfplan', 'extras/infra/page/.env'].filter((word) => !remove.includes(word)), 'not in "Delete"').toEqual([]);
 });
 
 test('E13_AC12 the README of the page says why a login that works can end at once, and why the page does not start', () => {
-  const readme = readFileSync(join(ROOT, 'infra/page/README.md'), 'utf8');
+  const readme = readFileSync(join(ROOT, 'extras/infra/page/README.md'), 'utf8');
   const ended = pointsOf(readme).filter((point) => point.includes('Your session has ended'));
   expect(ended, 'the point about the session').toHaveLength(1);
   expect(['requestedAccessTokenVersion', 'login_audience', 'login_issuer'].filter((name) => !ended[0].includes(name)), 'not in that point').toEqual([]);
-  expect(['invalid host in upstream', '3 minutes', '--rmi local'].filter((word) => !readme.replace(/\s+/g, ' ').includes(word)), 'not in infra/page/README.md').toEqual([]);
+  expect(['invalid host in upstream', '3 minutes', '--rmi local'].filter((word) => !readme.replace(/\s+/g, ' ').includes(word)), 'not in extras/infra/page/README.md').toEqual([]);
   // The address that somebody opens goes there with the login, also the name of a business in it.
   const sentences = pointsOf(readme).flatMap((point) => point.split(/(?<=[.:]) /));
   expect(sentences.filter((text) => /\bMicrosoft\b/.test(text) && /\bsearch\b/.test(text)), 'that the text of a search goes to Microsoft').not.toEqual([]);
@@ -786,9 +786,9 @@ test('E13_AC12 "Risks" says that only Azure shows if its administrator may creat
 });
 
 test('E13_AC12 the README of the page starts it after ./run.sh stop, stops it, and names the four settings', () => {
-  const readme = readFileSync(join(ROOT, 'infra/page/README.md'), 'utf8');
-  const words = ['API_HOST', 'LOGIN_TENANT', 'WEB_CLIENT_ID', 'API_CLIENT_ID', 'infra/page/.env', 'api_url', 'http://localhost:8080/'];
-  expect(words.filter((word) => !readme.includes(word)), 'not in infra/page/README.md').toEqual([]);
+  const readme = readFileSync(join(ROOT, 'extras/infra/page/README.md'), 'utf8');
+  const words = ['API_HOST', 'LOGIN_TENANT', 'WEB_CLIENT_ID', 'API_CLIENT_ID', 'extras/infra/page/.env', 'api_url', 'http://localhost:8080/'];
+  expect(words.filter((word) => !readme.includes(word)), 'not in extras/infra/page/README.md').toEqual([]);
   // From the root or from the folder: the command says which file, or a cd says where.
   const lines = codeBlocks(readme).flatMap(({text}) => text.replace(/\\\n/g, ' ').split('\n')).map((line) => line.trim());
   const at = (pattern: RegExp) => lines.findIndex((line) => pattern.test(line));
@@ -801,10 +801,10 @@ test('E13_AC12 the README of the page starts it after ./run.sh stop, stops it, a
   const sentences = readme.replace(/\s+/g, ' ').split(/(?<=[.:]) /);
   expect(sentences.filter((text) => /\bDocker\b/.test(text) && /\bsees?\b/.test(text) && /\bfolder\b/.test(text)), 'that Docker has to see the folder').not.toEqual([]);
   // The two answers of the backend that the log of Nginx tells apart. The command that names the reason is tried in remote.spec.ts.
-  expect(['upstreamStatus', '502', '504'].filter((word) => !readme.includes(word)), 'not in infra/page/README.md').toEqual([]);
+  expect(['upstreamStatus', '502', '504'].filter((word) => !readme.includes(word)), 'not in extras/infra/page/README.md').toEqual([]);
   // The page does not need it: only the tests do.
   expect(readme).not.toMatch(/openssl/i);
-  expect(readFileSync(README, 'utf8'), 'a link from infra/README.md').toMatch(/\]\((\.\/)?page\/(README\.md)?\)/);
+  expect(readFileSync(README, 'utf8'), 'a link from extras/infra/README.md').toMatch(/\]\((\.\/)?page\/(README\.md)?\)/);
 });
 
 test('E13_AC12 the main README names openssl as a program of ./verify.sh, and not of ./run.sh', () => {
@@ -820,7 +820,7 @@ test('S62_AC2 the logs of aks give no key, no ID and no role to an output, a fil
   expect(all.filter(({kind}) => kind === 'output').map(({labels}) => labels[0]), 'outputs').toEqual([]);
   expect(all.filter(({kind, labels}) => kind === 'resource' && !labels[0].startsWith('azurerm_')).map(({labels}) => labels.join('.')), 'local files, scripts').toEqual([]);
   expect(source(AKS)).not.toMatch(/\b(primary|secondary)_shared_key\b|\bworkspace_id\s*=.*\.workspace_id\b|\bprovisioner\b/);
-  expect(await filesInGit(ROOT, 'infra/aks/LOGS.md'), 'LOGS.md in Git, where E20_AC4 looks for IDs').toEqual(['infra/aks/LOGS.md']);
+  expect(await filesInGit(ROOT, 'extras/infra/aks/LOGS.md'), 'LOGS.md in Git, where E20_AC4 looks for IDs').toEqual(['extras/infra/aks/LOGS.md']);
   expect(logs()).not.toMatch(/get-shared-keys|SharedKey/i);
 });
 
@@ -937,7 +937,7 @@ test('S62_AC6 LOGS.md finds the lines of one correlation ID, all requests with 4
 
 test('S62_AC7 Azure deletes the logs of aks at once, and does not keep them for 14 days', () => {
   const providers = blocks(AKS).filter(({kind, labels}) => kind === 'provider' && labels[0] === 'azurerm');
-  expect(providers.length, 'provider "azurerm" in infra/aks').toBe(1);
+  expect(providers.length, 'provider "azurerm" in extras/infra/aks').toBe(1);
   expect(providers[0].body).toMatch(/\blog_analytics_workspace\s*\{[^}]*\bpermanently_delete_on_destroy\s*=\s*true\b/);
   // Without Terraform the group is deleted, and then Azure would keep them.
   const deletes = commands(logs()).map(({text}) => option(text)).filter(({name}) => /\bdelete$/.test(name));
@@ -963,7 +963,7 @@ test('S62_AC7 the README of aks creates without logs, and says what to do with t
 });
 
 function logs(): string {
-  expect(existsSync(AKS_LOGS), 'infra/aks/LOGS.md').toBe(true);
+  expect(existsSync(AKS_LOGS), 'extras/infra/aks/LOGS.md').toBe(true);
   return readFileSync(AKS_LOGS, 'utf8');
 }
 
@@ -1058,8 +1058,8 @@ function wrongInTheTwoCommands(readme: string): string[] {
   if (JSON.stringify(accountIn(around)) !== JSON.stringify(option(ACCOUNT))) {
     wrong.push('The block of the init does not ask Azure for the name of the storage');
   }
-  if (!/^ *cd .*\/infra\/aks"?$/m.test(around)) {
-    wrong.push('The block of the init does not go to infra/aks');
+  if (!/^ *cd .*\/extras\/infra\/aks"?$/m.test(around)) {
+    wrong.push('The block of the init does not go to extras/infra/aks');
   }
   const way = (text: string) => text.replace(' -out=', ' -out ');
   const changes = all.filter(({text}) => terraform('(plan|apply)').test(text));
@@ -1099,7 +1099,7 @@ function wrongInDeleteOfAks(readme: string): string[] {
   return wrong;
 }
 
-/** What is wrong in how the README of infra/ deletes the group with the states of both environments. */
+/** What is wrong in how the README of extras/infra/ deletes the group with the states of both environments. */
 function wrongInTheStateToo(readme: string): string[] {
   const all = deletesOfTheState(readme);
   if (all.length !== 1) {
@@ -1261,7 +1261,7 @@ function commands(readme: string): Command[] {
 
 function find(kind: string, type: string, name: string): Block {
   const found = blocks(APPS).filter((block) => block.kind === kind && block.labels[0] === type && block.labels[1] === name);
-  expect(found.length, `${kind} "${type}" "${name}" in infra/container-apps`).toBe(1);
+  expect(found.length, `${kind} "${type}" "${name}" in extras/infra/container-apps`).toBe(1);
   return found[0];
 }
 
@@ -1281,7 +1281,7 @@ function write(path: string, text: string): void {
 async function inOwnRepository(work: (folder: string) => Promise<void>): Promise<void> {
   const infra = new Infra();
   try {
-    expect(existsSync(join(infra.path, 'infra')), 'the folder infra/').toBe(true);
+    expect(existsSync(join(infra.path, 'extras/infra')), 'the folder extras/infra/').toBe(true);
     await git(infra.path, 'init', '--quiet');
     await git(infra.path, 'add', '--all');
     await work(infra.path);

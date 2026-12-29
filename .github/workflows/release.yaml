@@ -1,4 +1,4 @@
-# What may enter release (E23): deploy/check-release.sh says it for the last commit of each pull request into it. A person makes the
+# What may enter release (E23): extras/deploy/check-release.sh says it for the last commit of each pull request into it. A person makes the
 # check "release" required. The script comes from main, never from the pull request.
 # A pull request brings its own workflows, so a person only merges one whose source is main, or a branch at an older commit of it.
 name: release
@@ -36,7 +36,7 @@ jobs:
         run: |
           output=$RUNNER_TEMP/check-release.txt
           status=0
-          deploy/check-release.sh "$COMMIT" >"$output" 2>&1 || status=$?
+          extras/deploy/check-release.sh "$COMMIT" >"$output" 2>&1 || status=$?
           cat "$output"
           sed 's/^./    &/' "$output" >>"$GITHUB_STEP_SUMMARY"
           exit "$status"

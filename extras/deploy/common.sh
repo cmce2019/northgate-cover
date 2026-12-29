@@ -6,7 +6,7 @@
 # The files of one cluster are in .local/: kind-<name>.kubeconfig is its access, kind-<name>.log the output of the last step that
 # runs to its end, and kind-<name>.id is empty. That one only tells `stop` of harness.json that there may be a cluster.
 
-root=$(dirname "$deploy")
+root=$(dirname "$(dirname "$deploy")")
 node=$name-control-plane
 access=$root/.local/kind-$name.kubeconfig
 id_file=$root/.local/kind-$name.id
@@ -135,7 +135,7 @@ check() {
   look_at_node
   # No message has a command that deletes a cluster of somebody: the README has it, after the words that it deletes the data.
   [ -z "$node_found" ] || is_ours || fail "A cluster named $name exists and this checkout did not create it. Nothing was changed. \
-Use and delete it in the folder that created it. If that folder is gone: \"The folder that created the cluster is gone\" in deploy/README.md."
+Use and delete it in the folder that created it. If that folder is gone: \"The folder that created the cluster is gone\" in extras/deploy/README.md."
   [ "$command" = create ] || return 0
   # Only a person, a killed docker or a Docker that stopped can leave a node like this.
   case $node_state in removing | dead) fail "Docker is still removing the old cluster $name. Nothing was changed. Run the same command \

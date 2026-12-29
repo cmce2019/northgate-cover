@@ -6,7 +6,7 @@ import {execute, type Result} from '../checkout';
 import {DEPLOY, passwordCommand} from './manifests';
 
 /*
- * The commands of "Roll back" in deploy/README.md, as a person pastes them, in repositories of the test. A false git takes only the push:
+ * The commands of "Roll back" in extras/deploy/README.md, as a person pastes them, in repositories of the test. A false git takes only the push:
  * it changes the folder that is the server here, refuses what GitHub refuses, and deletes the branch when nothing is before the `:`.
  */
 const REAL_GIT = ['/usr/bin/git', '/bin/git'].find((file) => existsSync(file));
@@ -64,11 +64,11 @@ async function commit(message: string, files: Record<string, string>): Promise<v
   await git('commit', '--quiet', '--message', message);
 }
 
-/** Takes main into release, as a pull request does, and puts that version into deployed/prod, as the job of CI does: only the folder deploy. */
+/** Takes main into release, as a pull request does, and puts that version into deployed/prod, as the job of CI does: only extras/deploy, as deploy. */
 async function publish(version: string): Promise<string> {
   const merge = await git('commit-tree', 'main^{tree}', ...(await has('release') ? ['-p', 'release'] : []), '-p', 'main', '-m', `Release ${version}`);
   await git('update-ref', 'refs/heads/release', merge);
-  const tree = await sh('git ls-tree release deploy | git mktree');
+  const tree = await sh('git ls-tree release:extras deploy | git mktree');
   const deployed = await git('commit-tree', tree.stdout.trim(), ...(await has('deployed/prod') ? ['-p', 'deployed/prod'] : []), '-m', `Version ${version}`);
   await git('update-ref', 'refs/heads/deployed/prod', deployed);
   return deployed;
@@ -78,9 +78,9 @@ const has = async (branch: string): Promise<boolean> => (await sh(`git rev-parse
 
 /** Two versions on the server, and a person who has the first one of both only in main. */
 async function twoVersions(): Promise<[string, string]> {
-  await commit('First', {'deploy/images.yaml': 'images: 1\n', 'app.txt': 'one\n'});
+  await commit('First', {'extras/deploy/images.yaml': 'images: 1\n', 'app.txt': 'one\n'});
   const first = await publish('1');
-  await commit('Second', {'deploy/images.yaml': 'images: 2\n', 'app.txt': 'two\n', 'migration.sql': 'new\n'});
+  await commit('Second', {'extras/deploy/images.yaml': 'images: 2\n', 'app.txt': 'two\n', 'migration.sql': 'new\n'});
   const second = await publish('2');
   await git('clone', '--quiet', '--bare', work, server);
   // The person has no branch of the versions, only the ones of the server.
@@ -89,7 +89,7 @@ async function twoVersions(): Promise<[string, string]> {
   return [first, second];
 }
 
-/** The part of deploy/README.md below a heading. */
+/** The part of extras/deploy/README.md below a heading. */
 function section(title: RegExp): string {
   const parts = readFileSync(join(DEPLOY, 'README.md'), 'utf8').split(/^(?=#{2,} )/m).filter((part) => title.test(part.split('\n')[0]));
   expect(parts, `one part with the heading ${title}`).toHaveLength(1);
@@ -142,7 +142,7 @@ for (const shell of SHELLS) {
     await commit('Correction', {'correction.txt': 'corrected\n'});
     await git('checkout', '--quiet', 'release');
     await git('merge', '--quiet', '--no-ff', '--message', 'Release 3', 'main');
-    expect(await git('ls-tree', '-r', '--name-only', 'release')).toBe(['app.txt', 'correction.txt', 'deploy/images.yaml', 'migration.sql'].join('\n'));
+    expect(await git('ls-tree', '-r', '--name-only', 'release')).toBe(['app.txt', 'correction.txt', 'extras/deploy/images.yaml', 'migration.sql'].join('\n'));
     expect(await git('rev-parse', 'release^{tree}')).toBe(await git('rev-parse', 'main^{tree}'));
   });
 

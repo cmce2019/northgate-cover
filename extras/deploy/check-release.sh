@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Says whether a commit may enter release (E23): it is in main, merging it gives exactly its files, and development has it now.
-# Usage: deploy/check-release.sh [<commit>], by default the last commit of main. It reads origin/main, origin/release and
+# Usage: extras/deploy/check-release.sh [<commit>], by default the last commit of main. It reads origin/main, origin/release and
 # origin/deployed/dev, so run "git fetch origin" before. It changes nothing and needs no network. Must work with Bash 3.2 and
 # Git 2.38.
 set -euo pipefail
 
 # With a CDPATH of the person, cd could go to another folder.
 unset CDPATH
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 main=refs/remotes/origin/main
 release=refs/remotes/origin/release
@@ -75,7 +75,7 @@ if [ -n "$different" ]; then
   # Only chooses the advice, so an error of Git here counts as "no".
   if git merge-base --is-ancestor "$commit" "$release" 2>/dev/null; then
     later='release already has this commit, and something after it. A later release: there is nothing to do, and to go back'
-    later+=' use "Roll back" in deploy/README.md. A revert or another change in release:'
+    later+=' use "Roll back" in extras/deploy/README.md. A revert or another change in release:'
     different+=$'\n'$later
   fi
   refused "release would not have exactly the files of $commit:" "$different" "$correct"

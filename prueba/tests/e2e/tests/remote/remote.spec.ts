@@ -11,7 +11,7 @@ import {ADDRESS, atTheLogin, EntraId, LOGIN, logIn, LOGOUT, NAME} from './entra'
 import {API, compose, configuration, FOLDER, type Host, HOSTS, ISSUER, PAGE, RemotePages, SHOP, SILENT, TENANT} from './remote-page';
 
 /*
- * infra/page: the page of this machine with a backend and a login server at other addresses (E13). Both are simulated, and no
+ * extras/infra/page: the page of this machine with a backend and a login server at other addresses (E13). Both are simulated, and no
  * request leaves this machine. So nothing here shows that it works with Azure: a person sees that (E13_AC6).
  */
 const pages = new RemotePages();
@@ -43,7 +43,7 @@ const ask = async (host: Host | 'local', method: string, path: string, headers: 
 test('E13_AC4 Compose starts only web, with the image of the page, one port and no fixed name', async () => {
   const {services} = await configuration();
   expect(Object.keys(services)).toEqual(['web']);
-  expect(services.web).toMatchObject({build: {context: join(FOLDER, '../../prueba/src/frontend')}, read_only: true});
+  expect(services.web).toMatchObject({build: {context: join(FOLDER, '../../../prueba/src/frontend')}, read_only: true});
   expect(services.web.ports).toEqual([expect.objectContaining({target: 8080, published: '8080'})]);
   // Each question keeps the instance in Azure awake, which costs more.
   expect(services.web.healthcheck).toMatchObject({interval: '1m0s', start_interval: '1s'});
@@ -72,7 +72,7 @@ test('E13_AC4 Compose names each of the four settings that is missing or empty, 
 test('E13_AC4 Git ignores the file with the four settings', async () => {
   expect((await git(FOLDER, 'check-ignore', '--no-index', '.env')).code).toBe(0);
   expect((await git(FOLDER, 'check-ignore', '--no-index', 'compose.yaml')).code).toBe(1);
-  // Nor does the image of infra/check.sh get it.
+  // Nor does the image of extras/infra/check.sh get it.
   expect(readFileSync(join(FOLDER, '../.dockerignore'), 'utf8').split('\n')).toEqual(expect.arrayContaining([expect.stringMatching(/^(\*\*\/|page\/)\.env$/)]));
 });
 
@@ -201,14 +201,14 @@ test('E13_AC4 a backend that does not answer gives 503 after about 10 s', async 
   expect(seconds).toBeLessThanOrEqual(15);
   // It was there and took the request, once.
   expect((await pages.received()).filter(({url}) => url === SILENT)).toHaveLength(1);
-  // infra/page/README.md says what this number means.
+  // extras/infra/page/README.md says what this number means.
   await expect.poll(async () => (await pages.lines('right')).find(({correlationId}) => correlationId === answer.headers['x-correlation-id']))
     .toMatchObject({path: SILENT, status: 503, upstreamStatus: '504'});
 });
 
 test('E13_AC4 the command of the README names why the backend cannot be reached, without a token', async () => {
   const command = /compose\.yaml exec (?:-T )?web \\\n\s*sh -c '([^']+)'/.exec(readFileSync(join(FOLDER, 'README.md'), 'utf8'))?.[1];
-  expect(command, 'the command in infra/page/README.md').toBeDefined();
+  expect(command, 'the command in extras/infra/page/README.md').toBeDefined();
   expect(command).not.toMatch(/authorization|bearer/i);
   const run = async (host: Host) => execute('docker', ['exec', await pages.containerOf(host), 'sh', '-c', command!]);
 

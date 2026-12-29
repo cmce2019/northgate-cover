@@ -7,7 +7,7 @@ import {PrivateGit, SilentServer, WebServer} from './other-program';
 import {ReservedPort} from '../ports';
 
 /*
- * deploy/environment.sh with false programs, as cluster.sh in script.spec.ts, and here also with a false server of Git and a false Argo CD.
+ * extras/deploy/environment.sh with false programs, as cluster.sh in script.spec.ts, and here also with a false server of Git and a false Argo CD.
  * What both scripts share is tested there. Here is what only this one does, and that it uses the shared steps.
  */
 test.describe.configure({mode: 'parallel', timeout: 120_000});
@@ -31,7 +31,7 @@ const NEVER_READY: ArgoStatus = {...FAILED, sync: 'Synced', health: 'Degraded'};
 /** What it says when it has given up, or waits for somebody. The data can be the one of production, so nothing here says how to delete it. */
 const LAST = {
   create: 'create did not finish. Correct the reason above and run the same command again: it goes on and keeps the data. If the version is the reason: '
-    + '"Roll back" in deploy/README.md. For anything else: "When something goes wrong" there.',
+    + '"Roll back" in extras/deploy/README.md. For anything else: "When something goes wrong" there.',
   delete: 'delete did not finish. Correct the reason above and run the same command again.',
 };
 const WAITS = 'Another create or delete of this checkout is still running. Waiting, at most 30 s.';
@@ -103,7 +103,7 @@ function expectNothingChanged(ended: Ended & {id: string}, before: Record<string
 test('E09_AC1 create prod makes the cluster, installs the gateway and Argo CD, waits for the version and prints the address', async () => {
   installAll();
   machine.publish();
-  const before = readFileSync(join(machine.checkout.path, 'deploy/argocd/prod.yaml'), 'utf8');
+  const before = readFileSync(join(machine.checkout.path, 'extras/deploy/argocd/prod.yaml'), 'utf8');
   const result = await run('create');
   expectWorked(result);
   const calls = machine.calls(result.id).map(({program, args}) => `${program} ${args.join(' ')}`);
@@ -125,7 +125,7 @@ test('E09_AC1 create prod makes the cluster, installs the gateway and Argo CD, w
   expect(others).toEqual([]);
   expect(text.match(/https?:\/\/[^\s"',\]}]+/g)?.filter((address) => !address.includes('kubernetes.default')).map((address) => address.replace(/\.git$/, '')))
     .toEqual([ADDRESS, ADDRESS]);
-  expect(readFileSync(join(machine.checkout.path, 'deploy/argocd/prod.yaml'), 'utf8')).toBe(before);
+  expect(readFileSync(join(machine.checkout.path, 'extras/deploy/argocd/prod.yaml'), 'utf8')).toBe(before);
   // `stop` of harness.json finds the cluster by this file.
   expect(machine.idFile).toBeDefined();
   expect(machine.leftHomeAlone()).toBe(true);
@@ -382,7 +382,7 @@ test('E09_AC1 create dev names the file that is missing, and creates nothing', a
   installAll();
   // As soon as there is a branch, only the file is missing.
   machine.remote = {refs: {...RELEASE, 'refs/heads/deployed/dev': 'c4'.repeat(20)}};
-  rmSync(join(machine.checkout.path, 'deploy/argocd/dev.yaml'), {force: true});
+  rmSync(join(machine.checkout.path, 'extras/deploy/argocd/dev.yaml'), {force: true});
   const before = machine.files();
   const result = await run('create', [], {}, 'dev');
   expect(result.output).toContain('argocd/dev.yaml');
@@ -436,7 +436,7 @@ for (const [environment, first] of [['prod', 28280], ['dev', 28180]] as const) {
     installAll();
     machine.publish();
     if (environment === 'dev') {
-      const file = (name: string) => join(machine.checkout.path, 'deploy/argocd', `${name}.yaml`);
+      const file = (name: string) => join(machine.checkout.path, 'extras/deploy/argocd', `${name}.yaml`);
       writeFileSync(file('dev'), readFileSync(file('prod'), 'utf8').replaceAll(/\bprod\b/g, 'dev'));
     }
     machine.remote = {refs: {[`refs/heads/deployed/${environment}`]: 'c0'.repeat(20)}};
@@ -955,7 +955,7 @@ test('E09_AC8 create and delete stay with the Docker of their start when another
 for (const [command, at] of [['create', /^helm .*argo-helm\/argo-cd/], ['delete', DOCKER_RM]] as const) {
   test(`E09_AC8 ${command} ends as before when environment.sh is written again in its place, and runs nothing of the new text`, async () => {
     await created();
-    const file = join(machine.checkout.path, 'deploy/environment.sh');
+    const file = join(machine.checkout.path, 'extras/deploy/environment.sh');
     const {ino, size} = statSync(file);
     const first = machine.start(command, {args: ARGS, fault: {at, does: 'hold', when: 'before'}});
     await machine.held(first);
@@ -1055,13 +1055,13 @@ test('E09_AC1 E09_AC8 create ends after 10 minutes when Argo CD never looks at G
   expect(machine.operations()).toEqual([]);
 });
 
-test('E09_AC8 while cluster.sh of this checkout works, create and delete are refused after 30 s and change nothing, also when deploy/ is a new folder', async () => {
+test('E09_AC8 while cluster.sh of this checkout works, create and delete are refused after 30 s and change nothing, also when extras/deploy/ is a new folder', async () => {
   installAll();
   machine.publish();
   const first = machine.start('create', {script: 'cluster.sh', args: [NAME], fault: {at: KIND_CREATE, does: 'hold', when: 'before'}});
   await machine.held(first);
   // As after Git changed the branch. Only the folder of the checkout is always the same.
-  const deploy = join(machine.checkout.path, 'deploy');
+  const deploy = join(machine.checkout.path, 'extras/deploy');
   renameSync(deploy, `${deploy}-old`);
   cpSync(`${deploy}-old`, deploy, {recursive: true});
   rmSync(`${deploy}-old`, {recursive: true});

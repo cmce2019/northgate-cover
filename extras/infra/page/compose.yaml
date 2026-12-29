@@ -8,7 +8,7 @@ x-logging: &logging
 
 services:
   web:
-    build: ../../prueba/src/frontend
+    build: ../../../prueba/src/frontend
     logging: *logging
     read_only: true
     tmpfs:
@@ -16,10 +16,10 @@ services:
       # The start script of the image writes default.conf there, from the template below.
       - /etc/nginx/conf.d:uid=101,gid=101
     environment:
-      API_HOST: ${API_HOST:?is missing, see infra/page/README.md}
-      LOGIN_TENANT: ${LOGIN_TENANT:?is missing, see infra/page/README.md}
-      WEB_CLIENT_ID: ${WEB_CLIENT_ID:?is missing, see infra/page/README.md}
-      API_CLIENT_ID: ${API_CLIENT_ID:?is missing, see infra/page/README.md}
+      API_HOST: ${API_HOST:?is missing, see extras/infra/page/README.md}
+      LOGIN_TENANT: ${LOGIN_TENANT:?is missing, see extras/infra/page/README.md}
+      WEB_CLIENT_ID: ${WEB_CLIENT_ID:?is missing, see extras/infra/page/README.md}
+      API_CLIENT_ID: ${API_CLIENT_ID:?is missing, see extras/infra/page/README.md}
       # Only these are replaced in the template: the variables of Nginx stay.
       NGINX_ENVSUBST_FILTER: ^(API_HOST|LOGIN_TENANT|WEB_CLIENT_ID|API_CLIENT_ID)$$
     volumes:

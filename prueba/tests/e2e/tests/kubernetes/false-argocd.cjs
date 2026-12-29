@@ -7,7 +7,7 @@ const clock = require('./false-state.cjs');
 
 /** The one of the scripts, which goes on when they sleep: see false-clock.sh. */
 const now = () => clock.now(process.env.FAKE_STATE);
-/** As in deploy/argocd/prod.yaml, but with one value that is not there: it shows that a script copies it. */
+/** As in extras/deploy/argocd/prod.yaml, but with one value that is not there: it shows that a script copies it. */
 const syncPolicy = {
   automated: {prune: true, selfHeal: true}, syncOptions: ['PruneLast=true', 'ServerSideApply=true'],
   retry: {limit: 1, refresh: true, backoff: {duration: '10s', maxDuration: '59s'}},

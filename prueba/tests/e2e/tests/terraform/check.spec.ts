@@ -3,7 +3,7 @@ import {expect, test} from '@playwright/test';
 import {type Folder, FOLDERS, Infra, ROOT, source} from './infra';
 
 /*
- * infra/check.sh in a copy of the checkout, with the runs of the verifier (*.tftest.hcl) beside the ones of the project.
+ * extras/infra/check.sh in a copy of the checkout, with the runs of the verifier (*.tftest.hcl) beside the ones of the project.
  * Azure is simulated: no account, no plan and no apply with a real provider.
  *
  * All in one file, so that Playwright runs one check.sh at a time: each one starts the provider of Azure, which is large.
@@ -43,7 +43,7 @@ for (const folder of FOLDERS) {
 
   test(`${criterion} a wrong format in ${folder} is an error with the name of the file`, async () => {
     // terraform fmt also finds example.tf in a folder that has nothing else.
-    expect(source(join(ROOT, 'infra', folder)), `the files .tf of infra/${folder}`).not.toBe('');
+    expect(source(join(ROOT, 'extras/infra', folder)), `the files .tf of extras/infra/${folder}`).not.toBe('');
     infra.write(`${folder}/example.tf`, 'locals {\n    example = 1\n}\n');
     await expectFailed('example.tf');
   });

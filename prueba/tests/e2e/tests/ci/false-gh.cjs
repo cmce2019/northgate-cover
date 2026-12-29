@@ -237,6 +237,14 @@ function moveRef(name, {sha, force = false}) {
   return refObject(ref, sha);
 }
 
+/** What GitHub does by mistake with a new tree that has the folder deploy/. The trees below it stay right. */
+function spoiled(made, {files = {}, tree}) {
+  if (!made.tree.some(({path, type}) => path === 'deploy' && type === 'tree')) return made;
+  if (tree !== undefined) return {sha: tree, tree: entriesOf(tree)};
+  return makeTree({base_tree: made.sha, tree: Object.entries(files).map(([path, file]) =>
+    ({path, mode: file?.mode ?? '100644', type: 'blob', ...(file === null ? {sha: null} : {content: file.text})}))});
+}
+
 const ROUTES = [
   ['GET', /^git\/matching-refs\/(.+)$/, ([name]) => text('for-each-ref', '--format=%(refname) %(objectname)').split('\n').filter(Boolean)
     .map((line) => line.split(' ')).filter(([ref]) => ref.startsWith(`refs/${name}`)).map(([ref, sha]) => refObject(ref, sha))],
@@ -341,7 +349,8 @@ function bashOfStep() {
 const all = readFileSync(CALLS, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
 let answer;
 let isLost = false;
-for (const {method: one = '.*', path: where = '', nth = 1, last = nth, what, ref, commit, status, message, signal} of existsSync(PLAN) ? JSON.parse(readFileSync(PLAN, 'utf8')) : []) {
+const mistakes = [];
+for (const {method: one = '.*', path: where = '', nth = 1, last = nth, what, ref, commit, status, message, signal, ...mistake} of existsSync(PLAN) ? JSON.parse(readFileSync(PLAN, 'utf8')) : []) {
   const isLike = (other) => new RegExp(`^(${one})$`).test(other.method) && new RegExp(where).test(other.path);
   const number = isLike(call) ? all.filter(isLike).length : 0;
   if (number < nth || number > (last ?? Infinity)) continue;
@@ -352,8 +361,13 @@ for (const {method: one = '.*', path: where = '', nth = 1, last = nth, what, ref
   if (what === 'lost') isLost = true;
   // Only that Bash gets it, and always while this call runs. Then GitHub answers as usual.
   if (what === 'signal') process.kill(bashOfStep(), signal);
+  if (what === 'spoil' || what === 'cut') mistakes.push({what, ...mistake});
 }
 answer ??= answerOf(call);
+for (const {what, entries, ...mistake} of answer.status < 300 ? mistakes : []) {
+  if (what === 'spoil' && `${call.method} ${call.path}` === 'POST git/trees') answer.body = spoiled(answer.body, mistake);
+  if (what === 'cut' && call.query.recursive !== undefined) answer.body = {...answer.body, tree: answer.body.tree.slice(0, entries), truncated: true};
+}
 if (isLost) stop('Patch "https://api.github.com": read tcp: connection reset by peer');
 
 async function respond() {

@@ -15,7 +15,7 @@ export const NODE = `${NAME}-control-plane`;
 export const PORT = 28080 + ownSlot;
 export const URL_OF_CLUSTER = `http://localhost:${PORT}`;
 export const ACCESS = join(ROOT, '.local', `kind-${NAME}.kubeconfig`);
-export const SCRIPT = join(ROOT, 'deploy/cluster.sh');
+export const SCRIPT = join(ROOT, 'extras/deploy/cluster.sh');
 const PROGRAMS = ['kind', 'kubectl', 'helm'];
 /** Ends a call in the list of calls. */
 const END = '\u0001';
@@ -52,7 +52,7 @@ export class ClusterScript {
     expect(existsSync(path), `${path} exists`).toBe(true);
     // Not ours, or left by a run that was killed. Nobody but a person can know, so nothing touches it.
     expect(await nodeId(), `a cluster "${NAME}" is already on this machine. If it is of this checkout and nobody uses it, \
-delete it with deploy/cluster.sh delete ${NAME}`).toBeUndefined();
+delete it with extras/deploy/cluster.sh delete ${NAME}`).toBeUndefined();
 
     const script = new ClusterScript(path, args);
     mkdirSync(script.tools);

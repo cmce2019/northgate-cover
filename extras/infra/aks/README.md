@@ -1,8 +1,10 @@
 # A temporary AKS cluster
 
-- Terraform for [ADR-008](../../prueba/especificacion/adr/008-aks-terraform.md): one resource group, a cluster with one machine, and a budget. **Tried twice in Azure.** On 2026-12-26: created in 5 min 23 s, a second plan without changes, deleted in 5 min 59 s. On 2026-12-28, to try an access token ([E34](../../prueba/especificacion/stories/E34.md)): created in 6 minutes, deleted in 5. The same day once more, for the application: created in 4 min 54 s.
+- Terraform for [ADR-008](../../../prueba/especificacion/adr/008-aks-terraform.md): one resource group, a cluster with one machine, and a budget. **Tried twice in Azure.** On 2026-12-26: created in 5 min 23 s, a second plan without changes, deleted in 5 min 59 s. On 2026-12-28, to try an access token ([E34](../../../prueba/especificacion/stories/E34.md)): created in 6 minutes, deleted in 5. The same day once more, for the application: created in 4 min 54 s.
 - **A day costs 6 to 8 USD while it exists.** Delete it when you have seen it: see "Delete".
 - It has **no application**: only an empty Kubernetes cluster.
+
+**Used Terraform here before the folder moved to `extras/`?** [Do this first](../README.md#used-terraform-here-before-this-folder-moved).
 
 | Resource | What it is |
 |---|---|
@@ -42,7 +44,7 @@ az aks get-versions --location spaincentral --output table
 
 ## Values and state
 
-Write your values in a new file `infra/aks/terraform.tfvars`, which Git ignores. So a new terminal has them too, also for `terraform destroy`.
+Write your values in a new file `extras/infra/aks/terraform.tfvars`, which Git ignores. So a new terminal has them too, also for `terraform destroy`.
 
 ```hcl
 subscription_id   = "<subscription ID>"
@@ -65,7 +67,7 @@ allowed_addresses = ["192.0.2.7/32"] # your public address, followed by /32
 Then connect this folder to the state, once on each computer, from any folder of the repository. On a `403`, the permission does not work yet: wait and repeat.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/infra/aks"
+cd "$(git rev-parse --show-toplevel)/extras/infra/aks"
 account=$(az storage account list --resource-group northgate-state --query '[0].name' --output tsv)
 terraform init -reconfigure \
   -backend-config=resource_group_name=northgate-state \
@@ -82,7 +84,7 @@ A second person, or another computer, does "What a person needs" (without creati
 Two steps, from any folder of the repository. First the plan. It removes the old plan file before, so the `apply` never runs a plan of earlier, also when this one fails:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/infra/aks"
+cd "$(git rev-parse --show-toplevel)/extras/infra/aks"
 rm -f aks.tfplan
 terraform plan -out aks.tfplan
 ```
@@ -97,7 +99,7 @@ It takes 5 to 10 minutes. A second time, the plan says `No changes`. `Failed to 
 
 One person at a time: if two work at once, one gets an error about the lock or `Saved plan is stale`, and does both steps again.
 
-If Terraform could not save its state and left the file `errored.tfstate`: first `terraform state push errored.tfstate` in `infra/aks`, and only then another `apply`.
+If Terraform could not save its state and left the file `errored.tfstate`: first `terraform state push errored.tfstate` in `extras/infra/aks`, and only then another `apply`.
 
 Create AKS without `logs`, and turn it on later, when the application works: [`LOGS.md`](LOGS.md).
 
@@ -111,7 +113,7 @@ Create AKS without `logs`, and turn it on later, when the application works: [`L
 
 **If the budget is the only error,** none of the three: the cluster is there and works, without that warning. Azure can refuse a budget in the first 48 hours of a subscription: do both steps on a later day. If it says `already exists`, or it is refused again: `az consumption budget delete --budget-name northgate-aks`, then both steps.
 
-**`Error acquiring the state lock`:** somebody else is working, so wait. If nobody is, a run was cut off, for example by closing the terminal: run `terraform force-unlock <ID>` in `infra/aks`, with the ID of the error, then what was cut off again, both steps or `terraform destroy`. If you were deleting, do not create.
+**`Error acquiring the state lock`:** somebody else is working, so wait. If nobody is, a run was cut off, for example by closing the terminal: run `terraform force-unlock <ID>` in `extras/infra/aks`, with the ID of the error, then what was cut off again, both steps or `terraform destroy`. If you were deleting, do not create.
 
 **Stopped in the portal:** if somebody stopped the cluster there, start it there before you change anything. "Delete" works as it is.
 
@@ -140,7 +142,7 @@ The budget is in Cost Management, under Budgets.
 On a computer that never ran it: write `terraform.tfvars` and run the block of "Values and state". Only `subscription_id` counts to delete, the other three can be any valid values.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/infra/aks"
+cd "$(git rev-parse --show-toplevel)/extras/infra/aks"
 ```
 
 Then this command alone, because it asks a question: only `yes` deletes.
@@ -202,4 +204,4 @@ So a day costs 6 to 8 USD, and a month 190 to 225. A free trial has 200 USD for 
 
 - One machine: nothing is highly available and nothing is updated. To update, delete and create.
 - On 2026-12-26 Azure accepted the budget and had the machine `Standard_D4s_v5`. Another subscription or another day can answer differently: look first ("Before creating"). The real cost is not known yet.
-- AKS turned on LocalDNS by itself, with Kubernetes 1.37.2. With network policies that deny by default, pods then find no names until a rule opens port 53 of the machine: see "Names" in the story [E11](../../prueba/especificacion/stories/E11.md).
+- AKS turned on LocalDNS by itself, with Kubernetes 1.37.2. With network policies that deny by default, pods then find no names until a rule opens port 53 of the machine: see "Names" in the story [E11](../../../prueba/especificacion/stories/E11.md).

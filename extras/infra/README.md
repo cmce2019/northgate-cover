@@ -1,8 +1,23 @@
 # Azure environment of the backend
 
-- Terraform for [ADR-009](../prueba/especificacion/adr/009-container-apps.md): `bootstrap/` keeps the state, `container-apps/` runs the backend. `aks/`, a temporary cluster of [ADR-008](../prueba/especificacion/adr/008-aks-terraform.md), has its own [README](aks/README.md) and uses the same storage for its state. **`container-apps/` has not been applied to Azure yet.** `aks/` was created and deleted twice, on 2026-12-26 and on 2026-12-28, and created once more on 2026-12-28 for the application.
+- Terraform for [ADR-009](../../prueba/especificacion/adr/009-container-apps.md): `bootstrap/` keeps the state, `container-apps/` runs the backend. `aks/`, a temporary cluster of [ADR-008](../../prueba/especificacion/adr/008-aks-terraform.md), has its own [README](aks/README.md) and uses the same storage for its state. **`container-apps/` has not been applied to Azure yet.** `aks/` was created and deleted twice, on 2026-12-26 and on 2026-12-28, and created once more on 2026-12-28 for the application.
 - It costs money while it exists. The page of your machine can use this backend: see [`page/`](page/README.md).
-- `./infra/check.sh` checks the three folders with only Docker (with buildx), without an Azure account. `./verify.sh` runs it.
+- `./extras/infra/check.sh` checks the three folders with only Docker (with buildx), without an Azure account. `./verify.sh` runs it.
+
+## Used Terraform here before this folder moved
+
+Your values and a few files stay in the old folder `infra` in the root, which Git now hides. The state of AKS and of Container
+Apps is in Azure and is not lost: never "Start from zero" for this.
+
+1. End a running page before `git pull`, with the `down` command of the README that you had: the page has a file of the old
+   folder mounted. If you have pulled already, do step 2 first, and then `down` of ["Start and stop"](page/README.md#start-and-stop).
+2. Move your `*.tfvars`, `errored.tfstate`, `bootstrap/terraform.tfstate` and `page/.env` to the same places in `extras/infra`.
+   Move no old plan.
+3. For each environment that exists in Azure, connect its folder to the state again: AKS with the block of
+   ["Values and state"](aks/README.md#values-and-state), Container Apps with step 5 of ["Prepare"](#prepare).
+4. In that folder, if it has an `errored.tfstate`: first `terraform state push errored.tfstate`. Never with `-force`: if
+   Terraform refuses the file, stop, because Azure has a newer or another state. Then `terraform plan`. It must say
+   `No changes`. If not, also after an `apply` that was cut off, or if it asks for a value: apply nothing and ask for help.
 
 ## Resources
 
@@ -86,7 +101,7 @@ The commands start at the root of the repository. A second person does all of th
 1. The storage of the state, once. Its local state is not needed again: the storage's name comes from Azure.
 
    ```sh
-   cd infra/bootstrap
+   cd extras/infra/bootstrap
    terraform init
    terraform apply -var 'subscription_id=<subscription ID>'
    ```
@@ -104,7 +119,7 @@ The commands start at the root of the repository. A second person does all of th
      --scope '/subscriptions/<subscription ID>'
    ```
 
-3. The image, also for each new version. CI publishes it for each commit of `main` (the workflow `publish`, [E08](../prueba/especificacion/stories/E08.md)), and nobody builds it again. Take a commit that has E13: the migrations of an older image fail in Azure. At the root of the repository, on the commit of that green run:
+3. The image, also for each new version. CI publishes it for each commit of `main` (the workflow `publish`, [E08](../../prueba/especificacion/stories/E08.md)), and nobody builds it again. Take a commit that has E13: the migrations of an older image fail in Azure. At the root of the repository, on the commit of that green run:
 
    ```sh
    commit=$(git rev-parse HEAD)
@@ -117,12 +132,12 @@ The commands start at the root of the repository. A second person does all of th
    - Without the logout the command can work although the package is still private, and Azure would fail.
    - The tag ends in `-amd64`, because Container Apps runs only `linux/amd64`. The digest in the summary of the run is the one of the index of both processors: do not take that one.
    - If the second word has `index` or `list`: the same command without `--format`, and the digest of the entry with `Platform: linux/amd64`.
-   - If the package is still private: [E08](../prueba/especificacion/stories/E08.md), "A person does this", step 3.
+   - If the package is still private: [E08](../../prueba/especificacion/stories/E08.md), "A person does this", step 3.
 
    The published images of production ran in a local cluster on 2026-12-27, and those of `deployed/dev` in a local cluster
    and on AKS on 2026-12-28. None has been started on Azure Container Apps yet.
 
-4. Write your values in the new file `infra/container-apps/terraform.tfvars`:
+4. Write your values in the new file `extras/infra/container-apps/terraform.tfvars`:
 
    ```hcl
    subscription_id   = "<subscription ID>"
@@ -147,7 +162,7 @@ The commands start at the root of the repository. A second person does all of th
 5. Connect `container-apps/` to the state. On a `403`, the permission does not work yet: wait and repeat.
 
    ```sh
-   cd "$(git rev-parse --show-toplevel)/infra/container-apps"
+   cd "$(git rev-parse --show-toplevel)/extras/infra/container-apps"
    account=$(az storage account list --resource-group northgate-state --query '[0].name' --output tsv)
    terraform init -reconfigure \
      -backend-config=resource_group_name=northgate-state \
@@ -159,7 +174,7 @@ The commands start at the root of the repository. A second person does all of th
 
 ## Create, change, go on after an error
 
-Always the same three steps, in `infra/container-apps`, from the first one.
+Always the same three steps, in `extras/infra/container-apps`, from the first one.
 
 1. The budget, all that the migrations need, and new passwords. The warnings about `-target` are expected. Read each plan before its apply.
 
@@ -230,7 +245,7 @@ Four notes:
 
 ## See
 
-In `infra/container-apps`. `curl` works only from an allowed address, and the budget is in Cost Management, under Budgets.
+In `extras/infra/container-apps`. `curl` works only from an allowed address, and the budget is in Cost Management, under Budgets.
 
 ```sh
 curl "$(terraform output -raw api_url)/api/v1/health"
@@ -241,7 +256,7 @@ az containerapp logs show --name northgate-api --resource-group northgate-contai
 
 The commands here ask the subscription that `az` is on, so it must be the one of `subscription_id` (`az account show`). On another one the answer is `false` although the environment exists and costs money.
 
-`terraform destroy`, in `infra/container-apps`. After an error, repeat it. If the error comes back: "Start from zero". Then, always:
+`terraform destroy`, in `extras/infra/container-apps`. After an error, repeat it. If the error comes back: "Start from zero". Then, always:
 
 ```sh
 az group exists --name northgate-container-apps
@@ -261,8 +276,8 @@ Only the storage of the state is left, and what [`aks/`](aks/README.md) has, if 
 **Terraform does not know these.** Delete them yourself when nobody needs them:
 
 - In Entra ID: the two applications and the test users. Delete an application only if nothing else uses it.
-- On this machine, in `infra/container-apps`: `terraform.tfvars` and the `*.tfplan` files. They can have your email, your address and your tenant. Delete `terraform.tfvars` only after `terraform destroy`, which needs it.
-- The page: `infra/page/.env` and the image of the page. See ["Start and stop"](page/README.md#start-and-stop).
+- On this machine, in `extras/infra/container-apps`: `terraform.tfvars` and the `*.tfplan` files. They can have your email, your address and your tenant. Delete `terraform.tfvars` only after `terraform destroy`, which needs it.
+- The page: `extras/infra/page/.env` and the image of the page. See ["Start and stop"](page/README.md#start-and-stop).
 
 **The state too,** only when **both** environments are gone, because it has the states of both: this one and [`aks/`](aks/README.md). Look first, signed in to the subscription of the storage, while nobody creates one:
 
@@ -271,7 +286,7 @@ az group exists --name northgate-container-apps
 az group exists --name northgate-aks
 ```
 
-Both must say `false`. If one says `true`, delete that environment first. Then `az group delete --name northgate-state`, and delete `infra/bootstrap/terraform.tfstate` if it is there. Creating again then starts with "Prepare".
+Both must say `false`. If one says `true`, delete that environment first. Then `az group delete --name northgate-state`, and delete `extras/infra/bootstrap/terraform.tfstate` if it is there. Creating again then starts with "Prepare".
 
 ## Start from zero
 

@@ -4,7 +4,7 @@ import {expect, test} from '@playwright/test';
 import {FalseMachine, NAME, PROGRAMS, type Call, type Ended, type Fault, type Node, type Script} from './false-machine';
 
 /*
- * `agents` of deploy/cluster.sh and of deploy/environment.sh with false programs: see false-machine.ts. The passwords of the false cluster open
+ * `agents` of extras/deploy/cluster.sh and of extras/deploy/environment.sh with false programs: see false-machine.ts. The passwords of the false cluster open
  * nothing. They are still compared as booleans, as everywhere: a failure of the same line with a real cluster would show them.
  */
 test.describe.configure({mode: 'parallel', timeout: 120_000});
@@ -22,10 +22,10 @@ const NO_NODE = /^(?![\s\S]*(stopped|not running|remov))/i;
 
 /** The same rules for both scripts, each with a name and a first port of its own. */
 const COMMANDS: {script: Script; of: string; name: string; firstPort: number; usage: string}[] = [
-  {script: 'cluster.sh', of: NAME, name: NAME, firstPort: 28080, usage: 'Usage: deploy/cluster.sh create|delete|agents <name>'},
+  {script: 'cluster.sh', of: NAME, name: NAME, firstPort: 28080, usage: 'Usage: extras/deploy/cluster.sh create|delete|agents <name>'},
   {
     script: 'environment.sh', of: 'prod', name: 'northgate-prod', firstPort: 28280,
-    usage: 'Usage: deploy/environment.sh create|delete|agents <environment> [--cluster <name>] [--repository <address>]',
+    usage: 'Usage: extras/deploy/environment.sh create|delete|agents <environment> [--cluster <name>] [--repository <address>]',
   },
 ];
 
@@ -153,7 +153,7 @@ for (const {script, of, name, firstPort, usage} of COMMANDS) {
         expect(hasPassword(output, Object.values(passwords)), 'create prints a password').toBe(false);
         expect(code, output).toBe(0);
         expect(stdout.trimEnd().split('\n').slice(-2)).toEqual([
-          `Log in as agent-a or agent-b. deploy/${script} agents ${of} shows their passwords.`,
+          `Log in as agent-a or agent-b. extras/deploy/${script} agents ${of} shows their passwords.`,
           `Northgate Cover: http://localhost:${machine.port}`,
         ]);
       }
@@ -219,7 +219,7 @@ for (const {script, of, name, firstPort, usage} of COMMANDS) {
     });
 
     const notOurs = `A cluster named ${name} exists and this checkout did not create it. Nothing was changed. \
-Use and delete it in the folder that created it. If that folder is gone: "The folder that created the cluster is gone" in deploy/README.md.`;
+Use and delete it in the folder that created it. If that folder is gone: "The folder that created the cluster is gone" in extras/deploy/README.md.`;
     const removal = (state: 'removing' | 'dead') => ({running: 0, removing: 0, dead: 0, [state]: 3600, start: machine.now});
     /** What is wrong, and the reason that a person needs: the whole text, or words of it. */
     const REFUSED: Record<string, {change: () => void; reasons: (RegExp | string)[]}> = {
@@ -293,7 +293,7 @@ Use and delete it in the folder that created it. If that folder is gone: "The fo
 
 /** The command that the last lines of a create name, exactly as a person copies it. */
 async function runNamed({stdout}: Ended): Promise<Ended & {id: string}> {
-  const [, script, words] = /^Log in as agent-a or agent-b\. deploy\/(\S+) (.+) shows their passwords\.$/m.exec(stdout) ?? [];
+  const [, script, words] = /^Log in as agent-a or agent-b\. extras\/deploy\/(\S+) (.+) shows their passwords\.$/m.exec(stdout) ?? [];
   expect(words, 'the line of the login names a command').toBeDefined();
   const [command, ...args] = words.split(' ');
   return machine.run(command, {args, script: script as Script});
@@ -305,16 +305,16 @@ test('E21_AC3 create prod --cluster names a command with the same cluster, which
   const created = await machine.run('create', {args: ['prod', '--cluster', NAME, '--repository', ORIGIN]});
   expect(created.code, created.output).toBe(0);
   expect(created.stdout.trimEnd().split('\n').slice(-2)).toEqual([
-    `Log in as agent-a or agent-b. deploy/environment.sh agents prod --cluster ${NAME} shows their passwords.`,
+    `Log in as agent-a or agent-b. extras/deploy/environment.sh agents prod --cluster ${NAME} shows their passwords.`,
     `Northgate Cover: http://localhost:${machine.port}`,
   ]);
   const {AGENT_A_PASSWORD: alba, AGENT_B_PASSWORD: bruno} = machine.cluster.secrets![SECRET];
   expectAgents(await runNamed(created), alba, bruno);
 });
 
-test('E21_AC3 agents dev needs no deploy/argocd/dev.yaml: without a cluster it exits 1, and with one it prints the two lines', async () => {
+test('E21_AC3 agents dev needs no extras/deploy/argocd/dev.yaml: without a cluster it exits 1, and with one it prints the two lines', async () => {
   await start('environment.sh', 'northgate-dev');
-  rmSync(join(machine.checkout.path, 'deploy/argocd/dev.yaml'), {force: true});
+  rmSync(join(machine.checkout.path, 'extras/deploy/argocd/dev.yaml'), {force: true});
   expectRefused(await machine.run('agents', {args: ['dev']}), /northgate-dev/, /\bcreate\b/, NO_NODE);
   withCluster();
   expectAgents(await machine.run('agents', {args: ['dev']}));

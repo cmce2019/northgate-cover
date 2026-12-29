@@ -4,7 +4,7 @@ import {expect, test} from '@playwright/test';
 import {FOLDERS, Infra} from './infra';
 
 /*
- * infra/aks in a copy of the checkout, with infra/check.sh and the runs of the verifier. Azure is simulated: no account,
+ * extras/infra/aks in a copy of the checkout, with extras/infra/check.sh and the runs of the verifier. Azure is simulated: no account,
  * no plan and no apply with a real provider. A file of its own, so that Playwright runs it beside check.spec.ts.
  */
 test.describe.configure({timeout: 15 * 60_000});
@@ -72,7 +72,7 @@ async function expectPassed(runs: string): Promise<void> {
   const result = await infra.check();
   expect(result.code, result.output).toBe(0);
   expect(result.output.match(/The configuration is valid/g) ?? [], 'terraform validate of the three folders').toHaveLength(FOLDERS.length);
-  const names = [...readFileSync(join(infra.path, 'infra/aks/verifier.tftest.hcl'), 'utf8').matchAll(/^run "(\w+)"/gm)].map(([, name]) => name);
+  const names = [...readFileSync(join(infra.path, 'extras/infra/aks/verifier.tftest.hcl'), 'utf8').matchAll(/^run "(\w+)"/gm)].map(([, name]) => name);
   expect(names.length).toBeGreaterThan(0);
   expect(names.filter((name) => !result.output.includes(`run "${name}"... pass`)), result.output).toEqual([]);
 }

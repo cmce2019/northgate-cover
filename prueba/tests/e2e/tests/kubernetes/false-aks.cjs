@@ -1,5 +1,5 @@
 /*
- * The kubectl of false-program.cjs for deploy/aks/aks.sh, which works with two clusters: the local one of kind and the one of the backend. The
+ * The kubectl of false-program.cjs for extras/deploy/aks/aks.sh, which works with two clusters: the local one of kind and the one of the backend. The
  * access file says which one a call reaches, as for the real kubectl: its server, its authority, and a token if it has one. So a call with the
  * access of the wrong cluster changes the wrong cluster, and the test sees it there.
  *

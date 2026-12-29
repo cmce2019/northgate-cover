@@ -7,7 +7,7 @@ import {commandBlocks, inlineCode, part, prose, readme, ROOT, statements} from '
 
 /** What the two READMEs say about logs.sh (S61). The examples run on a file with known lines. */
 const FILE = 'logs/applog.txt';
-const deployment = () => readFileSync(join(ROOT, 'deploy/README.md'), 'utf8');
+const deployment = () => readFileSync(join(ROOT, 'extras/deploy/README.md'), 'utf8');
 const logs = () => part(readme(), 'Search and logs');
 const inOneLine = (markdown: string) => prose(markdown).replace(/\s+/g, ' ');
 
@@ -85,7 +85,7 @@ test('S61_AC5 "When something goes wrong" names logs.sh dev, and how to see what
 
 for (const {file, title, text, right, wrong} of [
   {
-    file: 'deploy/README.md', title: 'The first delivery', text: deployment,
+    file: 'extras/deploy/README.md', title: 'The first delivery', text: deployment,
     right: 'Not done yet: a rollback of production, the refused pushes and the tag.', wrong: 'Not done yet: a rollback, the refused pushes and the tag.',
   },
   {

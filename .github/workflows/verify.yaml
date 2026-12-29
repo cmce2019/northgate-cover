@@ -191,7 +191,7 @@ jobs:
           branch=deployed/$environment
           images=deploy/overlays/$environment/images/kustomization.yaml
           repository=repos/$GITHUB_REPOSITORY
-          way_out="Put back a version of $branch whose commit is still in $source_branch, with \"Roll back\" in deploy/README.md, and then run this job again with \"Re-run failed jobs\"."
+          way_out="Put back a version of $branch whose commit is still in $source_branch, with \"Roll back\" in extras/deploy/README.md, and then run this job again with \"Re-run failed jobs\"."
           # Every failure ends with what it may say about the branch, also one that no message here expects. An answer of GitHub can get
           # lost, so after the first last call, even a refused one, the job cannot say that nothing changed.
           state="This job did not change $branch."
@@ -211,6 +211,11 @@ jobs:
           say() {
             echo "$1"
             echo "$1" >>"$GITHUB_STEP_SUMMARY"
+          }
+          # Every file of a tree, one in each line. The one of the images only by its name, because it is the one that may differ.
+          files_of() {
+            gh api "$repository/git/trees/$1?recursive=1" --jq ".truncated, (.tree[] | select(.type != \"tree\") |
+              if \"$2\" + .path == \"$images\" then \"images\" else \"\(.mode) \(.sha) $2\(.path)\" end)"
           }
 
           # Before the first call: each image is the one of its name, of this commit and with a digest.
@@ -267,18 +272,29 @@ jobs:
               esac
             fi
 
-            # Only the folder deploy/ of the commit, with the file of the images replaced. Each call only does what the documentation of
-            # GitHub promises.
+            # Only the folder extras/deploy/ of the commit, as deploy/, with the file of the images replaced. Each call only does what the
+            # documentation of GitHub promises.
             files=$(gh api "$repository/git/commits/$GITHUB_SHA" --jq .tree.sha) || failed "GitHub did not give the commit $GITHUB_SHA."
-            folder=$(gh api "$repository/git/trees/$files" --jq '.tree[] | select(.path == "deploy" and .type == "tree") | .sha') ||
-              failed "GitHub did not give the files of $GITHUB_SHA."
-            [ -n "$folder" ] || stop "The commit $GITHUB_SHA has no folder deploy/. Correct that in main. A later commit brings it."
+            # In the commit it is extras/deploy/. In deployed/* it is deploy/, where Argo CD reads it.
+            folder=$files
+            for part in extras deploy; do
+              folder=$(gh api "$repository/git/trees/$folder" --jq ".tree[] | select(.path == \"$part\" and .type == \"tree\") | .sha") ||
+                failed "GitHub did not give the files of $GITHUB_SHA."
+              [ -n "$folder" ] || stop "The commit $GITHUB_SHA has no folder extras/deploy/. Correct that in main. A later commit brings it."
+            done
             replaced=$(gh api "$repository/git/trees" --raw-field "base_tree=$folder" \
               --raw-field "tree[][path]=${images#deploy/}" --raw-field 'tree[][mode]=100644' --raw-field 'tree[][type]=blob' \
               --raw-field "tree[][content]=$content" --jq .sha) || failed "GitHub did not make the folder deploy/ of the new version."
             tree=$(gh api "$repository/git/trees" \
               --raw-field 'tree[][path]=deploy' --raw-field 'tree[][mode]=040000' --raw-field 'tree[][type]=tree' \
               --raw-field "tree[][sha]=$replaced" --jq .sha) || failed "GitHub did not make the files of the new version."
+
+            # Before the commit: the tree that is about to be written is read back. With prune, Argo CD deletes what a version lacks.
+            wanted=$(files_of "$folder" deploy/) || failed "GitHub did not list extras/deploy/ of $GITHUB_SHA."
+            written=$(files_of "$tree" '') || failed "GitHub did not list the files of the new version."
+            if [ "${wanted%%"$nl"*}" != false ] || [ "$written" != "$wanted" ]; then
+              stop "The new version is not extras/deploy/ of $GITHUB_SHA with other images."
+            fi
 
             # Without the branch the commit has no parent.
             if [ -n "$tip" ]; then set -- --raw-field "parents[]=$tip"; else set --; fi

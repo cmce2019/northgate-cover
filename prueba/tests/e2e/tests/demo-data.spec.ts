@@ -70,7 +70,7 @@ test('S09_AC4 when the application does not start, the command does not run', as
 test('S09_AC5 nothing else names the command: not the checks, the images, the workflows, the clusters or the application', async () => {
   const files = (await git('ls-files', '-z', '--cached', '--others', '--exclude-standard')).split('\0').filter(Boolean);
   const starts = (file: string) => ['run.sh', 'verify.sh'].includes(file) || /(^|\/)(compose[^/]*\.yaml|Dockerfile[^/]*|[^/]+\.Dockerfile)$/.test(file)
-    || /^(deploy|infra|\.github|\.githooks)\//.test(file) || /^prueba\/src\/backend\/(?!.*\/Demo\w*\.java$)/.test(file);
+    || /^(extras\/deploy|extras\/infra|\.github|\.githooks)\//.test(file) || /^prueba\/src\/backend\/(?!.*\/Demo\w*\.java$)/.test(file);
   const names = files.filter(starts).filter((file) => /\bDemoData\b|(?:run\.sh"?|\bcopy) demo\b/.test(readFileSync(join(ROOT, file), 'utf8')));
   // run.sh has it, so the search works.
   expect(names).toEqual(['run.sh']);

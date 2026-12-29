@@ -8,7 +8,7 @@ import {
   type Container, type KubeObject,
 } from './manifests';
 
-// deploy/ without a cluster. They need only Docker, so they run in every ./verify.sh.
+// extras/deploy/ without a cluster. They need only Docker, so they run in every ./verify.sh.
 test.describe.configure({timeout: 3 * 60_000});
 
 /** The port in them is only known when the cluster is created. */
@@ -138,7 +138,7 @@ test('E06_AC6 the API has the password of its own user, and never the one of the
   expect((api.envFrom ?? []).filter(({secretRef}) => secretRef), 'every key of a Secret').toEqual([]);
 });
 
-test('E06_AC6 no Secret and no value of a password is in deploy/', async () => {
+test('E06_AC6 no Secret and no value of a password is in extras/deploy/', async () => {
   const all = [...await objects(), ...await objects('base')];
   expect(ofKind(all, 'Secret').map(({metadata}) => metadata.name)).toEqual([]);
   const literal = workloads(all).flatMap(({name, pod: spec}) => containersOf(spec).flatMap(({env = []}) =>
@@ -180,7 +180,7 @@ test('E06_AC1 the versions are the ones that were tried, and the images of the g
 });
 
 test('E06_AC1 the script works with any Docker, and names no socket and no context', () => {
-  for (const file of ['deploy/cluster.sh', 'deploy/common.sh', 'deploy/environment.sh']) {
+  for (const file of ['extras/deploy/cluster.sh', 'extras/deploy/common.sh', 'extras/deploy/environment.sh']) {
     expect(filesOfDeploy()).toContain(file);
     const code = read(file).split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
     expect(code, file).not.toMatch(/docker\.sock|colima|desktop-linux|docker\s+context\s+use|docker\s+(--context|-c)\b|DOCKER_CONTEXT=/i);
@@ -188,7 +188,7 @@ test('E06_AC1 the script works with any Docker, and names no socket and no conte
 });
 
 test('E06_AC1 E06_AC8 the node has its port only at 127.0.0.1, and the mark of its checkout', () => {
-  const file = 'deploy/overlays/local/kind.yaml';
+  const file = 'extras/deploy/overlays/local/kind.yaml';
   const lines = read(file).split('\n').filter((line) => line.trim() !== '' && !/^\s*#/.test(line));
   const depth = (line: string): number => line.search(/\S/);
   /** The entries of a list, as text: nothing here reads YAML. */

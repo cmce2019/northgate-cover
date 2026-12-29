@@ -7,12 +7,12 @@ import {blocks, ROOT} from './infra';
 
 /*
  * The rows of "Every case" of E10 that Terraform shows without Azure. terraform test cannot go on after an error of apply.
- * So these run the commands and the example of values of infra/aks/README.md in a build of Docker, with the variables of
- * infra/aks and, for each of its resources, one that does nothing and needs the same other resources and values.
+ * So these run the commands and the example of values of extras/infra/aks/README.md in a build of Docker, with the variables of
+ * extras/infra/aks and, for each of its resources, one that does nothing and needs the same other resources and values.
  */
 test.describe.configure({timeout: 5 * 60_000});
 
-const AKS = join(ROOT, 'infra/aks');
+const AKS = join(ROOT, 'extras/infra/aks');
 const CASES: [string, string][] = [
   ['budget-refused', 'E10_AC6 the budget is refused twice: the cluster is there, and the same commands create the budget later'],
   ['cluster-refused-or-stopped', 'E10_AC6 the cluster is refused, or the apply is stopped: the budget is there, and the same commands create the cluster'],
@@ -38,7 +38,7 @@ for (const [name, text] of CASES) {
       writeFileSync(join(folder, 'create.sh'), commands(/^ *terraform (plan|apply)\b.*$/gm));
       writeFileSync(join(folder, 'destroy.sh'), commands(/^ *terraform destroy\b.*$/gm));
       const values = code.filter((block) => /^\s*subscription_id\s*=/m.test(block));
-      expect(values, 'examples of terraform.tfvars in infra/aks/README.md').toHaveLength(1);
+      expect(values, 'examples of terraform.tfvars in extras/infra/aks/README.md').toHaveLength(1);
       writeFileSync(join(folder, 'terraform.tfvars'), values[0].replace(/<[^>]+>/g, '00000000-0000-0000-0000-000000000000'));
       writeFileSync(join(folder, 'variables.tf'), blocks(AKS).filter(({kind}) => kind === 'variable').map(({labels: [label], body}) => `variable "${label}" {\n${body}}\n`).join('\n'));
       writeFileSync(join(folder, 'resources.tf'), resourcesThatDoNothing());
@@ -51,7 +51,7 @@ for (const [name, text] of CASES) {
 }
 
 /**
- * One terraform_data for each resource of infra/aks, which depends on the resources that its text names, also through a
+ * One terraform_data for each resource of extras/infra/aks, which depends on the resources that its text names, also through a
  * local value. It takes over count and create_before_destroy, and one that names a resource with count gets its IDs, so it changes when
  * they do. Files in /work make Azure "refuse" it, or the change of one that exists, or make it wait.
  * One with create_before_destroy has a name that exists only once, as in Azure: a second one with it is refused while the first one is there.

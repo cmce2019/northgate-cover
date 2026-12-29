@@ -46,8 +46,8 @@ const MARKER = `marker-${randomUUID()}`;
 
 /** What a create that does not finish says at its end. */
 const HOW_TO_GO_ON = `create did not finish. Correct the reason above and run it again: it goes on and keeps the data. If it fails again in the same way: \
-deploy/cluster.sh delete ${NAME}, and then create. That deletes the data.`;
-const HOW_TO_DELETE = `delete did not finish. Correct the reason above and run it again: deploy/cluster.sh delete ${NAME}`;
+extras/deploy/cluster.sh delete ${NAME}, and then create. That deletes the data.`;
+const HOW_TO_DELETE = `delete did not finish. Correct the reason above and run it again: extras/deploy/cluster.sh delete ${NAME}`;
 const ID_FILE = join(ROOT, '.local', `kind-${NAME}.id`);
 
 let script: ClusterScript | undefined;
@@ -603,7 +603,7 @@ clusterTest('E06_AC7 another checkout cannot create or delete this cluster', asy
   try {
     for (const command of ['create', 'delete'] as const) {
       // Another port too, so that only the name can be the reason.
-      const refused = await the().run(command, CREATE_MINUTES / 3, join(other.path, 'deploy/cluster.sh'), ownSlot + 100);
+      const refused = await the().run(command, CREATE_MINUTES / 3, join(other.path, 'extras/deploy/cluster.sh'), ownSlot + 100);
       expect(refused.code, refused.output).not.toBe(0);
       expect(refused.output).toContain(`A cluster named ${NAME} exists and this checkout did not create it. Nothing was changed.`);
       expect(refused.output, 'a command that deletes the data of somebody').not.toMatch(/kind delete|docker (container )?rm\b/);

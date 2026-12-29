@@ -101,7 +101,7 @@ export type Fault = {at: RegExp; does: 'hold' | 'fail'; when: 'before' | 'after'
 /** `path` is another way to write the folder of the checkout, and `env` changes variables. `args` come after the command. */
 type Options = {fault?: Fault; slot?: string; proxy?: string; path?: string; env?: NodeJS.ProcessEnv; args?: string[]; script?: Script};
 export type Script = 'cluster.sh' | 'environment.sh' | 'aks.sh';
-/** Where each script is in `deploy/`. */
+/** Where each script is in `extras/deploy/`. */
 const pathOf = (script: Script): string => (script === 'aks.sh' ? 'aks/aks.sh' : script);
 
 /** An object as a script sent it to a cluster. The values of a Secret are in Base64, as Kubernetes keeps them. */
@@ -144,7 +144,7 @@ export class FalseMachine {
   static async start(script: Script = 'cluster.sh'): Promise<FalseMachine> {
     const machine = new FalseMachine(await gitCheckout(), script);
     const {checkout: {path, tools}, home} = machine;
-    expect(existsSync(join(path, 'deploy', pathOf(script))), `deploy/${pathOf(script)} exists`).toBe(true);
+    expect(existsSync(join(path, 'extras/deploy', pathOf(script))), `extras/deploy/${pathOf(script)} exists`).toBe(true);
     machine.reserved = await ReservedPort.reserve();
     machine.port = machine.reserved.port;
     machine.newDocker();
@@ -403,7 +403,7 @@ export class FalseMachine {
     const file = join(this.checkout.tools, 'git.json');
     writeFileSync(`${file}.new`, JSON.stringify(fakes));
     renameSync(`${file}.new`, file);
-    const child = spawn(join(path, 'deploy', pathOf(script)), [command, ...args], {
+    const child = spawn(join(path, 'extras/deploy', pathOf(script)), [command, ...args], {
       cwd: path, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env, BASE_URL: undefined, PATH: this.checkout.tools, HOME: this.home, KUBECONFIG: undefined, DOCKER_HOST: `unix://${state}/docker.sock`, DOCKER_CONTEXT: undefined, HARNESS_SLOT: slot,

@@ -102,7 +102,7 @@ class OwnerWithoutSuperuserAcceptanceTest {
         assertThat(stateOfALogin(first)).isEqualTo("reads 0 quotes");
         assertThat(asSuperuser(DATABASE, ATTRIBUTES.formatted("northgate_app"))).containsExactly("t|f|f|f|f|f");
 
-        // The three steps of infra/README.md make new passwords each time.
+        // The three steps of extras/infra/README.md make new passwords each time.
         migrateAsOwner(second);
         assertThat(stateOfALogin(second)).isEqualTo("reads 0 quotes");
         assertThat(stateOfALogin(first)).isEqualTo("28P01");

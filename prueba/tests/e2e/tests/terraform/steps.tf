@@ -1,5 +1,5 @@
-# Resources that do nothing, in the place of the ones of infra/container-apps. passwords.tf has the terraform_data and the
-# local values of infra/, copied by steps.spec.ts. A file with the name in /work/refuse makes Azure "refuse" that resource.
+# Resources that do nothing, in the place of the ones of extras/infra/container-apps. passwords.tf has the terraform_data and the
+# local values of extras/infra/, copied by steps.spec.ts. A file with the name in /work/refuse makes Azure "refuse" that resource.
 variable "subscription_id" {
   default = "00000000-0000-0000-0000-000000000000"
 }

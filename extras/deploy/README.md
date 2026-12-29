@@ -1,8 +1,8 @@
 # Run on Kubernetes
 
-- `deploy/cluster.sh create northgate` runs the whole application in a local `kind` cluster, and prints its address.
-- `deploy/cluster.sh delete northgate` deletes the cluster and its images. The data ends with it.
-- `deploy/environment.sh create dev` and `deploy/environment.sh create prod` run the version that the branch `deployed/dev`
+- `extras/deploy/cluster.sh create northgate` runs the whole application in a local `kind` cluster, and prints its address.
+- `extras/deploy/cluster.sh delete northgate` deletes the cluster and its images. The data ends with it.
+- `extras/deploy/environment.sh create dev` and `extras/deploy/environment.sh create prod` run the version that the branch `deployed/dev`
   or `deployed/prod` names, with Argo CD. To go back: "Roll back" below. For local use only: one node, one database, no HTTPS.
 - Delivering for the first time? Do [The first delivery](#the-first-delivery), from its first step to its last.
 
@@ -16,16 +16,16 @@ At least 3 processors for Docker, for one environment or for both. The first `cr
 version of production cannot start: during an update the old and the new pods run beside each other. Colima has 2 when nobody
 says more.
 
-Both environments at once need about 5.8 GiB of memory for Docker, estimated and not measured. `deploy/check-release.sh`
+Both environments at once need about 5.8 GiB of memory for Docker, estimated and not measured. `extras/deploy/check-release.sh`
 needs Git 2.38 or later.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `deploy/cluster.sh create <name>` | Creates the cluster if there is none, builds the images, runs the migrations and starts everything. A second time it keeps the data, the passwords and the port |
-| `deploy/cluster.sh delete <name>` | Deletes the cluster, our images of it and its files in `.local/`. It needs only Docker, `git` and `perl`. Without a cluster it only removes what is left |
-| `deploy/cluster.sh agents <name>` | Prints the passwords of the two agents, one line each. It only reads. It needs only Docker, `kubectl` and `git` |
+| `extras/deploy/cluster.sh create <name>` | Creates the cluster if there is none, builds the images, runs the migrations and starts everything. A second time it keeps the data, the passwords and the port |
+| `extras/deploy/cluster.sh delete <name>` | Deletes the cluster, our images of it and its files in `.local/`. It needs only Docker, `git` and `perl`. Without a cluster it only removes what is left |
+| `extras/deploy/cluster.sh agents <name>` | Prints the passwords of the two agents, one line each. It only reads. It needs only Docker, `kubectl` and `git` |
 
 The port is 28080, plus `HARNESS_SLOT` if it is set. The access to the cluster is in `.local/kind-<name>.kubeconfig`, never in
 `~/.kube/config`.
@@ -45,25 +45,25 @@ kng logs job/migrations
 ```
 
 The demo agents `agent-a` and `agent-b` have passwords that the first `create` makes at random
-([ADR-006](../prueba/especificacion/adr/006-secrets.md)). To see them, and then log in at the address that `create` printed:
+([ADR-006](../../prueba/especificacion/adr/006-secrets.md)). To see them, and then log in at the address that `create` printed:
 
 ```sh
-deploy/cluster.sh agents northgate
+extras/deploy/cluster.sh agents northgate
 ```
 
 ## Environments
 
 In an environment the cluster runs what Git says, not what is in your checkout. The branch `deployed/prod` has the folder
-`deploy/` and the digests of three images, and Argo CD follows it ([ADR-007](../prueba/especificacion/adr/007-gitops.md)).
+`deploy/` and the digests of three images, and Argo CD follows it ([ADR-007](../../prueba/especificacion/adr/007-gitops.md)).
 
 Development is the same with `dev`: the cluster `northgate-dev`, the port 28180 plus `HARNESS_SLOT`, the branch
 `deployed/dev`, which a green run of `main` writes, and one instance of the API.
 
 | Command | What it does |
 |---|---|
-| `deploy/environment.sh create dev`, `deploy/environment.sh create prod` | Creates the cluster `northgate-dev` or `northgate-prod` with the gateway and Argo CD, waits until the version works and prints its address. A second time it keeps the data, the passwords and the port |
-| `deploy/environment.sh delete dev`, `deploy/environment.sh delete prod` | Deletes the cluster and its files in `.local/`. **The data ends with it** |
-| `deploy/environment.sh agents dev`, `deploy/environment.sh agents prod` | Prints the passwords of the two agents, one line each. It only reads |
+| `extras/deploy/environment.sh create dev`, `extras/deploy/environment.sh create prod` | Creates the cluster `northgate-dev` or `northgate-prod` with the gateway and Argo CD, waits until the version works and prints its address. A second time it keeps the data, the passwords and the port |
+| `extras/deploy/environment.sh delete dev`, `extras/deploy/environment.sh delete prod` | Deletes the cluster and its files in `.local/`. **The data ends with it** |
+| `extras/deploy/environment.sh agents dev`, `extras/deploy/environment.sh agents prod` | Prints the passwords of the two agents, one line each. It only reads |
 
 - The port of production is 28280, plus `HARNESS_SLOT` if it is set.
 - The first `create` takes about 5 minutes, and with a slow network more than 20.
@@ -71,7 +71,7 @@ Development is the same with `dev`: the cluster `northgate-dev`, the port 28180 
 - Argo CD reads the repository of `origin` over HTTPS, without a login, so the repository has to be public. With another kind of
   `origin`: `--repository <address>`.
 - A new version in `deployed/prod` arrives by itself. A change of an object by hand is corrected by itself.
-- After a change of `deploy/argocd/`, run `create` again. A version cannot change that folder.
+- After a change of `extras/deploy/argocd/`, run `create` again. A version cannot change that folder.
 - The clusters `northgate-dev` and `northgate-prod` belong to their environments: `cluster.sh` refuses both. The option
   `--cluster` is only for the tests: never use one name for two environments.
 
@@ -82,7 +82,7 @@ The access to the cluster is as above, with `northgate-prod` or `northgate-dev` 
 - Both fit in a Docker with 7.7 GiB, estimated, but not beside `./verify.sh`. `create` compares only what Docker has in total,
   and does not see another cluster that runs. `docker stats --no-stream` shows what runs.
 - To stop one and keep its data: `docker stop northgate-dev-control-plane`. Later: `docker start northgate-dev-control-plane`.
-  If it does not work by itself: `deploy/environment.sh create dev`.
+  If it does not work by itself: `extras/deploy/environment.sh create dev`.
 - 3 processors are enough for both, because each cluster counts all processors of the machine as its own. How fast both are
   together was not measured.
 
@@ -150,6 +150,7 @@ offers in them is from its documentation. If it differs, stop and write it down.
 - In step 5 it gets the new version by itself. In step 6 `create prod` keeps the data, the passwords and the port, which can
   be another one than 28280.
 - The list of step 8 then has more than two lines.
+- If you also used Terraform in this folder before it moved to `extras/infra/`: [do this first](../infra/README.md#used-terraform-here-before-this-folder-moved).
 
 Then, in the folder that you use. With the Git hooks on, each `git push` first runs `./verify.sh`, which takes long:
 
@@ -170,7 +171,7 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    that as passed.
 
    To see: both rules list `verify-cluster`. If GitHub does not offer it: it does so after its first run, so come back during
-   step 2. If there are no rules at all: the table of "A person does this" in [E28](../prueba/especificacion/stories/E28.md)
+   step 2. If there are no rules at all: the table of "A person does this" in [E28](../../prueba/especificacion/stories/E28.md)
    has them.
 
 2. **Development gets its version.** Wait until the run of `main` on GitHub is green, also its job `deploy (deployed/*)`,
@@ -181,7 +182,7 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    git log -1 --format='%H' origin/main
    git log -1 --format='%h %s' origin/deployed/dev
    git ls-tree --name-only origin/deployed/dev
-   git diff --stat origin/main:deploy origin/deployed/dev:deploy
+   git diff --stat origin/main:extras/deploy origin/deployed/dev:deploy
    ```
 
    To see: a long commit, then `Deploy` with the same one, then only `deploy`, then only
@@ -195,11 +196,11 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    before. With a slow network it can take more than 20: do not close the terminal. It ends with the address.
 
    ```bash
-   deploy/environment.sh create dev
+   extras/deploy/environment.sh create dev
    ```
 
    ```bash
-   deploy/environment.sh agents dev
+   extras/deploy/environment.sh agents dev
    ```
 
    To see: `Northgate Cover: http://localhost:28180`, then one line for `agent-a` and one for `agent-b`, each with its
@@ -224,7 +225,7 @@ not: a new clone has all this. In the folder of production, `git config --unset 
 
    ```bash
    git fetch origin
-   deploy/check-release.sh
+   extras/deploy/check-release.sh
    ```
 
    To see: `Commits of this release:` and a list, sometimes with new migrations.
@@ -233,7 +234,7 @@ not: a new clone has all this. In the folder of production, `git config --unset 
 
    Only if it says `Refused: there is no origin/release`, GitHub has no branch `release` yet, and one push makes it. **It
    starts the first release and cannot be undone.** That release has no pull request: go on with step 5, and add the check `release` in step 7. If a rule refuses the
-   push: step 1 of "A person does this" in [E28](../prueba/especificacion/stories/E28.md).
+   push: step 1 of "A person does this" in [E28](../../prueba/especificacion/stories/E28.md).
 
    ```bash
    git push origin 'origin/main:refs/heads/release'
@@ -252,7 +253,7 @@ not: a new clone has all this. In the folder of production, `git config --unset 
    git log -1 --format='%H' origin/release
    git log -1 --format='%h %s' origin/deployed/prod
    git ls-tree --name-only origin/deployed/prod
-   git diff --stat origin/release:deploy origin/deployed/prod:deploy
+   git diff --stat origin/release:extras/deploy origin/deployed/prod:deploy
    ```
 
    To see: the long commit of `release`, `Deploy` with the same one, only `deploy`, and only
@@ -263,11 +264,11 @@ not: a new clone has all this. In the folder of production, `git config --unset 
 6. **Start production.**
 
    ```bash
-   deploy/environment.sh create prod
+   extras/deploy/environment.sh create prod
    ```
 
    ```bash
-   deploy/environment.sh agents prod
+   extras/deploy/environment.sh agents prod
    ```
 
    To see: `Northgate Cover: http://localhost:28280` and the two passwords. Open it in a private window, because both
@@ -384,23 +385,23 @@ time is the one of five, about 6.5 hours. After step 6 both environments work, a
 If the tag has to be there before steps 7 to 9, it goes on the first release.
 
 **If there is time,** after the list and not a step: restart Docker with both environments, and look at `docker stats --no-stream`. Run
-`deploy/environment.sh delete dev`, which deletes the data of development, after which production still answers with its data.
-Cancel a run while its job `deploy` works ("A person does this" in [E28](../prueba/especificacion/stories/E28.md), step 5).
+`extras/deploy/environment.sh delete dev`, which deletes the data of development, after which production still answers with its data.
+Cancel a run while its job `deploy` works ("A person does this" in [E28](../../prueba/especificacion/stories/E28.md), step 5).
 
 ## A release
 
 For every release after the first one:
 
 1. Development runs the version, and somebody has looked at it.
-2. `git fetch origin` and `deploy/check-release.sh`. It lists the commits and the new migrations. A rollback does not undo a
+2. `git fetch origin` and `extras/deploy/check-release.sh`. It lists the commits and the new migrations. A rollback does not undo a
    migration.
 3. A pull request from `main` into `release`. Only merge one whose source is `main`, or a branch at an older commit of it
-   ("Release an older commit" in [E23](../prueba/especificacion/stories/E23.md)). A pull request brings its own workflows.
+   ("Release an older commit" in [E23](../../prueba/especificacion/stories/E23.md)). A pull request brings its own workflows.
 4. "Create a merge commit", never "Squash": after a squash the next release can have conflicts. The way out is "Correct
-   `release`" in [E23](../prueba/especificacion/stories/E23.md).
+   `release`" in [E23](../../prueba/especificacion/stories/E23.md).
 5. The job `deploy` writes the version in `deployed/prod`, and Argo CD does the rest.
 
-[E23](../prueba/especificacion/stories/E23.md) also says which of these rules GitHub enforces, and which are only agreed.
+[E23](../../prueba/especificacion/stories/E23.md) also says which of these rules GitHub enforces, and which are only agreed.
 
 ## Roll back
 
@@ -512,7 +513,7 @@ Only an environment:
 ### The logs of the API
 
 `./logs.sh dev`, at the root folder, copies the logs of every API pod of development into `logs/applog.txt`. It only reads.
-"Search and logs" of the [main README](../README.md) has examples for the file.
+"Search and logs" of the [main README](../../README.md) has examples for the file.
 
 It can have less than what a pod has written. Kubernetes gives only the newest log file of a container, 10 MiB by default.
 After a restart inside a pod it gives the log of the container that runs now. For the one before, with the name of the pod:
@@ -562,8 +563,8 @@ After Argo CD gave up with a version it corrects no change by hand either, until
 ### A migration that fails
 
 The old version goes on. Nobody changes a migration that is in `main`, and a correction with a later number does not help,
-because Flyway runs the failed one first. Do not release that commit: `deploy/check-release.sh` does not see that it failed.
-For development: `deploy/environment.sh delete dev` and then `deploy/environment.sh create dev`, which starts empty and with
+because Flyway runs the failed one first. Do not release that commit: `extras/deploy/check-release.sh` does not see that it failed.
+For development: `extras/deploy/environment.sh delete dev` and then `extras/deploy/environment.sh create dev`, which starts empty and with
 new passwords.
 
 ### The folder that created the cluster is gone

@@ -6,7 +6,7 @@ import {execute} from '../checkout';
 import {gitEnvironment, ROOT} from './readme';
 
 /*
- * A person who pastes the blocks of deploy/README.md into a terminal, without a cluster and without GitHub. The server is a folder with the
+ * A person who pastes the blocks of extras/deploy/README.md into a terminal, without a cluster and without GitHub. The server is a folder with the
  * branches that CI writes. Git and `check-release.sh` are real. `kubectl`, `kind`, `docker`, `helm` and the two scripts that start clusters
  * are false: they write down each call, and the scripts refuse what the real ones refuse.
  */
@@ -80,17 +80,17 @@ export class Terminal {
     }
     this.program(join(this.folder, 'tools/git'), `code=0\n${REAL_GIT} "$@" || code=$?\n${RECORD}`);
     await this.git('init', '--quiet', '--template=', '--initial-branch=main');
-    mkdirSync(join(this.work, 'deploy'));
+    mkdirSync(join(this.work, 'extras/deploy'), {recursive: true});
     // The real one, with only its own exit code written down and not the ones of each Git inside.
-    cpSync(join(ROOT, 'deploy/check-release.sh'), join(this.work, 'deploy/real-check-release.sh'));
-    this.program(join(this.work, 'deploy/check-release.sh'),
+    cpSync(join(ROOT, 'extras/deploy/check-release.sh'), join(this.work, 'extras/deploy/real-check-release.sh'));
+    this.program(join(this.work, 'extras/deploy/check-release.sh'),
       `code=0\nPATH=/usr/bin:/bin "$(dirname "$0")/real-check-release.sh" "$@" || code=$?\n${RECORD}`);
-    this.program(join(this.work, 'deploy/environment.sh'), FALSE_ENVIRONMENT);
-    this.program(join(this.work, 'deploy/cluster.sh'), FALSE_PROGRAM);
+    this.program(join(this.work, 'extras/deploy/environment.sh'), FALSE_ENVIRONMENT);
+    this.program(join(this.work, 'extras/deploy/cluster.sh'), FALSE_PROGRAM);
     const example = images('example', 'none');
     await this.commit('S01: The first version', {
-      'README.md': 'Text\n', 'app.txt': '1\n', 'deploy/base/api.yaml': 'version: 1\n',
-      'deploy/overlays/dev/images/kustomization.yaml': example, 'deploy/overlays/prod/images/kustomization.yaml': example,
+      'README.md': 'Text\n', 'app.txt': '1\n', 'extras/deploy/base/api.yaml': 'version: 1\n',
+      'extras/deploy/overlays/dev/images/kustomization.yaml': example, 'extras/deploy/overlays/prod/images/kustomization.yaml': example,
     });
     await this.git('branch', 'release');
     await this.git('clone', '--quiet', '--template=', '--bare', '.', this.server);
@@ -132,7 +132,7 @@ export class Terminal {
 
   /** What happens on GitHub, so the clone of the person does not know it: a merge into `main`, and then its job `deploy`. */
   async mergeIntoMain(number: number): Promise<string> {
-    const commit = await this.commit(`S0${number}: Version ${number}`, {'app.txt': `${number}\n`, 'deploy/base/api.yaml': `version: ${number}\n`});
+    const commit = await this.commit(`S0${number}: Version ${number}`, {'app.txt': `${number}\n`, 'extras/deploy/base/api.yaml': `version: ${number}\n`});
     await this.send('main', commit);
     await this.deploy('dev', commit);
     return commit;
@@ -146,7 +146,7 @@ export class Terminal {
     return commit;
   }
 
-  /** Writes only the folder `deploy/` with the images. `wrong` is what a mistake of the job would add. */
+  /** Writes only the folder `extras/deploy/` of the version, as `deploy/`, with the images. `wrong` is what a mistake of the job would add. */
   async deploy(environment: Environment, version: string, wrong: Record<string, string> = {}): Promise<string> {
     const env = {...this.env, GIT_INDEX_FILE: join(this.folder, 'index'), GIT_DIR: this.server};
     rmSync(env.GIT_INDEX_FILE, {force: true});
@@ -155,7 +155,7 @@ export class Terminal {
       expect(code, `git ${args.join(' ')}: ${output}`).toBe(0);
       return stdout.trim();
     };
-    await run(['update-index', '--index-info'], `${await run(['ls-tree', '-r', version, '--', 'deploy'])}\n`);
+    await run(['update-index', '--index-info'], `${await run(['ls-tree', '-r', `${version}:extras`, '--', 'deploy'])}\n`);
     const branch = environment === 'dev' ? 'main' : 'release';
     const files = {[`deploy/overlays/${environment}/images/kustomization.yaml`]: images(branch, version), ...wrong};
     for (const [name, text] of Object.entries(files)) {

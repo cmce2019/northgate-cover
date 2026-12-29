@@ -1,7 +1,6 @@
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {request as httpsRequest} from 'node:https';
-import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {docker, execute} from '../checkout';
 import {useUpTheLimit} from '../errors/many-requests';
@@ -10,7 +9,7 @@ import {DISCOVERY} from '../login/login';
 import {day} from '../quotes/quotes';
 import {ACCESS, ClusterScript, get, isReady, kube, kubectl, list, NAME, NODE, nodeId, podsOf, PORT, URL_OF_CLUSTER} from './cluster';
 import {reference, type Version} from './deployed';
-import {containersOf, DEPLOY, NAMESPACE, passwordCommand, workloads, type KubeObject} from './manifests';
+import {containersOf, DEPLOY, NAMESPACE, passwordCommand, ROOT, workloads, type KubeObject} from './manifests';
 import {anotherWebConf, asDevelopment, ReleaseServers, type Published} from './release';
 import {answer, asAgent, expectBothAgentsWork, expectErrorOfCompose, expectWorks, hasUnfinishedHelm, runSql, send, statusOf} from './requests';
 
@@ -330,7 +329,7 @@ clusterTest('E09_AC7 Argo CD has four parts with digests, and its page opens onl
 
   // Only what is compared may be in a message, so neither the password nor the output is.
   const command = passwordCommand().replaceAll('northgate-prod', 'northgate');
-  const {code, isOneWord} = await execute('/bin/bash', ['-c', command], {cwd: join(DEPLOY, '..'), env: {...process.env, KUBECONFIG: '/dev/null'}})
+  const {code, isOneWord} = await execute('/bin/bash', ['-c', command], {cwd: ROOT, env: {...process.env, KUBECONFIG: '/dev/null'}})
     .then(({code, stdout}) => ({code, isOneWord: /^[^\s=]+\n?$/.test(stdout)}), () => ({code: -1, isOneWord: false}));
   expect({code, isOneWord}, 'the command of the README for the password').toEqual({code: 0, isOneWord: true});
 });
@@ -406,7 +405,7 @@ clusterTest('E09_AC4 E09_AC3 a version whose API never gets ready changes nothin
   test.setTimeout(20 * MINUTE);
   const before = await instances('api', 'web', 'keycloak');
   await whileItAnswers(async () => {
-    // The 5 minutes of deploy/base are a test of the files.
+    // The 5 minutes of extras/deploy/base are a test of the files.
     await servers!.publish('Version 3', versions.three, {more: `patches:
   - patch: |
       apiVersion: apps/v1

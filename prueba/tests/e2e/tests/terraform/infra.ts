@@ -16,7 +16,7 @@ const EXPECTED = [
   'azurerm_role_assignment', 'azurerm_storage_account', 'azurerm_storage_container', 'azurerm_subnet',
 ];
 
-/** A copy of the checkout, where the tests change infra/ and run its check.sh. Nothing here uses Azure. */
+/** A copy of the checkout, where the tests change extras/infra/ and run its check.sh. Nothing here uses Azure. */
 export class Infra extends Checkout {
   private readonly calls = join(this.tools, 'calls.txt');
 
@@ -54,19 +54,19 @@ exec "${docker}" "$@"`);
 
   async check(env: NodeJS.ProcessEnv = {}): Promise<Result> {
     writeFileSync(this.calls, '');
-    const result = await this.run('infra/check.sh', [], {PATH: `${this.tools}:/usr/bin:/bin:/usr/sbin:/sbin`, ...env});
+    const result = await this.run('extras/infra/check.sh', [], {PATH: `${this.tools}:/usr/bin:/bin:/usr/sbin:/sbin`, ...env});
     // Without the colors, which can be inside a name.
     return {...result, output: result.output.replace(/\u001b\[[0-9;]*m/g, '')};
   }
 
   write(file: string, text: string): void {
-    const path = join(this.path, 'infra', file);
+    const path = join(this.path, 'extras/infra', file);
     mkdirSync(dirname(path), {recursive: true});
     writeFileSync(path, text);
   }
 
   remove(file: string): void {
-    rmSync(join(this.path, 'infra', file), {recursive: true, force: true});
+    rmSync(join(this.path, 'extras/infra', file), {recursive: true, force: true});
   }
 
   /** The runs of the verifier in a folder of the copy, with short names for its resources. */
@@ -82,7 +82,7 @@ exec "${docker}" "$@"`);
       parts.unshift('mocks-aks', ...(options.variables === false ? [] : ['variables-aks']));
     }
     const head = {bootstrap: () => this.bootstrapHead(), 'container-apps': () => this.subnets(), aks: () => ''}[folder]();
-    this.write(`${folder}/verifier_resources.tf`, resourcesAsLocals(join(this.path, 'infra', folder)));
+    this.write(`${folder}/verifier_resources.tf`, resourcesAsLocals(join(this.path, 'extras/infra', folder)));
     this.write(`${folder}/verifier.tftest.hcl`, [head, ...parts.map((part) => this.withAddresses(folder, runs(part)))].filter((part) => part !== '').join('\n'));
   }
 
@@ -100,7 +100,7 @@ exec "${docker}" "$@"`);
    */
   private withAddresses(folder: Folder, text: string): string {
     const list = (type: string, wanted: (block: Block) => boolean = () => true) =>
-      resources(join(this.path, 'infra', folder)).filter((r) => r.type === type && wanted(r.block)).map((r) => r.list).join(', ') || '[]';
+      resources(join(this.path, 'extras/infra', folder)).filter((r) => r.type === type && wanted(r.block)).map((r) => r.list).join(', ') || '[]';
     return text
       .replaceAll('VERIFIER_CONFIGURATIONS', () => list('azurerm_postgresql_flexible_server_configuration', ({body}) => body.includes('azure.extensions')))
       .replaceAll('VERIFIER_DATABASES', () => list('azurerm_postgresql_flexible_server_database'))
@@ -110,7 +110,7 @@ exec "${docker}" "$@"`);
 
   /** The story does not fix the variables of bootstrap: each one without a default gets a value that fits any name in Azure. */
   private bootstrapHead(): string {
-    const values = blocks(join(this.path, 'infra/bootstrap'))
+    const values = blocks(join(this.path, 'extras/infra/bootstrap'))
       .filter(({kind, body}) => kind === 'variable' && !/^ {2}default\s*=/m.test(body))
       .map(({labels: [name]}) => `  ${name} = "${/subscription|tenant/.test(name) ? '00000000-0000-0000-0000-000000000000' : 'northgateverifier'}"\n`);
     // One blank line between them: then terraform fmt does not want the signs in one column.
@@ -119,7 +119,7 @@ exec "${docker}" "$@"`);
 
   /** Its own ID for each subnet, to see which one is used. */
   private subnets(): string {
-    return blocks(join(this.path, 'infra/container-apps'))
+    return blocks(join(this.path, 'extras/infra/container-apps'))
       .filter(({kind, labels, body}) => kind === 'resource' && labels[0] === 'azurerm_subnet' && repeated(body) === undefined)
       .map(({labels: [type, name]}) => `override_resource {
   target = ${type}.${name}

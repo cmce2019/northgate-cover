@@ -1,4 +1,4 @@
-# The first step of infra/README.md, with its two -target, and then the last one. infra.ts puts the addresses in the
+# The first step of extras/infra/README.md, with its two -target, and then the last one. infra.ts puts the addresses in the
 # place of the words in capitals. A resource that a step does not create cannot be read here: that is an error.
 run "first_step_creates_all_that_the_migrations_need" {
   plan_options {

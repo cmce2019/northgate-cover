@@ -4,6 +4,7 @@ import {basename, dirname, join, normalize} from 'node:path';
 import {expect, test} from '@playwright/test';
 import {parse} from 'yaml';
 import {docker, execute} from '../checkout';
+import {pathProblems, repositoryFiles} from '../extras/places';
 import {byName} from '../order';
 import {commandBlocks, headings, inlineCode, neverTriedInAzure, part, prose, ranOnAks, relativeTargets, statements} from '../readme/readme';
 import {shellErrors, SHELLS} from '../readme/terminal';
@@ -17,7 +18,7 @@ import {WebServer} from './other-program';
 import {allows, namespaceLabels, pod, type Place} from './policies';
 
 /*
- * deploy/aks/: the script, the two halves, the tunnel and the README. No test here needs a cluster, a network or Azure.
+ * extras/deploy/aks/: the script, the two halves, the tunnel and the README. No test here needs a cluster, a network or Azure.
  *
  * aks.sh runs with false programs: see false-machine.ts, and false-aks.cjs for its two clusters. What it shares with the other two scripts is
  * tested in script.spec.ts. The tunnel and the Nginx of the page run in containers without a network.
@@ -144,11 +145,11 @@ let created: Promise<Created> | undefined;
 const firstCreate = (): Promise<Created> => created ??= (async () => {
   const machine = await prepare();
   try {
-    const before = readFileSync(join(machine.checkout.path, 'deploy/aks/applications.yaml'), 'utf8');
+    const before = readFileSync(join(machine.checkout.path, 'extras/deploy/aks/applications.yaml'), 'utf8');
     const ended = await run(machine, 'create');
     expectWorked(machine, ended);
     expect(machine.leftHomeAlone()).toBe(true);
-    expect(readFileSync(join(machine.checkout.path, 'deploy/aks/applications.yaml'), 'utf8'), 'the address is in no file of Git').toBe(before);
+    expect(readFileSync(join(machine.checkout.path, 'extras/deploy/aks/applications.yaml'), 'utf8'), 'the address is in no file of Git').toBe(before);
     return {ended, aks: machine.aks, inAks: inAks(machine), inLocal: machine.inLocal, calls: machine.calls(), files: machine.files(), port: machine.port, node: machine.node!};
   } finally {
     await machine.delete();
@@ -193,9 +194,9 @@ test('E34_AC2 create gives the API the three values of the login, and the page i
   expect(text?.trim()).toBe(loginOfTemplate());
 });
 
-/** The text of /login.json that `infra/page/` answers with these settings. */
+/** The text of /login.json that `extras/infra/page/` answers with these settings. */
 function loginOfTemplate(): string {
-  const [, text] = /return 200 '(\{"issuer".*?\})';/.exec(read('infra/page/default.conf.template'))!;
+  const [, text] = /return 200 '(\{"issuer".*?\})';/.exec(read('extras/infra/page/default.conf.template'))!;
   return text.replace(/\$\{(\w+)\}/g, (_, name: Setting) => IDS[name]);
 }
 
@@ -282,16 +283,16 @@ test('E34_AC2 E34_AC5 no token, password or setting is an argument of any progra
   expect(placesOf(secretsOf(machine.aks), texts)).toEqual([]);
 });
 
-test('E34_AC1 create installs the gateway of common.sh and Argo CD with the chart of environment.sh, and with the values of deploy/aks/ after the ones of deploy/argocd/', async () => {
+test('E34_AC1 create installs the gateway of common.sh and Argo CD with the chart of environment.sh, and with the values of extras/deploy/aks/ after the ones of extras/deploy/argocd/', async () => {
   const {calls} = await firstCreate();
   // Without the gateway nothing answers at the port. The false one of these tests answers always.
-  const common = read('deploy/common.sh');
+  const common = read('extras/deploy/common.sh');
   const [gateway, ofGateway] = ['CHART', 'CHART_DIGEST'].map((name) => new RegExp(`^${name}=(\\S+)$`, 'm').exec(common)![1]);
   expect(calls.filter(({program, args}) => program === 'helm' && args.includes(`${gateway}@${ofGateway}`))).toHaveLength(1);
   expect(calls.filter(({program, args}) => program === 'kubectl' && args.some((arg) => arg.endsWith('gateway/standard-install.yaml')))).toHaveLength(1);
   const charts = calls.filter(({program, args}) => program === 'helm' && args.some((arg) => arg.includes('argo-helm'))).map(({args}) => args);
   expect(charts).toHaveLength(1);
-  const environment = read('deploy/environment.sh');
+  const environment = read('extras/deploy/environment.sh');
   const [, chart] = /^ARGOCD_CHART=(\S+)$/m.exec(environment)!;
   const [, digest] = /^ARGOCD_DIGEST=(\S+)$/m.exec(environment)!;
   expect(charts[0]).toContain(`${chart}@${digest}`);
@@ -558,8 +559,8 @@ test('E34_AC1 delete deletes only the local cluster, also without the access to 
   expect(machine.calls(deleted.id).filter(({program}) => ['kubectl', 'helm'].includes(program))).toEqual([]);
   expect(deleted.stdout).toMatch(/\bAKS\b/);
   expect(deleted.stdout).toMatch(/\bcosts?\b/i);
-  expect(deleted.stdout).toMatch(/infra\/aks\/README\.md/);
-  expect(read('infra/aks/README.md')).toMatch(/^## Delete$/m);
+  expect(deleted.stdout).toMatch(/extras\/infra\/aks\/README\.md/);
+  expect(read('extras/infra/aks/README.md')).toMatch(/^## Delete$/m);
   expect(lastLine(deleted.output)).not.toContain('did not finish');
 });
 
@@ -944,7 +945,7 @@ function common(object: KubeObject): unknown {
   return copy;
 }
 
-test('E34_AC6 E35_AC2 what both halves take from deploy/base is as in the local production, except the login and the configuration of the page', async () => {
+test('E34_AC6 E35_AC2 what both halves take from extras/deploy/base is as in the local production, except the login and the configuration of the page', async () => {
   const production = new Map((await objectsOf('overlays/prod')).map((object) => [nameOf(object), object]));
   const NEW = ['Deployment/tunnel', 'ConfigMap/tunnel', 'Job/backend-ready', 'NetworkPolicy/backend', 'CiliumNetworkPolicy/dns-of-the-machine', 'NetworkPolicy/keys-of-the-login'];
   for (const half of ['page', 'backend'] as const) {
@@ -954,13 +955,13 @@ test('E34_AC6 E35_AC2 what both halves take from deploy/base is as in the local 
   }
 });
 
-test('E34_AC2 E35_AC2 the API takes the three settings of the login from northgate-address, and no file of deploy/aks/ has an ID or an address of AKS', async () => {
+test('E34_AC2 E35_AC2 the API takes the three settings of the login from northgate-address, and no file of extras/deploy/aks/ has an ID or an address of AKS', async () => {
   const [api] = workload(await objectsOf('backend'), 'Deployment', 'api').pod.containers;
   const settings = (api.env ?? []).filter(({name}) => name.startsWith('OIDC_')).map(({name, value, valueFrom}) => ({name, value, from: valueFrom?.configMapKeyRef}));
   expect(settings.toSorted((one, other) => byName(one.name, other.name))).toEqual(LOGIN.toSorted(byName).map((name) => ({name, value: undefined, from: {name: 'northgate-address', key: name}})));
 
-  const files = filesOfDeploy().filter((file) => file.startsWith('deploy/aks/'));
-  expect(files).toContain('deploy/aks/aks.sh');
+  const files = filesOfDeploy().filter((file) => file.startsWith('extras/deploy/aks/'));
+  expect(files).toContain('extras/deploy/aks/aks.sh');
   // The example of a README has only zeros.
   const ids = /\b(?!0{8}-)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\.azmk8s\.io|\.onmicrosoft\.com/gi;
   expect(files.flatMap((file) => (read(file).match(ids) ?? []).map(() => file))).toEqual([]);
@@ -1002,12 +1003,12 @@ test('E35_AC2 no half has something of the local login, of development or, in th
 const tracesOfDevelopment = (texts: Record<string, string>): string[] => Object.entries(texts).flatMap(([file, text]) =>
   [...`${file}\n${text}`.matchAll(/northgate-dev|northgate-aks-dev|deployed\/dev|overlays\/dev|\.\.\/dev\//g)].map(([found]) => `${file}: ${found}`));
 
-test('E35_AC4 no script and no manifest of deploy/aks/ names development, and one that does is found', () => {
-  const wrong = {'a.sh': 'branch=deployed/dev\n', 'b.yaml': '# As overlays/dev.\nnamespace: northgate-dev\n', 'c.yaml': '# (../../dev/backend)\n', 'deploy/aks/overlays/dev/d.yaml': '', 'e.sh': 'name=northgate-aks-dev\n'};
-  expect(tracesOfDevelopment(wrong)).toEqual(['a.sh: deployed/dev', 'b.yaml: overlays/dev', 'b.yaml: northgate-dev', 'c.yaml: ../dev/', 'deploy/aks/overlays/dev/d.yaml: overlays/dev', 'e.sh: northgate-aks-dev']);
+test('E35_AC4 no script and no manifest of extras/deploy/aks/ names development, and one that does is found', () => {
+  const wrong = {'a.sh': 'branch=deployed/dev\n', 'b.yaml': '# As overlays/dev.\nnamespace: northgate-dev\n', 'c.yaml': '# (../../dev/backend)\n', 'extras/deploy/aks/overlays/dev/d.yaml': '', 'e.sh': 'name=northgate-aks-dev\n'};
+  expect(tracesOfDevelopment(wrong)).toEqual(['a.sh: deployed/dev', 'b.yaml: overlays/dev', 'b.yaml: northgate-dev', 'c.yaml: ../dev/', 'extras/deploy/aks/overlays/dev/d.yaml: overlays/dev', 'e.sh: northgate-aks-dev']);
   expect(tracesOfDevelopment({'right.sh': 'exec 2>/dev/null\n# northgate.dev/step\n'})).toEqual([]);
-  const files = filesOfDeploy().filter((file) => file.startsWith('deploy/aks/') && file !== 'deploy/aks/README.md');
-  expect(files).toEqual(expect.arrayContaining(['deploy/aks/aks.sh', 'deploy/aks/access.yaml', 'deploy/aks/applications.yaml']));
+  const files = filesOfDeploy().filter((file) => file.startsWith('extras/deploy/aks/') && file !== 'extras/deploy/aks/README.md');
+  expect(files).toEqual(expect.arrayContaining(['extras/deploy/aks/aks.sh', 'extras/deploy/aks/access.yaml', 'extras/deploy/aks/applications.yaml']));
   expect(tracesOfDevelopment(Object.fromEntries(files.map((file) => [file, read(file)])))).toEqual([]);
 });
 
@@ -1020,7 +1021,7 @@ const secondsOf = (words: string): number => {
 };
 
 test('E34_AC3 E35_AC3 a new version is in the API, in its migrations and in the job of the page, which waits for exactly this image', async () => {
-  expect(existsSync(join(DEPLOY, HALVES.page)), `deploy/${HALVES.page} exists`).toBe(true);
+  expect(existsSync(join(DEPLOY, HALVES.page)), `extras/deploy/${HALVES.page} exists`).toBe(true);
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'northgate-aks-')));
   try {
     const deploy = join(folder, 'deploy');
@@ -1151,7 +1152,7 @@ test('E34_AC5 E35_AC4 on AKS Argo CD changes only the kinds of the backend, the 
 
 test('E34_AC5 Argo CD accepts that it may not list every kind on AKS', async () => {
   const file = 'aks/argocd-values.yaml';
-  expect(existsSync(join(DEPLOY, file)), `deploy/${file} exists`).toBe(true);
+  expect(existsSync(join(DEPLOY, file)), `extras/deploy/${file} exists`).toBe(true);
   const values = await valuesIn(file);
   expect(values.configs?.cm?.['resource.respectRBAC']).toBe('normal');
 });
@@ -1257,12 +1258,12 @@ async function answers(files: Files, questions: string[]): Promise<Page[]> {
   return found;
 }
 
-test('E34_AC2 the Nginx of the page answers /login.json and every address of the page as the one of infra/page/', async () => {
+test('E34_AC2 the Nginx of the page answers /login.json and every address of the page as the one of extras/infra/page/', async () => {
   const objects = await objectsOf('page');
   const {pod: spec} = workload(objects, 'Deployment', 'web');
   const login = loginOfTemplate();
   const ours = mounted(objects, spec, spec.containers[0], {'northgate-address': {'login.json': login}});
-  const template = read('infra/page/default.conf.template').replace(/\$\{(\w+)\}/g, (_, name: string) => ({...IDS, API_HOST: 'backend.example'} as Record<string, string>)[name]);
+  const template = read('extras/infra/page/default.conf.template').replace(/\$\{(\w+)\}/g, (_, name: string) => ({...IDS, API_HOST: 'backend.example'} as Record<string, string>)[name]);
   const questions = ['GET /login.json', 'GET /login.json?again=1', 'GET /', 'GET /policies', 'GET /policies/1?text=a', 'GET /50x.html'];
   const [found, expected] = await Promise.all([answers(ours, [...questions, 'POST /login.json']), answers({'/etc/nginx/conf.d/default.conf': {text: template}}, [...questions, 'POST /login.json'])]);
   // First what the other one says, by hand.
@@ -1427,7 +1428,7 @@ test('E34_AC4 a tunnel that is open and answers nothing is ended after three fai
 
 // The README. A person pastes its blocks into zsh.
 
-const README = 'deploy/aks/README.md';
+const README = 'extras/deploy/aks/README.md';
 function manual(): string {
   expect(existsSync(join(ROOT, README)), `${README} exists`).toBe(true);
   return read(README);
@@ -1440,10 +1441,10 @@ async function paste(block: string, shell: string, broken?: string): Promise<{ou
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'northgate-aks-')));
   try {
     const [root, tools, calls] = [join(folder, 'clone'), join(folder, 'tools'), join(folder, 'calls')];
-    [root, tools, join(root, '.local'), join(root, 'deploy/aks'), join(root, 'infra/aks'), join(root, 'infra/page')].forEach((one) => mkdirSync(one, {recursive: true}));
+    [root, tools, join(root, '.local'), join(root, 'extras/deploy/aks'), join(root, 'extras/infra/aks'), join(root, 'extras/infra/page')].forEach((one) => mkdirSync(one, {recursive: true}));
     writeFileSync(calls, '');
     const programs = ['kubectl', 'kind', 'docker', 'helm', 'az', 'terraform', 'kubelogin', 'open', 'curl', 'gh'].map((name) => join(tools, name));
-    for (const file of [...programs, join(root, 'deploy/aks/aks.sh'), join(root, 'run.sh')]) {
+    for (const file of [...programs, join(root, 'extras/deploy/aks/aks.sh'), join(root, 'run.sh')]) {
       // In one line for each call, with one space between two arguments.
       writeFileSync(file, `#!/bin/bash\nline="$(basename "$0") $*"\nprintf '%s\\n' "\${line//$'\\n'/ }" >>'${calls}'\nexit ${basename(file) === broken ? 1 : 0}\n`);
       chmodSync(file, 0o755);
@@ -1451,7 +1452,7 @@ async function paste(block: string, shell: string, broken?: string): Promise<{ou
     for (const file of ['aks.env', 'aks.kubeconfig']) {
       writeFileSync(join(root, '.local', file), '');
     }
-    const pageSettings = join(root, 'infra/page/.env');
+    const pageSettings = join(root, 'extras/infra/page/.env');
     writeFileSync(pageSettings, '');
     const env = {HOME: folder, PATH: `${tools}:/usr/bin:/bin`, LC_ALL: 'C', TERM: 'dumb', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1'};
     expect((await execute('git', ['init', '--quiet', root], {env})).code).toBe(0);
@@ -1466,7 +1467,7 @@ async function paste(block: string, shell: string, broken?: string): Promise<{ou
   }
 }
 
-test('E34_AC7 E35_AC5 every block of deploy/aks/README.md can be pasted into zsh and into Bash, and each call names its cluster', async () => {
+test('E34_AC7 E35_AC5 every block of extras/deploy/aks/README.md can be pasted into zsh and into Bash, and each call names its cluster', async () => {
   const blocks = commandBlocks(manual());
   expect(blocks.length).toBeGreaterThan(0);
   const all: string[] = [];
@@ -1499,7 +1500,7 @@ test('E34_AC7 the README leads through the rehearsal, its end, AKS and the end o
   const lastCreate = [...text.matchAll(/^.*aks\.sh create[ \t]*$/gm)].at(-1)!.index;
   expect(text.slice(0, lastCreate)).toMatch(/\bUSD\b/);
   // The first real login, the settings, the creation and the deletion of AKS, and the place of the evidence.
-  for (const place of ['infra/page', '.local/aks.env', ...SETTINGS, 'infra/aks/README.md', '.local/aks.kubeconfig', 'docs/aks']) {
+  for (const place of ['extras/infra/page', '.local/aks.env', ...SETTINGS, 'infra/aks/README.md', '.local/aks.kubeconfig', 'extras/docs/aks']) {
     expect(text).toContain(place);
   }
   expect(text).toMatch(/\bmerge/i);
@@ -1548,7 +1549,7 @@ test('E35_AC5 the README says what to know before production is on AKS, each in 
 
 test('E35_AC5 the README has the command that deletes the old local cluster only as text, and before create the look at the folder in deployed/prod', () => {
   const text = manual();
-  const removal = `deploy/aks/aks.sh delete --rehearsal --cluster ${OLD}`;
+  const removal = `extras/deploy/aks/aks.sh delete --rehearsal --cluster ${OLD}`;
   expect(inlineCode(text)).toContain(removal);
   // A person who pastes every block must not delete it by accident.
   expect(commandBlocks(text).filter((block) => block.includes(OLD))).toEqual([]);
@@ -1570,14 +1571,16 @@ for (const step of [4, 7]) {
   });
 }
 
-test('E34_AC7 every file and link that the README names is there', () => {
+test('E34_AC7 every file and link that the README names is there', async () => {
   const text = manual();
   const targets = relativeTargets(text).map((target) => target.split('#')[0]).filter(Boolean);
   expect(targets.length).toBeGreaterThan(0);
   expect(targets.filter((target) => !existsSync(join(ROOT, dirname(README), target)))).toEqual([]);
-  // Also in a command. What a person makes is not there: .local/, .env and docs/aks/ before the first evidence.
-  const paths = [...text.matchAll(/(?<![\w/.<-])(?:deploy|infra|prueba)\/[\w/-]+(?:\.[\w-]+)*/g)].map(([path]) => normalize(path));
-  expect(paths).toContain('deploy/aks/aks.sh');
+  // Also in a command. What a person makes is not there: .local/, .env and extras/docs/aks/ before the first evidence.
+  const paths = [...text.matchAll(/(?<![\w/.<-])(?:extras|prueba)\/[\w/-]+(?:\.[\w-]+)*/g)].map(([path]) => normalize(path)).filter((path) => !path.startsWith('extras/docs/aks'));
+  expect(paths).toContain('extras/deploy/aks/aks.sh');
+  // A path without extras/ has to be one of the branch deployed/prod.
+  expect(pathProblems(text, await repositoryFiles())).toEqual([]);
   expect(paths.filter((path) => !path.endsWith('.env') && !existsSync(join(ROOT, path)))).toEqual([]);
   expect(prose(text)).toMatch(/^# /m);
 });
@@ -1588,14 +1591,14 @@ test('S50_AC6 the README names in one statement the requests that wait and fail 
   expect(statements(manual()).filter((one) => words.every((word) => word.test(one)))).not.toEqual([]);
 });
 
-test('S50_AC6 step 9 has a block of its own that deletes the image of infra/page/ and then its settings, which stay when Docker fails', async () => {
+test('S50_AC6 step 9 has a block of its own that deletes the image of extras/infra/page/ and then its settings, which stay when Docker fails', async () => {
   const [step] = /^### 9\. [\s\S]*?(?=^#{1,3} )/m.exec(manual())!;
-  const blocks = commandBlocks(step).filter((block) => block.includes('infra/page'));
-  expect(blocks, 'blocks for infra/page/ in step 9').toHaveLength(1);
+  const blocks = commandBlocks(step).filter((block) => block.includes('extras/infra/page'));
+  expect(blocks, 'blocks for extras/infra/page/ in step 9').toHaveLength(1);
   expect(prose(step)).toContain('If nobody needs the page of step 2 any more');
   for (const shell of SHELLS) {
     const [works, fails] = [await paste(blocks[0], shell), await paste(blocks[0], shell, 'docker')];
-    const calls = ['docker compose --file infra/page/compose.yaml down --rmi local'];
+    const calls = ['docker compose --file extras/infra/page/compose.yaml down --rmi local'];
     expect({calls: works.calls, hasPageSettings: works.hasPageSettings}, shell).toEqual({calls, hasPageSettings: false});
     // Compose needs them for the next try.
     expect({calls: fails.calls, hasPageSettings: fails.hasPageSettings}, shell).toEqual({calls, hasPageSettings: true});
