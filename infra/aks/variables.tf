@@ -80,3 +80,9 @@ variable "kubernetes_version" {
   type        = string
   default     = "1.37"
 }
+
+variable "logs" {
+  description = "Sends the logs of the API to Azure (LOGS.md). Turn it on only for a cluster that already works: not when it is created."
+  type        = bool
+  default     = false
+}
