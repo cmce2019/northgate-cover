@@ -339,7 +339,6 @@ Known limits of your solution, what you would do with more time, and anything el
 - After a logout, an access token that somebody copied works up to 6 minutes more: it lasts 5 minutes, and the API allows 1 minute because clocks can differ.
 - All users behind one internet address share the limit of 50 requests per second, with short bursts allowed.
 - Search ignores case but not accents.
-- The checks of typed texts and dates exist twice, once in `quoting` and once in `policy`, because a module may not use the code of another. Tests compare the two for texts, not for dates. Next step: one shared validation package in the web layer.
 - The backend connects to PostgreSQL as `northgate_app`. It owns no table, deletes nothing and cannot change a premium movement. The owner of the database still could.
 - `./verify.sh` has passed on the development machine and, on 2026-12-26, in a container with Ubuntu 24.04. The workflow [`verify.yaml`](.github/workflows/verify.yaml) is there to run it on GitHub for each push to a branch and each pull request. On 2026-12-27 its jobs `verify`, `verify-arm64` and `publish` were green there for `main` at `9d6f451`. Sonar analysed pull requests, such as the ones of S16 and S23. Its result there only informs.
 - [`hld.md`](prueba/especificacion/hld.md#accepted-limits-and-risks) lists the other accepted limits.
