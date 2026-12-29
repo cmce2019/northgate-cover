@@ -15,6 +15,8 @@ import sys
 from pathlib import Path
 
 FRONTEND = "prueba/src/frontend"
+# Its unit tests. The folder has settings of its own for both tools, and uses the programs of the page.
+TESTS = "prueba/tests/frontend"
 FORMATTED = {".ts", ".html", ".css"}
 LINTED = {".ts", ".html"}
 
@@ -25,17 +27,22 @@ def git(tree, *args):
 
 
 def ours(tree, name):
-    """Handwritten sources that still exist. src/app/api/ is generated."""
-    return (name.startswith(f"{FRONTEND}/src/") and not name.startswith(f"{FRONTEND}/src/app/api/")
+    """Handwritten sources and tests that still exist. src/app/api/ is generated."""
+    return (name.startswith((f"{FRONTEND}/src/", f"{TESTS}/")) and not name.startswith(f"{FRONTEND}/src/app/api/")
             and Path(name).suffix in FORMATTED and (tree / name).is_file())
 
 
 def problems(tree, names):
-    folder = tree / FRONTEND
-    tools = folder / "node_modules/.bin"
+    """Each tool runs in the folder of the files, because it finds its settings there."""
+    return "".join(problems_in(tree, folder, [n for n in names if n.startswith(f"{folder}/")]) for folder in (FRONTEND, TESTS))
+
+
+def problems_in(tree, part, names):
+    folder = tree / part
+    tools = tree / FRONTEND / "node_modules/.bin"
     if not names or not (tools / "eslint").exists() or not (tools / "prettier").exists():
         return ""
-    files = [str(Path(n).relative_to(FRONTEND)) for n in names]
+    files = [str(Path(n).relative_to(part)) for n in names]
     linted = [f for f in files if Path(f).suffix in LINTED]
     commands = [[str(tools / "prettier"), "--list-different", *files]]
     if linted:

@@ -7,7 +7,7 @@ import re
 from angular_quality import git, main
 
 JAVA = re.compile(r"prueba/(src/backend/[^/]+/src/test/java|tests/unit)/.+\.java")
-PAGE = re.compile(r"prueba/src/frontend/src/.+\.spec\.ts")
+PAGE = re.compile(r"prueba/(src/frontend/src|tests/frontend)/.+\.spec\.ts")
 JAVA_STRUCTURE = [
     (r"\bannotationType\(|\b(get|is)Annotation(s|sByType|Present)?\(", "looks at annotations"),
     (r"\bgetDeclared\w+\(|\bClass\.forName\(|\bgetSimpleName\(|\bgetRecordComponents\(|\bsetAccessible\(", "looks inside a class"),
