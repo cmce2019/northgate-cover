@@ -509,6 +509,15 @@ Only an environment:
 | `kind` itself was killed, or Docker or the machine stopped, while the node was made | A node that is not complete, without data | `create` fails again. **Only if no version ever ran there:** `delete`, then `create` |
 | `create` fails again in the same way, and it is neither the version nor something outside | | **Only if nobody needs the data:** `delete`, then `create` |
 
+### The logs of the API
+
+`./logs.sh dev`, at the root folder, copies the logs of every API pod of development into `logs/applog.txt`. It only reads.
+"Search and logs" of the [main README](../README.md) has examples for the file.
+
+It can have less than what a pod has written. Kubernetes gives only the newest log file of a container, 10 MiB by default.
+After a restart inside a pod it gives the log of the container that runs now. For the one before, with the name of the pod:
+`kubectl --kubeconfig .local/kind-northgate-dev.kubeconfig --context kind-northgate-dev -n northgate logs <pod> --container api --previous`.
+
 ### If the job deploy fails
 
 The job is `deploy (deployed/*)` in the run on GitHub. These points are for both environments. For development, read `main`
