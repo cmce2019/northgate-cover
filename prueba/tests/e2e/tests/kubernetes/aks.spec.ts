@@ -1500,7 +1500,7 @@ test('E34_AC7 the README leads through the rehearsal, its end, AKS and the end o
   const lastCreate = [...text.matchAll(/^.*aks\.sh create[ \t]*$/gm)].at(-1)!.index;
   expect(text.slice(0, lastCreate)).toMatch(/\bUSD\b/);
   // The first real login, the settings, the creation and the deletion of AKS, and the place of the evidence.
-  for (const place of ['extras/infra/page', '.local/aks.env', ...SETTINGS, 'extras/infra/aks/README.md', '.local/aks.kubeconfig', 'extras/docs/aks']) {
+  for (const place of ['extras/infra/page', '.local/aks.env', ...SETTINGS, 'infra/aks/README.md', '.local/aks.kubeconfig', 'extras/docs/aks']) {
     expect(text).toContain(place);
   }
   expect(text).toMatch(/\bmerge/i);
