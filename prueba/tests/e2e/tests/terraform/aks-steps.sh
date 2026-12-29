@@ -198,6 +198,8 @@ case "$1" in
     for time in first second; do
       cp terraform.tfstate /tmp/before
       if create > /tmp/output 2>&1; then cat /tmp/output; fail "the same commands go on, although the name of the workspace is taken"; fi
+      # In the state that the refused try left, before the one of before is back.
+      same_cluster_and_budget
       # Azure creates nothing with a taken name, and then Terraform keeps the workspace of before as it was. Here the refused stand-in
       # would stay in the state beside it. Off can then fail, because Terraform plans the leftover and the cluster in no fixed order.
       cp /tmp/before terraform.tfstate
