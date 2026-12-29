@@ -67,7 +67,7 @@ Added by this project. `./run.sh` needs only the first one of them. The three in
 ### Production with its backend on AKS
 
 - The released version. It runs `release`, and the login is Entra ID, which needs `.local/aks.env`.
-- The last release must have the folder `extras/deploy/aks/overlays/prod`. First say yes to the cost and [create AKS](extras/infra/aks/README.md). Then `extras/deploy/aks/aks.sh create` prints the address.
+- The last release must have the folder `deploy/aks/overlays/prod`. Look for it in the branch `deployed/prod`, as [step 5 of the way to AKS](extras/deploy/aks/README.md#5-say-yes-to-the-cost-then-create-aks) shows. First say yes to the cost and [create AKS](extras/infra/aks/README.md). Then `extras/deploy/aks/aks.sh create` prints the address.
 - Its access ends after 24 hours at most, and `create` renews it.
 - A new version arrives only by a merge into `release`. To go back: [Roll back](extras/deploy/README.md#roll-back).
 - `extras/deploy/aks/aks.sh delete` does **not** delete AKS. Deleting AKS ends the data there.
