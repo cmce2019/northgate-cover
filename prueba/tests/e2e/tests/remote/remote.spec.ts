@@ -43,7 +43,7 @@ const ask = async (host: Host | 'local', method: string, path: string, headers: 
 test('E13_AC4 Compose starts only web, with the image of the page, one port and no fixed name', async () => {
   const {services} = await configuration();
   expect(Object.keys(services)).toEqual(['web']);
-  expect(services.web).toMatchObject({build: {context: join(FOLDER, '../../prueba/src/frontend')}, read_only: true});
+  expect(services.web).toMatchObject({build: {context: join(FOLDER, '../../../prueba/src/frontend')}, read_only: true});
   expect(services.web.ports).toEqual([expect.objectContaining({target: 8080, published: '8080'})]);
   // Each question keeps the instance in Azure awake, which costs more.
   expect(services.web.healthcheck).toMatchObject({interval: '1m0s', start_interval: '1s'});

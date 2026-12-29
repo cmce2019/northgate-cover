@@ -558,7 +558,7 @@ test('S44_AC8 S53_AC4 the READMEs of extras/infra/ say what was seen in Azure, a
       + 'and created once more on 2026-12-28 for the application')).toEqual([]);
   expect(missing('extras/infra/aks/README.md',
     '**Tried twice in Azure.** On 2026-12-26: created in 5 min 23 s, a second plan without changes, deleted in 5 min 59 s. '
-      + 'On 2026-12-28, to try an access token ([E34](../../prueba/especificacion/stories/E34.md)): created in 6 minutes, deleted in 5. '
+      + 'On 2026-12-28, to try an access token ([E34](../../../prueba/especificacion/stories/E34.md)): created in 6 minutes, deleted in 5. '
       + 'The same day once more, for the application: created in 4 min 54 s',
     'It takes 5 to 10 minutes.',
     'two groups, and both are expected: northgate-state, which container-apps uses too, and NetworkWatcherRG, which Azure creates by itself and which costs nothing.',
@@ -567,7 +567,7 @@ test('S44_AC8 S53_AC4 the READMEs of extras/infra/ say what was seen in Azure, a
     'Another subscription or another day can answer differently: look first ("Before creating").',
     'AKS turned on LocalDNS by itself, with Kubernetes 1.37.2.',
     'pods then find no names until a rule opens port 53 of the machine: see "Names" in the story',
-    '](../../prueba/especificacion/stories/E11.md)')).toEqual([]);
+    '](../../../prueba/especificacion/stories/E11.md)')).toEqual([]);
   // What these sentences replace.
   const old = [
     'It takes some minutes.', 'perhaps the group NetworkWatcherRG', 'Only Azure can show if the budget accepts',
