@@ -116,8 +116,8 @@ Ten steps, in this order. Each one says what has to be seen, and what to do if i
 the root folder of the clone. On 2026-12-27 one release went through GitHub into production, with an earlier version and
 before development existed. On 2026-12-28 step 2 was seen: CI wrote `deployed/dev`. The cluster of development was created
 in 4 min 37 s from a copy just cloned from GitHub, without a login in a browser, and an update reached production once
-Docker had 3 processors. Not done yet: a rollback, the refused pushes and the tag. What GitHub shows or offers in them is
-from its documentation. If it differs, stop and write it down.
+Docker had 3 processors. Not done yet: a rollback of production, the refused pushes and the tag. What GitHub shows or
+offers in them is from its documentation. If it differs, stop and write it down.
 
 **Before.** If you see `(END)`, press `q`.
 

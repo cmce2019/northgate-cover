@@ -44,7 +44,7 @@ The first build takes extra time, which is not in these minutes.
 ### Production with its backend on AKS
 
 - The released version. It runs `release`, and the login is Entra ID, which needs `.local/aks.env`.
-- The last release must have the folder `deploy/aks/`. First say yes to the cost and [create AKS](infra/aks/README.md). Then `deploy/aks/aks.sh create` prints the address.
+- The last release must have the folder `deploy/aks/overlays/prod`. First say yes to the cost and [create AKS](infra/aks/README.md). Then `deploy/aks/aks.sh create` prints the address.
 - Its access ends after 24 hours at most, and `create` renews it.
 - A new version arrives only by a merge into `release`. To go back: [Roll back](deploy/README.md#roll-back).
 - `deploy/aks/aks.sh delete` does **not** delete AKS. Deleting AKS ends the data there.
