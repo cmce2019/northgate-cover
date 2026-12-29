@@ -60,7 +60,8 @@ class ProjectLayoutTest {
             "infrastructure", Pattern.compile("app"),
             "persistence", Pattern.compile("(policy|quoting)/(entity|jpa)"),
             "migrations", Pattern.compile("app"),
-            "presentation", Pattern.compile("(policy|quoting)/(controller|request|response|validation)|app/(error|filter|validation|version)"),
+            "presentation", Pattern.compile("(policy|quoting)/(controller|request|response|validation)|app/(error|filter|validation|version)"
+                    + "|shared/validation"),
             "bootstrap", Pattern.compile("app|(quoting|rating)/configuration"));
 
     /** The project says the layer, so no package repeats it. {@code api} was read as the REST API. */
@@ -169,6 +170,8 @@ class ProjectLayoutTest {
         "domain, policy/port", "application, policy/model", "domain, policy/review", "domain, quoting/service",
         "domain, policy/contract", "application, rating/service", "domain, rating/repository", "presentation, policy/error",
         "persistence, policy/repository", "bootstrap, policy/configuration",
+        // Only the checks of payloads, and only in presentation (S55)
+        "presentation, shared", "presentation, shared/error", "domain, shared/validation", "application, shared/validation",
         // The names of before, with the layer
         "domain, policy/domain/model", "domain, quoting/api", "application, policy/application/service",
         "persistence, policy/infrastructure/persistence/entity", "presentation, policy/infrastructure/web/controller",
@@ -193,7 +196,8 @@ class ProjectLayoutTest {
         "presentation, policy/controller", "presentation, policy/request", "presentation, policy/response",
         "presentation, policy/validation", "presentation, quoting/controller", "presentation, quoting/request",
         "presentation, quoting/response", "presentation, quoting/validation", "presentation, app/error",
-        "presentation, app/filter", "presentation, app/validation", "presentation, app/version", "bootstrap, quoting/configuration",
+        "presentation, app/filter", "presentation, app/validation", "presentation, app/version", "presentation, shared/validation",
+        "bootstrap, quoting/configuration",
         "bootstrap, rating/configuration", "bootstrap, app", "infrastructure, app", "migrations, app",
     })
     void S37_AC1_the_folders_of_the_table_are_accepted(String project, String folder, @TempDir Path backend) throws IOException {
