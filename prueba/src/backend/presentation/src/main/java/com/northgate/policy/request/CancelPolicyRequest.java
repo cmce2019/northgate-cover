@@ -1,8 +1,8 @@
 package com.northgate.policy.request;
 
-import com.northgate.policy.validation.IsoDate;
-import com.northgate.policy.validation.MaxCharacters;
-import com.northgate.policy.validation.ReadableText;
+import com.northgate.shared.validation.IsoDate;
+import com.northgate.shared.validation.MaxCharacters;
+import com.northgate.shared.validation.ReadableText;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 
