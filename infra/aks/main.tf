@@ -1,7 +1,12 @@
 # A temporary cluster (ADR-008). Its state is in the storage of ../bootstrap.
 
 provider "azurerm" {
-  features {}
+  features {
+    # Without it Azure keeps deleted logs for 14 more days (LOGS.md).
+    log_analytics_workspace {
+      permanently_delete_on_destroy = true
+    }
+  }
   subscription_id = var.subscription_id
 }
 
@@ -31,6 +36,15 @@ resource "azurerm_kubernetes_cluster" "aks" {
 
   identity {
     type = "SystemAssigned"
+  }
+
+  # The collector of logs.tf. Without a workspace, so without `logs`, there is no such block.
+  dynamic "oms_agent" {
+    for_each = azurerm_log_analytics_workspace.logs
+    content {
+      log_analytics_workspace_id      = oms_agent.value.id
+      msi_auth_for_monitoring_enabled = true
+    }
   }
 
   # Only logins of Entra ID, and the roles of Azure say what each one can do.

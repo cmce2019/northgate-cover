@@ -87,3 +87,19 @@ run "a_second_plan_does_not_remove_the_surge_of_azure" {
     error_message = "The plan does not say max_surge = 10%, which Azure sets."
   }
 }
+
+# The switch of LOGS.md. The limits of the workspace are what the person was told that the logs cost.
+run "logs_on_with_a_daily_limit" {
+  command = plan
+  variables {
+    logs = true
+  }
+
+  assert {
+    condition = (
+      try(azurerm_log_analytics_workspace.logs[0].daily_quota_gb, null) == 0.5 &&
+      try(azurerm_log_analytics_workspace.logs[0].retention_in_days, null) == 30
+    )
+    error_message = "The workspace of the logs takes at most 0.5 GB a day and keeps the lines for 30 days."
+  }
+}
