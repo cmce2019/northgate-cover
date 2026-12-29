@@ -1,5 +1,5 @@
 import {expect, type Page} from '@playwright/test';
-import {outside, WHOLE} from '../../../../src/frontend/src/app/shared/in-sight';
+import {outside, WHOLE} from '../interface/in-sight';
 import {PHONE, settled} from '../interface/pages';
 import {test} from '../login/login';
 import {day, problem, shown, titleStatus} from '../quotes/quotes';
