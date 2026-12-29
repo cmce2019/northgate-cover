@@ -1,4 +1,4 @@
-import {mkdtempSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {expect, test} from '@playwright/test';
@@ -10,8 +10,9 @@ import {code, containersOf, DEPLOY, LOGIN_CLOSED_WITH_EXTENSION, ofKind, read, r
 // What the login needs from extras/deploy/, without a cluster. They need only Docker, so they run in every ./verify.sh.
 test.describe.configure({timeout: 3 * 60_000});
 
-// Each overlay that is there, also one of a later story.
-const FOLDERS = ['base', ...readdirSync(join(DEPLOY, 'overlays')).map((name) => `overlays/${name}`)] as Parameters<typeof render>[0][];
+// Each overlay that is there, also one of a later story. If there is none, the tests of overlays/local are still in the list, and fail.
+const OVERLAYS = existsSync(join(DEPLOY, 'overlays')) ? readdirSync(join(DEPLOY, 'overlays')) : [];
+const FOLDERS = ['base', ...(OVERLAYS.length > 0 ? OVERLAYS : ['local']).map((name) => `overlays/${name}`)] as Parameters<typeof render>[0][];
 // One render of each folder for all tests of a worker.
 const renders = new Map<string, Promise<KubeObject[]>>();
 function objects(folder: typeof FOLDERS[number] = 'overlays/local'): Promise<KubeObject[]> {
