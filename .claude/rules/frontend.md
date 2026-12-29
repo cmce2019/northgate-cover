@@ -1,6 +1,7 @@
 ---
 paths:
   - "prueba/src/frontend/**"
+  - "prueba/tests/frontend/**"
 ---
 # Angular
 

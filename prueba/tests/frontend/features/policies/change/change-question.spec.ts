@@ -1,6 +1,10 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { ChangeQuestion } from './change-question';
-import { cancellationQuestion, endorsementQuestion, type QuestionContent } from './change-texts';
+import { ChangeQuestion } from '../../../../../src/frontend/src/app/features/policies/change/change-question';
+import {
+  cancellationQuestion,
+  endorsementQuestion,
+  type QuestionContent,
+} from '../../../../../src/frontend/src/app/features/policies/change/change-texts';
 
 const QUESTION = endorsementQuestion('NC-000123', {
   effectiveDate: '2027-06-24',

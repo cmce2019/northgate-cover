@@ -5,8 +5,8 @@ import {
   type TestRequest,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { apiErrorInterceptor } from '../errors/api-error';
-import { ServiceStatus } from './service-status';
+import { apiErrorInterceptor } from '../../../../src/frontend/src/app/core/errors/api-error';
+import { ServiceStatus } from '../../../../src/frontend/src/app/core/layout/service-status';
 
 const UNAVAILABLE = 'The service is not available. Try again in a moment.';
 

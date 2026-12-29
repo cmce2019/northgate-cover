@@ -3,6 +3,7 @@ paths:
   - "prueba/src/backend/**/security/**"
   - "prueba/src/backend/**/application*.y*ml"
   - "prueba/src/frontend/src/app/core/**"
+  - "prueba/tests/frontend/core/**"
   - "**/compose*.yaml"
   - "**/keycloak/**"
 ---

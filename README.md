@@ -26,8 +26,8 @@ From the client's package. The names and places are unchanged:
 | `prueba/ENUNCIADO.md` | The assignment, unchanged |
 | `prueba/especificacion/` | Requirements, design, decisions, stories, and the contract of the API |
 | `prueba/src/backend/` | The Java API, divided into Maven modules |
-| `prueba/src/frontend/` | The Angular page, with its unit tests next to the code |
-| `prueba/tests/` | All other tests of the application: see [Run the tests](#run-the-tests) |
+| `prueba/src/frontend/` | The Angular page |
+| `prueba/tests/` | All tests of the application: see [Run the tests](#run-the-tests) |
 
 Added by this project. `./run.sh` needs only the first one of them. The three in `extras/` were in the root before, so older documents and commits name them there:
 
@@ -330,7 +330,7 @@ One part at a time. These have no browser tests:
 
 | Folder | Tests |
 |---|---|
-| `prueba/src/frontend/src/` | Unit tests of the Angular code (`*.spec.ts`) |
+| `prueba/tests/frontend/` | Unit tests of the Angular code (`*.spec.ts`). Their `node_modules` is a link in Git to the packages of the page: without it they fail with many `Cannot find module '@angular/…'` errors. On Windows Git makes it only with `core.symlinks` turned on: without it these tests do not start. A clone without the link gets it with `git config core.symlinks true` and then `git checkout -- prueba/tests/frontend/node_modules`. Windows may also need Developer Mode. Nobody has tried this on Windows |
 | `prueba/tests/` | Unit tests of the Java code (`unit/`), integration tests, also of the database (`integration/`), with the acceptance tests of the backend (`integration/com/northgate/acceptance/`), checks of the architecture rules (`architecture/`), tests with Playwright of the pages, the scripts and this README (`e2e/`), and patches that each break an architecture rule, to prove that its check fails (`evals/`). `./verify.sh` does not apply the patches |
 
 ### Git hooks
@@ -341,7 +341,7 @@ Activate them once in your clone. They work in every worktree:
 git config core.hooksPath .githooks
 ```
 
-- A commit checks the format of the staged Java files in `prueba/src/`, `prueba/tests/unit/` and `prueba/tests/integration/`, without `acceptance/`, and of the staged Angular files in `prueba/src/`, with their lint rules.
+- A commit checks the format of the staged Java files in `prueba/src/`, `prueba/tests/unit/` and `prueba/tests/integration/`, without `acceptance/`, and of the staged Angular files in `prueba/src/` and `prueba/tests/frontend/`, with their lint rules.
 - A push runs `./verify.sh`, and nothing is pushed if it fails.
 
 ### Correct the format

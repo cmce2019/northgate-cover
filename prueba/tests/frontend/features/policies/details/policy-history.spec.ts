@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { Policy } from '../policies-api';
-import { PolicyHistory } from './policy-history';
+import type { Policy } from '../../../../../src/frontend/src/app/features/policies/policies-api';
+import { PolicyHistory } from '../../../../../src/frontend/src/app/features/policies/details/policy-history';
 
 const VERSION = {
   number: 1,

@@ -2,7 +2,12 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { OAuthService, OAuthStorage } from 'angular-oauth2-oidc';
-import { ServerTime, Session, SessionStorageWithoutTokens, wantedAddress } from './session';
+import {
+  ServerTime,
+  Session,
+  SessionStorageWithoutTokens,
+  wantedAddress,
+} from '../../../../src/frontend/src/app/core/login/session';
 
 const SETTINGS = { issuer: '/auth/realms/northgate', clientId: 'northgate-web', scope: 'openid' };
 const SERVER_NOW = 'Wed, 05 May 2027 12:00:00 GMT';

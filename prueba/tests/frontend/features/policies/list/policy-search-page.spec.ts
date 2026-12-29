@@ -5,8 +5,8 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { apiErrorInterceptor } from '../../../core/errors/api-error';
-import { PolicySearchPage } from './policy-search-page';
+import { apiErrorInterceptor } from '../../../../../src/frontend/src/app/core/errors/api-error';
+import { PolicySearchPage } from '../../../../../src/frontend/src/app/features/policies/list/policy-search-page';
 
 @Component({ template: 'Elsewhere' })
 class Elsewhere {}

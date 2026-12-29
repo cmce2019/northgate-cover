@@ -3,8 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
-import { apiErrorInterceptor } from '../../../core/errors/api-error';
-import { PolicyPage } from './policy-page';
+import { apiErrorInterceptor } from '../../../../../src/frontend/src/app/core/errors/api-error';
+import { PolicyPage } from '../../../../../src/frontend/src/app/features/policies/details/policy-page';
 
 const POLICY = {
   id: 'p1',

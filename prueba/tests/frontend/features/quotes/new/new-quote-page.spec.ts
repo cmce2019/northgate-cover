@@ -2,9 +2,9 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { apiErrorInterceptor } from '../../../core/errors/api-error';
-import { NewQuotePage } from './new-quote-page';
-import { aboveTheWindow, restoreTheWindow } from '../../../../testing/in-sight';
+import { apiErrorInterceptor } from '../../../../../src/frontend/src/app/core/errors/api-error';
+import { NewQuotePage } from '../../../../../src/frontend/src/app/features/quotes/new/new-quote-page';
+import { aboveTheWindow, restoreTheWindow } from '../../../testing/in-sight';
 
 const REFERENCE = {
   businessTypes: [{ code: 'RETAIL_SHOP', name: 'Retail shop' }],

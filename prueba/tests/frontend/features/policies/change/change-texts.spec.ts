@@ -5,7 +5,7 @@ import {
   endorsementQuestion,
   opposite,
   totalText,
-} from './change-texts';
+} from '../../../../../src/frontend/src/app/features/policies/change/change-texts';
 
 const ENDORSEMENT = {
   effectiveDate: '2027-06-24',

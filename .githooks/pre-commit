@@ -6,10 +6,13 @@ set -euo pipefail
 backend=prueba/src/backend
 tests=prueba/tests
 frontend=prueba/src/frontend
+page_tests=$tests/frontend
 
 java=()
 angular=()
 lintable=()
+angular_tests=()
+lintable_tests=()
 while IFS= read -r -d '' file; do
   case $file in
     "$tests"/integration/com/northgate/acceptance/*) ;; # Their format is the one of the verifier.
@@ -20,14 +23,20 @@ while IFS= read -r -d '' file; do
       lintable[${#lintable[@]}]=${file#"$frontend"/}
       ;;
     "$frontend"/src/*.css) angular[${#angular[@]}]=${file#"$frontend"/} ;;
+    "$page_tests"/*.ts | "$page_tests"/*.html)
+      angular_tests[${#angular_tests[@]}]=${file#"$page_tests"/}
+      lintable_tests[${#lintable_tests[@]}]=${file#"$page_tests"/}
+      ;;
+    "$page_tests"/*.css) angular_tests[${#angular_tests[@]}]=${file#"$page_tests"/} ;;
   esac
 done < <(git diff --cached --name-only --diff-filter=d -z)
 
-[ $((${#java[@]} + ${#angular[@]})) -gt 0 ] || exit 0
+page=$((${#angular[@]} + ${#angular_tests[@]}))
+[ $((${#java[@]} + page)) -gt 0 ] || exit 0
 
 root=$(git rev-parse --show-toplevel)
 installed=$root/$frontend/node_modules
-if [ ${#angular[@]} -gt 0 ] && { [ ! -x "$installed/.bin/prettier" ] || [ ! -x "$installed/.bin/eslint" ]; }; then
+if [ "$page" -gt 0 ] && { [ ! -x "$installed/.bin/prettier" ] || [ ! -x "$installed/.bin/eslint" ]; }; then
   echo "pre-commit: the Angular files cannot be checked. Run npm ci in $frontend first." >&2
   exit 1
 fi
@@ -41,9 +50,9 @@ if [ ${#java[@]} -gt 0 ]; then
   git ls-files -z -- "$backend/*pom.xml" "$tests/pom.xml" | git checkout-index -z --stdin --prefix="$copy/"
   git checkout-index --prefix="$copy/" -- "$backend/mvnw" "$backend/.mvn/wrapper/maven-wrapper.properties" "${java[@]}"
 fi
-if [ ${#angular[@]} -gt 0 ]; then
-  # The whole application: the rule on imports looks for the imported file.
-  git ls-files -z -- "$frontend" | git checkout-index -z --stdin --prefix="$copy/"
+if [ "$page" -gt 0 ]; then
+  # The whole application with its tests: the rule on imports looks for the imported file.
+  git ls-files -z -- "$frontend" "$page_tests" | git checkout-index -z --stdin --prefix="$copy/"
   ln -s "$installed" "$copy/$frontend/node_modules"
 fi
 
@@ -65,6 +74,19 @@ if [ ${#angular[@]} -gt 0 ]; then
     failed=1
   fi
   if [ ${#lintable[@]} -gt 0 ] && ! node_modules/.bin/eslint -- "${lintable[@]}"; then
+    failed=1
+  fi
+fi
+
+# In their own folder, where both tools find their settings.
+if [ ${#angular_tests[@]} -gt 0 ]; then
+  cd "$copy/$page_tests"
+  tools=$copy/$frontend/node_modules/.bin
+  if ! "$tools/prettier" --check -- "${angular_tests[@]}"; then
+    echo "pre-commit: to correct the Angular format: cd $frontend && npm run format" >&2
+    failed=1
+  fi
+  if [ ${#lintable_tests[@]} -gt 0 ] && ! "$tools/eslint" -- "${lintable_tests[@]}"; then
     failed=1
   fi
 fi

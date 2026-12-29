@@ -1,6 +1,5 @@
 ---
 paths:
-  - "prueba/src/frontend/**/*.spec.ts"
   - "prueba/tests/**"
 ---
 # Testing

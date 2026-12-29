@@ -1,9 +1,9 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { apiErrorInterceptor } from '../errors/api-error';
-import { Session } from './session';
-import { tokenInterceptor } from './token-interceptor';
+import { apiErrorInterceptor } from '../../../../src/frontend/src/app/core/errors/api-error';
+import { Session } from '../../../../src/frontend/src/app/core/login/session';
+import { tokenInterceptor } from '../../../../src/frontend/src/app/core/login/token-interceptor';
 
 describe('tokenInterceptor', () => {
   const ended = { kind: 'api-error', status: 401, code: 'UNAUTHENTICATED' };

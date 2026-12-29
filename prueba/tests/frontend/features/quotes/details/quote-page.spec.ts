@@ -3,9 +3,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
-import { apiErrorInterceptor } from '../../../core/errors/api-error';
-import { QuotePage } from './quote-page';
-import { aboveTheWindow, restoreTheWindow } from '../../../../testing/in-sight';
+import { apiErrorInterceptor } from '../../../../../src/frontend/src/app/core/errors/api-error';
+import { QuotePage } from '../../../../../src/frontend/src/app/features/quotes/details/quote-page';
+import { aboveTheWindow, restoreTheWindow } from '../../../testing/in-sight';
 
 const QUOTE = {
   id: 'q1',
