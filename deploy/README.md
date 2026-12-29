@@ -116,8 +116,8 @@ Ten steps, in this order. Each one says what has to be seen, and what to do if i
 the root folder of the clone. On 2026-12-27 one release went through GitHub into production, with an earlier version and
 before development existed. On 2026-12-28 step 2 was seen: CI wrote `deployed/dev`. The cluster of development was created
 in 4 min 37 s from a copy just cloned from GitHub, without a login in a browser, and an update reached production once
-Docker had 3 processors. Not done yet: a rollback, the refused pushes and the tag. What GitHub shows or offers in them is
-from its documentation. If it differs, stop and write it down.
+Docker had 3 processors. Not done yet: a rollback of production, the refused pushes and the tag. What GitHub shows or
+offers in them is from its documentation. If it differs, stop and write it down.
 
 **Before.** If you see `(END)`, press `q`.
 
@@ -508,6 +508,15 @@ Only an environment:
 | `create` says that Git did not answer | Nothing changed | Check the network, and that the repository is public. The question uses no login, proxy or certificate authority of this machine, neither from your configuration of Git nor from variables such as `HTTPS_PROXY`, because Argo CD has none of them. So `git ls-remote` by hand can work where it fails. An environment does not work behind a proxy that everything has to use, nor with a certificate authority of a company |
 | `kind` itself was killed, or Docker or the machine stopped, while the node was made | A node that is not complete, without data | `create` fails again. **Only if no version ever ran there:** `delete`, then `create` |
 | `create` fails again in the same way, and it is neither the version nor something outside | | **Only if nobody needs the data:** `delete`, then `create` |
+
+### The logs of the API
+
+`./logs.sh dev`, at the root folder, copies the logs of every API pod of development into `logs/applog.txt`. It only reads.
+"Search and logs" of the [main README](../README.md) has examples for the file.
+
+It can have less than what a pod has written. Kubernetes gives only the newest log file of a container, 10 MiB by default.
+After a restart inside a pod it gives the log of the container that runs now. For the one before, with the name of the pod:
+`kubectl --kubeconfig .local/kind-northgate-dev.kubeconfig --context kind-northgate-dev -n northgate logs <pod> --container api --previous`.
 
 ### If the job deploy fails
 

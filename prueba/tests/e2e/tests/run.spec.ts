@@ -1,5 +1,6 @@
 import {expect, test, type Page} from '@playwright/test';
-import {existsSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {randomUUID} from 'node:crypto';
+import {existsSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {backendUserTests} from './backend-user';
 import {Checkout, docker, dockerLines, execute, ownSlot, projectPrefix, type Result} from './checkout';
@@ -170,6 +171,29 @@ test('E16_AC3 run.sh replaces the API while web is still unhealthy from a databa
   expectNewApi(before, await containers(name));
 });
 
+// In this place because the next test starts from any state of the API. The copy B runs too, in the same folder.
+test('S61_AC1 S61_AC4 logs.sh writes the lines of both API containers of this copy, also of a stopped one, and nothing else', async () => {
+  const [first, second] = service(await containers(await project(slotA)), 'api');
+  const [ofB] = service(await containers(await project(slotB)), 'api');
+  const sent = {first: await requestTo(first), second: await requestTo(second), B: await requestTo(ofB)};
+  const file = await collectLogs(2);
+  expect(linesWith(file, sent.first), 'the request to the first instance').toHaveLength(1);
+  expect(linesWith(file, sent.second), 'the request to the second instance').toHaveLength(1);
+  expect(linesWith(file, sent.B), 'the request to another copy').toEqual([]);
+
+  const later = await requestTo(first);
+  await docker('stop', first.Id);
+  try {
+    const again = await collectLogs(2);
+    expect([sent.first, later, sent.second].map((id) => linesWith(again, id).length), 'one line of each request').toEqual([1, 1, 1]);
+    const console = new Set((await Promise.all([first, second].map(consoleOf))).join('').split('\n'));
+    expect(again.split('\n').filter((line) => !console.has(line)), 'lines that are not on a console').toEqual([]);
+  } finally {
+    await docker('start', first.Id);
+  }
+  await expect.poll(() => answersItself(first), {message: first.Name, timeout: 60_000}).toBe(true);
+});
+
 test('S14_AC9 run.sh starts both stopped API containers at once and the next request works', async () => {
   const before = await startWithDefaultSettings();
   await docker('stop', ...before);
@@ -279,6 +303,36 @@ async function run(slot: number, args: string[] = [], env: NodeJS.ProcessEnv = {
   });
   forgetTokens();
   return hideAgentPasswords(checkout.path, result);
+}
+
+/** What logs.sh writes for the copy A. */
+async function collectLogs(instances: number): Promise<string> {
+  expect(existsSync(join(checkout.path, 'logs.sh')), 'logs.sh is in the root folder').toBe(true);
+  const result = await checkout.run('logs.sh', [], {HARNESS_SLOT: String(slotA), PATH: `${checkout.tools}:/usr/bin:/bin:/usr/sbin:/sbin`});
+  expect(result.code, result.output).toBe(0);
+  expect(result.stdout).toContain('logs/applog.txt');
+  expect(result.stdout.replace(/\S*logs\/applog\.txt/g, '')).toMatch(new RegExp(`\\b${instances}\\b`));
+  const file = join(checkout.path, 'logs/applog.txt');
+  expect((statSync(file).mode & 0o777).toString(8), 'the mode of the file').toBe('600');
+  return readFileSync(file, 'utf8');
+}
+
+const linesWith = (text: string, part: string): string[] => text.split('\n').filter((line) => line.includes(part));
+
+/** Both streams. */
+async function consoleOf(container: Container): Promise<string> {
+  const {code, output} = await execute('docker', ['logs', container.Id]);
+  expect(code, container.Name).toBe(0);
+  return output;
+}
+
+/** One request to this API container, not through Nginx. Returns its ID when the line is in the log: it is written after the answer. */
+async function requestTo(api: Container): Promise<string> {
+  const id = randomUUID();
+  // Without a token the answer is 401, for which wget ends with 1.
+  await execute('docker', ['exec', api.Id, 'wget', '-q', '-T', '5', '-O', '/dev/null', '--header', `X-Correlation-Id: ${id}`, 'http://127.0.0.1:8080/api/v1/quotes']);
+  await expect.poll(async () => linesWith(await consoleOf(api), id).length, {message: `the line in the log of ${api.Name}`, timeout: 10_000}).toBe(1);
+  return id;
 }
 
 function copyOf(slot: number): Copy {
