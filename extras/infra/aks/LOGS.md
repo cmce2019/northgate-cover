@@ -52,7 +52,7 @@ The two steps of "Create" are in [`README.md`](README.md#create-change-go-on-aft
 
    The first lines can need 15 minutes. In the portal: the workspace `northgate-aks`, "Logs". Choose "KQL mode", set the time range up to 30 days (it starts with the last 24 hours), and run one of the queries below.
 
-5. **Off,** also when something is wrong: take the line `logs = true` out, then both steps. The plan says `0 to add, 1 to change, 3 to destroy`, fewer to destroy after an error. After an early error it can also say `0 to change` or `No changes`. If the cluster `must be replaced`: apply nothing and ask for help. The logs are gone for good, production stays. If Azure shows the cluster as `Failed` after it refused a change, this is a way out too. If Off has an error, run both steps again, and never "Start from zero" for it: if it stays, ask for help. Production works as it is.
+5. **Off,** also when something is wrong: take the line `logs = true` out, then both steps. The plan says `0 to add, 1 to change, 3 to destroy`, fewer to destroy after an error. After an early error it can also say `0 to change` or `No changes`. If the cluster `must be replaced`: apply nothing and ask for help. The logs are gone for good, production stays. If Azure shows the cluster as `Failed` after it refused a change, this is a way out too. If Off has an error, run both steps again, several times if needed, and never "Start from zero" for it: if it stays, ask for help. Production works as it is.
 
 6. **After AKS is deleted,** with `terraform destroy`, the logs are deleted too. Take the line out before AKS is created again: AKS is created without the logs.
 
