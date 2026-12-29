@@ -1,11 +1,11 @@
 ---
 paths:
-  - "deploy/**"
+  - "extras/deploy/**"
 ---
 # Kubernetes rules
 
 ```
-deploy/
+extras/deploy/
   base/               # manifests shared by all environments, add overlays when needed
   overlays/local/     # kind cluster
 ```
