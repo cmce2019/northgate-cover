@@ -6,7 +6,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: deploy/environment.sh create|delete|agents <environment> [--cluster <name>] [--repository <address>]" >&2
+  echo "Usage: extras/deploy/environment.sh create|delete|agents <environment> [--cluster <name>] [--repository <address>]" >&2
   echo "${1:-}Nothing was changed." >&2
   exit 2
 }
@@ -51,7 +51,7 @@ deploy=$(cd "$(dirname "$0")" && /bin/pwd -P)
 owner=$(environment_of "$name")
 [ -z "$owner" ] || [ "$owner" = "$environment" ] ||
   fail "The cluster $name belongs to the environment $owner, not to $environment. Nothing was changed."
-script=deploy/environment.sh
+script=extras/deploy/environment.sh
 # For a new cluster. The programs of the node need it, with Argo CD.
 memory_mib=3200
 # A cluster with another name is not the one of the environment, so it gets the port of cluster.sh.
@@ -233,7 +233,7 @@ create() {
 case $command in
   create)
     require docker kind kubectl helm git curl perl
-    unfinished='create did not finish. Correct the reason above and run the same command again: it goes on and keeps the data. If the version is the reason: "Roll back" in deploy/README.md. For anything else: "When something goes wrong" there.'
+    unfinished='create did not finish. Correct the reason above and run the same command again: it goes on and keeps the data. If the version is the reason: "Roll back" in extras/deploy/README.md. For anything else: "When something goes wrong" there.'
     ;;
   delete)
     require docker git perl
@@ -250,7 +250,7 @@ keep_docker
 check
 # Before anything is changed. Only the pods can reach a repository that --repository names, so nobody asks that one from here.
 if [ "$command" = create ]; then
-  [ -f "$application_file" ] || fail "deploy/argocd/$environment.yaml is missing, so there is no environment $environment. \
+  [ -f "$application_file" ] || fail "extras/deploy/argocd/$environment.yaml is missing, so there is no environment $environment. \
 Nothing was changed."
   if [ -z "$repository" ]; then
     address_of_origin

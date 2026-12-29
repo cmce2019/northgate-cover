@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Creates or deletes the local cluster in which Argo CD delivers the version of deployed/prod in two halves: the page to that
 # cluster, and the backend to AKS. Must work with Bash 3.2 and any Docker. After an error or a stop, the same command finishes
-# the work, and only delete deletes. It never creates, changes the machine of or deletes AKS: a person does that (infra/aks).
+# the work, and only delete deletes. It never creates, changes the machine of or deletes AKS: a person does that (extras/infra/aks).
 # What it shares with ../cluster.sh and ../environment.sh: ../common.sh. What it has again from environment.sh, because that
 # file is not changed: the question for the branch, the start of Argo CD and the wait for it.
 set -euo pipefail
 
 usage() {
-  echo "Usage: deploy/aks/aks.sh create|delete [--rehearsal [--cluster <name>] [--repository <address>]]" >&2
+  echo "Usage: extras/deploy/aks/aks.sh create|delete [--rehearsal [--cluster <name>] [--repository <address>]]" >&2
   echo "${1:-}Nothing was changed." >&2
   exit 2
 }
@@ -47,8 +47,8 @@ aks=$(cd "$(dirname "$0")" && /bin/pwd -P)
 deploy=$(dirname "$aks")
 . "$deploy/common.sh"
 owner=$(environment_of "$name")
-[ -z "$owner" ] || fail "The cluster $name belongs to the environment $owner: use deploy/environment.sh. Nothing was changed."
-script=deploy/aks/aks.sh
+[ -z "$owner" ] || fail "The cluster $name belongs to the environment $owner: use extras/deploy/environment.sh. Nothing was changed."
+script=extras/deploy/aks/aks.sh
 memory_mib=3200
 if [ "$command" = create ]; then
   port_with_slot 28380
@@ -57,7 +57,7 @@ fi
 # The namespace of the backend. The one of the page is northgate, as everywhere.
 BACKEND_NAMESPACE=northgate-prod
 branch=deployed/prod
-# The access of the person to AKS ("See" in infra/aks/README.md), and the three values of the login.
+# The access of the person to AKS ("See" in extras/infra/aks/README.md), and the three values of the login.
 person_access=$root/.local/aks.kubeconfig
 settings_file=$root/.local/aks.env
 ID_FORM='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
@@ -79,7 +79,7 @@ setting() {
 read_settings() {
   local key value wrong=''
   [ -f "$settings_file" ] || fail "The file .local/aks.env is missing. It has three lines: LOGIN_TENANT=, WEB_CLIENT_ID= and \
-API_CLIENT_ID=, each with an ID of Entra ID (\"The login\" in deploy/aks/README.md). Nothing was changed."
+API_CLIENT_ID=, each with an ID of Entra ID (\"The login\" in extras/deploy/aks/README.md). Nothing was changed."
   for key in LOGIN_TENANT WEB_CLIENT_ID API_CLIENT_ID; do
     value=$(setting "$key")
     if [ -z "$value" ]; then
@@ -102,7 +102,7 @@ cluster_field() {
 }
 
 read_person_access() {
-  local again="Write it again as in \"See\" of infra/aks/README.md. Nothing was changed."
+  local again="Write it again as in \"See\" of extras/infra/aks/README.md. Nothing was changed."
   [ -f "$person_access" ] || fail "The access file .local/aks.kubeconfig is missing. $again"
   backend_address=$(cluster_field "$person_access" server) || fail "The access file .local/aks.kubeconfig cannot be read. $again"
   authority=$(cluster_field "$person_access" certificate-authority-data) || authority=''
@@ -180,7 +180,7 @@ require_same_backend() {
 or an AKS that was created again. $1 Delete it first, which deletes only the local cluster: $script delete$target"
 }
 
-# The settings of the login for the page, as infra/page/default.conf.template answers /login.json.
+# The settings of the login for the page, as extras/infra/page/default.conf.template answers /login.json.
 write_login_of_the_page() {
   printf "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: northgate-address\n  namespace: northgate\ndata:\n  login.json: '%s'\n" \
     "{\"issuer\":\"https://login.microsoftonline.com/$tenant/v2.0\",\"clientId\":\"$web_client\",\"scope\":\"openid profile offline_access api://$api_client/access\"}" |
@@ -469,14 +469,14 @@ $script create$target"
 delete_local() {
   delete
   echo "Only the local cluster $name was deleted. An AKS that you created stays and costs money until you delete it: \
-\"Delete\" in infra/aks/README.md."
+\"Delete\" in extras/infra/aks/README.md."
 }
 
 case $command in
   create)
     require docker kind kubectl helm git curl perl
     unfinished="create did not finish. Correct the reason above and run the same command again: it goes on and keeps the data. \
-If the version is the reason: \"Roll back\" in deploy/README.md. For anything else: \"When something goes wrong\" in deploy/aks/README.md."
+If the version is the reason: \"Roll back\" in extras/deploy/README.md. For anything else: \"When something goes wrong\" in extras/deploy/aks/README.md."
     ;;
   delete)
     require docker git perl

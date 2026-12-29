@@ -7,7 +7,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: deploy/cluster.sh create|delete|agents <name>" >&2
+  echo "Usage: extras/deploy/cluster.sh create|delete|agents <name>" >&2
   echo "${1:-}Nothing was changed." >&2
   exit 2
 }
@@ -23,8 +23,8 @@ deploy=$(cd "$(dirname "$0")" && /bin/pwd -P)
 . "$deploy/common.sh"
 # Before anybody is asked: the script would change the objects of Argo CD, or delete the data of an environment.
 owner=$(environment_of "$name")
-[ -z "$owner" ] || fail "The cluster $name belongs to the environment $owner: use deploy/environment.sh. Nothing was changed."
-script=deploy/cluster.sh
+[ -z "$owner" ] || fail "The cluster $name belongs to the environment $owner: use extras/deploy/environment.sh. Nothing was changed."
+script=extras/deploy/cluster.sh
 target=$name
 memory_mib=2500
 # A cluster keeps the port that it got when it was created: kind cannot change it.
@@ -109,11 +109,11 @@ case $command in
   create)
     require docker kind kubectl helm git curl perl
     unfinished="create did not finish. Correct the reason above and run it again: it goes on and keeps the data. If it fails \
-again in the same way: deploy/cluster.sh delete $name, and then create. That deletes the data."
+again in the same way: extras/deploy/cluster.sh delete $name, and then create. That deletes the data."
     ;;
   delete)
     require docker git perl
-    unfinished="delete did not finish. Correct the reason above and run it again: deploy/cluster.sh delete $name"
+    unfinished="delete did not finish. Correct the reason above and run it again: extras/deploy/cluster.sh delete $name"
     ;;
   agents)
     require docker kubectl git
