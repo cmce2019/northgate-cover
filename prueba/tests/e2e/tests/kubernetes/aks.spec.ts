@@ -5,14 +5,15 @@ import {expect, test} from '@playwright/test';
 import {parse} from 'yaml';
 import {docker, execute} from '../checkout';
 import {byName} from '../order';
-import {commandBlocks, headings, neverTriedInAzure, part, prose, ranOnAks, relativeTargets, statements} from '../readme/readme';
+import {commandBlocks, headings, inlineCode, neverTriedInAzure, part, prose, ranOnAks, relativeTargets, statements} from '../readme/readme';
 import {shellErrors, SHELLS} from '../readme/terminal';
-import {imagesFile, madeUp, reference} from './deployed';
+import {IMAGES_FILE, imagesFile, madeUp, reference} from './deployed';
 import {local} from './false-aks.cjs';
-import {FalseMachine, NAME, PROGRAMS, type ArgoStatus, type Aks, type Ended, type Node, type Sent, type Steps, type World} from './false-machine';
+import {FalseMachine, NAME, PROGRAMS, type ArgoStatus, type Aks, type Ended, type Node, type Other, type Sent, type Steps, type World} from './false-machine';
 import {
-  containersOf, DEPLOY, filesOfDeploy, missingSettings, objectsIn, ofKind, read, render, ROOT, valuesIn, withoutOwnLogin, workload, workloads, type Container, type KubeObject, type PodSpec,
+  containersOf, DEPLOY, filesOfDeploy, missingSettings, objectsIn, ofKind, read, render, ROOT, valuesIn, workload, workloads, type Container, type KubeObject, type PodSpec,
 } from './manifests';
+import {WebServer} from './other-program';
 import {allows, namespaceLabels, pod, type Place} from './policies';
 
 /*
@@ -23,13 +24,16 @@ import {allows, namespaceLabels, pod, type Place} from './policies';
  */
 test.describe.configure({mode: 'parallel', timeout: 3 * 60_000});
 
-const CLUSTER = 'northgate-aks-dev';
+const CLUSTER = 'northgate-aks-prod';
 const FIRST_PORT = 28380;
-const BACKEND = 'northgate-dev';
+const BACKEND = 'northgate-prod';
 const ADDRESS = 'https://github.example/somebody/something';
 /** A repository that only the pods can reach. */
 const OF_THE_TESTS = 'http://git-of-the-tests/northgate.git';
-const BRANCH = {'refs/heads/deployed/dev': 'c0'.repeat(20), 'refs/heads/main': 'c1'.repeat(20)};
+const VERSION = 'refs/heads/deployed/prod';
+/** The other branches are there too, and create must not take one of them. */
+const OTHER_BRANCHES = {'refs/heads/deployed/dev': 'c3'.repeat(20), 'refs/heads/main': 'c1'.repeat(20), 'refs/heads/release': 'c4'.repeat(20)};
+const BRANCH = {[VERSION]: 'c0'.repeat(20), ...OTHER_BRANCHES};
 const IN_CLUSTER = 'https://kubernetes.default.svc';
 
 /** Invented. */
@@ -151,7 +155,7 @@ const firstCreate = (): Promise<Created> => created ??= (async () => {
   }
 })();
 
-test('E34_AC1 create makes the local cluster at port 28380 plus HARNESS_SLOT, and both halves follow deployed/dev', async () => {
+test('E34_AC1 E35_AC1 create makes the local cluster northgate-aks-prod at port 28380 plus HARNESS_SLOT, and both halves follow deployed/prod', async () => {
   const {ended, calls, inLocal, port, node} = await firstCreate();
   expect(node.port).toBe(port);
   expect(ended.stdout.split('\n')).toContain(`Northgate Cover: http://localhost:${port}`);
@@ -159,12 +163,12 @@ test('E34_AC1 create makes the local cluster at port 28380 plus HARNESS_SLOT, an
   expect(creates).toEqual([expect.stringMatching(new RegExp(`--name[= ]${CLUSTER}( |$)`))]);
   const halves = Object.values(inLocal.applications).map(({spec: {source, destination}}) => ({...source, repoURL: source.repoURL.replace(/\.git$/, ''), ...destination}));
   expect(halves.toSorted((one, other) => one.path.localeCompare(other.path))).toEqual([
-    {repoURL: ADDRESS, targetRevision: 'deployed/dev', path: 'deploy/aks/overlays/dev/backend', server: AKS.server, namespace: BACKEND},
-    {repoURL: ADDRESS, targetRevision: 'deployed/dev', path: 'deploy/aks/overlays/dev/page', server: IN_CLUSTER, namespace: 'northgate'},
+    {repoURL: ADDRESS, targetRevision: 'deployed/prod', path: 'deploy/aks/overlays/prod/backend', server: AKS.server, namespace: BACKEND},
+    {repoURL: ADDRESS, targetRevision: 'deployed/prod', path: 'deploy/aks/overlays/prod/page', server: IN_CLUSTER, namespace: 'northgate'},
   ]);
 });
 
-test('E34_AC1 E34_AC5 the namespace of the backend is restricted, and AKS gets only that, the two accounts, the passwords and the address', async () => {
+test('E34_AC1 E34_AC5 E35_AC4 the namespace of the backend is restricted, and AKS gets only that, the two accounts, the passwords and the address', async () => {
   const {inAks: {objects}} = await firstCreate();
   expect(objects[`/Namespace/${BACKEND}`].metadata.labels?.['pod-security.kubernetes.io/enforce']).toBe('restricted');
   // Above all no CustomResourceDefinition, which would replace the one of AKS, and nothing of the page or of Argo CD.
@@ -195,7 +199,7 @@ function loginOfTemplate(): string {
   return text.replace(/\$\{(\w+)\}/g, (_, name: Setting) => IDS[name]);
 }
 
-test('E34_AC5 Argo CD gets the token of its account, only for the namespace northgate-dev of AKS and for nothing without a namespace', async () => {
+test('E34_AC5 E35_AC4 Argo CD gets the token of its account, only for the namespace northgate-prod of AKS and for nothing without a namespace', async () => {
   const {inLocal, aks} = await firstCreate();
   const clusters = Object.values(inLocal.objects).filter(({kind, metadata}) => kind === 'Secret' && metadata.labels?.['argocd.argoproj.io/secret-type'] === 'cluster');
   expect(clusters.map(({metadata}) => metadata.namespace)).toEqual(['argocd']);
@@ -207,8 +211,8 @@ test('E34_AC5 Argo CD gets the token of its account, only for the namespace nort
   expect(bearerToken === aks.tokens.findLast(({account}) => account === 'argocd')?.token, 'the token of the account argocd').toBe(true);
 });
 
-test('E34_AC5 the tunnel and the job of the page find the token of the account page, and the address of AKS, in the file that they read', async () => {
-  const objects = await render('aks/overlays/dev/page');
+test('E34_AC5 E35_AC4 the tunnel and the job of the page find the token of the account page, and the address of AKS, in the file that they read', async () => {
+  const objects = await render('aks/overlays/prod/page');
   const {inLocal, aks} = await firstCreate();
   for (const [kind, name] of [['Deployment', 'tunnel'], ['Job', 'backend-ready']]) {
     const {pod: {containers, initContainers = [], volumes = []}} = workload(objects, kind, name);
@@ -230,7 +234,7 @@ test('E34_AC5 the tunnel and the job of the page find the token of the account p
   }
 });
 
-test('E34_AC5 create asks for tokens of 24 hours, prints until when AKS says that they are valid, and asks AKS with each one', async () => {
+test('E34_AC5 E35_AC4 create asks for tokens of 24 hours, prints until when AKS says that they are valid, and asks AKS with each one', async () => {
   const {aks, calls, ended} = await firstCreate();
   const durations = aks.tokens.map(({account, namespace, where, duration = ''}) => {
     const hours = [...duration.matchAll(/(\d+)([hms])/g)].reduce((sum, [, amount, unit]) => sum + Number(amount) / {h: 1, m: 60, s: 3600}[unit]!, 0);
@@ -316,7 +320,7 @@ test('E34_AC1 E34_AC5 a second create keeps the node, the data and the passwords
 
 const change = (machine: FalseMachine, values: Partial<Record<Setting, string>>) => writeFileSync(settingsOf(machine), linesOf(values));
 
-test('E34_AC1 without the access, the settings or the branch create changes nothing and names what is missing, and then it works', async () => {
+test('E34_AC1 E35_AC1 without the access, the settings or the branch create changes nothing and names what is missing, and then it works', async () => {
   const machine = await start();
   const refused = async (reason: RegExp) => {
     const before = now(machine);
@@ -340,8 +344,8 @@ test('E34_AC1 without the access, the settings or the branch create changes noth
   }
   change(machine, IDS);
 
-  machine.remote = {refs: {'refs/heads/main': 'c1'.repeat(20), 'refs/tags/deployed/dev': 'c2'.repeat(20)}};
-  await refused(/deployed\/dev/);
+  machine.remote = {refs: {...OTHER_BRANCHES, 'refs/tags/deployed/prod': 'c2'.repeat(20)}};
+  await refused(/deployed\/prod/);
   machine.remote = {refs: BRANCH, isGone: true};
   await refused(/\bGit\b/);
   machine.remote = {refs: BRANCH};
@@ -530,10 +534,13 @@ test('E34_AC1 --cluster and --repository without --rehearsal, and words that are
 test('E34_AC1 --cluster never takes the cluster of an environment', async () => {
   const machine = await start();
   for (const name of ['northgate-dev', 'northgate-prod']) {
-    const before = now(machine);
-    const refused = await run(machine, 'create', ['--rehearsal', '--cluster', name]);
-    expect(refused.output).toContain(name);
-    expectNothingChanged(machine, refused, before);
+    for (const command of ['create', 'delete']) {
+      const before = now(machine);
+      const refused = await run(machine, command, ['--rehearsal', '--cluster', name]);
+      expect(refused.output, command).toContain(name);
+      expectNothingChanged(machine, refused, before);
+      expect(machine.calls(refused.id), `${command} ${name}: what it asked`).toEqual([]);
+    }
   }
 });
 
@@ -657,15 +664,202 @@ test('S50_AC5 for another backend create says that nothing was changed, and for 
   expect(await refused(NOTHING_ELSE, NOTHING)).toEqual(['docker restart']);
 });
 
+// Production is only the half on AKS and its local cluster. What else runs in the same Docker stays as it is.
+
+const MADE_BY_ANOTHER_FOLDER = `/northgate-checkout-${'c'.repeat(40)}`;
+/** Another cluster of this Docker with an image, and with the files that its checkout keeps of it. */
+function addOther(machine: FalseMachine, name: string, port: number, {isRunning = true, mark = machine.mark} = {}): void {
+  const id = Buffer.from(name).toString('hex').padEnd(64, '0').slice(0, 64);
+  machine.others = [...machine.others, {name, id, mark, port, isRunning, images: [`${name}-api:0123456`]}];
+  if (mark === machine.mark) {
+    for (const [file, text] of Object.entries({id: '', log: `the log of ${name}\n`, kubeconfig: accessOf(aksAt(name))})) {
+      writeFileSync(join(machine.checkout.path, '.local', `kind-${name}.${file}`), text, {mode: 0o600});
+    }
+  }
+}
+const OLD = 'northgate-aks-dev';
+/** The other clusters and their files. */
+const othersOf = (machine: FalseMachine): {nodes: Other[]; files: Record<string, string>} => ({
+  nodes: machine.others,
+  files: Object.fromEntries(Object.entries(machine.files()).filter(([file]) => machine.others.some(({name}) => basename(file).startsWith(`kind-${name}.`)))),
+});
+/** The calls that name another cluster. `northgate-prod` alone is right: it is also the namespace on AKS. */
+const callsFor = (machine: FalseMachine, run: string): string[] => machine.calls(run).map(({program, args}) => `${program} ${args.join(' ')}`)
+  .filter((call) => machine.others.some(({name, id}) => call.includes(id.slice(0, 12)) || call.includes(`${name}-control-plane`) || call.includes(`kind-${name}`)
+    || new RegExp(`(northgate\\.cluster=|--name[= ])${name}( |$)`).test(call)));
+
+for (const [state, production, development] of [
+  ['both run', {}, {}],
+  ['production is stopped', {isRunning: false}, {}],
+  ['development is stopped', {}, {isRunning: false}],
+  ['another folder created production', {mark: MADE_BY_ANOTHER_FOLDER}, {}],
+] as const) {
+  test(`E35_AC1 create, a second create and delete change nothing of the local production and development when ${state}`, async () => {
+    const machine = await start();
+    addOther(machine, 'northgate-prod', 28280, production);
+    addOther(machine, 'northgate-dev', 28180, development);
+    const before = othersOf(machine);
+    expect(Object.keys(before.files)).toHaveLength('mark' in production ? 3 : 6);
+    for (const command of ['create', 'create', 'delete']) {
+      const ended = await run(machine, command);
+      expect(ended.code, ended.output).toBe(0);
+      expect(othersOf(machine), command).toEqual(before);
+      expect(callsFor(machine, ended.id), command).toEqual([]);
+      // The same command did its own work.
+      expect(machine.node?.isRunning ?? false).toBe(command === 'create');
+    }
+    expect(machine.changes().filter((call) => call.startsWith('kind create cluster'))).toHaveLength(1);
+  });
+}
+
+test('E35_AC1 create and delete refuse a cluster northgate-aks-prod of another folder, and change nothing of it and of the local production', async () => {
+  const machine = await start();
+  addOther(machine, 'northgate-prod', 28280);
+  machine.node = {id: 'a1'.repeat(32), mark: MADE_BY_ANOTHER_FOLDER, isRunning: true, isPublished: true, port: machine.port};
+  const others = othersOf(machine);
+  for (const command of ['create', 'delete']) {
+    const before = now(machine);
+    const refused = await run(machine, command);
+    expect(refused.output).toContain('A cluster named northgate-aks-prod exists and this checkout did not create it.');
+    expectNothingChanged(machine, refused, before);
+    expect(othersOf(machine)).toEqual(others);
+  }
+});
+
+test('E35_AC1 while the old cluster northgate-aks-dev has the port, create refuses and names the port, and it takes over and deletes nothing', async () => {
+  const machine = await start();
+  addOther(machine, OLD, machine.port);
+  const others = othersOf(machine);
+  const old = await WebServer.start('127.0.0.1', machine.port);
+  try {
+    const before = now(machine);
+    const refused = await run(machine, 'create');
+    expect(refused.output).toContain(`the port ${machine.port} `);
+    expectNothingChanged(machine, refused, before);
+    expect(othersOf(machine)).toEqual(others);
+    // Nor does delete take it for its own.
+    const deleted = await run(machine, 'delete');
+    expect(deleted.code, deleted.output).toBe(0);
+    expect(deleted.stdout).toContain('Only the local cluster northgate-aks-prod was deleted.');
+    expect(othersOf(machine)).toEqual(others);
+  } finally {
+    await old.stop();
+  }
+});
+
+test('E35_AC1 create works beside the old cluster when it is stopped and beside northgate-dev on AKS, and only the command of the README deletes the old one', async () => {
+  const machine = await start();
+  addOther(machine, OLD, machine.port, {isRunning: false});
+  const [old] = machine.others;
+  // As the script before left it on AKS.
+  const left: World['objects'] = {
+    '/Namespace/northgate-dev': {apiVersion: 'v1', kind: 'Namespace', metadata: {name: 'northgate-dev'}},
+    ...Object.fromEntries((['argocd', 'page'] as const).map((name) => [`northgate-dev/ServiceAccount/${name}`, {apiVersion: 'v1', kind: 'ServiceAccount', metadata: {name, namespace: 'northgate-dev'}}])),
+    'northgate-dev/Secret/northgate-passwords': {apiVersion: 'v1', kind: 'Secret', metadata: {name: 'northgate-passwords', namespace: 'northgate-dev'}, data: {DB_PASSWORD: 'b2xk', DB_APP_PASSWORD: 'b2xkIHRvbw=='}},
+  };
+  machine.aks = {...machine.aks, world: {objects: left, applications: {}}};
+  const others = othersOf(machine);
+  expectWorked(machine, await run(machine, 'create'));
+  expect(othersOf(machine)).toEqual(others);
+  expect(inAks(machine).objects).toMatchObject(left);
+  // Production has passwords of its own.
+  const own = Object.values(passwordsOf(inAks(machine)));
+  expect(own).toHaveLength(2);
+  expect(own.filter((password) => ['old', 'old too'].includes(password))).toEqual([]);
+
+  // Now the old one is the cluster that the false programs know, and the new one is beside it.
+  const {node: created} = machine;
+  const files = (name: string) => Object.entries(machine.files()).filter(([file]) => basename(file).startsWith(`kind-${name}.`));
+  const ofTheNewOne = files(CLUSTER);
+  machine.name = OLD;
+  machine.node = {id: old.id, mark: old.mark, isRunning: false, isPublished: false, port: old.port};
+  machine.others = [{name: CLUSTER, id: created!.id, mark: created!.mark!, port: created!.port, isRunning: true, images: []}];
+  const {aks, others: beside} = machine;
+  const deleted = await run(machine, 'delete', ['--rehearsal', '--cluster', OLD]);
+  expect(deleted.code, deleted.output).toBe(0);
+  expect(machine.node).toBeNull();
+  expect(files(OLD)).toEqual([]);
+  expect({others: machine.others, aks: machine.aks, files: files(CLUSTER)}).toEqual({others: beside, aks, files: ofTheNewOne});
+});
+
+test('E35_AC1 without deployed/prod create says that a green run of release writes it, and it names release also when the version does not come', async () => {
+  const machine = await start();
+  // The branch of development does not count, and neither does a tag with the right name.
+  machine.remote = {refs: {...OTHER_BRANCHES, 'refs/tags/deployed/prod': 'c2'.repeat(20)}};
+  const before = now(machine);
+  const none = await run(machine, 'create');
+  expect(none.errors).toMatch(/has no branch deployed\/prod\b/);
+  expect(none.errors).toMatch(/green run of release\b/);
+  expect(none.errors).not.toMatch(/\bmain\b/);
+  expectNothingChanged(machine, none, before);
+
+  machine.remote = {refs: BRANCH};
+  machine.halves = {backend: {afterCreate: [{after: 0, status: BUSY}]}, page: {afterCreate: [{after: 0, status: BUSY}]}, answerSeconds: ANSWER_SECONDS};
+  const late = await run(machine, 'create');
+  expect(late.code, late.output).not.toBe(0);
+  expect(late.stdout).not.toContain('Northgate Cover:');
+  expect(late.errors).toMatch(/version of deployed\/prod does not work/);
+  expect(late.errors).toMatch(/job deploy of release\b/);
+  expect(late.errors).not.toMatch(/\bmain\b/);
+});
+
+
+test('E35_AC7 create refuses an access file for a cluster on this computer before anything changes, also a second time, and with the right file it works', async () => {
+  const machine = await start();
+  addOther(machine, 'northgate-prod', 28280);
+  const {aks} = machine;
+  // A cluster answers there and accepts everything, as the local production would.
+  const refused = async (server: string) => {
+    machine.aks = {...machine.aks, server, ca: AKS.ca};
+    writeFileSync(personOf(machine), accessOf({server, ca: AKS.ca}));
+    const [before, others] = [now(machine), othersOf(machine)];
+    const ended = await run(machine, 'create');
+    for (const words of ['.local/aks.kubeconfig', 'on this computer', 'Nothing was changed']) {
+      expect(ended.errors, server).toContain(words);
+    }
+    expectNothingChanged(machine, ended, before);
+    expect(othersOf(machine), server).toEqual(others);
+  };
+  const LOCAL = ['https://127.0.0.1:6443', 'https://localhost:6443', 'https://0.0.0.0:6443', 'https://127.0.0.1', 'https://localhost', 'https://127.0.0.2:41999/'];
+  for (const server of LOCAL) {
+    await refused(server);
+  }
+  // Only the host counts: this one has the same words in its name.
+  const real = {server: 'https://localhost-127.0.0.1.hcp.nowhere.example:443', ca: AKS.ca};
+  machine.aks = {...aks, ...real};
+  writeFileSync(personOf(machine), accessOf(real));
+  expectWorked(machine, await run(machine, 'create'));
+  expect(Object.keys(passwordsOf(inAks(machine)))).toHaveLength(2);
+  await refused(LOCAL[0]);
+});
+
+test('E35_AC7 with an access file for a cluster on this computer the rehearsal works, and delete deletes only its own local cluster', async () => {
+  const machine = await start();
+  addOther(machine, 'northgate-prod', 28280);
+  const others = othersOf(machine);
+  const server = 'https://127.0.0.1:6443';
+  machine.aks = {...machine.aks, server};
+  writeFileSync(personOf(machine), accessOf({server, ca: AKS.ca}));
+  // Without --rehearsal it is refused, so the file is one that counts.
+  expect((await run(machine, 'create')).errors).toContain('on this computer');
+  const rehearsal = await run(machine, 'create', ['--rehearsal']);
+  expectWorked(machine, rehearsal);
+  expect(machine.aks.world, 'the cluster of the access file').toBeUndefined();
+  const deleted = await run(machine, 'delete');
+  expect(deleted.code, deleted.output).toBe(0);
+  expect(machine.node).toBeNull();
+  expect(machine.aks.world, 'the cluster of the access file').toBeUndefined();
+  expect(othersOf(machine)).toEqual(others);
+});
 
 // The two halves, as Kustomize makes them.
 
 type Half = 'page' | 'backend';
-const HALVES = {page: 'aks/overlays/dev/page', backend: 'aks/overlays/dev/backend'} as const;
+const HALVES = {page: 'aks/overlays/prod/page', backend: 'aks/overlays/prod/backend'} as const;
 const renders = new Map<string, Promise<KubeObject[]>>();
 /** One render for all tests of a worker. A failure is the one of the test that asks for it. */
-function objectsOf(half: Half | 'overlays/dev'): Promise<KubeObject[]> {
-  const folder = half === 'overlays/dev' ? half : HALVES[half];
+function objectsOf(half: Half | 'overlays/prod'): Promise<KubeObject[]> {
+  const folder = half === 'overlays/prod' ? half : HALVES[half];
   const made = renders.get(folder) ?? render(folder);
   renders.set(folder, made);
   return made;
@@ -702,21 +896,21 @@ function publicEntries(objects: KubeObject[]): string[] {
   return [...routes, ...services, ...pods].sort(byName);
 }
 
-test('E34_AC6 nothing on AKS can be reached from the internet, and the page has only the entry of its local gateway', async () => {
+test('E34_AC6 E35_AC2 nothing on AKS can be reached from the internet, and the page has only the entry of its local gateway', async () => {
   expect(publicEntries(await objectsOf('backend'))).toEqual([]);
   // The same question finds the entries of the page, which nobody outside the Mac reaches.
   expect(publicEntries(await objectsOf('page'))).toEqual(['Gateway/northgate is an entry', 'HTTPRoute/api is an entry', 'HTTPRoute/web is an entry']);
 });
 
 for (const [half, namespace, count] of [['page', 'northgate', 20], ['backend', BACKEND, 12]] as const) {
-  test(`E34_AC6 the ${half} has exactly its ${count} objects, all in ${namespace}`, async () => {
+  test(`E34_AC6 E35_AC2 the ${half} has exactly its ${count} objects, all in ${namespace}`, async () => {
     const objects = await objectsOf(half);
     expect(OBJECTS[half]).toHaveLength(count);
     expect(objects.map(nameOf).sort(byName)).toEqual(OBJECTS[half].toSorted(byName));
     expect(objects.filter(({kind, metadata}) => kind !== 'Namespace' && metadata.namespace !== namespace).map(nameOf)).toEqual([]);
   });
 
-  test(`E34_AC6 every container of the ${half} has the settings of E06, and every image has a digest, also one that is a volume`, async () => {
+  test(`E34_AC6 E35_AC2 every container of the ${half} has the settings of E06, and every image has a digest, also one that is a volume`, async () => {
     const all = workloads(await objectsOf(half));
     expect(all.flatMap(({kind, name, pod: spec}) => missingSettings(name, spec, kind === 'Job'))).toEqual([]);
     expect(all.filter(({pod: spec}) => spec.automountServiceAccountToken !== false).map(({name}) => name), 'with a token of its own cluster').toEqual([]);
@@ -750,18 +944,17 @@ function common(object: KubeObject): unknown {
   return copy;
 }
 
-test('E34_AC6 what both halves take from deploy/base is as in the local dev, except the login and the configuration of the page', async () => {
-  // The page of the local dev has a login.json of its own (E26_AC3), and the one for AKS has the file of aks.sh.
-  const dev = new Map(withoutOwnLogin(await objectsOf('overlays/dev')).map((object) => [nameOf(object), object]));
+test('E34_AC6 E35_AC2 what both halves take from deploy/base is as in the local production, except the login and the configuration of the page', async () => {
+  const production = new Map((await objectsOf('overlays/prod')).map((object) => [nameOf(object), object]));
   const NEW = ['Deployment/tunnel', 'ConfigMap/tunnel', 'Job/backend-ready', 'NetworkPolicy/backend', 'CiliumNetworkPolicy/dns-of-the-machine', 'NetworkPolicy/keys-of-the-login'];
   for (const half of ['page', 'backend'] as const) {
     const shared = (await objectsOf(half)).filter((object) => !NEW.includes(nameOf(object)) && nameOf(object) !== 'ConfigMap/web');
     expect(shared).toHaveLength(OBJECTS[half].length - (half === 'page' ? 5 : 2));
-    expect(shared.map(common)).toEqual(shared.map((object) => common(dev.get(nameOf(object))!)));
+    expect(shared.map(common)).toEqual(shared.map((object) => common(production.get(nameOf(object))!)));
   }
 });
 
-test('E34_AC2 the API takes the three settings of the login from northgate-address, and no file of deploy/aks/ has an ID or an address of AKS', async () => {
+test('E34_AC2 E35_AC2 the API takes the three settings of the login from northgate-address, and no file of deploy/aks/ has an ID or an address of AKS', async () => {
   const [api] = workload(await objectsOf('backend'), 'Deployment', 'api').pod.containers;
   const settings = (api.env ?? []).filter(({name}) => name.startsWith('OIDC_')).map(({name, value, valueFrom}) => ({name, value, from: valueFrom?.configMapKeyRef}));
   expect(settings.toSorted((one, other) => byName(one.name, other.name))).toEqual(LOGIN.toSorted(byName).map((name) => ({name, value: undefined, from: {name: 'northgate-address', key: name}})));
@@ -769,8 +962,53 @@ test('E34_AC2 the API takes the three settings of the login from northgate-addre
   const files = filesOfDeploy().filter((file) => file.startsWith('deploy/aks/'));
   expect(files).toContain('deploy/aks/aks.sh');
   // The example of a README has only zeros.
-  const ids = /\b(?!0{8}-)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\.azmk8s\.io/gi;
+  const ids = /\b(?!0{8}-)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\.azmk8s\.io|\.onmicrosoft\.com/gi;
   expect(files.flatMap((file) => (read(file).match(ids) ?? []).map(() => file))).toEqual([]);
+});
+
+test('E35_AC2 every object of the local production is in one of the halves, except the five of the local login, and the API has 2 instances', async () => {
+  const production = (await objectsOf('overlays/prod')).map(nameOf);
+  const [page, backend] = [(await objectsOf('page')).map(nameOf), (await objectsOf('backend')).map(nameOf)];
+  expect(production.filter((name) => ![...page, ...backend].includes(name) && name !== 'ConfigMap/web').sort(byName))
+    .toEqual(['Deployment/keycloak', 'HTTPRoute/login', 'NetworkPolicy/keycloak', 'Service/keycloak', 'SnippetsFilter/keycloak']);
+  // By hand, so that a change of both sides is seen too.
+  const {spec, pod: {containers: [{resources}]}} = workload(await objectsOf('backend'), 'Deployment', 'api');
+  expect({replicas: spec.replicas, ...resources}).toEqual({replicas: 2, requests: {cpu: '200m', memory: '384Mi'}, limits: {memory: '512Mi'}});
+  expect(workload(await objectsOf('backend'), 'StatefulSet', 'db').spec.replicas).toBe(1);
+});
+
+test('E35_AC2 no half has something of the local login, of development or, in the page, of the database, and the page takes its login only from northgate-address', async () => {
+  // The base allows traffic to Keycloak in these policies. There is no such pod, so they open nothing.
+  const allowed = {page: ['NetworkPolicy/api', 'NetworkPolicy/gateway'], backend: ['NetworkPolicy/api']};
+  // The configuration of Nginx explains itself in comments, which are the same in every environment.
+  const withoutComments = (_: string, value: unknown) => (typeof value === 'string' ? value.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n') : value);
+  for (const half of ['page', 'backend'] as const) {
+    const texts = (await objectsOf(half)).map((object) => ({name: nameOf(object), text: JSON.stringify(object, withoutComments)}));
+    const having = (words: RegExp) => texts.filter(({text}) => words.test(text)).map(({name}) => name).sort(byName);
+    expect(having(/keycloak/i), half).toEqual(allowed[half]);
+    // Not the label northgate.dev/step and the files of /dev.
+    expect(having(/(?<![\w./])dev(?![\w./])|\bdevelopment\b|(?:deployed|overlays)\/dev\b/i), half).toEqual([]);
+    expect(having(/AGENT_|KC_|\/realms\//), half).toEqual([]);
+  }
+  const page = await objectsOf('page');
+  expect(page.filter((object) => /DB_|postgres/i.test(JSON.stringify(object))).map(nameOf)).toEqual([]);
+  const web = workload(page, 'Deployment', 'web').pod;
+  expect(volumesOf(web).flatMap(({configMap}) => configMap?.name ?? []).map(withoutHash).sort(byName)).toEqual(['northgate-address', 'web']);
+  // Nothing lies over the login.json of the image, which names Keycloak: Nginx answers with the other one.
+  expect(web.containers.flatMap(({volumeMounts = []}) => volumeMounts.map(({mountPath}) => mountPath)).filter((path) => path.includes('login'))).toEqual(['/login']);
+});
+
+/** `file: text` for each trace of development in these files. */
+const tracesOfDevelopment = (texts: Record<string, string>): string[] => Object.entries(texts).flatMap(([file, text]) =>
+  [...`${file}\n${text}`.matchAll(/northgate-dev|northgate-aks-dev|deployed\/dev|overlays\/dev|\.\.\/dev\//g)].map(([found]) => `${file}: ${found}`));
+
+test('E35_AC4 no script and no manifest of deploy/aks/ names development, and one that does is found', () => {
+  const wrong = {'a.sh': 'branch=deployed/dev\n', 'b.yaml': '# As overlays/dev.\nnamespace: northgate-dev\n', 'c.yaml': '# (../../dev/backend)\n', 'deploy/aks/overlays/dev/d.yaml': '', 'e.sh': 'name=northgate-aks-dev\n'};
+  expect(tracesOfDevelopment(wrong)).toEqual(['a.sh: deployed/dev', 'b.yaml: overlays/dev', 'b.yaml: northgate-dev', 'c.yaml: ../dev/', 'deploy/aks/overlays/dev/d.yaml: overlays/dev', 'e.sh: northgate-aks-dev']);
+  expect(tracesOfDevelopment({'right.sh': 'exec 2>/dev/null\n# northgate.dev/step\n'})).toEqual([]);
+  const files = filesOfDeploy().filter((file) => file.startsWith('deploy/aks/') && file !== 'deploy/aks/README.md');
+  expect(files).toEqual(expect.arrayContaining(['deploy/aks/aks.sh', 'deploy/aks/access.yaml', 'deploy/aks/applications.yaml']));
+  expect(tracesOfDevelopment(Object.fromEntries(files.map((file) => [file, read(file)])))).toEqual([]);
 });
 
 /** The words of a command with the variables of the container in their places, as Kubernetes writes them. */
@@ -781,7 +1019,7 @@ const secondsOf = (words: string): number => {
   return Number(amount) * (unit === 'm' ? 60 : 1);
 };
 
-test('E34_AC3 a new version is in the API, in its migrations and in the job of the page, which waits for exactly this image', async () => {
+test('E34_AC3 E35_AC3 a new version is in the API, in its migrations and in the job of the page, which waits for exactly this image', async () => {
   expect(existsSync(join(DEPLOY, HALVES.page)), `deploy/${HALVES.page} exists`).toBe(true);
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'northgate-aks-')));
   try {
@@ -789,7 +1027,7 @@ test('E34_AC3 a new version is in the API, in its migrations and in the job of t
     cpSync(DEPLOY, deploy, {recursive: true});
     const version = madeUp('a version of both halves');
     const [api, web] = [reference(version['northgate-api']), reference(version['northgate-web'])];
-    writeFileSync(join(deploy, 'overlays/dev/images/kustomization.yaml'), imagesFile(version));
+    writeFileSync(join(deploy, IMAGES_FILE), imagesFile(version));
     const [page, backend] = await Promise.all([render(HALVES.page, deploy), render(HALVES.backend, deploy)]);
     const imagesOf = (objects: KubeObject[], kind: string, name: string) => containersOf(workload(objects, kind, name).pod).map(({image}) => image);
     expect({api: imagesOf(backend, 'Deployment', 'api'), migrations: imagesOf(backend, 'Job', 'migrations'), web: imagesOf(page, 'Deployment', 'web')})
@@ -808,7 +1046,7 @@ test('E34_AC3 a new version is in the API, in its migrations and in the job of t
   }
 });
 
-test('E34_AC3 the page changes nothing that runs before its job has seen the backend, and the backend changes its API after the migrations', async () => {
+test('E34_AC3 E35_AC3 the page changes nothing that runs before its job has seen the backend, and the backend changes its API after the migrations', async () => {
   const hooks = {hook: 'Sync', policy: 'BeforeHookCreation', wave: 1};
   const hookOf = (object: KubeObject) => ({hook: annotation(object, 'hook'), policy: annotation(object, 'hook-delete-policy'), wave: waveOf(object)});
   for (const [half, job] of [['page', 'backend-ready'], ['backend', 'migrations']] as const) {
@@ -834,20 +1072,20 @@ const group = ({apiVersion}: KubeObject): string => (apiVersion.includes('/') ? 
 const kindsOf = (objects: KubeObject[]): string[] => [...new Set(objects.map((object) => `${group(object)}/${object.kind}`))].sort(byName);
 const applications = () => objectsIn('aks/applications.yaml');
 
-test('E34_AC3 both halves follow deployed/dev with the options of the local dev, and only the page tries again for ever', async () => {
+test('E34_AC3 E35_AC1 both halves follow deployed/prod with the options of the local production, and only the page tries again for ever', async () => {
   const all = ofKind(await applications(), 'Application');
-  const [dev] = ofKind(await objectsIn('argocd/dev.yaml'), 'Application');
+  const [production] = ofKind(await objectsIn('argocd/prod.yaml'), 'Application');
   expect(all.map(({metadata}) => metadata.namespace)).toEqual(['argocd', 'argocd']);
   for (const half of ['page', 'backend'] as const) {
     const found = all.filter(({spec: {source}}) => source.path === `deploy/${HALVES[half]}`);
     expect(found, half).toHaveLength(1);
     const {source, syncPolicy: {retry, ...options}} = found[0].spec;
-    expect(source).toEqual({repoURL: dev.spec.source.repoURL, targetRevision: 'deployed/dev', path: `deploy/${HALVES[half]}`});
-    const {retry: ofDev, ...optionsOfDev} = dev.spec.syncPolicy;
-    expect({...options, syncOptions: options.syncOptions.toSorted(byName)}).toEqual({...optionsOfDev, syncOptions: optionsOfDev.syncOptions.toSorted(byName)});
+    expect(source).toEqual({repoURL: production.spec.source.repoURL, targetRevision: 'deployed/prod', path: `deploy/${HALVES[half]}`});
+    const {retry: ofProduction, ...optionsOfProduction} = production.spec.syncPolicy;
+    expect({...options, syncOptions: options.syncOptions.toSorted(byName)}).toEqual({...optionsOfProduction, syncOptions: optionsOfProduction.syncOptions.toSorted(byName)});
     if (half === 'backend') {
       // Each try runs the migrations.
-      expect(retry).toEqual(ofDev);
+      expect(retry).toEqual(ofProduction);
     } else {
       expect(retry).toMatchObject({limit: -1, refresh: true});
       expect(['60s', '1m', '1m0s', '30s'], 'the longest pause').toContain(retry.backoff.maxDuration);
@@ -855,12 +1093,14 @@ test('E34_AC3 both halves follow deployed/dev with the options of the local dev,
   }
 });
 
-test('E34_AC5 each project allows only this repository, its own namespace and exactly the kinds of its half', async () => {
+test('E34_AC5 E35_AC4 each project allows only this repository, its own namespace and exactly the kinds of its half', async () => {
   const objects = await applications();
   expect([ofKind(objects, 'AppProject').length, ofKind(objects, 'Application').length, objects.length]).toEqual([2, 2, 4]);
   const servers: Record<string, string> = {};
   for (const [half, namespace, wide] of [['page', 'northgate', [{group: '', kind: 'Namespace', name: 'northgate'}]], ['backend', BACKEND, []]] as const) {
-    const {spec} = ofKind(objects, 'Application').find(({spec: {source}}) => source.path === `deploy/${HALVES[half]}`)!;
+    const application = ofKind(objects, 'Application').find(({spec: {source}}) => source.path === `deploy/${HALVES[half]}`);
+    expect(application, `the application with the path deploy/${HALVES[half]}`).toBeDefined();
+    const {spec} = application!;
     const project = ofKind(objects, 'AppProject').find(({metadata}) => metadata.name === spec.project)!;
     expect(project, `the project of the ${half}`).toBeDefined();
     // Argo CD does not compare the name of a cluster here, only its address.
@@ -887,7 +1127,7 @@ const PLURALS: Record<string, string> = {
   Service: 'services', Deployment: 'deployments', StatefulSet: 'statefulsets', Job: 'jobs', NetworkPolicy: 'networkpolicies', CiliumNetworkPolicy: 'ciliumnetworkpolicies',
 };
 
-test('E34_AC5 on AKS Argo CD changes only the kinds of the backend, the page only opens a connection to a pod, and nobody reads a Secret', async () => {
+test('E34_AC5 E35_AC4 on AKS Argo CD changes only the kinds of the backend, the page only opens a connection to a pod, and nobody reads a Secret', async () => {
   const objects = await objectsIn('aks/access.yaml');
   expect(objects.map(nameOf).sort(byName)).toEqual([
     `Namespace/${BACKEND}`, ...['Role', 'RoleBinding', 'ServiceAccount'].flatMap((kind) => ['argocd', 'page'].map((name) => `${kind}/${name}`)),
@@ -919,7 +1159,7 @@ test('E34_AC5 Argo CD accepts that it may not list every kind on AKS', async () 
 const INTERNET: Place = {name: 'the internet', address: '203.0.113.10'};
 const PRIVATE = ['10.0.0.1', '10.224.0.4', '172.16.0.9', '172.31.255.1', '192.168.1.1', '169.254.169.254', '100.64.0.1'].map((address): Place => ({name: address, address}));
 
-test('E34_AC6 on AKS only the API leaves the namespace, to port 443 of the internet and to no private address, and the names are found', async () => {
+test('E34_AC6 E35_AC2 on AKS only the API leaves the namespace, to port 443 of the internet and to no private address, and the names are found', async () => {
   const objects = await objectsOf('backend');
   const places = Object.fromEntries((['api', 'db', 'migrations'] as const).map((name) =>
     [name, pod(name, workloads(objects).find((one) => one.name === name)!.labels, BACKEND)]));
@@ -934,7 +1174,7 @@ test('E34_AC6 on AKS only the API leaves the namespace, to port 443 of the inter
   expect(names.spec).toEqual({endpointSelector: {}, egress: [{toEntities: ['host'], toPorts: [{ports: [port('UDP'), port('TCP')]}]}]});
 });
 
-test('E34_AC6 in the local cluster only the tunnel and the job of the page reach the API of Kubernetes, and only the gateway reaches the tunnel', async () => {
+test('E34_AC6 E35_AC2 in the local cluster only the tunnel and the job of the page reach the API of Kubernetes, and only the gateway reaches the tunnel', async () => {
   const objects = await objectsOf('page');
   const of = (kind: string, name: string) => pod(name, workload(objects, kind, name).labels);
   const [tunnel, job, web] = [of('Deployment', 'tunnel'), of('Job', 'backend-ready'), of('Deployment', 'web')];
@@ -1226,7 +1466,7 @@ async function paste(block: string, shell: string, broken?: string): Promise<{ou
   }
 }
 
-test('E34_AC7 every block of deploy/aks/README.md can be pasted into zsh and into Bash, and each call names its cluster', async () => {
+test('E34_AC7 E35_AC5 every block of deploy/aks/README.md can be pasted into zsh and into Bash, and each call names its cluster', async () => {
   const blocks = commandBlocks(manual());
   expect(blocks.length).toBeGreaterThan(0);
   const all: string[] = [];
@@ -1242,8 +1482,11 @@ test('E34_AC7 every block of deploy/aks/README.md can be pasted into zsh and int
   // Else it asks the cluster that is active on the machine of the person.
   const asked = all.filter((call) => call.startsWith('kubectl '));
   expect(asked.filter((call) => ![LOCAL_ACCESS, PERSONAL_ACCESS].some((file) => new RegExp(`--kubeconfig[= ](\\S*/)?${file.replaceAll('.', '\\.')}( |$)`).test(call)))).toEqual([]);
+  // Another one would show the old database of development, or nothing.
+  const namespaces = asked.flatMap((call) => /(?:^| )(?:-n|--namespace)[= ](\S+)/.exec(call)?.[1] ?? []);
+  expect([...new Set(namespaces)].filter((name) => ![BACKEND, 'northgate', 'argocd'].includes(name))).toEqual([]);
   // The API reads the login only when it starts.
-  expect(asked.filter((call) => call.includes(PERSONAL_ACCESS) && /(-n|--namespace)[= ]northgate-dev\b/.test(call) && /\brollout restart deploy(ment)?[/ ]api\b/.test(call)), 'the command that starts the API again').not.toEqual([]);
+  expect(asked.filter((call) => call.includes(PERSONAL_ACCESS) && /(-n|--namespace)[= ]northgate-prod\b/.test(call) && /\brollout restart deploy(ment)?[/ ]api\b/.test(call)), 'the command that starts the API again').not.toEqual([]);
 });
 
 test('E34_AC7 the README leads through the rehearsal, its end, AKS and the end of everything, and names the cost before AKS', () => {
@@ -1285,6 +1528,47 @@ test('E34_AC7 the README says that nobody has tried it on AKS, and names each li
   };
   expect(Object.entries(limits).filter(([, words]) => !says(...words)).map(([limit]) => limit), 'limits that no statement names').toEqual([]);
 });
+
+test('E35_AC5 the README says what to know before production is on AKS, each in one statement', () => {
+  const text = manual();
+  const all = statements(text);
+  const missing = Object.entries({
+    'first delete the old local cluster, and then AKS': [/northgate-aks-dev/, /\bdelete/i, /\bAKS\b/],
+    'the last release has this folder in deployed/prod': [/deployed\/prod/, /\brelease\b/, /\bfolder\b|deploy\/aks/],
+    'production was not tried on AKS': [/\bproduction\b/i, /\b(not|never|nobody)\b/i, /\b(tried|seen)\b/i, /\bAKS\b/],
+    'it starts empty': [/\bempty\b/i],
+    'its data ends with AKS': [/\bdata\b/i, /\bAKS\b/, /\bdeleted?\b/i],
+    'the local production is another one with its own data': [/\blocal\b/i, /\bproduction\b/i, /\bdata\b/i],
+    'a rollback changes both': [/\brollback\b|\broll(s|ed)? back\b/i, /\bboth\b/i, /deployed\/prod|\bproduction\b/i],
+    'a rollback needs two releases with this folder': [/\brollback\b|\broll(s|ed)? back\b/i, /\btwo releases\b/i, /deploy\/aks/],
+  }).filter(([, words]) => !all.some((one) => words.every((word) => word.test(one)))).map(([what]) => what);
+  expect(missing, 'what no statement says').toEqual([]);
+  expect(text).not.toMatch(/Production on AKS does not exist/i);
+});
+
+test('E35_AC5 the README has the command that deletes the old local cluster only as text, and before create the look at the folder in deployed/prod', () => {
+  const text = manual();
+  const removal = `deploy/aks/aks.sh delete --rehearsal --cluster ${OLD}`;
+  expect(inlineCode(text)).toContain(removal);
+  // A person who pastes every block must not delete it by accident.
+  expect(commandBlocks(text).filter((block) => block.includes(OLD))).toEqual([]);
+  const create = [...text.matchAll(/^.*aks\.sh create[ \t]*$/gm)].at(-1)!.index;
+  for (const command of ['git fetch origin', 'git ls-tree --name-only origin/deployed/prod deploy/aks/overlays/']) {
+    expect(text.slice(0, create)).toContain(command);
+  }
+  expect(text.slice(0, create)).toMatch(/deploy\/aks\/overlays\/prod\b/);
+});
+
+for (const step of [4, 7]) {
+  test(`E35_AC5 step ${step} of the README speaks of a release, which takes two runs of about 75 minutes`, () => {
+    const [found] = new RegExp(`^### ${step}\\. [\\s\\S]*?(?=^#{1,3} )`, 'm').exec(manual()) ?? [''];
+    const words = prose(found);
+    expect(words).toMatch(/\brelease\b/);
+    expect(statements(found).filter((one) => /\btwo runs\b/i.test(one) && /\b75 minutes\b/.test(one)), 'the time of a release').not.toEqual([]);
+    // The images of a release have another tag.
+    expect(words).not.toContain('`main-`');
+  });
+}
 
 test('E34_AC7 every file and link that the README names is there', () => {
   const text = manual();

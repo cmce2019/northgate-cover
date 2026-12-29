@@ -1,4 +1,4 @@
-# What Argo CD follows for the two halves of deployed/dev. aks.sh applies it, with the address of the repository in place of the
+# What Argo CD follows for the two halves of deployed/prod. aks.sh applies it, with the address of the repository in place of the
 # word REPOSITORY and the address of the backend in place of the word BACKEND. Argo CD finds a cluster by its address.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -11,7 +11,7 @@ spec:
     - {server: "https://kubernetes.default.svc", namespace: northgate}
   clusterResourceWhitelist:
     - {group: "", kind: Namespace, name: northgate}
-  # Exactly the kinds of overlays/dev/page.
+  # Exactly the kinds of overlays/prod/page.
   namespaceResourceWhitelist:
     - {group: "", kind: ConfigMap}
     - {group: "", kind: Service}
@@ -31,8 +31,8 @@ metadata:
 spec:
   sourceRepos: ["REPOSITORY"]
   destinations:
-    - {server: "BACKEND", namespace: northgate-dev}
-  # Exactly the kinds of overlays/dev/backend, and of the Role argocd in access.yaml. No kind of the whole cluster.
+    - {server: "BACKEND", namespace: northgate-prod}
+  # Exactly the kinds of overlays/prod/backend, and of the Role argocd in access.yaml. No kind of the whole cluster.
   namespaceResourceWhitelist:
     - {group: "", kind: Service}
     - {group: apps, kind: Deployment}
@@ -50,10 +50,10 @@ spec:
   project: backend
   source:
     repoURL: "REPOSITORY"
-    targetRevision: deployed/dev
-    path: deploy/aks/overlays/dev/backend
-  destination: {server: "BACKEND", namespace: northgate-dev}
-  # As argocd/dev.yaml. One new try only, because each one runs the migrations.
+    targetRevision: deployed/prod
+    path: deploy/aks/overlays/prod/backend
+  destination: {server: "BACKEND", namespace: northgate-prod}
+  # As argocd/prod.yaml. One new try only, because each one runs the migrations.
   syncPolicy:
     automated: {prune: true, selfHeal: true}
     syncOptions:
@@ -73,8 +73,8 @@ spec:
   project: page
   source:
     repoURL: "REPOSITORY"
-    targetRevision: deployed/dev
-    path: deploy/aks/overlays/dev/page
+    targetRevision: deployed/prod
+    path: deploy/aks/overlays/prod/page
   destination: {server: "https://kubernetes.default.svc", namespace: northgate}
   syncPolicy:
     automated: {prune: true, selfHeal: true}

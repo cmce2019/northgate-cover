@@ -1,17 +1,15 @@
-# The half of the version of development that runs on AKS: the API, its migrations and PostgreSQL. Argo CD reads it from the
-# branch deployed/dev, where ../../../../overlays/dev/images names the real images. Its list of objects is complete: a new
+# The half of the version of production that runs on AKS: the API, its migrations and PostgreSQL. Argo CD reads it from the
+# branch deployed/prod, where ../../../../overlays/prod/images names the real images. Its list of objects is complete: a new
 # object in the base has to get its place here or in ../../page/local, and in ../../../applications.yaml and ../../../access.yaml.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: northgate-dev
+namespace: northgate-prod
 resources:
   - ../../../../base
   - dns-of-the-machine.yaml
   - keys-of-the-login.yaml
 components:
-  - ../../../../overlays/dev/images
-replicas:
-  - {name: api, count: 1}
+  - ../../../../overlays/prod/images
 patches:
   # What runs on the Mac, or only with the local login. The namespace is made by aks.sh.
   - patch: |
@@ -120,7 +118,7 @@ patches:
                   - name: OIDC_AUDIENCE
                     valueFrom:
                       configMapKeyRef: {name: northgate-address, key: OIDC_AUDIENCE}
-  # As overlays/dev: a version that was taken back leaves its migrations in the database, and Flyway has to accept that.
+  # As overlays/prod: a version that was taken back leaves its migrations in the database, and Flyway has to accept that.
   - patch: |
       apiVersion: batch/v1
       kind: Job

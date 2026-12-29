@@ -22,8 +22,8 @@ The first build takes extra time, which is not in these minutes.
 |---|---|---|---|---|---|
 | Local copy, to try something out while you write code | `./run.sh` | Docker Compose on your machine | The first build takes longest, not measured | Nothing | `./run.sh reset` |
 | Development, to check what is merged | `deploy/environment.sh create dev` | A local cluster, with the version of `main` | About 5 minutes, measured once | Nothing | `deploy/environment.sh delete dev` |
-| Production, the released version | `deploy/environment.sh create prod` | A local cluster, with the version of `release` | About 5 minutes, measured once | Nothing | `deploy/environment.sh delete prod` |
-| Development with its backend on AKS, to show it in the cloud | First [create AKS](infra/aks/README.md), then `deploy/aks/aks.sh create` | Page, gateway and Argo CD on your machine, API and database in Azure | About 5 minutes for AKS and 5 more, measured once | **6 to 8 USD a day until AKS is deleted** | `deploy/aks/aks.sh delete`, **then [delete AKS](infra/aks/README.md#delete)** |
+| Production, the released version | First [create AKS](infra/aks/README.md), then `deploy/aks/aks.sh create` | Page, gateway and Argo CD on your machine, API and database in Azure, with the version of `release` and the login of Entra ID | About 5 minutes for AKS and 5 more, estimated | **6 to 8 USD a day until AKS is deleted** | `deploy/aks/aks.sh delete`, **then [delete AKS](infra/aks/README.md#delete)** |
+| Production only on your machine, the way back if AKS does not work | `deploy/environment.sh create prod` | A local cluster, with the version of `release` | About 5 minutes, measured once | Nothing | `deploy/environment.sh delete prod` |
 
 ### Local copy
 
@@ -41,21 +41,19 @@ The first build takes extra time, which is not in these minutes.
 - A merge into `main` arrives by itself after a green run.
 - Deleting it ends its data.
 
-### Production
+### Production with its backend on AKS
 
-- The released version. It runs `release`, with a Keycloak of its own. It needs what development needs.
-- Run `deploy/environment.sh create prod`, then open `http://localhost:28280`.
-- Log in as `agent-a`, with the password that `deploy/environment.sh agents prod` shows.
-- A new version arrives only by a merge into `release`. To go back: [Roll back](deploy/README.md#roll-back).
-- Its data and passwords are its own, and only `deploy/environment.sh delete prod` ends them.
-
-### Backend on AKS
-
-- To show it in the cloud. It runs `main`, and the login is Entra ID, which needs `.local/aks.env`.
-- First say yes to the cost and [create AKS](infra/aks/README.md). Then `deploy/aks/aks.sh create` prints the address.
+- The released version. It runs `release`, and the login is Entra ID, which needs `.local/aks.env`.
+- The last release must have the folder `deploy/aks/`. First say yes to the cost and [create AKS](infra/aks/README.md). Then `deploy/aks/aks.sh create` prints the address.
 - Its access ends after 24 hours at most, and `create` renews it.
+- A new version arrives only by a merge into `release`. To go back: [Roll back](deploy/README.md#roll-back).
 - `deploy/aks/aks.sh delete` does **not** delete AKS. Deleting AKS ends the data there.
+- Development ran on AKS on 2026-12-28, with a quote, a policy, a new version that arrived by itself and a rollback. Production was not tried on AKS.
 - What was seen, and the way step by step: [`deploy/aks/README.md`](deploy/aks/README.md).
+
+### Production only on your machine
+
+- It runs `release`, with a Keycloak and data of its own, at `http://localhost:28280` after `deploy/environment.sh create prod`; `deploy/environment.sh agents prod` shows the password of `agent-a`, and only `deploy/environment.sh delete prod` ends its data.
 
 ## Before you start
 
@@ -276,7 +274,7 @@ Delete its containers, its data and the images built for it:
 You need no Azure account to run or check the delivery. What you create there costs money until you delete it.
 
 - [`infra/`](infra/README.md): Terraform for the backend on Azure Container Apps, which was never applied. The page on your machine is made to use that backend, and was tried only with a simulated one. `infra/` also has [an AKS cluster](infra/aks/README.md) without the application, which was created and deleted on 2026-12-26 and again on 2026-12-28, and created once more on 2026-12-28 for the application.
-- [`deploy/aks/`](deploy/aks/README.md): made so that a merge reaches the backend on AKS by itself, with the page in a local cluster. The whole way was tried with a local cluster in the place of AKS. On 2026-12-28 the backend ran on AKS for the first time, with the page in a local cluster: both halves were healthy, and the API answered. The work of an agent there, a new version that arrives there, a rollback and the end of the 24 hours were not seen there.
+- [`deploy/aks/`](deploy/aks/README.md): made so that a release reaches the backend of production on AKS by itself, with the page in a local cluster. Development ran on AKS on 2026-12-28, with a quote, a policy, a new version that arrived by itself and a rollback. Production was not tried on AKS.
 
 ### Run the tests
 
@@ -330,6 +328,7 @@ Known limits of your solution, what you would do with more time, and anything el
 - After a logout, an access token that somebody copied works up to 6 minutes more: it lasts 5 minutes, and the API allows 1 minute because clocks can differ.
 - All users behind one internet address share the limit of 50 requests per second, with short bursts allowed.
 - Search ignores case but not accents.
+- The checks of typed texts and dates exist twice, once in `quoting` and once in `policy`, because a module may not use the code of another. Tests compare the two for texts, not for dates. Next step: one shared validation package in the web layer.
 - The backend connects to PostgreSQL as `northgate_app`. It owns no table, deletes nothing and cannot change a premium movement. The owner of the database still could.
 - `./verify.sh` has passed on the development machine and, on 2026-12-26, in a container with Ubuntu 24.04. The workflow [`verify.yaml`](.github/workflows/verify.yaml) is there to run it on GitHub for each push to a branch and each pull request. On 2026-12-27 its jobs `verify`, `verify-arm64` and `publish` were green there for `main` at `9d6f451`. Sonar analysed pull requests, such as the ones of S16 and S23. Its result there only informs.
 - [`hld.md`](prueba/especificacion/hld.md#accepted-limits-and-risks) lists the other accepted limits.

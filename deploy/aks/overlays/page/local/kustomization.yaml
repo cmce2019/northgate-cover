@@ -1,4 +1,4 @@
-# What runs on AKS instead (../../dev/backend), or only with the local login.
+# What runs on AKS instead (../../prod/backend), or only with the local login.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 patches:

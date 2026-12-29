@@ -14,6 +14,9 @@
  * questions.txt gets the variables and the folder of that question.
  *
  * With FAKE_SCRIPT=aks.sh there are two clusters, and false-aks.cjs is their kubectl.
+ *
+ * others.json has the nodes of other clusters on the same Docker: see `Other` in false-machine.ts. Docker finds each by its own name, ID and label,
+ * and a script that uses the wrong one changes it there.
  */
 const {spawnSync} = require('node:child_process');
 const {appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync} = require('node:fs');
@@ -137,9 +140,53 @@ function context() {
   say(format === undefined ? JSON.stringify([all]) : shown(format, all));
 }
 
+const others = () => (existsSync(join(folder, 'others.json')) ? load('others.json') : []);
+const changeOther = (other, change) => save('others.json', others().flatMap((one) => (one.id !== other.id ? [one] : change ? [{...one, ...change}] : [])));
+
+/** What Docker does with the nodes and images of the other clusters. True when the call was for one of them and needs no more. */
+function dockerOfOthers(command, target) {
+  const filters = options('--filter', '-f').map((filter) => [filter.slice(0, filter.indexOf('=')), filter.slice(filter.indexOf('=') + 1)]);
+  const nodeOf = (one) => `${one.name}-control-plane`;
+  const stateOf = (one) => (one.isRunning ? 'running' : 'exited');
+  if (['ps', 'ls', 'list'].includes(command) && words[0] !== 'image') {
+    const isAll = has('--all') || args.some((arg) => /^-[a-z]*a[a-z]*$/.test(arg));
+    // As Docker does it: an expression that fits any part of the name, with or without its slash.
+    const fits = (one) => filters.every(([key, value]) => key !== 'name' || [nodeOf(one), `/${nodeOf(one)}`].some((name) => new RegExp(value).test(name)))
+      && filters.every(([key, value]) => key !== 'status' || value === stateOf(one));
+    others().filter((one) => (isAll || one.isRunning) && fits(one)).forEach((one) => {
+      const ID = has('--no-trunc') ? one.id : one.id.slice(0, 12);
+      say(isQuiet ? ID : shown(option('--format') ?? '{{.ID}} {{.Names}}', {ID, Names: nodeOf(one), State: stateOf(one), Status: STATUS[stateOf(one)]}));
+    });
+    return false;
+  }
+  if (command === 'images' || (command === 'image' && ['ls', 'list'].includes(words[1]))) {
+    for (const {name, images} of others()) {
+      if (filters.every(([key, value]) => key !== 'label' || ['northgate.cluster', `northgate.cluster=${name}`].includes(value)) && !filters.some(([key]) => key === 'dangling')) {
+        images.forEach((image) => say(isQuiet ? idOf(image) : image));
+      }
+    }
+    return false;
+  }
+  if (command === 'rmi' || (command === 'image' && ['rm', 'prune'].includes(words[1]))) {
+    others().forEach((one) => changeOther(one, {images: one.images.filter((image) => !args.includes(image) && !args.includes(idOf(image)))}));
+    return false;
+  }
+  const other = ['inspect', 'restart', 'start', 'stop', 'rm'].includes(command) && others().find((one) => target === nodeOf(one) || (target?.length >= 12 && one.id.startsWith(target)));
+  if (!other) return false;
+  if (command === 'inspect') {
+    say(shown(option('--format', '-f') ?? '{{.Id}}', {
+      Id: other.id, Name: `/${nodeOf(other)}`, port: other.port, State: {Running: other.isRunning, Status: stateOf(other)}, Mounts: ['/var', other.mark].map((Destination) => ({Destination})),
+    }));
+  } else {
+    changeOther(other, command === 'rm' ? undefined : {isRunning: command !== 'stop'});
+  }
+  return true;
+}
+
 function docker() {
   if (words[0] === 'context') return context();
   needDocker();
+  if (dockerOfOthers(...(words[0] === 'container' ? words.slice(1) : words))) return;
   const {node, state} = look(folder);
   const modes = load('modes.json');
   const filters = options('--filter');
@@ -241,8 +288,10 @@ function kind() {
       if (!node) end(1, `ERROR: could not locate any control plane nodes for cluster named '${NAME}'`);
       const {server, inside} = falseAks.local(NAME);
       process.stdout.write(falseAks.accessOfKind(NAME).replace(server, has('--internal') ? inside : server));
-    } else if (node) say(noun === 'nodes' ? NODE : NAME);
+    } else if (node || others().length > 0) [...(node ? [NAME] : []), ...others().map(({name}) => name)].forEach((name) => say(noun === 'nodes' ? `${name}-control-plane` : name));
     else process.stderr.write(`No kind ${noun} found.\n`);
+  } else if (verb === 'delete' && others().some(({name}) => name === option('--name', '-n'))) {
+    changeOther(others().find(({name}) => name === option('--name', '-n')));
   } else if (verb === 'delete') {
     if (node?.removal) end(1, `ERROR: failed to delete cluster "${NAME}": failed to delete nodes: command "docker rm -f -v ${NODE}" failed with error: exit status 1\n\nCommand Output: ${refusesSecondRemoval}`);
     if (node) remove(node);

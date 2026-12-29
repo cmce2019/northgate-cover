@@ -39,6 +39,8 @@ export type Node = {
   id: string; mark?: string; try?: string; isRunning: boolean; isPublished: boolean; port: number; isHalfMade?: boolean;
   removal?: Removal & {start: number}; appears?: {after: number; start?: number};
 };
+/** The node of another cluster on the same Docker, with the images of its label. `mark` is the one of the checkout that created it. */
+export type Other = {name: string; id: string; mark: string; port: number; isRunning: boolean; images: string[]};
 /** How many seconds Docker shows a node in each state while it removes it. */
 export type Removal = {running: number; removing: number; dead: number};
 export type Modes = {
@@ -227,6 +229,9 @@ export class FalseMachine {
   set node(node: Node | null) { this.write('node.json', node); }
   get cluster(): Cluster { return this.read('cluster.json'); }
   set cluster(cluster: Cluster) { this.write('cluster.json', cluster); }
+  /** Without the one of `name`. */
+  get others(): Other[] { return existsSync(join(this.state, 'others.json')) ? this.read('others.json') : []; }
+  set others(others: Other[]) { this.write('others.json', others); }
   get images(): string[] { return this.read('images.json'); }
   set images(images: string[]) { this.write('images.json', images); }
   set modes(modes: Modes) { this.write('modes.json', modes); }
