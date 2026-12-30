@@ -113,14 +113,14 @@ export function detail(page: Page, term: string): Locator {
 
 const STATUS_TEXTS = ['Ready', 'Waiting for review', 'Rejected', 'Expired', 'Start date passed', 'Issued', 'Active', 'Cancelled'];
 
-/** The status next to the title of a quote or a policy (S22_AC3). The decision of a review can have the same text, but it is in a `dl`. */
+/** The status next to the title of a quote or a policy. The decision of a review can have the same text, but it is in a `dl`. */
 export function titleStatus(page: Page): Locator {
   const isStatus = STATUS_TEXTS.map((text) => `normalize-space()="${text}"`).join(' or ');
   return page.getByRole('main').getByRole('heading', {level: 1})
     .locator(`xpath=following::*[not(*) and not(ancestor-or-self::dl) and (${isStatus})][1]`);
 }
 
-/** The first text after the status: the business name of a quote, or the name and the type of a policy (S22_AC3). */
+/** The first text after the status: the business name of a quote, or the name and the type of a policy. */
 export const titleName = (page: Page): Locator => titleStatus(page).locator('xpath=following::*[normalize-space()][1]');
 
 function valueOf(page: Page, term: string): Locator {

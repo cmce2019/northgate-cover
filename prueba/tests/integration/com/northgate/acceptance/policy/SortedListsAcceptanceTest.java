@@ -95,7 +95,7 @@ class SortedListsAcceptanceTest {
     }
 
     @Test
-    void S19_AC1_amounts_sort_as_numbers_and_names_ignore_case() throws SQLException {
+    void amounts_sort_as_numbers_and_names_ignore_case() throws SQLException {
         LocalDate day = LocalDate.parse("2027-01-05");
         List<String> names = List.of("gamma", "Beta", "zoo", "alpha", "Ángel", "Zebra");
         List<String> amounts = List.of("10000.00", "9000.00", "100000.00", "9999.99", "2000000.00", "10000.01");

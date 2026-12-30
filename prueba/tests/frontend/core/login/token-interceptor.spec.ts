@@ -37,7 +37,7 @@ describe('tokenInterceptor', () => {
     ['/login.json', null],
     ['/auth/realms/northgate/protocol/openid-connect/token', null],
     ['http://other.example.com/api/v1/quotes', null],
-  ])('E19_AC3_token_for_%s', async (url, header) => {
+  ])('token_for_%s', async (url, header) => {
     // A token is sent: without this, a case without one would pass with nothing that sends it.
     const api = await send('/api/v1/quotes');
     expect(api.request.headers.get('Authorization')).toBe('Bearer access-1');

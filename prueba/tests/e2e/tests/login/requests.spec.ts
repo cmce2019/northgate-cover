@@ -17,7 +17,7 @@ function requestsOf(page: Page): Request[] {
   return requests;
 }
 
-test('E19_AC3 every request to the API has the access token, and no other request has it', async ({page, request}) => {
+test('every request to the API has the access token, and no other request has it', async ({page, request}) => {
   test.slow();
   const policy = await issuePolicy(request, 'Token Shop');
   const waiting = await createWaitingOfAnotherAgent(request, 'Token Restaurant');

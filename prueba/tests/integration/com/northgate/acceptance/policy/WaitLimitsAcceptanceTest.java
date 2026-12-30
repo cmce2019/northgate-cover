@@ -67,10 +67,8 @@ class WaitLimitsAcceptanceTest {
 
     private record Answer(HttpResponse<String> response, Duration time) {}
 
-    // S13_AC2
-
     @Test
-    void S13_AC2_an_endorsement_waits_three_seconds_for_the_lock_of_its_policy() throws Exception {
+    void an_endorsement_waits_three_seconds_for_the_lock_of_its_policy() throws Exception {
         JsonNode policy = policy("Locked Policy Shop");
         String id = id(policy);
         String key = newKey();

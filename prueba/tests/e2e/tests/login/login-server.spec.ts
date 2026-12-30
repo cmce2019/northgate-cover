@@ -7,7 +7,7 @@ const url = process.env['BASE_URL']!;
 // The trace of a failed test would have the password that it wrote.
 test.use({trace: 'off'});
 
-test('E18_AC3 a wrong password gives no code, and the correct one in the same page does', async () => {
+test('a wrong password gives no code, and the correct one in the same page does', async () => {
   const password = (await passwordsOf(url))['agent-b'];
   const page = new LoginPage(url);
   await page.open();

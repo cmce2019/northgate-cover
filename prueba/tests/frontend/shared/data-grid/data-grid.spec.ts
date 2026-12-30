@@ -37,7 +37,7 @@ describe('DataGrid', () => {
     return { grid, navigate };
   }
 
-  it('S18_AC7_leads_to_the_page_of_a_row_with_its_link_and_with_enter_on_any_cell', async () => {
+  it('leads_to_the_page_of_a_row_with_its_link_and_with_enter_on_any_cell', async () => {
     const { grid, navigate } = await render();
 
     expect(link(grid, '<b>gamma</b>')?.pathname).toBe('/things/7');

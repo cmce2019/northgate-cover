@@ -29,7 +29,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Tell who is working, for the header of the page (S22)
+         * Tell who is working, for the header of the page
          * @description The agent of the access token, never the configured one.
          */
         get: operations["getCurrentAgent"];

@@ -8,7 +8,7 @@ import {CHECKED_BY_AXE, COMPUTER, header, openView, PHONE} from './pages';
 
 for (const size of [PHONE, COMPUTER]) {
   for (const view of CHECKED_BY_AXE) {
-    test(`S18_AC5 axe finds nothing on the ${view.name}, ${size.width} px`, async ({page}) => {
+    test(`axe finds nothing on the ${view.name}, ${size.width} px`, async ({page}) => {
       await page.setViewportSize(size);
       await openView(page, view);
       const {violations} = await new AxeBuilder({page}).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
@@ -17,7 +17,7 @@ for (const size of [PHONE, COMPUTER]) {
   }
 }
 
-test('S18_AC5 an agent creates a quote and issues it with the keyboard only, and always sees the focus', async ({page, request}) => {
+test('an agent creates a quote and issues it with the keyboard only, and always sees the focus', async ({page, request}) => {
   test.slow();
   const keys = await keysOfDate(page, day(0));
   const name = `Keyboard Shop ${Date.now()}`;

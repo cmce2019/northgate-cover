@@ -13,7 +13,7 @@ import java.util.concurrent.FutureTask;
 
 /**
  * The keys of the login server, and the reading of them that runs now. All who need newer keys wait for that one reading
- * and get its result, a failure too (E33). So a request takes part in one reading at most. A failure is not remembered.
+ * and get its result, a failure too. So a request takes part in one reading at most. A failure is not remembered.
  *
  * <p>A wait has no limit of its own: a shorter one than that of the reader would refuse requests while the reading still
  * can succeed. So the reader must end.

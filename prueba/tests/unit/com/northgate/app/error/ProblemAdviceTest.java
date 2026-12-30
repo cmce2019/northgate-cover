@@ -283,7 +283,7 @@ class ProblemAdviceTest {
     }
 
     @Test
-    void S13_AC2_a_lock_that_is_not_free_in_time_is_a_concurrent_change() throws Exception {
+    void a_lock_that_is_not_free_in_time_is_a_concurrent_change() throws Exception {
         mvc.perform(get("/locked"))
                 .andExpect(status().is(409))
                 .andExpect(jsonPath("$.code").value("CONCURRENT_CHANGE"));
@@ -291,8 +291,7 @@ class ProblemAdviceTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/no-place", "/no-transaction", "/no-resource", "/lost", "/cancelled"})
-    void S13_AC4_S13_AC5_S13_AC6_S49_AC1_a_wait_that_ends_is_service_unavailable(String path, CapturedOutput output)
-            throws Exception {
+    void a_wait_that_ends_is_service_unavailable(String path, CapturedOutput output) throws Exception {
         mvc.perform(get(path))
                 .andExpect(status().is(503))
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))

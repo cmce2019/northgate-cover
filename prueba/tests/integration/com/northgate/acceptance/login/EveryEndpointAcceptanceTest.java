@@ -94,7 +94,7 @@ class EveryEndpointAcceptanceTest {
 
     /** It finds the one without protection, so it would find a real one too. */
     @Test
-    void E04_AC4_only_the_health_checks_answer_without_a_token() {
+    void only_the_health_checks_answer_without_a_token() {
         Map<String, Integer> open = answersOtherThan(401);
 
         assertThat(open).as("the endpoint without protection is found").containsEntry("GET " + EndpointProbe.UNPROTECTED, 200);
@@ -106,7 +106,7 @@ class EveryEndpointAcceptanceTest {
     }
 
     @Test
-    void E04_AC4_only_the_health_checks_answer_without_the_role() {
+    void only_the_health_checks_answer_without_the_role() {
         Map<String, Object> claims = Tokens.claims("agent-a", "Agent A");
         claims.put("roles", List.of("customer"));
 

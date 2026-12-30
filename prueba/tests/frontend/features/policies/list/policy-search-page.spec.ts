@@ -150,7 +150,7 @@ describe('PolicySearchPage', () => {
     expect(`${first?.pathname}${first?.search}`).toBe('/policies');
   });
 
-  it('S19_AC3_a_click_on_a_header_sorts_from_the_first_page_and_the_next_page_keeps_the_order', async () => {
+  it('a_click_on_a_header_sorts_from_the_first_page_and_the_next_page_keeps_the_order', async () => {
     const { router, page, answer } = await found('/policies?status=ACTIVE&page=1');
 
     pressHeader(page(), 'Term end');

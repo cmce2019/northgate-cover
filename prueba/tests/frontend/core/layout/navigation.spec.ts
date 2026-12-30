@@ -22,7 +22,7 @@ describe('Navigation', () => {
     return { session, header };
   }
 
-  it('E26_AC1_E26_AC2_says_the_environment_as_text_with_and_without_a_session', () => {
+  it('says_the_environment_as_text_with_and_without_a_session', () => {
     const { session, header } = render('Alba Marsh', '<b>Development</b>');
     expect(text(header())).toContain('Northgate Cover <b>Development</b>');
     session.name.set(null);

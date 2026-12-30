@@ -41,7 +41,7 @@ export async function expectPolicy(page: Page, number: string, details: Record<s
     await expect(titleStatus(page), 'Status').toHaveText(status);
   }
   if (name) {
-    // One line has both, such as `Harbour Lane Books, retail shop` (S22_AC3).
+    // One line has both, such as `Harbour Lane Books, retail shop`.
     const text = (await titleName(page).innerText()).trim();
     expect(text.slice(0, name.length + 2), 'Business name').toBe(`${name}, `);
     if (type) {

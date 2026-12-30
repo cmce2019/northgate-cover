@@ -17,7 +17,7 @@ describe('plainAmount', () => {
     ['600,000.00 €', '600000.00'],
     ['  600000 ', '600000.00'],
     ['\u00a0€\u00a0600,000.00\u202f', '600000.00'],
-  ])('S39_AC3_takes_%j_as_%s', (text, amount) => {
+  ])('takes_%j_as_%s', (text, amount) => {
     expect(plainAmount(text)).toBe(amount);
   });
 
@@ -45,7 +45,7 @@ describe('plainAmount', () => {
     '0600000',
     '00',
     '0,600',
-  ])('S39_AC4_never_corrects_%j', (text) => {
+  ])('never_corrects_%j', (text) => {
     expect(plainAmount('600,000')).toBe('600000.00');
     expect(plainAmount(text)).toBe(text);
   });

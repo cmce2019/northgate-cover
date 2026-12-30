@@ -3,7 +3,7 @@ package com.northgate.shared.validation;
 import java.util.stream.Stream;
 
 /**
- * A text that an agent writes, as it is checked, stored and answered (S17): without the spaces of any kind at its ends,
+ * A text that an agent writes, as it is checked, stored and answered: without the spaces of any kind at its ends,
  * and empty when nobody could see what is left.
  */
 public final class ReadableText {

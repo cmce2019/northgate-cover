@@ -8,13 +8,13 @@ import org.junit.jupiter.api.Test;
 class MoneyTest {
 
     @Test
-    void E03_AC5_normalizes_to_two_decimals_half_up() {
+    void normalizes_to_two_decimals_half_up() {
         assertThat(new Money(new BigDecimal("2.005")).amount()).isEqualTo(new BigDecimal("2.01"));
         assertThat(Money.of("1.0")).isEqualTo(Money.of("1.00"));
     }
 
     @Test
-    void E03_AC5_calculates_exactly_and_writes_plain_text() {
+    void calculates_exactly_and_writes_plain_text() {
         assertThat(Money.of("0.10").plus(Money.of("0.20"))).isEqualTo(Money.of("0.30"));
         assertThat(Money.of("1.00").minus(Money.of("1.01")))
                 .isEqualTo(Money.of("0.01").negate());

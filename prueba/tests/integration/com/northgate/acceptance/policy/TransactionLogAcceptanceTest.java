@@ -64,10 +64,8 @@ class TransactionLogAcceptanceTest {
         cancellations = new CancellationClient(port, AGENT);
     }
 
-    // S15_AC6
-
     @Test
-    void S15_AC6_no_line_has_a_name_a_reason_or_a_comment(CapturedOutput output) {
+    void no_line_has_a_name_a_reason_or_a_comment(CapturedOutput output) {
         List<HttpResponse<String>> answers = new ArrayList<>();
         HttpResponse<String> created = createQuoteToReview("marker-business-name");
         answers.add(created);

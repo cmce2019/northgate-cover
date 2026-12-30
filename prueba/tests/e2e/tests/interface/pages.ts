@@ -30,7 +30,7 @@ export type List = {
   /** The ones that a phone shows without scrolling. */
   first: string[];
   row: (index: number) => {id: string; status: string};
-  /** The column that a phone does not have, because its text is below the link in the first cell (S22_AC8). */
+  /** The column that a phone does not have, because its text is below the link in the first cell. */
   below?: string;
   /** What each column shows for a row, in the order of `columns`. */
   texts: (index: number) => string[];
@@ -201,7 +201,7 @@ export const SESSION_ENDED: View = {
 };
 export const SEARCH: View = {name: 'search of policies', section: 'Policies', open: (page) => openList(page, POLICIES, 6)};
 
-/** The six that S18_AC5 names, the question of S23_AC6 and the message of E19_AC5. */
+/** The six main views, the question before a change, and the message of an ended session. */
 export const CHECKED_BY_AXE = [
   LIST_OF_QUOTES, NEW_QUOTE_WITH_ERRORS, QUOTE_WAITING, POLICY_WITH_HISTORY, CANCELLATION_QUESTION, CHANGE_QUESTION, SEARCH,
   SESSION_ENDED,

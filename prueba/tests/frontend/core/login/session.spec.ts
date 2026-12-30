@@ -98,7 +98,7 @@ describe('Session', () => {
       vi.stubGlobal('location', { origin, replace });
     });
 
-    it('E13_AC9_ends_the_session_forgets_the_tokens_and_goes_there_without_one', async () => {
+    it('ends_the_session_forgets_the_tokens_and_goes_there_without_one', async () => {
       let whenItLeft: (string | null)[] = [];
       replace.mockImplementation(() => (whenItLeft = stored()));
 
@@ -114,7 +114,7 @@ describe('Session', () => {
     });
   });
 
-  it('E19_AC1_without_tokens_goes_to_the_login_with_the_address_and_never_ends', async () => {
+  it('without_tokens_goes_to_the_login_with_the_address_and_never_ends', async () => {
     let ended = false;
     void begin('/policies?status=ACTIVE').then(() => (ended = true));
 
@@ -126,7 +126,7 @@ describe('Session', () => {
   });
 
   it.each(['/?code=c&state=s', '/?error=access_denied&state=s', '/?code=c', '/?state=s'])(
-    'E19_AC6_does_not_start_again_after_the_answer_%s_without_tokens',
+    'does_not_start_again_after_the_answer_%s_without_tokens',
     async (answer) => {
       await begin(answer);
 
@@ -155,7 +155,7 @@ describe('Session', () => {
       });
     }
 
-    it('E19_AC3_renews_a_token_with_less_than_30_seconds_left_once_for_all_who_wait', async () => {
+    it('renews_a_token_with_less_than_30_seconds_left_once_for_all_who_wait', async () => {
       library.expires = now() + 29_000;
       renewalGives('access-2');
 
@@ -166,7 +166,7 @@ describe('Session', () => {
       expect(library.refreshToken).toHaveBeenCalledTimes(1);
     });
 
-    it.each([400, 401])('E19_AC5_ends_the_session_when_the_renewal_gets_%i', async (status) => {
+    it.each([400, 401])('ends_the_session_when_the_renewal_gets_%i', async (status) => {
       library.refreshToken.mockRejectedValue(new HttpErrorResponse({ status }));
 
       await expect(session.token()).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
@@ -204,7 +204,7 @@ describe('Session', () => {
         ['a redirect', REDIRECT],
         ['200', status(200)],
         ['400', status(400)],
-      ])('E19_AC4_lets_the_login_server_give_the_last_answer_after_%s', async (_name, answer) => {
+      ])('lets_the_login_server_give_the_last_answer_after_%s', async (_name, answer) => {
         send.mockResolvedValue(answer);
 
         await session.logOut();

@@ -1,4 +1,4 @@
-# The digest decides what is downloaded. Docker Hub, because GitHub has no limit there (E30).
+# The digest decides what is downloaded. Docker Hub, because GitHub has no limit there.
 FROM docker.io/library/maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS build
 WORKDIR /app
 COPY . .

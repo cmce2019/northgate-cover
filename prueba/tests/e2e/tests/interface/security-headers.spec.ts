@@ -24,7 +24,7 @@ const addInlineScripts = (page: Page) => page.evaluate(() => new Promise<string[
   document.body.append(box);
 }));
 
-test('S40_AC2 S40_AC6 an inline script and an onerror do not run, and the listener of the page tests notices both', async ({browser, storageState, page, blocked}) => {
+test('an inline script and an onerror do not run, and the listener of the page tests notices both', async ({browser, storageState, page, blocked}) => {
   // The same page in a browser that ignores the policy: there both run, so the next part proves that the policy stops them.
   const ignoring = await browser.newContext({baseURL: url, storageState, bypassCSP: true});
   const without = await ignoring.newPage();
@@ -43,7 +43,7 @@ test('S40_AC2 S40_AC6 an inline script and an onerror do not run, and the listen
   ]);
 });
 
-test('S40_AC2 a page of another address cannot show the application in a frame', async ({page}) => {
+test('a page of another address cannot show the application in a frame', async ({page}) => {
   // An error of Nginx has no such header. It shows that this page can have a frame with something of our address.
   const other = createServer((_request, response) => response.setHeader('Content-Type', 'text/html').end(
     `<!doctype html><title>Another site</title><iframe name="error" src="${url}/api"></iframe><iframe name="application" src="${url}/policies"></iframe>`));

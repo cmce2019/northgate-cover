@@ -12,7 +12,7 @@ async function createQuote(request: APIRequestContext, businessName: string): Pr
   return (await created.json()).id;
 }
 
-/** The panel `Policy` of an issued quote (S22_AC4). */
+/** The panel `Policy` of an issued quote. */
 const policyLink = (page: Page) => page.getByRole('main').getByRole('link', {name: 'Open policy', exact: true});
 const issuedSentence = (page: Page, number: string) =>
   page.getByRole('main').getByText(`Policy ${number} was issued from this quote.`, {exact: true});

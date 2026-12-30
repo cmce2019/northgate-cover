@@ -15,7 +15,7 @@ const change = (request: import('@playwright/test').APIRequestContext, id: strin
 
 // With the real API behind Nginx.
 
-test('S23_AC7 if the policy changes while the question is open, nothing is saved and the next review asks again', async ({page, request}) => {
+test('if the policy changes while the question is open, nothing is saved and the next review asks again', async ({page, request}) => {
   const id = await issuePolicy(request, 'Browser Overtaken Shop');
   const form = new EndorseForm(page);
   await form.open(id);

@@ -65,7 +65,7 @@ class EmptyReasonTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "  "})
-    void S40_AC1_an_endorsement_without_a_reason_changes_nothing(String reason) {
+    void an_endorsement_without_a_reason_changes_nothing(String reason) {
         Policy policy = issued();
         var versions = policy.versions();
         var movements = policy.movements();
@@ -78,7 +78,7 @@ class EmptyReasonTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "  "})
-    void S40_AC1_a_cancellation_without_a_reason_reverses_nothing_and_changes_nothing(String reason) {
+    void a_cancellation_without_a_reason_reverses_nothing_and_changes_nothing(String reason) {
         Policy policy = issued();
         endorse(policy, "New stock");
         var versions = policy.versions();

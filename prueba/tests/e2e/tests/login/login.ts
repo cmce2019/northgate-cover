@@ -273,7 +273,7 @@ async function listenToPolicy(browser: Browser, use: (browser: Browser) => Promi
  * For every test that opens a page of the application or sends requests to its API with `request`: Alba Marsh is logged in, once for each
  * process of Playwright. A test that
  * renews, logs out or ends a session has a login of its own, or the ones after it would lose theirs.
- * It fails when the security policy of a page blocked something (S40_AC6). A test that wants that takes it out of `blocked`.
+ * It fails when the security policy of a page blocked something. A test that wants that takes it out of `blocked`.
  * Without a trace, which would have the cookies and the tokens of each request.
  * `goto` and `reload` of its page end when the login has ended, or at the login page. So the 5 s of the next `expect` are not for the login too,
  * which can take longer without a fault of the application (E36). A page of another address has no login.

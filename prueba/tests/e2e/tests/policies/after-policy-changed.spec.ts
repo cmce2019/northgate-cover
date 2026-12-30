@@ -8,7 +8,7 @@ import {changeAsColleague, CHANGED, latestValue, formOf} from './updates';
 
 // With the real API behind Nginx.
 
-test('S11_AC3 S11_AC4 two agents: the page shows the value of the colleague, and the question names what it takes back', async ({page, request}) => {
+test('two agents: the page shows the value of the colleague, and the question names what it takes back', async ({page, request}) => {
   const id = await issuePolicy(request, 'Browser Current Value Shop');
   const form = new EndorseForm(page);
   await form.open(id);

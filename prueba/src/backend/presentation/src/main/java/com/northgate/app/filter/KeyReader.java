@@ -13,7 +13,7 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * Gives the whole reading of the keys one limit. The limits of the other reader count each step on its own, and none
- * counts the search for the address of the login server, which can take 5 s by itself (E29_AC1).
+ * counts the search for the address of the login server, which can take 5 s by itself.
  *
  * <p>The reading runs in a virtual thread, because an interrupt then closes a socket that connects or reads. A search
  * for the address goes on until the C library ends it.

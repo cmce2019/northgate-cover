@@ -182,7 +182,7 @@ describe('PolicyPage', () => {
     [500, 'INTERNAL_ERROR', true],
     [503, 'SERVICE_UNAVAILABLE', true],
     [422, 'INSURED_VALUE_UNCHANGED', false],
-  ])('S23_AC8_after_%i_to_the_change_opens_the_question_again_or_not', (status, code, again) => {
+  ])('after_%i_to_the_change_opens_the_question_again_or_not', (status, code, again) => {
     const { fill, press, sent, button, page } = open();
     fill();
     press();
@@ -315,7 +315,7 @@ describe('PolicyPage', () => {
         : [{ title: name, first: true, act }],
     );
 
-    it.each(cases)('S42_AC3_gets_nothing_of_$title', ({ act, first }) => {
+    it.each(cases)('gets_nothing_of_$title', ({ act, first }) => {
       const opened = open();
       const { http, fill, type, typed, values, page, button, latest } = opened;
       fill();

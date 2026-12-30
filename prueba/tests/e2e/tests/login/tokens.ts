@@ -62,7 +62,7 @@ export class TokenAnswers {
   }
 }
 
-/** What Keycloak answers when the session has ended (E18_AC7). */
+/** What Keycloak answers when the session has ended. */
 export const refusedRenewal = (route: Route): Promise<void> =>
   route.fulfill({status: 400, contentType: 'application/json', body: '{"error":"invalid_grant","error_description":"Session not active"}'});
 

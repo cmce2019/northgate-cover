@@ -21,7 +21,7 @@ describe('the texts of a question before a change', () => {
       '€261.89',
       [{ text: 'Change from 24 Jun 2027, reversed', amount: '-€376.96' }],
     ],
-  ])('S23_AC6_names_a_change_of_%s', (amount, reversals, label, shown, lines) => {
+  ])('names_a_change_of_%s', (amount, reversals, label, shown, lines) => {
     const question = endorsementQuestion('NC-000123', { ...ENDORSEMENT, amount, reversals });
 
     expect([question.label, question.amount]).toEqual([label, shown]);

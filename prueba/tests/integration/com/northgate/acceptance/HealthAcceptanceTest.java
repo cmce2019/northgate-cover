@@ -43,7 +43,7 @@ class HealthAcceptanceTest {
     }
 
     @Test
-    void E01_AC2_health_is_up_as_json() throws Exception {
+    void health_is_up_as_json() throws Exception {
         HttpResponse<String> response = get("/api/v1/health");
 
         assertThat(response.statusCode()).isEqualTo(200);
@@ -52,7 +52,7 @@ class HealthAcceptanceTest {
     }
 
     @Test
-    void E01_AC3_health_is_down_within_5_seconds_without_database_and_recovers() throws Exception {
+    void health_is_down_within_5_seconds_without_database_and_recovers() throws Exception {
         var docker = DATABASE.getDockerClient();
         assertThat(get("/api/v1/health").statusCode()).isEqualTo(200);
 

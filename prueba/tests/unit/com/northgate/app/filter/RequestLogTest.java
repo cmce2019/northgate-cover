@@ -83,7 +83,7 @@ class RequestLogTest {
     }
 
     @Test
-    void S14_AC1_the_line_has_the_data_of_the_request_and_no_error_code_without_an_error() throws Exception {
+    void the_line_has_the_data_of_the_request_and_no_error_code_without_an_error() throws Exception {
         answer("/api/v1/quotes/{quoteId}", 200);
 
         Map<String, Object> line = onlyLine();

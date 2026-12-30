@@ -52,7 +52,7 @@ describe('PolicyDetails', () => {
     return text(fixture.nativeElement);
   }
 
-  it('S22_AC5_shows_each_scheduled_version_under_its_own_date_oldest_first', () => {
+  it('shows_each_scheduled_version_under_its_own_date_oldest_first', () => {
     const third = {
       ...SECOND,
       number: 3,

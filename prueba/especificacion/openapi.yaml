@@ -45,7 +45,7 @@ paths:
     get:
       tags: [system]
       operationId: getCurrentAgent
-      summary: Tell who is working, for the header of the page (S22)
+      summary: Tell who is working, for the header of the page
       description: The agent of the access token, never the configured one.
       responses:
         '200':

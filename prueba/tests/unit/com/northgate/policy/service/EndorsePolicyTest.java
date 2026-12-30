@@ -150,7 +150,7 @@ class EndorsePolicyTest {
     }
 
     @Test
-    void S23_AC3_a_preview_takes_no_lock_reads_no_key_and_saves_nothing() {
+    void a_preview_takes_no_lock_reads_no_key_and_saves_nothing() {
         EndorsementPreview preview = previewEndorsement.preview(proposal(0));
 
         assertThat(preview.amount()).isEqualTo(Money.of("376.96"));

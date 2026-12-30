@@ -58,7 +58,7 @@ class DemoDataAcceptanceTest {
 
     /** Now, with the application as it is. The README test shows that the real command does the same, in its container. */
     @Test
-    void S09_AC1_S09_AC5_only_the_command_adds_the_data_and_the_application_shows_it() {
+    void only_the_command_adds_the_data_and_the_application_shows_it() {
         try (DemoReader ordinary = DemoReader.ordinary(database)) {
             assertThat(ordinary.context.getBeansOfType(Clock.class).values()).as("clocks of the application").containsExactly(Clock.systemUTC());
             assertThat(ordinary.context.getBeansOfType(Object.class).values().stream().map(bean -> bean.getClass().getName())
