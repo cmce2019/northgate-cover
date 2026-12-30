@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: northgate
+  labels:
+    northgate.dev/step: setup
+    pod-security.kubernetes.io/enforce: restricted
+  # It has the passwords and the data, so Argo CD never deletes it.
+  annotations: {argocd.argoproj.io/sync-options: Prune=false}
