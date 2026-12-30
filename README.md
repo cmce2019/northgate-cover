@@ -266,7 +266,7 @@ docker ps --quiet --filter "label=com.docker.compose.project.working_dir=$(pwd -
 
 A restart that replaces the containers, such as one with a changed setting, starts new logs: a replaced container takes its log with it.
 
-To have the log of the API in one file, `logs/applog.txt`, run one of these. It only reads, and a second call replaces the file. The lines of one instance are in order of time, one instance after the other.
+To have the log of the API in one file, `logs/applog.txt`, run one of these. It only reads, and a second call replaces the file. The lines of one instance are in order of time, one instance after the other. It has only the lines of the API: in the local copy, the requests that Nginx refuses, such as `429`, are in the log of the container `web`.
 
 - `./logs.sh`: every API container of the local copy, also a stopped one
 - `./logs.sh dev`: every API pod of development in kind
