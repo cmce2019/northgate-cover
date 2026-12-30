@@ -73,4 +73,17 @@ describe('QuotePage', () => {
     expect(buttons(page())).toEqual([]);
     expect(alert()).toBeUndefined();
   });
+
+  it('S29_AC1_says_why_the_policy_was_not_issued_and_shows_the_quote_of_now', async () => {
+    const { http, press, alert, button } = render();
+
+    press().flush(
+      { code: 'QUOTE_EXPIRED', params: { validUntil: '2027-01-22' } },
+      { status: 422, statusText: 'x' },
+    );
+    http.expectOne('/api/v1/quotes/q1').flush({ ...QUOTE, status: 'EXPIRED', issueBy: undefined });
+
+    expect(alert()).toContain('22 Jan 2027');
+    expect(button()).toBeUndefined();
+  });
 });
