@@ -15,10 +15,10 @@ import com.northgate.shared.ViolationKind;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -133,22 +133,41 @@ class EndorsementTest {
         assertThat(violation.params()).isEqualTo(Map.of("min", min, "max", max));
     }
 
-    @Test
-    void R03_AC5_a_change_before_the_latest_one_is_rejected() {
+    /**
+     * 600,000 is scheduled from 2027-06-24. The amounts that are added, then those of a cancellation from 2027-03-01:
+     * nothing is reversed twice, and each reversal has the amount of its own endorsement.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "2027-06-06, 600000.00, false;true;false, 2027-06-24 -376.96;2027-06-06 414.25,"
+                + " 2027-06-06 -414.25;2027-03-01 -512.63",
+        "2026-12-23, 300000.00, false;true, 2027-06-24 -376.96, 2027-03-01 -512.63"
+    })
+    void R03_AC5_an_earlier_change_first_takes_back_the_scheduled_ones(
+            LocalDate date, String value, String reversed, String added, String cancelled) {
         Policy policy = policy();
         endorse(policy, "600000.00", LATER, TODAY, rating("1386.00"));
 
-        BusinessRuleViolation violation = rejected(policy, "300000.00", LATER.minusDays(1), TODAY, UNUSED);
+        endorse(policy, value, date, TODAY, rating("1386.00"));
 
-        assertThat(violation.code()).isEqualTo("CHANGE_BEFORE_LATEST");
-        assertThat(violation.kind()).isEqualTo(ViolationKind.RULE);
-        assertThat(violation.field()).contains("effectiveDate");
-        assertThat(violation.params()).isEqualTo(Map.of("latest", "2027-06-24"));
+        assertThat(policy.versions().stream().map(PolicyVersion::reversed).map(String::valueOf))
+                .containsExactly(reversed.split(";"));
+        assertThat(movements(policy, 2)).containsExactly(added.split(";"));
+        int saved = policy.movements().size();
+        policy.cancel(LocalDate.parse("2027-03-01"), "Shop closed", AUTHOR, NOW, TODAY, IDS);
+        assertThat(movements(policy, saved)).containsExactly(cancelled.split(";"));
+    }
+
+    private static List<String> movements(Policy policy, int from) {
+        return policy.movements().stream()
+                .skip(from)
+                .map(movement -> movement.effectiveDate() + " " + movement.amount())
+                .toList();
     }
 
     @ParameterizedTest
     @CsvSource({"300000", "300000.00"})
-    void R03_AC6_the_value_of_the_newest_version_is_unchanged(String value) {
+    void R03_AC6_the_value_of_that_date_is_unchanged(String value) {
         BusinessRuleViolation violation = rejected(policy(), value, TODAY, TODAY, UNUSED);
 
         assertThat(violation.code()).isEqualTo("INSURED_VALUE_UNCHANGED");

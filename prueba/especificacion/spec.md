@@ -74,8 +74,8 @@ A rejection returns the code (status in [Errors](#errors)), stores nothing and s
 - **R03_AC2** 600,000 to 300,000, 182 left: `-376.96`. Office, 10,000 to 20,000: `0.00`. Restaurant, 300,000 to 500,004, 364 left: `847.68`.
 - **R03_AC3** From today, or the term start if later, to the last day of the term. Outside: `EFFECTIVE_DATE_OUT_OF_RANGE`.
 - **R03_AC4** Outdated `If-Match`: `POLICY_CHANGED`, the page offers to reload. Missing: `IF_MATCH_REQUIRED`. Two simultaneous endorsements of one version: one is stored.
-- **R03_AC5** Date before the latest change: `CHANGE_BEFORE_LATEST`. Same day: accepted.
-- **R03_AC6** Current insured value: `INSURED_VALUE_UNCHANGED`. Outside the limits: `INSURED_VALUE_OUT_OF_RANGE`.
+- **R03_AC5** Date before a scheduled endorsement: that one is taken back first, with its opposite amount, and the question names it. 300,000 to 600,000 from 182 left (`376.96`), then to 600,000 from 200 left: movements `-376.96` and `414.25`.
+- **R03_AC6** Insured value of that date: only takes back the later endorsements. Without later ones: `INSURED_VALUE_UNCHANGED`. Outside the limits: `INSURED_VALUE_OUT_OF_RANGE`.
 - **R03_AC7** Reason blank or over 500 characters: `VALIDATION_FAILED` on `reason`.
 - **R03_AC8** Same key again: adds nothing, returns the policy. Expired policy: `POLICY_EXPIRED`.
 
@@ -83,7 +83,7 @@ A rejection returns the code (status in [Errors](#errors)), stores nothing and s
 
 - **R04_AC1** After R03_AC1, 100 left: `CANCELLATION` movement `-379.73`, status `CANCELLED`.
 - **R04_AC2** A 630.00 policy: `-630.00` on its term start, `-1.73` on the last of 365 days.
-- **R04_AC3** Dates as in R03_AC3. Never `CHANGE_BEFORE_LATEST`.
+- **R04_AC3** Dates as in R03_AC3.
 - **R04_AC4** Changing a cancelled policy: `POLICY_CANCELLED`. The page offers neither.
 - **R04_AC5** Future date: `CANCELLED` at once, the page shows the date, the premium stays in force until the day before.
 - **R04_AC6** Reason, `If-Match`, `Idempotency-Key` and expired policy: as in R03_AC4, R03_AC7, R03_AC8.
@@ -173,14 +173,14 @@ All paths start with `/api/v1`.
 | 405, 415 | `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE` |
 | 409 | `QUOTE_ALREADY_ISSUED`, `QUOTE_ALREADY_REVIEWED`, `CONCURRENT_CHANGE` |
 | 412, 428 | `POLICY_CHANGED`, `IF_MATCH_REQUIRED` |
-| 422 | `INSURED_VALUE_OUT_OF_RANGE`, `START_DATE_OUT_OF_RANGE`, `QUOTE_EXPIRED`, `QUOTE_START_DATE_PASSED`, `QUOTE_REVIEW_PENDING`, `QUOTE_REJECTED`, `REVIEW_NOT_REQUIRED`, `REVIEWER_IS_CREATOR`, `POLICY_CANCELLED`, `POLICY_EXPIRED`, `EFFECTIVE_DATE_OUT_OF_RANGE`, `CHANGE_BEFORE_LATEST`, `INSURED_VALUE_UNCHANGED`, `IDEMPOTENCY_KEY_REUSED` |
+| 422 | `INSURED_VALUE_OUT_OF_RANGE`, `START_DATE_OUT_OF_RANGE`, `QUOTE_EXPIRED`, `QUOTE_START_DATE_PASSED`, `QUOTE_REVIEW_PENDING`, `QUOTE_REJECTED`, `REVIEW_NOT_REQUIRED`, `REVIEWER_IS_CREATOR`, `POLICY_CANCELLED`, `POLICY_EXPIRED`, `EFFECTIVE_DATE_OUT_OF_RANGE`, `INSURED_VALUE_UNCHANGED`, `IDEMPOTENCY_KEY_REUSED` |
 | 429, 500, 503 | `RATE_LIMITED`, `INTERNAL_ERROR`, `SERVICE_UNAVAILABLE` |
 
 First error returned: login, format, not found, repeated key (before not found when issuing), `If-Match`, state, dates, insured value.
 
 - **Quote:** issued, rejected, expired, start date passed, waiting for review.
 - **Review:** issued, already reviewed, not required, expired, start date passed, own quote.
-- **Policy:** cancelled, expired, `EFFECTIVE_DATE_OUT_OF_RANGE`, `CHANGE_BEFORE_LATEST`, `INSURED_VALUE_UNCHANGED`, `INSURED_VALUE_OUT_OF_RANGE`.
+- **Policy:** cancelled, expired, `EFFECTIVE_DATE_OUT_OF_RANGE`, `INSURED_VALUE_UNCHANGED`, `INSURED_VALUE_OUT_OF_RANGE`.
 - **Invalid UUID:** `VALIDATION_FAILED`.
 
 ## Assumptions
@@ -194,7 +194,7 @@ Not in the requirements. Brackets: where to change.
 - **A3** Endorsement = (new annual - annual in force) x days remaining / days in term, from rounded premiums (`Policy.endorse`).
 - **A4** Refund = rounded annual in force on the effective date x days remaining / days in term. No fee or minimum (`Policy.cancel`).
 - **A7** A quote whose start date passed cannot be issued (`Quote.convert`).
-- **A9** Endorsements go in date order. A cancellation first reverses later ones with opposite `ENDORSEMENT` movements. Agents cannot undo one: S12 (`Policy.endorse`, `Policy.cancel`).
+- **A9** An endorsement or a cancellation replaces what was planned after its date: later endorsements are first reversed with opposite `ENDORSEMENT` movements (`Policy.endorse`, `Policy.cancel`).
 - **A10** A cancellation is final and blocks changes at once (`Policy.cancel`).
 - **A17** The review rule, and a reviewer who is not the creator (`config/review.yaml`).
 - **A19** The agent is the one of the verified token ([ADR-003](adr/003-oauth.md)).
@@ -217,7 +217,7 @@ Not in the requirements. Brackets: where to change.
 **Low impact**
 
 - **A5** A term from 29 February ends on 27 February (`Term.startingOn`).
-- **A11** The insured value of the newest version, also scheduled, is rejected. Same premium: 0.00 (`Policy.endorse`).
+- **A11** The insured value of that date is rejected, unless it takes back a later endorsement. Same premium: 0.00 (`Policy.endorse`).
 - **A12** Expired is calculated, never stored (`PolicyStatus`).
 - **A15** Reasons and comments: required, 1 to 500 characters after trimming, no control characters except line breaks and tabs.
 - **A16** Insured value has up to two decimals, with a point. Only the page accepts `600,000.00`.
@@ -233,10 +233,9 @@ Not in the requirements. Brackets: where to change.
 
 ### What stays out
 
-Not in this delivery. No requirement needs these. Closest: S12 (R03, complete only under A9), S30 (R07).
+Not in this delivery. No requirement needs these. Closest: S30 (R07).
 
-- **S12** A scheduled endorsement cannot be undone and blocks earlier changes, except a cancellation. Needs: API, storage, page.
-- **S30** A large endorsement needs no second person. Needs: S12, table, endpoints.
+- **S30** A large endorsement needs no second person. Needs: table, endpoints, page.
 - **S32** Quotes have no number or search. Policy search needs the words in order. Needs: a numbered column, a new search.
 - **S38** A preview can wait 2 seconds and get `503` while five saves wait for a lock (S38_AC1). Nothing is lost. The rest: names, structure.
 - **S33** `Log out` fails, and says so, if another tab opens the application during it. Needs: a Keycloak trial, maybe impossible.

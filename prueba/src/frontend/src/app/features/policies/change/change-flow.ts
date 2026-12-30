@@ -57,9 +57,10 @@ function mayBeSaved(error: ApiError): boolean {
   return error.status === 0 || error.status >= 500;
 }
 
-/** The one that an endorsement is compared with (A11): the newest, also if it is only scheduled. */
+/** The newest that is not reversed, also if it is only scheduled (A11). */
 function insuredValueOf(policy: Policy): string {
-  return policy.versions[policy.versions.length - 1].insuredValue;
+  const kept = policy.versions.filter((version) => version.state !== 'REVERSED');
+  return kept[kept.length - 1].insuredValue;
 }
 
 function newKeys(): Record<Change, string> {
@@ -102,16 +103,16 @@ export class ChangeFlow {
   readonly steps = this.ended.asObservable();
 
   reviewEndorsement(current: VersionedPolicy, input: EndorsementInput): void {
-    const { id, number, movements } = current.policy;
+    const { id, number } = current.policy;
     const asked = this.api.previewEndorsement(id, input, current.etag).pipe(
       map((preview): Asked => ({
         change: 'endorse',
         id,
         content: endorsementQuestion(number, preview),
         save: () => this.api.endorse(id, input, this.keys.endorse, current.etag),
-        // The first movement that the page did not have, and not the last one: after a repeated key the answer is the
-        // policy as it is now, and another agent may have changed it.
-        message: ({ policy }) => endorsedMessage(policy.movements[movements.length].amount),
+        // Of the preview, and not of the answer: after a repeated key that is the policy as it is now, and another
+        // agent may have changed it. The money is the same, because both are of one revision.
+        message: () => endorsedMessage(preview.amount),
       })),
     );
     this.review('endorse', id, asked);

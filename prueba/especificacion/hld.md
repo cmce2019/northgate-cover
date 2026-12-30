@@ -61,7 +61,7 @@ flowchart LR
 
 | Change | What `Policy` does |
 |---|---|
-| Endorse | Checks state and dates, then asks for the premium, so the first broken rule gives the error. Adds a version and a movement |
+| Endorse | Checks state and dates, then asks for the premium, so the first broken rule gives the error. Takes back the endorsements dated after it, as a cancellation does. Then adds a version and a movement |
 | Cancel | Adds an opposite movement for each endorsement dated after the cancellation, newest first. Then the `CANCELLATION` movement, a refund of the premium in force on that date |
 
 - Nothing is removed or recalculated. A reversed version only gets the mark `reversed`.
@@ -197,7 +197,6 @@ Measured with Docker on one computer: 50 users without pauses, 100,000 policies,
 
 | Limit | Why it is acceptable |
 |---|---|
-| A scheduled endorsement cannot be undone. Until its date it blocks every change dated before it, except a cancellation | An assumption (A9), not a requirement. The amounts stay right |
 | Endorsements above the review thresholds are not reviewed | R07 covers quotes |
 | After `Log out` a copied access token works up to 6 minutes more | It lasts 5 minutes, and clocks can differ by 1 (A29) |
 | A login key that Keycloak withdraws stays trusted until the API restarts, or until a token names a key that it does not know | The API keeps the keys, so that it still works while Keycloak is stopped. After a stolen key: restart the API |

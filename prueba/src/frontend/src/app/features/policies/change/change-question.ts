@@ -79,6 +79,16 @@ const SHOWN_AROUND_PX = 8;
                     </div>
                   }
                 </dl>
+                @if (question.lines.length > 0) {
+                  <dl class="cancel">
+                    @for (line of question.lines; track $index) {
+                      <div>
+                        <dt>{{ line.text }}</dt>
+                        <dd>{{ line.amount }}</dd>
+                      </div>
+                    }
+                  </dl>
+                }
                 <p class="last">Earlier versions stay in the policy history.</p>
               }
               @case ('cancel') {

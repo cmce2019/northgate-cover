@@ -33,7 +33,7 @@ export const ENDORSED = {
 export const ENDORSEMENT_PREVIEW = {
   effectiveDate: '2027-06-24', daysRemaining: 182, daysInTerm: 365,
   before: {insuredValue: '300000.00', annualPremium: '630.00'}, after: {insuredValue: '600000.00', annualPremium: '1386.00'},
-  amount: '376.96',
+  amount: '376.96', reversals: [],
 };
 
 /** The answer of the API with a policy. */

@@ -34,6 +34,7 @@ A story has a file, `stories/<ID>.md`, only while it is built. Its own criteria 
 - **S08** README
 - **S09** Demo data
 - **S11** Two agents on one policy
+- **S12** Undo a scheduled endorsement
 - **S13** Every wait has a limit
 - **S14** One log line per request
 - **S15** Follow a change through its transactions
@@ -72,7 +73,6 @@ What is missing without them: [What stays out](spec.md#what-stays-out).
 
 - **E07** Failures and vulnerable dependencies
 - **S10** Behaviour with many users
-- **S12** Undo a scheduled endorsement
 - **S27** No repeated code
 - **S30** Second person for large policy changes
 - **S32** Find quotes and policies by customer names
