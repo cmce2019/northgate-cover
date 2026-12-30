@@ -280,19 +280,23 @@ For 29 December: [S64](stories/S64.md) moves `deploy/`, `infra/` and `docs/` to 
 
 ### The README is divided
 
-Decided by the person who delivers on 2026-12-29, about 20:00. The README had about 4,600 words, and now has about 3,500.
+Decided by the person who delivers on 2026-12-29, about 20:00. The README had about 4,600 words. In two steps on that day it became the form of the client again, with short answers: about 850 words, of which about 400 are the client's own.
 
 | What moved | From the main README | To |
 |---|---|---|
-| The environments: the complete table and a part for each one | "Where it runs" | `extras/README.md`, "Where it runs". The main README keeps a short table and the warning about the cost of AKS |
+| Second step: how to run, required programs, demo data, tests, hooks, format, the path of 10 minutes, the pictures, the known limits, what is not in the delivery and what is done | "Start here", "The pages", "How to run the tests" and "Observations" | [`prueba/src/README.md`](../src/README.md), the same headings. The main README keeps the commands to start and to test, and the most important limits |
+| Second step: the folders | "What each folder contains" | The main README has three rows. `prueba/src/README.md` has the folders of `prueba/`, and `extras/README.md` its own |
+| The environments: the complete table and a part for each one | "Where it runs" | `extras/README.md`, "Where it runs". Its first lines have the warning about the cost of AKS. The main README has neither any more: the first step still left a short table there |
 | Kubernetes and Azure | "Run on Kubernetes" and "Azure" | `extras/README.md`, the same headings |
-| The logs | "Search and logs" | [The README of the backend](../src/backend/README.md#logs), "Logs". The main README keeps a link |
+| The logs | "Search and logs" | [The README of the backend](../src/backend/README.md#logs), "Logs". "Search and logs" of `prueba/src/README.md` has the link |
 
 - **No sentence about what was seen on AKS or on GitHub changed.** One of them stood in the main README twice, and is now once in `extras/README.md`.
-- Earlier stories name the old places: E27, E35, S51, S53 and S61. Their criteria are valid at the new place, and their tests keep the IDs of the criteria. S64_AC1 says that `extras/` has exactly three folders: now it has `README.md` too.
-- **The yes for the tests:** "You may change the README tests so that they check the same sentences at the new place, but drop none."
+- **The main README has fewer decisions, options and corrections.** The others are in the ADRs, `decisions.md`, `hld.md` and `ai-log.md`. [How the harness works](harness.md) is new.
+- Earlier stories name the old places: E12, E13, E19, E27, E35, S08, S09, S26, S31, S40, S51, S53, S61, S63 and S64. Their criteria are valid at the new place, and their tests keep the IDs of the criteria. S64_AC1 says that `extras/` has exactly three folders: now it has `README.md` too.
+- **The yes for the tests of the first step:** "You may change the README tests so that they check the same sentences at the new place, but drop none."
+- **The yes for the tests of the second step** came on the same day, about 21:20, with the lines in `extras`, `interface`, `quality` and `terraform`. The short table left the main README, so nothing checks any more that this file shows the four environments. `extras/README.md` is checked for them.
 - **No complete check before the merge,** by decision of the same person, about 20:03: only the tests that read `README.md` and the guides in `extras/`, and the checks of format and lint. The complete check is the run on GitHub after publishing. There is no story and no gate of the harness for it.
-- **To take it back,** if that run is red because of it: one `git revert` with all the commits whose title starts with `README split: `. They change nothing else.
+- **To take it back,** if that run is red because of it: one `git revert` with all the commits whose title starts with `README form: ` or `README split: `, the newest first. They change nothing else.
 - A changed README of the backend makes Docker build the API again, because `.dockerignore` does not leave it out. The image has only the `jar`, not this file.
 
 ### After E34
