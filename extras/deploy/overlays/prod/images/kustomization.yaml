@@ -1,0 +1,17 @@
+# The images of one version, by their digests. Only the branch deployed/prod has real values: these are an example that does not
+# exist, so a cluster never runs what the branch extras says.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+images:
+  - name: northgate-api
+    newName: ghcr.io/owner/repository/api
+    newTag: extras-0000000000000000000000000000000000000000
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: northgate-keycloak
+    newName: ghcr.io/owner/repository/keycloak
+    newTag: extras-0000000000000000000000000000000000000000
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: northgate-web
+    newName: ghcr.io/owner/repository/web
+    newTag: extras-0000000000000000000000000000000000000000
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
