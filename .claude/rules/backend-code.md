@@ -4,96 +4,57 @@ paths:
 ---
 # Java code design
 
-## Class, record, enum or interface
+## Which type
 
-| Use | For | Example |
-|---|---|---|
-| `record` | Values without identity: value objects, commands, API payloads, events | `Money`, `Term`, `EndorsePolicyCommand` |
-| Final class | Aggregates: identity, lifecycle, protected invariants | `Quote`, `Policy` |
-| Class | JPA entities, only in `persistence` | `PolicyEntity` |
-| `enum` | Closed list without behavior per value | `BusinessType`, `MovementType` |
-| Sealed interface | Closed list where each case carries different data | `ReviewDecision` |
-| Interface | Ports, and real variation. Never one per class by habit | `PolicyRepository` |
+- `record`: value objects, commands, payloads (`Money`, `Term`, `EndorsePolicyCommand`).
+- Final class: aggregates (`Quote`, `Policy`).
+- Class: JPA entities, only in `persistence` (`PolicyEntity`).
+- `enum`: closed list (`BusinessType`). Sealed interface: closed list where each case has different data.
+- Interface: ports (`PolicyRepository`) and real variation, never one per class.
+- Records validate in the compact constructor. `Money` normalizes its scale.
+- Prefer composition. No inheritance between domain classes.
 
-- Records validate in the compact constructor and copy collections with `List.copyOf`.
-- `Money` normalizes its scale, because `BigDecimal.equals` treats `1.0` and `1.00` as different.
-- A JPA entity is never a record, and never leaves `persistence`.
+## Domain
 
-## Domain model
-
-- Aggregates have no setters. Methods say what happens: `endorse`, `cancel`.
-- An aggregate rejects an invalid change itself. Callers do not check first.
-- Create aggregates with named factories: `Policy.issueFrom(...)`.
-- One use case changes one aggregate per transaction. Issuing also marks the quote as converted: this
-  is the only exception, and it is documented in the HLD.
-- IDs are typed: `record PolicyId(UUID value)`, `record QuoteId(UUID value)`. The compiler then rejects a
-  quote ID where a policy ID is expected.
-- Pass `LocalDate today` to the domain. Only `application` reads the `Clock`.
-- Policy status is derived from dates and cancellation. Do not store "expired".
+- Aggregates have no setters and reject invalid changes themselves: `endorse`, `cancel`, `Policy.issueFrom(...)`.
+- One aggregate per transaction. Exception: issuing also converts the quote.
+- IDs are typed: `PolicyId`, `QuoteId`.
+- Pass `LocalDate today` to `domain`. Only `application` reads the `Clock`.
+- Derive the policy status from dates and cancellation, never store "expired".
+- Rates, limits and thresholds are data, not code.
 
 ## Repositories
 
-- One repository per aggregate: `QuoteRepository`, `PolicyRepository`. None for versions or movements,
-  because they belong to `Policy`.
-- The interface is in `domain` and speaks the domain language: `findByNumber(PolicyNumber)`, `save(Policy)`.
-  It never exposes `Page`, `Specification`, entities or SQL.
-- The implementation is in `persistence`, in the folder `jpa`. It wraps Spring Data and maps between entities
-  and aggregates. Spring Data interfaces are package-private.
-- Search and history are reads, not aggregates. They use a query port in `application` that returns
-  records, for example `PolicySearchQuery`.
-- Use cases call repositories. Aggregates, controllers and domain services never do.
-- Every change ends with an explicit `save`. Never rely on Hibernate dirty checking, entity listeners or
-  database access hidden in a mapper.
-- `save` adds new versions and movements. It never updates or deletes existing movements.
-- `@Transactional` in `application` only defines the boundary. It does not replace `save`.
+- One per aggregate: `QuoteRepository`, `PolicyRepository`. None for versions or movements.
+- The interface is in `domain`, without `Page`, `Specification`, entities or SQL. The implementation is in `persistence`, folder `jpa`, and maps entities. Spring Data interfaces are package-private.
+- Search and history use a query port in `application` that returns records: `PolicySearchQuery`.
+- Only use cases call repositories. Changes end with `save`, not dirty checking.
+- `save` adds versions and movements. It never updates or deletes movements.
 
-## Immutable collections
+## Collections
 
-- Return `List.copyOf(...)` or `stream.toList()`. Never return an internal `ArrayList`.
-- `Policy` keeps private mutable lists and exposes `versions()` and `movements()` as immutable copies. The
-  only way to add one is `endorse` or `cancel`.
-- Return an empty list, never `null`.
-- JPA entities are the exception: Hibernate needs mutable collections. They stay inside
-  `persistence` and the mapper copies them.
-
-## SOLID, applied here
-
-| Principle | In this code |
-|---|---|
-| Single responsibility | One class per use case. Calculation, persistence and HTTP change for different reasons |
-| Open/closed | Rates, limits and review thresholds are data. Changing one does not change code |
-| Liskov | Prefer composition. No inheritance between domain classes |
-| Interface segregation | Ports contain only the methods a use case needs |
-| Dependency inversion | `domain` owns the repository interfaces, `persistence` implements them |
+- Return `List.copyOf(...)` or `stream.toList()`, never `null`.
+- `Policy` exposes `versions()` and `movements()` as copies. Only `endorse` and `cancel` add one.
+- JPA entities keep mutable collections, for Hibernate.
 
 ## Patterns
 
-| Pattern | Decision |
-|---|---|
-| Ports and adapters, repository, factory method | Use |
-| Specification | Use for the R07 review rule: each condition is separate and gives its reason |
-| Strategy | Not for business types. They differ in a number, not in behavior |
-| State | Not for status. There are few states and simple guards |
-| Generic base services, custom frameworks | Never |
-
-A pattern needs a problem that exists today. Name it in the design, or do not use it.
+- Use: ports and adapters, repository, factory method, specification for the R07 review rule.
+- Never: strategy for business types, state for status, generic base services, custom frameworks.
 
 ## Contracts
 
-- Implement the OpenAPI contract. API payloads are records in `presentation`, separate from the
-  domain.
-- Amounts are strings with two decimals (`"1050.00"`), so JavaScript never rounds them.
-- Bean Validation checks format in web payloads. The domain checks business rules.
-- Business errors extend `BusinessRuleViolation` with a stable code. One `@RestControllerAdvice` turns
-  every error into RFC 9457 problem details.
-- Changes to a policy require `If-Match` with the version the agent saw. Outdated: `412`.
+- Payloads are records in `presentation`.
+- Amounts are strings with two decimals: `"1050.00"`.
+- Bean Validation checks format, the domain checks business rules.
+- Business errors extend `BusinessRuleViolation` with a stable code. One `@RestControllerAdvice` returns RFC 9457 problem details.
+- Policy changes require `If-Match` with the version the agent saw. Outdated: `412`.
 
 ## Code
 
-- Methods do one thing. Prefer early return to nesting.
-- Names come from the client's glossary: policy, quote, endorsement, premium movement.
-- Return `Optional` for a possible absence. Never use it for fields or parameters. Never return `null`.
-- Never catch an exception only to log it or to ignore it.
-- Comments explain why, not what. No commented-out code.
-- No Lombok: records cover most of it, and aggregates should show their behavior.
-- Disable Open Session in View. Lists use projections, never load aggregates in a loop.
+- Early return, one thing per method.
+- Names from the client's glossary: policy, quote, endorsement, premium movement.
+- `Optional` only as return type, instead of `null`.
+- Never catch an exception only to log or ignore it.
+- Comments explain why. No commented-out code. No Lombok.
+- Open Session in View is off. Lists use projections, not aggregates.

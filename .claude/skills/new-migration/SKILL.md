@@ -5,20 +5,20 @@ argument-hint: <quoting|policy|app> <description>
 ---
 # Create a migration
 
-Read `.claude/rules/data-layer.md` first. The order is domain, entity, migration, in one commit.
+Read `.claude/rules/data-layer.md` first. Domain, entity and migration go in one commit.
 
 1. Change the domain and the entity.
-2. Create the file. It gets a version later than every one that exists:
+2. Create the file, with a version later than all others:
 
    ```bash
    python3 -B .claude/skills/new-migration/new_migration.py policy add_channel
    ```
 
-3. Write only the difference, in SQL. Name every constraint, use `not null` and `numeric(12,2)` for money.
-4. Test it on an empty database: `/test` with the persistence test of the module. Hibernate compares tables, columns and types with the entities. Constraints, indexes, triggers and permissions need their own test.
-5. Test it on a database with data: start the version before yours, create a quote and a policy, and apply your change with `/migrate`.
+3. Write only the difference. Name every constraint, use `not null` and `numeric(12,2)` for money.
+4. Test on an empty database: `/test` with the persistence test of the module. Constraints, indexes, triggers and permissions need their own test.
+5. Test on a database with data: start the version before yours, create a quote and a policy, then `/migrate`.
 
-- **Never change, rename or delete a migration that is in `main`.** Correct it with a new one. Flyway stops the application if an old one changed.
-- **A table with data:** a new `not null` column needs a default or an `update` first. A column with a new name is `rename column`, never a new column.
-- **The old version of the API still runs during an update:** it must work with the new tables. Remove a column in a later release.
-- A new table or column may need a permission for the user of the backend: see the data section of `prueba/especificacion/hld.md`.
+- **Never change, rename or delete a migration that is in `main`:** Flyway then stops the application. Correct it with a new one.
+- **Table with data:** a new `not null` column needs a default or an `update` first. Rename with `rename column`.
+- **The old API still runs during an update** and must work with the new tables. Remove a column in a later release.
+- A new table or column may need a permission for the user of the backend: `prueba/especificacion/hld.md`, section Data.

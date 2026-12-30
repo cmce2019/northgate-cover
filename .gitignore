@@ -7,5 +7,6 @@ test-results/
 playwright-report/
 coverage/
 /logs/
-# The old place of extras/infra/ (S64). Its own .gitignore moved away, and a person can still have files with IDs here.
+# The folders of the branch extras. Files with IDs can stay there after a change of branch.
 /infra/
+/extras/

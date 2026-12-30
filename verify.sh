@@ -3,7 +3,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: ./verify.sh [architecture|backend|frontend|cluster]" >&2
+  echo "Usage: ./verify.sh [architecture|backend|frontend|browser]" >&2
   exit 2
 }
 
@@ -11,7 +11,7 @@ usage() {
 # "all" is not an argument: it only stands for no argument.
 part=all
 if [ $# -eq 1 ]; then
-  case $1 in architecture | backend | frontend | cluster) part=$1 ;; *) usage ;; esac
+  case $1 in architecture | backend | frontend | browser) part=$1 ;; *) usage ;; esac
 fi
 
 root=$(cd "$(dirname "$0")" && pwd -P)
@@ -36,15 +36,15 @@ install() {
 }
 
 # Before the first check: a registry that refuses then costs a minute and not the whole run. Only a download is tried again,
-# never a check (E15, E31). The arguments are more files that name images as compose.yaml does.
+# never a check (E15, E31).
 base_images() {
   local list image pause
   # docker pull answers Ctrl-C with an ordinary failure, so Bash would go on and try again.
   trap 'exit 130' INT
   list=$({
-    sed -n 's/^ *image: *\([^ ]*@sha256:[0-9a-f]*\).*/\1/p' "$root/compose.yaml" "$@"
+    sed -n 's/^ *image: *\([^ ]*@sha256:[0-9a-f]*\).*/\1/p' "$root/compose.yaml"
     # A stage can name its platform first (E13).
-    sed -n 's/^FROM \(--platform=[^ ]* \)\{0,1\}\([^ ]*@sha256:[0-9a-f]*\).*/\2/p' "$root"/prueba/src/*/Dockerfile "$root/extras/infra/Dockerfile"
+    sed -n 's/^FROM \(--platform=[^ ]* \)\{0,1\}\([^ ]*@sha256:[0-9a-f]*\).*/\2/p' "$root"/prueba/src/*/Dockerfile
   } | sort -u)
   for image in $list; do
     if docker image inspect "$image" >/dev/null 2>&1; then continue; fi
@@ -63,8 +63,7 @@ architecture() (
   ./mvnw -B -ntp clean test -Dgroups=architecture
 )
 
-# Format, bugs and size of the code, then all Java tests, then mutation testing of the domain. The checks of the code
-# are not part of architecture(): a broken rule there must be reported with its ARC ID.
+# Format, bugs and size of the code, then all Java tests, also the ones of architecture(), then mutation testing of the domain.
 backend() (
   cd "$root/prueba/src/backend"
   ./mvnw -B -ntp -Pquality clean test org.pitest:pitest-maven:mutationCoverage
@@ -79,17 +78,6 @@ frontend() (
   # Before the tests: it finds a possibly null value, also in a file that nothing uses.
   npm run build
   npm test
-)
-
-# Only the tests with a cluster, as the job verify-cluster of CI runs them (E28). The complete run shows them as skipped, unless
-# NORTHGATE_CLUSTER=1. They start their own cluster, so there is no copy of the application and no BASE_URL.
-cluster() (
-  # They build the same images as the copy, and also start the node of the cluster.
-  base_images "$root/extras/deploy/overlays/local/kind.yaml"
-  cd "$root/prueba/tests/e2e"
-  install
-  npx playwright install chromium
-  NORTHGATE_CLUSTER=1 npx playwright test --no-deps --project=one-file-at-a-time --grep @cluster
 )
 
 # A copy of the application of its own, without data before and gone afterwards.
@@ -140,7 +128,6 @@ browser() {
 find_docker
 if [ "$part" = all ]; then
   base_images
-  architecture
   backend
   frontend
   browser
