@@ -1,20 +1,19 @@
 package com.northgate.policy.service;
 
-import com.northgate.policy.error.IdempotencyKeyReused;
 import com.northgate.policy.error.PolicyChanged;
 import com.northgate.policy.error.PolicyNotFound;
-import com.northgate.policy.model.Agent;
 import com.northgate.policy.model.Policy;
 import com.northgate.policy.model.PolicyId;
 import com.northgate.policy.model.PolicyVersion;
 import com.northgate.policy.model.PremiumMovement;
-import com.northgate.policy.port.CurrentAgent;
 import com.northgate.policy.port.IdempotencyRecord;
 import com.northgate.policy.port.IdempotencyRepository;
 import com.northgate.policy.port.OperationLog;
 import com.northgate.policy.repository.PolicyRepository;
 import com.northgate.policy.result.Changed;
 import com.northgate.policy.result.PolicyDetails;
+import com.northgate.shared.Agent;
+import com.northgate.shared.CurrentAgent;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -117,7 +116,7 @@ class ChangeTransactions {
                 report -> keys.find(request.agentId(), request.key()).map(used -> {
                     // Named only now: a search that finds nothing has no line.
                     report.policy(request.policyId().value());
-                    requireSame(request, used);
+                    used.requireSame(request.hash());
                     report.replayed();
                     return new Changed(stored(used.policyId(), LocalDate.ofInstant(clock.instant(), zone)), true);
                 }));
@@ -129,7 +128,7 @@ class ChangeTransactions {
         LocalDate today = LocalDate.ofInstant(now, zone);
         Optional<IdempotencyRecord> used = keys.find(request.agentId(), request.key());
         if (used.isPresent()) {
-            requireSame(request, used.get());
+            used.get().requireSame(request.hash());
             report.replayed();
             return new Changed(PolicyDetails.of(policy, today), true);
         }
@@ -185,12 +184,6 @@ class ChangeTransactions {
 
     private Agent author() {
         return new Agent(agent.id(), agent.name());
-    }
-
-    private static void requireSame(Request request, IdempotencyRecord used) {
-        if (!used.requestHash().equals(request.hash())) {
-            throw new IdempotencyKeyReused();
-        }
     }
 
     /** Read again after a save: only the repository knows the new revision. */

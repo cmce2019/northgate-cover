@@ -1,6 +1,5 @@
 package com.northgate.quoting.entity;
 
-import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.IssuedPolicy;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
@@ -10,6 +9,7 @@ import com.northgate.quoting.model.ReviewDecision;
 import com.northgate.quoting.model.ReviewReason;
 import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.RatedPremium;
+import com.northgate.shared.Agent;
 import com.northgate.shared.Money;
 import java.util.Comparator;
 import java.util.List;

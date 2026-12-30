@@ -1,9 +1,9 @@
 package com.northgate.policy.jpa;
 
 import com.northgate.policy.entity.IdempotencyEntityMapper;
-import com.northgate.policy.port.IdGenerator;
 import com.northgate.policy.port.IdempotencyRecord;
 import com.northgate.policy.port.IdempotencyRepository;
+import com.northgate.shared.IdGenerator;
 import jakarta.persistence.EntityManager;
 import java.util.Optional;
 import java.util.UUID;

@@ -1,5 +1,6 @@
 package com.northgate.policy.model;
 
+import com.northgate.shared.Agent;
 import com.northgate.shared.Money;
 import java.time.Instant;
 import java.time.LocalDate;

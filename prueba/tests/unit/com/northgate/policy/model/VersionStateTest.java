@@ -1,5 +1,7 @@
 package com.northgate.policy.model;
 
+import com.northgate.shared.Agent;
+
 import static com.northgate.policy.model.VersionState.IN_FORCE;
 import static com.northgate.policy.model.VersionState.NOT_IN_FORCE;
 import static com.northgate.policy.model.VersionState.REVERSED;

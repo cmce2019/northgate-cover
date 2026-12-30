@@ -1,7 +1,6 @@
 package com.northgate.policy.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.northgate.policy.model.Agent;
 import com.northgate.policy.model.MovementType;
 import com.northgate.policy.model.NoPremiumReason;
 import com.northgate.policy.model.Policy;
@@ -12,6 +11,7 @@ import com.northgate.policy.model.VersionState;
 import com.northgate.policy.result.PolicyDetails;
 import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.BusinessType;
+import com.northgate.shared.Agent;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;

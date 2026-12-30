@@ -3,10 +3,10 @@ package com.northgate.policy.service;
 import com.northgate.policy.command.CancelPolicyCommand;
 import com.northgate.policy.model.MovementId;
 import com.northgate.policy.model.PolicyId;
-import com.northgate.policy.port.CurrentAgent;
-import com.northgate.policy.port.IdGenerator;
 import com.northgate.policy.port.OperationLog;
 import com.northgate.policy.result.Changed;
+import com.northgate.shared.CurrentAgent;
+import com.northgate.shared.IdGenerator;
 import java.time.LocalDate;
 import org.springframework.stereotype.Service;
 

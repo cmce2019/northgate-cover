@@ -1,5 +1,6 @@
 package com.northgate.quoting.model;
 
+import com.northgate.shared.Agent;
 import java.time.Instant;
 import java.util.Objects;
 

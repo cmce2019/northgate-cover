@@ -1,9 +1,9 @@
 package com.northgate.policy.service;
 
-import com.northgate.policy.port.CurrentAgent;
 import com.northgate.policy.port.OperationLog;
 import com.northgate.policy.result.Issued;
 import com.northgate.shared.BusinessRuleViolation;
+import com.northgate.shared.CurrentAgent;
 import com.northgate.shared.ViolationKind;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;

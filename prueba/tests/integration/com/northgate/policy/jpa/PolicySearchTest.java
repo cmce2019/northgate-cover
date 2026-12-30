@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.northgate.app.NorthgateApplication;
-import com.northgate.policy.model.Agent;
+import com.northgate.shared.Agent;
 import com.northgate.policy.model.MovementId;
 import com.northgate.policy.model.Policy;
 import com.northgate.policy.model.PolicyId;
@@ -12,7 +12,7 @@ import com.northgate.policy.model.PolicyStatus;
 import com.northgate.policy.port.PolicyNumbers;
 import com.northgate.policy.port.PolicySearchQuery;
 import com.northgate.policy.port.PolicySort;
-import com.northgate.policy.port.SortDirection;
+import com.northgate.shared.SortDirection;
 import com.northgate.policy.repository.PolicyRepository;
 import com.northgate.policy.result.PolicySummary;
 import com.northgate.quoting.contract.ConvertedQuote;

@@ -2,6 +2,7 @@ package com.northgate.quoting.port;
 
 import com.northgate.quoting.model.QuoteStatus;
 import com.northgate.quoting.result.QuotePage;
+import com.northgate.shared.SortDirection;
 import java.time.LocalDate;
 
 /** Reads quotes for lists, without loading them as aggregates. */

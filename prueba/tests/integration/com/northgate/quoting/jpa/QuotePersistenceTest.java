@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.northgate.app.NorthgateApplication;
-import com.northgate.quoting.model.Agent;
+import com.northgate.shared.Agent;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
 import com.northgate.quoting.model.QuoteStatus;
@@ -15,7 +15,7 @@ import com.northgate.quoting.model.ReviewReason;
 import com.northgate.quoting.model.ReviewReasonCode;
 import com.northgate.quoting.port.QuoteListQuery;
 import com.northgate.quoting.port.QuoteSort;
-import com.northgate.quoting.port.SortDirection;
+import com.northgate.shared.SortDirection;
 import com.northgate.quoting.repository.QuoteRepository;
 import com.northgate.quoting.result.QuotePage;
 import com.northgate.quoting.result.QuoteSummary;

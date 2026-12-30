@@ -279,7 +279,7 @@ export class ChangeFlow {
     this.currentValue.set(undefined);
     this.reloadOffered.set(false);
     const code = status === 'CANCELLED' ? 'POLICY_CANCELLED' : 'POLICY_EXPIRED';
-    this.failure.set({ error: apiError(409, code) });
+    this.failure.set({ error: apiError(422, code) });
     this.ended.next({ result: 'rejected', change: undefined });
   }
 

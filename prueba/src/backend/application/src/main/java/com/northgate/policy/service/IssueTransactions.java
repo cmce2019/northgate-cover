@@ -1,6 +1,5 @@
 package com.northgate.policy.service;
 
-import com.northgate.policy.error.IdempotencyKeyReused;
 import com.northgate.policy.error.PolicyNotFound;
 import com.northgate.policy.model.Policy;
 import com.northgate.policy.port.IdempotencyRecord;
@@ -70,9 +69,7 @@ class IssueTransactions {
 
     private Optional<Issued> earlier(Request request, OperationLog.Ids report) {
         return keys.find(request.agentId(), request.key()).map(used -> {
-            if (!used.requestHash().equals(request.hash())) {
-                throw new IdempotencyKeyReused();
-            }
+            used.requireSame(request.hash());
             report.policy(used.policyId().value());
             report.replayed();
             Policy policy = policies.findById(used.policyId()).orElseThrow(PolicyNotFound::new);

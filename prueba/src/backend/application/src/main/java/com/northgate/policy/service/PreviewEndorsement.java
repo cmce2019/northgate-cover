@@ -3,9 +3,9 @@ package com.northgate.policy.service;
 import com.northgate.policy.command.PreviewEndorsementCommand;
 import com.northgate.policy.model.Policy;
 import com.northgate.policy.model.PolicyId;
-import com.northgate.policy.port.IdGenerator;
 import com.northgate.policy.result.EndorsementPreview;
 import com.northgate.rating.contract.PremiumRating;
+import com.northgate.shared.IdGenerator;
 import org.springframework.stereotype.Service;
 
 /** Says what an endorsement would do, without doing it. */

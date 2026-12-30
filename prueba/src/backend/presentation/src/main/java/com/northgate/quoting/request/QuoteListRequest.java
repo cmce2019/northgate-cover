@@ -2,7 +2,7 @@ package com.northgate.quoting.request;
 
 import com.northgate.quoting.model.QuoteStatus;
 import com.northgate.quoting.port.QuoteSort;
-import com.northgate.quoting.port.SortDirection;
+import com.northgate.shared.SortDirection;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
