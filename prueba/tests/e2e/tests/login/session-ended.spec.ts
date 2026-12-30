@@ -6,7 +6,7 @@ import {takeTurn, test} from './login';
 import {isApi, place, refusedRenewal, setClock, TokenAnswers, visitsOf, type Visits} from './tokens';
 
 /*
- * The end of a session while an agent works (E19_AC5). Here the login server is only told to refuse, so the session of the other tests goes
+ * The end of a session while an agent works. Here the login server is only told to refuse, so the session of the other tests goes
  * on. A session that really ended is in session.spec.ts.
  */
 
@@ -74,7 +74,7 @@ class Work {
 }
 
 for (const {name, end, reachesTheApi} of ENDS) {
-  test(`E19_AC5 when ${name} a new quote keeps what was typed, and Log in again leads to the same page`, async ({page}) => {
+  test(`when ${name} a new quote keeps what was typed, and Log in again leads to the same page`, async ({page}) => {
     const work = await Work.on(page);
     const form = new QuoteForm(page);
     await form.open();

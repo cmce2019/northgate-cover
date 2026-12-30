@@ -19,7 +19,7 @@ async function open(page: Page, path: string, agent: Agent): Promise<void> {
   await expect(header(page).getByText(`Working as ${AGENTS[agent].name}`, {exact: true})).toBeVisible();
 }
 
-test('E04_AC5 NFR1_AC3 Alba cannot approve her own quote, Bruno approves it, and the page shows who did what', async ({page: alba, request}) => {
+test('NFR1_AC3 Alba cannot approve her own quote, Bruno approves it, and the page shows who did what', async ({page: alba, request}) => {
   test.slow();
   const form = new QuoteForm(alba);
   await form.open();

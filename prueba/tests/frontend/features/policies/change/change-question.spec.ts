@@ -14,7 +14,7 @@ describe('ChangeQuestion', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('S23_AC6_asks_about_a_cancellation_with_the_money_and_that_it_cannot_be_undone', () => {
+  it('asks_about_a_cancellation_with_the_money_and_that_it_cannot_be_undone', () => {
     const question = ask(
       cancellationQuestion('NC-000123', {
         effectiveDate: '2027-06-06',

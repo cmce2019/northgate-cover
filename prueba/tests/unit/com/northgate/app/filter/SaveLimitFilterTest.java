@@ -79,7 +79,7 @@ class SaveLimitFilterTest {
     }
 
     @Test
-    void S13_AC3_the_sixth_save_waits_and_is_rejected() throws Exception {
+    void the_sixth_save_waits_and_is_rejected() throws Exception {
         running("POST", SAVES);
         long start = System.nanoTime();
 
@@ -89,7 +89,7 @@ class SaveLimitFilterTest {
     }
 
     @Test
-    void S13_AC3_the_place_is_free_again_after_an_error() throws Exception {
+    void the_place_is_free_again_after_an_error() throws Exception {
         for (int i = 0; i <= SAVES; i++) {
             assertThatThrownBy(() -> send("POST", "/api/v1/quotes", (request, response) -> {
                         throw new IOException("lost");

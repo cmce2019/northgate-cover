@@ -42,7 +42,7 @@ class EmptyCommentTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "  "})
-    void S40_AC1_a_review_without_a_comment_leaves_the_quote_waiting(String comment) {
+    void a_review_without_a_comment_leaves_the_quote_waiting(String comment) {
         Quote quote = quote(null);
 
         assertThatThrownBy(() -> quote.review(ReviewDecision.APPROVED, comment, REVIEWER, NOW, TODAY))

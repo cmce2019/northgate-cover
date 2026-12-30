@@ -168,7 +168,7 @@ describe('PolicyPage when another agent changes the policy', () => {
   }
 
   describe('coming back to the tab', () => {
-    it('S11_AC1_shows_nothing_without_a_change_and_the_notice_with_a_button_after_one', () => {
+    it('shows_nothing_without_a_change_and_the_notice_with_a_button_after_one', () => {
       const { comeBackTo, notice, reloads, insured } = open();
 
       comeBackTo(POLICY, '"0"');
@@ -183,7 +183,7 @@ describe('PolicyPage when another agent changes the policy', () => {
   });
 
   describe('the notice goes away or stays', () => {
-    it('S11_AC1_Reload_policy_of_the_notice_shows_the_new_policy_and_keeps_what_was_typed', () => {
+    it('Reload_policy_of_the_notice_shows_the_new_policy_and_keeps_what_was_typed', () => {
       const { fill, comeBackTo, click, answer, values, notice, insured, reloads } = open();
       fill();
       comeBackTo(ENDORSED, '"1"');
@@ -203,7 +203,7 @@ describe('PolicyPage when another agent changes the policy', () => {
       ['Review change', 'Review cancellation', PREVIEW_URL],
       ['Review cancellation', 'Review change', CANCEL_PREVIEW_URL],
     ] as const)(
-      'S11_AC3_shows_the_newest_insured_value_only_in_the_form_that_was_rejected_%s',
+      'shows_the_newest_insured_value_only_in_the_form_that_was_rejected_%s',
       (own, other, url) => {
         const { fill, values, click, fail, answer, valueOfNow, alert, insured, reloads } = open();
         fill();
@@ -230,7 +230,7 @@ describe('PolicyPage when another agent changes the policy', () => {
     ];
 
     it.each(OVER)(
-      'S11_AC5_closes_the_forms_and_says_so_after_a_rejection_of_a_%s_policy',
+      'closes_the_forms_and_says_so_after_a_rejection_of_a_%s_policy',
       (status, message) => {
         const { fill, reject, answer, forms, alert, reloads } = open();
         fill();

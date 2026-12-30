@@ -105,9 +105,9 @@ class SecurityConfiguration {
 
     /**
      * How the keys of the login server are read. The reader of Spring asks one request after the other and forgets the
-     * keys after 5 minutes (E04_AC8). Here they are kept, and read again only when a token names a key that is not one of
-     * them. A request waits at most 3 s, for the whole reading, the search for the address included (E29_AC1). The wait
-     * has no limit of its own: a shorter one refused requests while the login server was only slow (E33).
+     * keys after 5 minutes. Here they are kept, and read again only when a token names a key that is not one of
+     * them. A request waits at most 3 s, for the whole reading, the search for the address included. The wait
+     * has no limit of its own: a shorter one refused requests while the login server was only slow.
      */
     @Bean
     JwkSetUriJwtDecoderBuilderCustomizer keysOfTheLogin(OAuth2ResourceServerProperties properties)

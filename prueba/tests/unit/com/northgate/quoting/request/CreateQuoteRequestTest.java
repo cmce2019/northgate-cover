@@ -56,7 +56,7 @@ class CreateQuoteRequestTest {
     }
 
     @Test
-    void S17_AC1_a_name_that_nobody_can_see_is_required_and_spaces_at_its_ends_are_removed() throws Exception {
+    void a_name_that_nobody_can_see_is_required_and_spaces_at_its_ends_are_removed() throws Exception {
         assertThat(wrong(Map.of("businessName", "\u200b\u00a0\u2800"))).containsExactly("businessName REQUIRED");
         assertThat(wrong(Map.of("businessName", "\u00a0A\u200b\u00a0"))).isEmpty();
         assertThat(new CreateQuoteRequest("\u00a0Caf\u00e9\u00a0", "OFFICE", "600000", "2027-06-24").businessName())
@@ -64,7 +64,7 @@ class CreateQuoteRequestTest {
     }
 
     @Test
-    void S17_AC2_a_name_has_at_most_200_characters_and_not_utf_16_units() throws Exception {
+    void a_name_has_at_most_200_characters_and_not_utf_16_units() throws Exception {
         String emoji = Character.toString(0x1F600);
 
         assertThat(wrong(Map.of("businessName", emoji.repeat(200)))).isEmpty();
@@ -72,7 +72,7 @@ class CreateQuoteRequestTest {
     }
 
     @Test
-    void S17_AC3_half_a_character_in_a_name_is_an_invalid_format() throws Exception {
+    void half_a_character_in_a_name_is_an_invalid_format() throws Exception {
         assertThat(wrong(Map.of("businessName", "Corner \ud83d\ude00"))).isEmpty();
         assertThat(wrong(Map.of("businessName", "Corner\ud800Shop"))).containsExactly("businessName INVALID_FORMAT");
         assertThat(wrong(Map.of("businessName", "n".repeat(200) + "\ud800"))).containsExactly("businessName TOO_LONG");

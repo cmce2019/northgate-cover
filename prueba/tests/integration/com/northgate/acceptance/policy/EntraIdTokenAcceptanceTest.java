@@ -41,7 +41,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * The API with the three variables that Terraform gives it in Azure, and with tokens in the form of version 2.0 of Entra ID. All
  * IDs, the name and the address are invented. E13 changes no Java code, so this passes also without it: it protects what the
- * backend already does. It does not show that Azure gives such a token: a person sees that (E13_AC6).
+ * backend already does. It does not show that Azure gives such a token: a person sees that.
  */
 @SpringBootTest(
         classes = {NorthgateApplication.class, PolicyClock.Replacement.class},
@@ -88,7 +88,7 @@ class EntraIdTokenAcceptanceTest {
     }
 
     @Test
-    void E13_AC11_an_agent_of_Entra_ID_issues_endorses_and_cancels_and_no_answer_log_or_row_has_the_address(CapturedOutput output)
+    void an_agent_of_Entra_ID_issues_endorses_and_cancels_and_no_answer_log_or_row_has_the_address(CapturedOutput output)
             throws InterruptedException {
         String agent = bearer(claims -> {});
         List<HttpResponse<String>> answers = new ArrayList<>();

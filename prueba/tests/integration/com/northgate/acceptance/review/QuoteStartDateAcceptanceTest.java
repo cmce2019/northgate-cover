@@ -70,10 +70,8 @@ class QuoteStartDateAcceptanceTest {
         setTime(START);
     }
 
-    // S31_AC1
-
     @Test
-    void S31_AC1_S31_AC3_S31_AC4_the_list_its_filters_and_the_quote_say_the_same_around_every_midnight() {
+    void the_list_its_filters_and_the_quote_say_the_same_around_every_midnight() {
         Map<String, List<String>> expected = new LinkedHashMap<>();
         Map<String, String> issueBy = new LinkedHashMap<>();
         BY_START_DATE.forEach((startDate, statuses) -> {

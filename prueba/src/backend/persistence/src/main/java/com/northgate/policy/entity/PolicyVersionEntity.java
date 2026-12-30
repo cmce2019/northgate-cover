@@ -11,7 +11,7 @@ import org.hibernate.annotations.DynamicUpdate;
 
 /** A row of {@code policy_version}. Only the mapper reads and writes its fields. */
 @Entity
-// An update names only the changed column: the user of the backend may write no other one (S16).
+// An update names only the changed column: the user of the backend may write no other one.
 @DynamicUpdate
 @Table(name = "policy_version")
 public class PolicyVersionEntity {

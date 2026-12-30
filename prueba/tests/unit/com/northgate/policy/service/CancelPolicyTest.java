@@ -143,7 +143,7 @@ class CancelPolicyTest {
 
     /** The endorsement from 24 June has not started on 6 June, so it is undone and only the first premium is refunded. */
     @Test
-    void S23_AC2_a_preview_shows_each_reversal_and_adds_it_to_the_refund() {
+    void a_preview_shows_each_reversal_and_adds_it_to_the_refund() {
         policy.endorse(
                 Money.of("600000.00"),
                 LATER,

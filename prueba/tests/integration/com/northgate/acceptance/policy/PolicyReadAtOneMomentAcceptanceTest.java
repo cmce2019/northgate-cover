@@ -141,11 +141,9 @@ class PolicyReadAtOneMomentAcceptanceTest {
         statements.letGo();
     }
 
-    // E25_AC1
-
     @ParameterizedTest
     @EnumSource(value = Saved.class, mode = EnumSource.Mode.EXCLUDE, names = "NOTHING")
-    void E25_AC1_an_opened_policy_is_the_one_before_or_the_one_after_a_change(Saved saved) throws Exception {
+    void an_opened_policy_is_the_one_before_or_the_one_after_a_change(Saved saved) throws Exception {
         assertEachIsWhole(Read.OPEN, 200, saved);
     }
 

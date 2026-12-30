@@ -49,7 +49,7 @@ class ReviewConfigurationAcceptanceTest {
                 "NORTHGATE_REVIEW_HIGHRISKTHRESHOLD", "200000", "NORTHGATE_REVIEW_HIGHRISKTYPES", "OFFICE");
         try (var changed = ReviewApi.start(withEnvironment(environment), database, "agent-b", "Agent B")) {
             for (JsonNode quote : before) {
-                // Everything is as before, but now another agent asks, who can review the ones that wait (S31_AC4).
+                // Everything is as before, but now another agent asks, who can review the ones that wait.
                 boolean waits = quote.path("status").asString().equals("PENDING_REVIEW");
                 assertThat(quote.path("canReview").asBoolean(true)).as("their creator").isFalse();
                 assertThat(changed.open(id(quote))).isEqualTo(((ObjectNode) quote.deepCopy()).put("canReview", waits));

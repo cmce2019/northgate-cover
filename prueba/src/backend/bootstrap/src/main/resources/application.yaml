@@ -14,7 +14,7 @@ spring:
           issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8080/auth/realms/northgate}
           jwk-set-uri: ${OIDC_JWK_SET_URI:http://localhost:8080/auth/realms/northgate/protocol/openid-connect/certs}
           audiences: ${OIDC_AUDIENCE:northgate-api}
-          # A flat claim, as other providers also write it (E13).
+          # A flat claim, as other providers also write it.
           authorities-claim-name: roles
           authority-prefix: ROLE_
   mvc:

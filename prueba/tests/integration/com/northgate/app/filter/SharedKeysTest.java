@@ -40,7 +40,7 @@ class SharedKeysTest {
     }
 
     @Test
-    void E33_AC1_requests_that_wait_together_all_get_the_key_of_one_reading() throws Exception {
+    void requests_that_wait_together_all_get_the_key_of_one_reading() throws Exception {
         var keys = new SharedKeys(() -> {
             readings.incrementAndGet();
             answer.await();
@@ -57,7 +57,7 @@ class SharedKeysTest {
     }
 
     @Test
-    void E33_AC1_a_failed_reading_fails_everybody_who_waits_and_the_next_request_reads_again() throws Exception {
+    void a_failed_reading_fails_everybody_who_waits_and_the_next_request_reads_again() throws Exception {
         var refused = new IOException("refused");
         var keys = new SharedKeys(() -> {
             if (readings.incrementAndGet() == 1) {
@@ -82,7 +82,7 @@ class SharedKeysTest {
     }
 
     @Test
-    void E29_AC3_a_known_key_is_given_while_a_reading_runs() throws Exception {
+    void a_known_key_is_given_while_a_reading_runs() throws Exception {
         var keys = new SharedKeys(() -> {
             if (readings.incrementAndGet() == 1) {
                 return keys("old");

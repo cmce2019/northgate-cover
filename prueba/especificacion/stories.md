@@ -1,8 +1,8 @@
 # Stories
 
-Tests and commits use these IDs. The criteria of R01 to R07, NFR1 and NFR2 are in [`spec.md`](spec.md#acceptance-criteria).
+Commits use these IDs, and tests the ones of the requirements. The criteria of R01 to R07, NFR1 and NFR2 are in [`spec.md`](spec.md#acceptance-criteria).
 
-A story has a file, `stories/<ID>.md`, only while it is built. Its own criteria have IDs such as `S13_AC2`, which some tests and commits name. These files are not in this branch.
+A story has a file, `stories/<ID>.md`, only while it is built. Its own criteria have IDs such as `S13_AC2`, which some commits name. These files are not in this branch.
 
 ## Built
 

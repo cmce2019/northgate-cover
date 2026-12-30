@@ -20,7 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * connections that reads need. A save uses one connection at a time.
  */
 @Component
-// After the security filter, which is at -100: a request without a valid token never takes a place (S13).
+// After the security filter, which is at -100: a request without a valid token never takes a place.
 // CorrelationFilter, before both, answers the rejection.
 @Order(0)
 class SaveLimitFilter extends OncePerRequestFilter {

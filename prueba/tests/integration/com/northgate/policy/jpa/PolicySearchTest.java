@@ -109,7 +109,7 @@ class PolicySearchTest {
 
     /** Each column has its own order of the three policies, and the numbers are in the order of their creation. */
     @Test
-    void S19_AC1_each_order_sorts_by_its_column_and_backwards_the_other_way() {
+    void each_order_sorts_by_its_column_and_backwards_the_other_way() {
         Policy first = stored("Sorted beta", "2026-12-27");
         Policy second = stored("Sorted Gamma", "2026-12-25");
         Policy third = stored("Sorted alpha", "2026-12-26");

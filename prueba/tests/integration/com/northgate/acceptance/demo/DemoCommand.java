@@ -23,8 +23,9 @@ import org.springframework.boot.logging.LoggingSystem;
 /**
  * What {@code ./run.sh demo} starts in a container. By name, so that all other tests compile and run without it.
  *
- * <p>The class has one static method with a {@link Clock} and the arguments of Spring. Only {@code main} calls it otherwise, with the real clock
- * (S09_AC3): so no setting and no variable of a running application can change its date.
+ * <p>The class has one static method with a {@link Clock} and the arguments of Spring.
+ * Only {@code main} calls it otherwise, with the real clock: so no setting and no variable of a running application can
+ * change its date.
  */
 final class DemoCommand {
     private static final String CLASS = "com.northgate.app.DemoData";

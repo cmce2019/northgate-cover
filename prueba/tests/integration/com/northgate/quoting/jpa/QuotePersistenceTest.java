@@ -89,7 +89,7 @@ class QuotePersistenceTest {
 
     /** Each column has its own order of the three quotes, so no other column gives the same. */
     @Test
-    void S19_AC1_each_order_sorts_by_its_column_and_backwards_the_other_way() {
+    void each_order_sorts_by_its_column_and_backwards_the_other_way() {
         jdbc.execute("truncate quote, quote_review_reason");
         Quote first = stored("beta", "20000.00", "300.00", 1, 30);
         Quote second = stored("Gamma", "9000.00", "200.00", 3, 10);

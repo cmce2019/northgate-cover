@@ -70,10 +70,8 @@ class PreviewChangeAcceptanceTest {
         previews = new PreviewClient(port);
     }
 
-    // S23_AC1
-
     @Test
-    void S23_AC1_gives_the_money_of_an_endorsement() {
+    void gives_the_money_of_an_endorsement() {
         HttpResponse<String> response = previews.endorsement(policyP("Preview Shop"), 0, FIRST);
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
@@ -89,14 +87,14 @@ class PreviewChangeAcceptanceTest {
     }
 
     @Test
-    void S23_AC2_S23_AC3_a_cancellation_that_reverses_two_endorsements_newest_first() {
+    void a_cancellation_that_reverses_two_endorsements_newest_first() {
         assertCancelsAsPreviewed(endorsedTwice("Twice Reversed Shop"), 2, "2027-06-06", cancellationPreview(
                 "2027-06-06", 200, 365, "2027-06-05", "-345.21",
                 List.of(reversal("2027-09-14", "207.12"), reversal("2027-06-24", "-376.96")), "-515.05"));
     }
 
     @Test
-    void S23_AC2_S23_AC3_an_earlier_endorsement_takes_back_the_scheduled_one() {
+    void an_earlier_endorsement_takes_back_the_scheduled_one() {
         String id = policyP2("Changed Plans Shop");
         Change earlier = FIRST.withValue("400000.00").on("2027-06-06");
 

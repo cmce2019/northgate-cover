@@ -2,7 +2,7 @@ import {expect, type APIRequestContext, type Locator, type Page} from '@playwrig
 import {authorization} from '../login/login';
 import {day, QUOTE, withStatus} from './quotes';
 export const WAITING_SENTENCE = 'Another agent must review this quote before a policy can be issued.';
-/** What the creator of a quote that waits sees in place of the form (S31_AC4). */
+/** What the creator of a quote that waits sees in place of the form. */
 export const OWN_QUOTE_SENTENCE = 'You created this quote, so another agent must review it.';
 
 /** Two reasons, with thresholds that no configuration has: the page must take them from here. */

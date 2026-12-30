@@ -106,7 +106,7 @@ class StoppedSavesAcceptanceTest {
     private record Row(String table, String id) {}
 
     @Test
-    void S13_AC4_an_issue_whose_commit_answer_is_lost_is_found_with_the_same_key() {
+    void an_issue_whose_commit_answer_is_lost_is_found_with_the_same_key() {
         String quote = policies.retailQuote("Lost Issue Shop", TODAY);
         String key = newKey();
 

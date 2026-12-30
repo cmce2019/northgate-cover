@@ -92,8 +92,6 @@ class AccessTokenAcceptanceTest {
         api = new RawApi(port);
     }
 
-    // E04_AC2
-
     /** Every one is correct in everything else. */
     private static Map<String, String> wrongTokens() {
         String valid = Tokens.sign(alba(claims -> {}));
@@ -135,7 +133,7 @@ class AccessTokenAcceptanceTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("namesOfWrongTokens")
-    void E04_AC2_a_wrong_token_gets_401_for_every_request_and_stores_nothing(String name) {
+    void a_wrong_token_gets_401_for_every_request_and_stores_nothing(String name) {
         String before = rowsOfEveryTable();
         for (Request request : REQUESTS) {
             assertUnauthenticated(request, request.to(api, AUTHORIZATION, WRONG.get(name)));
@@ -144,15 +142,13 @@ class AccessTokenAcceptanceTest {
     }
 
     @Test
-    void E04_AC2_no_token_gets_401_for_every_request_and_stores_nothing() {
+    void no_token_gets_401_for_every_request_and_stores_nothing() {
         String before = rowsOfEveryTable();
         for (Request request : REQUESTS) {
             assertUnauthenticated(request, request.to(api));
         }
         assertThat(rowsOfEveryTable()).isEqualTo(before);
     }
-
-    // E04_AC3
 
     static Stream<String> namesOfTokensWithoutTheRole() {
         return WITHOUT_ROLE.keySet().stream();
@@ -177,7 +173,7 @@ class AccessTokenAcceptanceTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("namesOfTokensWithoutTheRole")
-    void E04_AC3_a_valid_token_without_the_role_gets_403_for_every_request_and_stores_nothing(String name) {
+    void a_valid_token_without_the_role_gets_403_for_every_request_and_stores_nothing(String name) {
         String before = rowsOfEveryTable();
         for (Request request : REQUESTS) {
             problem(request.to(api, AUTHORIZATION, WITHOUT_ROLE.get(name)), 403, "FORBIDDEN");

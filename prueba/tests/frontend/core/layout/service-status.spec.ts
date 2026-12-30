@@ -34,7 +34,7 @@ describe('ServiceStatus', () => {
     [503, { status: 'DOWN' }, 'Service: unavailable'],
     [503, '<html></html>', 'Service: unavailable'],
     [200, null, 'Service: unavailable'],
-  ])('E01_AC2_E01_AC3_state_for_%s_%j', (status, body, state) => {
+  ])('state_for_%s_%j', (status, body, state) => {
     const { request, page } = render();
     request.flush(body, { status, statusText: 'x' });
     expect(messages(page())).toEqual([state]);

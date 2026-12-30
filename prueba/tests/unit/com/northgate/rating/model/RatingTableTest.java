@@ -18,7 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class RatingTableTest {
     @ParameterizedTest
     @EnumSource(BusinessType.class)
-    void E03_AC4_needs_a_rate_for_every_type(BusinessType type) {
+    void needs_a_rate_for_every_type(BusinessType type) {
         Map<BusinessType, BigDecimal> rates = new EnumMap<>(RATES);
         rates.remove(type);
 
@@ -27,7 +27,7 @@ class RatingTableTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "-0.01"})
-    void E03_AC4_rejects_a_rate_that_is_not_positive(String rate) {
+    void rejects_a_rate_that_is_not_positive(String rate) {
         Map<BusinessType, BigDecimal> rates = new EnumMap<>(RATES);
         rates.put(BusinessType.WORKSHOP, new BigDecimal(rate));
 
@@ -45,8 +45,7 @@ class RatingTableTest {
         "500000.00, 1.10,  150.00, 10000.01, 10000.00,   false",
         "500000.00, 1.10,  150.00, 10000.00, 10000.00,   true"
     })
-    void E03_AC4_checks_the_values(
-            String threshold, String factor, String minimum, String min, String max, boolean accepted) {
+    void checks_the_values(String threshold, String factor, String minimum, String min, String max, boolean accepted) {
         Throwable refusal = catchThrowable(() -> table(RATES, threshold, factor, minimum, min, max));
 
         assertThat(refusal instanceof IllegalArgumentException).isEqualTo(!accepted);

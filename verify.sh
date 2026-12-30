@@ -36,14 +36,14 @@ install() {
 }
 
 # Before the first check: a registry that refuses then costs a minute and not the whole run. Only a download is tried again,
-# never a check (E15, E31).
+# never a check.
 base_images() {
   local list image pause
   # docker pull answers Ctrl-C with an ordinary failure, so Bash would go on and try again.
   trap 'exit 130' INT
   list=$({
     sed -n 's/^ *image: *\([^ ]*@sha256:[0-9a-f]*\).*/\1/p' "$root/compose.yaml"
-    # A stage can name its platform first (E13).
+    # A stage can name its platform first.
     sed -n 's/^FROM \(--platform=[^ ]* \)\{0,1\}\([^ ]*@sha256:[0-9a-f]*\).*/\2/p' "$root"/prueba/src/*/Dockerfile
   } | sort -u)
   for image in $list; do

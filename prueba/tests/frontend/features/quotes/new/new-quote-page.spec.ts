@@ -85,16 +85,13 @@ describe('NewQuotePage', () => {
       ['startDate', 'businessType', 'insuredValue', 'businessName'],
       'Correct 4 fields to create the quote. Business name Business type Insured value Start date',
     ],
-  ])(
-    'S22_AC7_names_the_wrong_fields_%j_next_to_each_and_in_the_only_alert',
-    async (wrong, summing) => {
-      const page = await rejected(wrong);
+  ])('names_the_wrong_fields_%j_next_to_each_and_in_the_only_alert', async (wrong, summing) => {
+    const page = await rejected(wrong);
 
-      expect(alerts(page)).toEqual([summing]);
-      const marked = Object.values(LABELS).filter((label) =>
-        noteOf(page, label).includes('This field is required.'),
-      );
-      expect(new Set(marked)).toEqual(new Set(wrong.map((id) => LABELS[id])));
-    },
-  );
+    expect(alerts(page)).toEqual([summing]);
+    const marked = Object.values(LABELS).filter((label) =>
+      noteOf(page, label).includes('This field is required.'),
+    );
+    expect(new Set(marked)).toEqual(new Set(wrong.map((id) => LABELS[id])));
+  });
 });

@@ -20,7 +20,7 @@ describe('routes', () => {
   }
 
   it.each(['/any/page', '/any', '/policies/a/b', '/quotes/a/b'])(
-    'S06_AC1_%s_says_that_the_page_does_not_exist',
+    '%s_says_that_the_page_does_not_exist',
     async (address) => {
       const { url, page } = await open(address);
 

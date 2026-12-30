@@ -64,7 +64,7 @@ describe('QuotePage', () => {
   /** How often the page says it. */
   const times = (page: HTMLElement, words: string) => text(page).split(words).length - 1;
 
-  it('S31_AC2_S31_AC3_says_once_that_the_start_date_has_passed_and_offers_nothing', () => {
+  it('says_once_that_the_start_date_has_passed_and_offers_nothing', () => {
     const { page, alert } = render(PASSED);
 
     expect(text(page())).toContain('Quote Start date passed Corner Shop');
@@ -74,7 +74,7 @@ describe('QuotePage', () => {
     expect(alert()).toBeUndefined();
   });
 
-  it('S29_AC1_says_why_the_policy_was_not_issued_and_shows_the_quote_of_now', async () => {
+  it('says_why_the_policy_was_not_issued_and_shows_the_quote_of_now', async () => {
     const { http, press, alert, button } = render();
 
     press().flush(

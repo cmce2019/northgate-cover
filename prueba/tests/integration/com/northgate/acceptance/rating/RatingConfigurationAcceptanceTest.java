@@ -19,7 +19,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 @ExtendWith(OutputCaptureExtension.class)
 class RatingConfigurationAcceptanceTest {
     @Test
-    void E03_AC3_uses_and_reports_the_configured_values() {
+    void uses_and_reports_the_configured_values() {
         try (var context = RatingContext.start(
                 "--northgate.rating.rates-per-thousand.office=2.00",
                 "--northgate.rating.loading-threshold=100000.00",

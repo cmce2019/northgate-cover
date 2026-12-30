@@ -74,7 +74,7 @@ class QuoteReviewTest {
 
     @ParameterizedTest
     @CsvSource({"APPROVED", "REJECTED"})
-    void S31_AC2_nobody_reviews_after_the_start_date_and_this_counts_before_the_creator(ReviewDecision decision) {
+    void nobody_reviews_after_the_start_date_and_this_counts_before_the_creator(ReviewDecision decision) {
         Quote quote = quote(true, TODAY);
 
         for (Agent agent : List.of(OTHER, CREATOR)) {
@@ -95,14 +95,13 @@ class QuoteReviewTest {
         "2027-01-23, 2027-01-22",
         "2027-02-01, 2027-01-22"
     })
-    void S31_AC3_the_last_day_to_issue_is_the_earlier_of_start_date_and_last_valid_day(
-            LocalDate start, LocalDate issueBy) {
+    void the_last_day_to_issue_is_the_earlier_of_start_date_and_last_valid_day(LocalDate start, LocalDate issueBy) {
         assertThat(quote(false, start).issueBy(TODAY)).contains(issueBy);
         assertThat(quote(true, start).issueBy(TODAY)).contains(issueBy);
     }
 
     @Test
-    void S31_AC4_only_another_agent_can_review_and_only_while_the_quote_waits() {
+    void only_another_agent_can_review_and_only_while_the_quote_waits() {
         Quote waiting = waiting();
         Quote reviewed = waiting();
         review(reviewed, ReviewDecision.APPROVED, OTHER, TODAY);

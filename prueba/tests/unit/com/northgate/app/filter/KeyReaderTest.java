@@ -43,7 +43,7 @@ class KeyReaderTest {
     }
 
     @Test
-    void E29_AC1_a_reading_that_takes_longer_than_the_limit_is_given_up_and_interrupted() throws Exception {
+    void a_reading_that_takes_longer_than_the_limit_is_given_up_and_interrupted() throws Exception {
         Throwable failure = catchThrowable(() -> new KeyReader(hanging, SHORT).retrieveResource(ADDRESS));
 
         assertThat(failure).isInstanceOf(IOException.class);

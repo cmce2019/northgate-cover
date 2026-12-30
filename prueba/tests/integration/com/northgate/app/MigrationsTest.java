@@ -65,7 +65,7 @@ class MigrationsTest {
     }
 
     @Test
-    void S16_AC3_creates_the_tables_sets_the_password_and_ends_also_a_second_time() throws SQLException {
+    void creates_the_tables_sets_the_password_and_ends_also_a_second_time() throws SQLException {
         String password = UUID.randomUUID().toString();
 
         migrate(password);
@@ -81,7 +81,7 @@ class MigrationsTest {
     }
 
     @Test
-    void S16_AC3_a_password_with_quotes_dollar_backslash_and_space_logs_in() throws SQLException {
+    void a_password_with_quotes_dollar_backslash_and_space_logs_in() throws SQLException {
         String password = UUID.randomUUID() + "'\"$ \\" + UUID.randomUUID();
 
         migrate(password);

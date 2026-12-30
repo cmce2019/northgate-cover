@@ -33,7 +33,7 @@ services:
       start_period: 60s
       start_interval: 1s
 
-  # Creates the tables and prepares the user of the backend, as their owner, then ends. No API has that password (S16).
+  # Creates the tables and prepares the user of the backend, as their owner, then ends. No API has that password.
   migrations:
     # The image that api builds. Without build: two builds of one image give it another ID on each run of run.sh,
     # which would replace the API.
@@ -76,7 +76,7 @@ services:
       SPRING_FLYWAY_ENABLED: "false"
       NORTHGATE_TIME_ZONE: ${NORTHGATE_TIME_ZONE:-Europe/Madrid}
       # The tokens name the address of the browser. The API reads their keys inside the network, when it first needs
-      # them: it starts without Keycloak (E04_AC8).
+      # them: it starts without Keycloak.
       OIDC_ISSUER_URI: http://localhost:${WEB_PORT:-8080}/auth/realms/northgate
       OIDC_JWK_SET_URI: http://keycloak:8080/auth/realms/northgate/protocol/openid-connect/certs
       # Without a value: only the ones that are set reach the API, and the defaults stay in config/review.yaml.
@@ -96,7 +96,7 @@ services:
       start_period: 120s
       start_interval: 1s
 
-  # The login server (E18). It keeps nothing: its database is in memory, and each start reads the realm of its image.
+  # The login server. It keeps nothing: its database is in memory, and each start reads the realm of its image.
   keycloak:
     image: northgate-keycloak:${IMAGE_TAG:-local}
     build: prueba/src/keycloak

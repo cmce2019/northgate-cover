@@ -62,9 +62,9 @@ describe('messageFor', () => {
       {},
       'The effective date is outside the allowed range.',
     ],
-    ['E19_AC5', 'UNAUTHENTICATED', {}, 'Your session has ended. Log in again to continue.'],
+    ['NFR2_AC7', 'UNAUTHENTICATED', {}, 'Your session has ended. Log in again to continue.'],
     [
-      'E19_AC5',
+      'NFR2_AC7',
       'FORBIDDEN',
       {},
       'Your account cannot use Northgate Cover. Ask for access or log in as another agent.',

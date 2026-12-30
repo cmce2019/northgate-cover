@@ -9,7 +9,7 @@ import {header, PHONE, settled} from './pages';
 
 const NOTHING_LOST = {sideways: 0, hidden: [], overlaps: [], scrolled: []};
 
-test('S18_AC4 on a phone an agent creates a quote, issues it, endorses the policy and cancels it', async ({page}) => {
+test('on a phone an agent creates a quote, issues it, endorses the policy and cancels it', async ({page}) => {
   test.slow();
   await page.setViewportSize(PHONE);
   const expectFits = async () => {

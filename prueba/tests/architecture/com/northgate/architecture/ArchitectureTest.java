@@ -32,9 +32,9 @@ class ArchitectureTest {
         return ArchitectureRules.BY_ID.keySet().stream().sorted();
     }
 
-    @ParameterizedTest(name = "E01_AC6 {0}")
+    @ParameterizedTest(name = "{0}")
     @MethodSource("ids")
-    void E01_AC6_product_respects_the_rule(String id) {
+    void product_respects_the_rule(String id) {
         List<String> broken = violations(id, PRODUCT);
         if (!broken.isEmpty()) {
             fail(id + " violated: " + String.join("\n", broken));
@@ -42,7 +42,7 @@ class ArchitectureTest {
     }
 
     @Test
-    void E01_AC6_schema_comes_from_migrations_and_matches_the_entities() throws Exception {
+    void schema_comes_from_migrations_and_matches_the_entities() throws Exception {
         try (PostgreSQLContainer database = Postgres.create()) {
             database.start();
             Application.database = database;

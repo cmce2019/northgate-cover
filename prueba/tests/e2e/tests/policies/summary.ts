@@ -23,7 +23,7 @@ export function summary(page: Page): Promise<{label: string; text: string}[]> {
   });
 }
 
-/** The label is there once, with this premium and this insured value below it (S22_AC5). */
+/** The label is there once, with this premium and this insured value below it. */
 export async function expectFigure(page: Page, label: string, premium: string, insuredValue: string): Promise<void> {
   await expect.poll(async () => (await summary(page)).filter((one) => one.label === label).map(({text}) => text), label)
     .toEqual([premium + INSURED + insuredValue]);
