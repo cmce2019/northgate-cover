@@ -13,7 +13,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** The lines that the running API writes on the console, found by the correlation ID of a response. */
 public final class RequestLines {
-
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Duration LIMIT = Duration.ofSeconds(5);
 

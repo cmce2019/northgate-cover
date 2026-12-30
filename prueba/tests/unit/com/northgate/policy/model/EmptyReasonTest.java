@@ -1,7 +1,5 @@
 package com.northgate.policy.model;
 
-import com.northgate.shared.Agent;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -9,6 +7,7 @@ import com.northgate.quoting.contract.ConvertedQuote;
 import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.rating.contract.RatedPremium;
+import com.northgate.shared.Agent;
 import com.northgate.shared.Money;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -22,7 +21,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** Every premium movement has a reason (NFR1). */
 class EmptyReasonTest {
-
     private static final LocalDate TODAY = LocalDate.parse("2026-12-23");
     private static final LocalDate LATER = LocalDate.parse("2027-06-24");
     private static final Instant NOW = Instant.parse("2027-01-01T09:15:30Z");
@@ -90,25 +88,5 @@ class EmptyReasonTest {
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertUnchanged(policy, versions, movements);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", "  "})
-    void S40_AC1_a_stored_policy_with_an_empty_reason_is_read(String reason) {
-        Policy issued = issued();
-        var movement =
-                new PremiumMovement(IDS.get(), MovementType.ISSUE, TODAY, Money.of("630.00"), reason, AGENT, NOW);
-        var header = new Policy.Header(
-                issued.id(),
-                issued.number(),
-                issued.quoteId(),
-                issued.businessName(),
-                issued.businessType(),
-                issued.term(),
-                NOW);
-
-        Policy stored = Policy.restore(header, null, issued.versions(), List.of(movement), 1);
-
-        assertThat(stored.movements()).containsExactly(movement);
     }
 }

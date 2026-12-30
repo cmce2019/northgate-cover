@@ -1,13 +1,12 @@
 package com.northgate.policy.model;
 
-import com.northgate.shared.Agent;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.northgate.quoting.contract.ConvertedQuote;
 import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.rating.contract.RatedPremium;
+import com.northgate.shared.Agent;
 import com.northgate.shared.Money;
 import java.math.BigDecimal;
 import java.time.Instant;

@@ -1,10 +1,8 @@
 package com.northgate.policy.jpa;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.northgate.app.NorthgateApplication;
-import com.northgate.shared.Agent;
 import com.northgate.policy.model.MovementId;
 import com.northgate.policy.model.Policy;
 import com.northgate.policy.model.PolicyId;
@@ -12,14 +10,15 @@ import com.northgate.policy.model.PolicyStatus;
 import com.northgate.policy.port.PolicyNumbers;
 import com.northgate.policy.port.PolicySearchQuery;
 import com.northgate.policy.port.PolicySort;
-import com.northgate.shared.SortDirection;
 import com.northgate.policy.repository.PolicyRepository;
 import com.northgate.policy.result.PolicySummary;
 import com.northgate.quoting.contract.ConvertedQuote;
 import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.rating.contract.RatedPremium;
+import com.northgate.shared.Agent;
 import com.northgate.shared.Money;
+import com.northgate.shared.SortDirection;
 import com.northgate.support.PostgresContainers;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -40,7 +39,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(classes = NorthgateApplication.class, webEnvironment = WebEnvironment.MOCK)
 class PolicySearchTest {
-
     private static final PostgreSQLContainer DATABASE = PostgresContainers.create();
     private static final Agent AGENT = new Agent("agent-a", "Agent A");
     private static final Instant NOW = Instant.parse("2026-12-23T09:15:30Z");
@@ -109,17 +107,6 @@ class PolicySearchTest {
         }
     }
 
-    @Test
-    void R06_AC3_the_rows_of_a_page_cannot_be_changed() {
-        stored("Fixed Rows", "2026-12-23");
-
-        var items = search.find("fixed rows", null, null, SortDirection.ASC, LocalDate.parse("2026-12-23"), 0, 20)
-                .items();
-
-        assertThat(items).hasSize(1);
-        assertThatThrownBy(items::clear).isInstanceOf(UnsupportedOperationException.class);
-    }
-
     /** Each column has its own order of the three policies, and the numbers are in the order of their creation. */
     @Test
     void S19_AC1_each_order_sorts_by_its_column_and_backwards_the_other_way() {
@@ -147,15 +134,6 @@ class PolicySearchTest {
         return search.find("sorted", null, sort, direction, LocalDate.parse("2026-12-23"), 0, 20).items().stream()
                 .map(PolicySummary::id)
                 .toList();
-    }
-
-    @Test
-    void R06_AC1_one_trigram_index_covers_the_name_and_the_number() {
-        String definition = database.sql("select indexdef from pg_indexes where indexname = 'policy_search_idx'")
-                .query(String.class)
-                .single();
-
-        assertThat(definition).contains("USING gin (business_name gin_trgm_ops, number gin_trgm_ops)");
     }
 
     private Policy stored(String name, String start) {

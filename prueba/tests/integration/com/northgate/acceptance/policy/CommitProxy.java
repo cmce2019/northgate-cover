@@ -15,7 +15,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * has stored the change, and the API sees only a closed connection.
  */
 final class CommitProxy {
-
     /** The end of the message with which PostgreSQL confirms a commit. The one of a rollback has another text. */
     private static final String COMMITTED = "COMMIT\0";
 

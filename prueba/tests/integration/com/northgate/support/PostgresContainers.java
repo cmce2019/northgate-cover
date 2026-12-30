@@ -25,7 +25,6 @@ import org.testcontainers.utility.DockerImageName;
  * counts as started when its database answers on the published port.
  */
 public final class PostgresContainers {
-
     private static final int START_ATTEMPTS = 3;
     // No system gives ports of this range to anybody, so a fixed port is also safe while its container is stopped.
     private static final int FIRST_FIXED_PORT = 20_000;
@@ -111,7 +110,6 @@ public final class PostgresContainers {
      * the Mac can have that port, and Docker does not notice it. One connection finds out, in every attempt.
      */
     private static final class AnsweringContainer extends PostgreSQLContainer {
-
         private AnsweringContainer(DockerImageName image) {
             super(image);
         }

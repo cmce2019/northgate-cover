@@ -1,6 +1,6 @@
 import {expect, type Locator, type Page} from '@playwright/test';
 import {shown} from '../quotes/quotes';
-import {column, MOVEMENT_COLUMNS, movementsTable, versionsTable} from './history';
+import {column, MOVEMENT_COLUMNS, movementsTable} from './history';
 
 export const IN_FORCE = 'Annual premium in force today';
 /** The label without a premium in force. Its value is a sentence. */
@@ -54,14 +54,4 @@ const last = async (table: Locator, names: string[]): Promise<string[]> =>
 /** The last row of the movements, as `Endorsement, 24 Jun 2027, €376.96`. */
 export async function expectLatestMovement(page: Page, text: string): Promise<void> {
   await expect.poll(async () => (await last(movementsTable(page), MOVEMENT_COLUMNS)).join(', '), 'latest movement').toBe(text);
-}
-
-/** The newest version that is not reversed. For a policy without a premium in force, only the table has its values. */
-export async function expectNewestVersion(page: Page, insuredValue: string, premium: string): Promise<void> {
-  await expect.poll(async () => {
-    const table = versionsTable(page);
-    const [states, values, premiums] = await Promise.all(['State', 'Insured value', 'Annual premium'].map((name) => texts(table, name)));
-    const newest = states.findLastIndex((state) => state !== 'Reversed');
-    return [values[newest], premiums[newest]];
-  }, 'newest version').toEqual([insuredValue, premium]);
 }

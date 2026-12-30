@@ -1,5 +1,5 @@
 import {expect, test as base, type Browser, type BrowserContext, type Page} from '@playwright/test';
-import {createHash, createPublicKey, randomBytes, verify, type JsonWebKey} from 'node:crypto';
+import {createHash, randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {dockerLines} from '../checkout';
@@ -11,7 +11,6 @@ import {byName} from '../order';
  */
 export const REALM = '/auth/realms/northgate';
 export const OIDC = `${REALM}/protocol/openid-connect`;
-export const DISCOVERY = `${REALM}/.well-known/openid-configuration`;
 export const CLIENT = 'northgate-web';
 
 export const AGENTS = {
@@ -20,16 +19,12 @@ export const AGENTS = {
 } as const;
 type Cookie = Awaited<ReturnType<BrowserContext['cookies']>>[number];
 export type Agent = keyof typeof AGENTS;
-export const AGENT_NAMES = Object.keys(AGENTS) as Agent[];
 export type Passwords = Record<Agent, string>;
-
-export type Claims = Record<string, unknown> & {iat: number; exp: number};
 export type Tokens = {code: string; access: string; id: string; refresh: string};
 /** A value replaces the one of a correct request, and `undefined` leaves it out. */
 export type Changes = Record<string, string | undefined>;
 /** What a browser keeps after a login. */
 export type Session = {cookies: Cookie[]; origins: []};
-export type Refused = {status: number; hasToken: boolean};
 /** Without a token in it, so that a test can compare it. The seconds say how long each token is valid. */
 export type TokenAnswer = {status: number; error: unknown; expiresIn: unknown; refreshExpiresIn: unknown};
 
@@ -165,58 +160,13 @@ export async function loginWithAnswer(
   return {answer: answerOf(status, body), tokens: tokensOf(code, body)};
 }
 
-/** Sends a renewal token. `tokens` are the new ones, and without them the login server refused it. */
-export async function renew(url: string, {code, refresh}: Tokens): Promise<{answer: TokenAnswer; tokens: Tokens | undefined}> {
-  const {status, body} = await askForToken(url, {grant_type: 'refresh_token', client_id: CLIENT, refresh_token: refresh});
-  return {answer: answerOf(status, body), tokens: hasToken(body) ? tokensOf(code, body) : undefined};
-}
-
-/** For a request that must not give a token. */
-export async function refusal(url: string, form: Changes): Promise<Refused> {
-  const {status, body} = await askForToken(url, form);
-  return {status, hasToken: hasToken(body)};
-}
-
 export const codeGrant = (url: string, code: string, verifier: string): Changes =>
   ({grant_type: 'authorization_code', client_id: CLIENT, code, redirect_uri: `${url}/`, code_verifier: verifier});
-
-/** What the token says, after its signature was checked with the public keys of the login server. */
-export async function verifiedClaims(url: string, token: string): Promise<Claims> {
-  const [header, payload, signature] = token.split('.');
-  const {alg, kid} = decoded(header) as {alg: string; kid: string};
-  expect(alg).toBe('RS256');
-  const response = await fetch(`${url}${OIDC}/certs`);
-  expect(response.status).toBe(200);
-  const {keys} = (await response.json()) as {keys: (JsonWebKey & {kid: string})[]};
-  const key = keys.find((one) => one.kid === kid);
-  expect(key, `the public key ${kid}`).toBeDefined();
-  expect(verify('RSA-SHA256', Buffer.from(`${header}.${payload}`), createPublicKey({key: key!, format: 'jwk'}),
-    Buffer.from(signature, 'base64url')), 'the signature is the one of this key').toBe(true);
-  return decoded(payload) as Claims;
-}
-
-/** E18_AC2 for one agent. */
-export async function expectAccessToken(url: string, agent: Agent, {access}: Tokens): Promise<void> {
-  const claims = await verifiedClaims(url, access);
-  const {sub, name} = AGENTS[agent];
-  expect({sub: claims['sub'], name: claims['name'], iss: claims['iss'], aud: claims['aud'], roles: claims['roles']})
-    .toEqual({sub, name, iss: `${url}${REALM}`, aud: 'northgate-api', roles: ['agent']});
-  expect(claims.exp - claims.iat, 'seconds that it is valid').toBe(300);
-}
-
-/** E18_AC1. One request, without a second try: it must work as soon as run.sh ends. */
-export async function expectDiscovery(url: string): Promise<void> {
-  const response = await fetch(url + DISCOVERY, {signal: AbortSignal.timeout(5000)});
-  expect(response.status, 'status of the login server').toBe(200);
-  expect(((await response.json()) as {issuer: string}).issuer).toBe(`${url}${REALM}`);
-}
 
 async function askForToken(url: string, form: Changes): Promise<{status: number; body: Record<string, unknown>}> {
   const response = await fetch(`${url}${OIDC}/token`, {method: 'POST', body: parameters({}, form)});
   return {status: response.status, body: (await response.json()) as Record<string, unknown>};
 }
-
-const hasToken = (body: Record<string, unknown>): boolean => ['access_token', 'id_token', 'refresh_token'].some((name) => name in body);
 
 const tokensOf = (code: string, body: Record<string, unknown>): Tokens =>
   ({code, access: String(body['access_token']), id: String(body['id_token']), refresh: String(body['refresh_token'])});
@@ -227,10 +177,6 @@ const answerOf = (status: number, body: Record<string, unknown>): TokenAnswer =>
 function parameters(values: Changes, changes: Changes): URLSearchParams {
   const all = Object.entries({...values, ...changes}).filter((entry): entry is [string, string] => entry[1] !== undefined);
   return new URLSearchParams(all);
-}
-
-function decoded(part: string): unknown {
-  return JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
 }
 
 /*
@@ -253,9 +199,6 @@ export async function authorization(url: string, agent: Agent = 'agent-a'): Prom
   return {Authorization: `Bearer ${(await found.token).access}`};
 }
 
-/** After each start that can replace Keycloak. A new one has new keys, so the API refuses the tokens of the one before. */
-export const forgetTokens = (): void => newTokens.clear();
-
 /** A new login for a browser, without typing: a page of this copy then opens without asking for anything. */
 export async function sessionOf(url: string, agent: Agent = 'agent-a'): Promise<Session> {
   const page = new LoginPage(url);
@@ -263,21 +206,8 @@ export async function sessionOf(url: string, agent: Agent = 'agent-a'): Promise<
   return page.session();
 }
 
-/** For the copies that a test starts itself. A new Keycloak forgets the session. */
-export async function logIn(page: Page, url: string, agent: Agent = 'agent-a'): Promise<void> {
-  await page.context().addCookies((await sessionOf(url, agent)).cookies);
-}
-
 /** The login page of Keycloak, in a browser. */
 export const userName = (page: Page) => page.getByLabel('Username', {exact: true});
-
-/**
- * Waits for the login page. Not with `toBeVisible`, whose failure lists the addresses that the page went to: no address may have a token,
- * and a failure must not show the one that does.
- */
-export async function expectLoginForm(page: Page): Promise<void> {
-  await expect.poll(() => userName(page).isVisible(), {message: 'the login page is there', timeout: 15_000}).toBe(true);
-}
 
 /**
  * Waits until the application has started. It does that only when its login has ended, also when that failed. Before, the page is empty and
@@ -290,17 +220,6 @@ export async function loginEnded(page: Page, {orLoginPage = false} = {}): Promis
   const awaited = orLoginPage ? application.or(userName(page)).first() : application;
   const hasStarted = await awaited.waitFor({state: 'attached', timeout: 15_000}).then(() => true, () => false);
   expect(hasStarted, 'the application has started, so its login has ended').toBe(true);
-}
-
-/** Types the login as a person does. The page shows the login page already, or will. */
-export async function typeLogin(page: Page, agent: Agent, password: string): Promise<void> {
-  await expect(page.getByRole('button', {name: 'Sign In'})).toBeEnabled({timeout: 15_000});
-  await userName(page).fill(agent);
-  // Not `fill`, whose failure shows the text, and both at once, so that no failure shows a page with the password in it.
-  await page.locator('input[type=password]').evaluate((field, value) => {
-    (field as HTMLInputElement).value = value;
-    (field as HTMLInputElement).form!.querySelector<HTMLElement>('[type=submit]')!.click();
-  }, password);
 }
 
 /*
@@ -353,7 +272,7 @@ async function listenToPolicy(browser: Browser, use: (browser: Browser) => Promi
 /**
  * For every test that opens a page of the application or sends requests to its API with `request`: Alba Marsh is logged in, once for each
  * process of Playwright. A test that
- * renews, logs out or ends a session has its own with `testWithOwnSession`, or the ones after it would lose theirs.
+ * renews, logs out or ends a session has a login of its own, or the ones after it would lose theirs.
  * It fails when the security policy of a page blocked something (S40_AC6). A test that wants that takes it out of `blocked`.
  * Without a trace, which would have the cookies and the tokens of each request.
  * `goto` and `reload` of its page end when the login has ended, or at the login page. So the 5 s of the next `expect` are not for the login too,
@@ -393,16 +312,3 @@ export const test = base.extend<{blocked: string[]}, {sharedSession: Session}>({
   },
   trace: ['off', {scope: 'worker'}],
 });
-
-export const testWithOwnSession = test.extend({storageState: async ({}, use) => use(await sessionOf(process.env['BASE_URL']!))});
-
-/**
- * Chromium with its memory of the pages that were left, which Back shows again as they were. Playwright switches it off, and the small
- * browser that it uses for the other tests does not have it. A test must prove with `KeptPages` that a page came from there.
- */
-export const testWithKeptPages = testWithOwnSession.extend<object, object>({
-  channel: ['chromium', {scope: 'worker'}],
-  launchOptions: [{ignoreDefaultArgs: ['--disable-back-forward-cache']}, {scope: 'worker'}],
-});
-
-export const testWithoutSession = test.extend({storageState: ({}, use) => use({cookies: [], origins: []})});

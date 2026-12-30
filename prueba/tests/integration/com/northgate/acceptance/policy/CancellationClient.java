@@ -15,7 +15,6 @@ import java.util.concurrent.CompletableFuture;
 
 /** Cancels policies over HTTP, with headers that may be wrong or missing. */
 final class CancellationClient {
-
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
     private final int port;
@@ -34,7 +33,6 @@ final class CancellationClient {
 
     /** The two fields of the request. */
     record Cancellation(String effectiveDate, String reason) {
-
         /** R04_AC1. */
         static final Cancellation CLOSED = new Cancellation("2027-09-14", "Shop closed");
 

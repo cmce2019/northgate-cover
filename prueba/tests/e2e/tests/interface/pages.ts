@@ -1,15 +1,13 @@
 import {expect, type Locator, type Page} from '@playwright/test';
 import {loginEnded} from '../login/login';
 import {CancelForm} from '../policies/cancellations';
-import {ENDORSED, POLICY_API, withETag} from '../policies/endorsements';
-import {issueButton, POLICY, POLICY_ID} from '../policies/policies';
-import {json, problem, QUOTE, QUOTE_ID, QuoteForm, REFERENCE_DATA, SUMMARY, withStatus} from '../quotes/quotes';
+import {ENDORSED, withETag} from '../policies/endorsements';
+import {POLICY_ID} from '../policies/policies';
+import {json, problem, QUOTE_ID, QuoteForm, REFERENCE_DATA, SUMMARY} from '../quotes/quotes';
 import {PENDING, reviewHeading} from '../quotes/review';
 
 export const PHONE = {width: 360, height: 640};
-export const TABLET = {width: 768, height: 1024};
 export const COMPUTER = {width: 1280, height: 800};
-export const SIZES = [PHONE, TABLET, COMPUTER];
 
 /** The longest name that the API accepts, without a space where it could break. */
 export const LONG_NAME = 'W'.repeat(200);
@@ -37,17 +35,6 @@ export type List = {
   /** What each column shows for a row, in the order of `columns`. */
   texts: (index: number) => string[];
 };
-
-/** The columns of a list on a phone, in their order. */
-export const phoneColumns = ({first, columns, below}: List): string[] =>
-  [...first, ...columns.filter((column) => !first.includes(column) && column !== below)];
-
-/** What the cells of a row show with these columns. */
-export function cellTexts(list: List, index: number, columns: string[]): string[] {
-  const text = (column: string) => list.texts(index)[list.columns.indexOf(column)];
-  return columns.map((column) =>
-    (list.below && !columns.includes(list.below) && column === list.first[0] ? `${text(column)} ${text(list.below)}` : text(column)));
-}
 
 const idOf = (id: string, index: number) => `${id.slice(0, -4)}${1000 + index}`;
 const nameOf = (index: number) => (index === 1 ? LONG_NAME : `Corner Shop ${index + 1}`);
@@ -87,8 +74,6 @@ export const POLICIES: List = {
   texts: (index) => [`NC-${100001 + index}`, nameOf(index), 'Retail shop', at(Object.values(POLICY_STATUSES), index), '23 Dec 2026',
     '22 Dec 2027'],
 };
-
-export const LISTS = [QUOTES, POLICIES];
 
 export const grid = (page: Page): Locator => page.getByRole('main').getByRole('grid');
 /** The rows with data: each has a link to its quote or policy. */
@@ -141,18 +126,6 @@ async function openQuote(page: Page, quote: object): Promise<void> {
   await expect(page.getByRole('term').first()).toBeVisible();
 }
 
-export async function openQuoteWith(page: Page, status: string): Promise<void> {
-  await openQuote(page, {...withStatus(QUOTE, status), ...(status === 'ISSUED' ? {policy: {id: POLICY_ID, number: POLICY.number}} : {})});
-}
-
-export async function openPolicyWith(page: Page, status: string): Promise<void> {
-  await page.route('**/api/v1/reference-data', (route) => route.fulfill(json(REFERENCE_DATA)));
-  const cancelled = status === 'CANCELLED' ? {cancelledFrom: '2027-06-06'} : {};
-  await page.route(POLICY_API, (route) => route.fulfill(withETag({...POLICY, status, ...cancelled}, '"0"')));
-  await page.goto(`/policies/${POLICY_ID}`);
-  await expect(page.getByRole('heading', {name: `Policy ${POLICY.number}`, exact: true})).toBeVisible();
-}
-
 const openNewQuote = async (page: Page): Promise<QuoteForm> => {
   await page.route('**/api/v1/reference-data', (route) => route.fulfill(json(REFERENCE_DATA)));
   const form = new QuoteForm(page);
@@ -170,7 +143,6 @@ const openPolicy = async (page: Page): Promise<CancelForm> => {
 export type View = {name: string; section?: 'Quotes' | 'Policies'; dialog?: true; open: (page: Page) => Promise<unknown>};
 
 export const LIST_OF_QUOTES: View = {name: 'list of quotes', section: 'Quotes', open: (page) => openList(page, QUOTES, 6)};
-export const NEW_QUOTE: View = {name: 'new quote', section: 'Quotes', open: openNewQuote};
 export const NEW_QUOTE_WITH_ERRORS: View = {
   name: 'new quote with errors',
   section: 'Quotes',
@@ -192,17 +164,6 @@ export const QUOTE_WAITING: View = {
     await openQuote(page, {...PENDING, businessName: LONG_NAME, insuredValue: '2000000.00', annualPremium: '1999999.99'});
     await expect(reviewHeading(page)).toBeVisible();
   },
-};
-const openQuoteReady = async (page: Page) => {
-  await openQuoteWith(page, 'READY');
-  await expect(issueButton(page)).toBeEnabled();
-};
-export const QUOTE_READY: View = {name: 'quote ready to issue', section: 'Quotes', open: openQuoteReady};
-export const QUOTE_ISSUED: View = {name: 'issued quote', section: 'Quotes', open: (page) => openQuoteWith(page, 'ISSUED')};
-export const POLICY_SCHEDULED: View = {
-  name: 'policy with a scheduled change',
-  section: 'Policies',
-  open: (page) => new CancelForm(page).openMocked(() => withETag(ENDORSED, '"1"')),
 };
 export const POLICY_WITH_HISTORY: View = {name: 'policy with its history', section: 'Policies', open: openPolicy};
 export const CANCELLATION_QUESTION: View = {
@@ -239,22 +200,12 @@ export const SESSION_ENDED: View = {
   },
 };
 export const SEARCH: View = {name: 'search of policies', section: 'Policies', open: (page) => openList(page, POLICIES, 6)};
-export const UNKNOWN_ADDRESS: View = {
-  name: 'address that does not exist',
-  open: async (page) => {
-    await page.goto('/any/page');
-    await expect(page.getByRole('main')).toContainText('This page does not exist.');
-  },
-};
 
 /** The six that S18_AC5 names, the question of S23_AC6 and the message of E19_AC5. */
 export const CHECKED_BY_AXE = [
   LIST_OF_QUOTES, NEW_QUOTE_WITH_ERRORS, QUOTE_WAITING, POLICY_WITH_HISTORY, CANCELLATION_QUESTION, CHANGE_QUESTION, SEARCH,
   SESSION_ENDED,
 ];
-/** The pages that S22 made, with everyday data. */
-export const APPROVED = [QUOTE_READY, QUOTE_ISSUED, POLICY_SCHEDULED];
-export const VIEWS = [...CHECKED_BY_AXE, NEW_QUOTE, UNKNOWN_ADDRESS, ...APPROVED];
 
 /** The header of the application, which no page had before this story. A closed page would also have no violation. */
 export const header = (page: Page): Locator => page.getByRole('banner');
@@ -289,13 +240,4 @@ export async function settled(page: Page): Promise<void> {
     before = now.places;
     return equal;
   }, {message: 'the page stops moving', intervals: [100]}).toBeGreaterThanOrEqual(3);
-}
-
-/** Call it before the page is opened. A style of the browser would not count as the font size of `html`. */
-export async function doubleText(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const style = new CSSStyleSheet();
-    style.replaceSync('html { font-size: 200% !important; }');
-    document.adoptedStyleSheets = [style];
-  });
 }

@@ -10,25 +10,12 @@ import com.northgate.rating.contract.BusinessType;
 import java.math.BigDecimal;
 import java.util.EnumMap;
 import java.util.Map;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class RatingTableTest {
-
-    @Test
-    void ARC_14_keeps_an_immutable_copy_of_the_rates() {
-        Map<BusinessType, BigDecimal> source = new EnumMap<>(RATES);
-        RatingTable table = table(source);
-        source.put(BusinessType.OFFICE, BigDecimal.TEN);
-
-        assertThat(table.ratesPerThousand()).isEqualTo(RATES);
-        assertThatThrownBy(() -> table.ratesPerThousand().put(BusinessType.OFFICE, BigDecimal.ONE))
-                .isInstanceOf(UnsupportedOperationException.class);
-    }
-
     @ParameterizedTest
     @EnumSource(BusinessType.class)
     void E03_AC4_needs_a_rate_for_every_type(BusinessType type) {

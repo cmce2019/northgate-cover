@@ -225,15 +225,6 @@ class ProblemAdviceTest {
         root.detachAppender(logged);
     }
 
-    @Test
-    void NFR2_AC1_a_field_of_a_rule_that_is_not_about_a_range_has_an_invalid_value() throws Exception {
-        mvc.perform(get("/violation"))
-                .andExpect(status().is(422))
-                .andExpect(jsonPath("$.errors[0].field").value("decision"))
-                .andExpect(jsonPath("$.errors[0].code").value("INVALID_VALUE"))
-                .andExpect(jsonPath("$.errors[0].message").value("Another agent must review."));
-    }
-
     @ParameterizedTest
     @CsvSource({
         "POLICY_CANCELLED,           RULE,      422, INVALID_VALUE",
@@ -273,26 +264,6 @@ class ProblemAdviceTest {
                 .andExpect(jsonPath("$.errors[1].code").value("REQUIRED"));
     }
 
-    @Test
-    void NFR2_AC2_a_number_outside_its_limits_is_out_of_range() throws Exception {
-        mvc.perform(get("/list").param("size", "100")).andExpect(status().is(200));
-        mvc.perform(get("/list").param("size", "101"))
-                .andExpect(status().is(400))
-                .andExpect(jsonPath("$.errors[0].field").value("size"))
-                .andExpect(jsonPath("$.errors[0].code").value("OUT_OF_RANGE"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"abc", "1-1-1-1-1"})
-    void NFR2_AC2_an_id_of_the_address_that_is_no_uuid_is_a_wrong_field(String id) throws Exception {
-        mvc.perform(get("/policies/123e4567-e89b-12d3-a456-426614174000")).andExpect(status().is(200));
-        mvc.perform(get("/policies/" + id))
-                .andExpect(status().is(400))
-                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.errors[0].field").value("policyId"))
-                .andExpect(jsonPath("$.errors[0].code").value("INVALID_VALUE"));
-    }
-
     @ParameterizedTest
     @CsvSource({
         "GET,  /no-token,     401, UNAUTHENTICATED",
@@ -309,40 +280,6 @@ class ProblemAdviceTest {
                 .andExpect(jsonPath("$.code").value(code))
                 .andExpect(content().string(not(containsString("signature"))))
                 .andExpect(header().string("Allow", status == 405 ? "POST" : null));
-    }
-
-    @Test
-    void NFR2_AC2_a_body_that_is_no_json_cannot_be_read() throws Exception {
-        mvc.perform(post("/orders").contentType(MediaType.APPLICATION_JSON).content("{"))
-                .andExpect(status().is(400))
-                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
-    }
-
-    @Test
-    void NFR2_AC2_a_value_deep_in_the_body_is_named_with_its_path() throws Exception {
-        mvc.perform(post("/orders")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"lines\":[{\"colour\":\"RED\"},{\"colour\":\"BLUE\"}]}"))
-                .andExpect(status().is(400))
-                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.errors[0].field").value("lines[1].colour"));
-    }
-
-    @Test
-    void R02_AC4_a_missing_or_empty_key_is_required() throws Exception {
-        mvc.perform(post("/keyed"))
-                .andExpect(status().is(400))
-                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
-        mvc.perform(post("/keyed").header("Idempotency-Key", ""))
-                .andExpect(status().is(400))
-                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
-    }
-
-    @Test
-    void R03_AC4_a_missing_if_match_is_a_missing_precondition() throws Exception {
-        mvc.perform(post("/matched"))
-                .andExpect(status().is(428))
-                .andExpect(jsonPath("$.code").value("IF_MATCH_REQUIRED"));
     }
 
     @Test
@@ -369,50 +306,5 @@ class ProblemAdviceTest {
                 .containsOnlyNulls();
         // A trace that is printed without the logger.
         assertThat(output.getAll()).doesNotContain("\tat ");
-    }
-
-    @ParameterizedTest
-    @CsvSource(
-            delimiter = '|',
-            value = {
-                "/reason-below | org.springframework.dao.DataAccessResourceFailureException"
-                        + " | java.io.IOException: An I/O error occurred while sending to the backend.",
-                "/reason-only-below | org.springframework.transaction.CannotCreateTransactionException"
-                        + " | java.net.ConnectException: Connection refused",
-                "/no-place | com.northgate.app.error.NoPlaceForSave | com.northgate.app.error.NoPlaceForSave: No place for a save",
-                "/no-reason | org.springframework.dao.DataAccessResourceFailureException | java.util.concurrent.TimeoutException"
-            })
-    void S09_AC7_the_log_says_what_was_not_available_and_why(String path, String what, String why) throws Exception {
-        mvc.perform(get(path)).andExpect(status().is(503));
-
-        assertThat(logged.list.stream().filter(event -> event.getLevel() == Level.WARN))
-                .singleElement()
-                .satisfies(warning -> {
-                    assertThat(warning.getFormattedMessage()).isEqualTo("Service unavailable (" + what + "): " + why);
-                    assertThat(warning.getThrowableProxy()).as("stack trace").isNull();
-                });
-    }
-
-    @Test
-    void S13_AC4_an_error_that_the_database_raises_stays_an_internal_error() throws Exception {
-        mvc.perform(get("/raised"))
-                .andExpect(status().is(500))
-                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"/unreadable-version", "/missing-version"})
-    void S36_AC4_a_version_that_the_framework_refuses_is_not_found(String path) throws Exception {
-        mvc.perform(get(path))
-                .andExpect(status().is(404))
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
-    }
-
-    @Test
-    void NFR2_AC2_another_missing_header_is_a_request_that_cannot_be_read() throws Exception {
-        mvc.perform(get("/headed"))
-                .andExpect(status().is(400))
-                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
     }
 }

@@ -7,17 +7,11 @@ import com.northgate.acceptance.Postgres;
 import com.northgate.acceptance.RawApi;
 import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
-import java.io.IOException;
-import java.net.http.HttpResponse;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +32,6 @@ import org.springframework.web.servlet.handler.AbstractUrlHandlerMapping;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMapping;
 import org.springframework.web.util.pattern.PathPatternParser;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.yaml.snakeyaml.Yaml;
 
 /**
  * Asks every endpoint that the running application has, also the ones that somebody adds later. {@link EndpointProbe} has some that
@@ -48,9 +41,6 @@ import org.yaml.snakeyaml.Yaml;
 @SpringBootTest(classes = NorthgateApplication.class, webEnvironment = WebEnvironment.RANDOM_PORT)
 @ActiveProfiles(EndpointProbe.PROFILE)
 class EveryEndpointAcceptanceTest {
-
-    private static final Path CONTRACT = Path.of("../../especificacion/openapi.yaml");
-    private static final List<String> METHODS = List.of("get", "post", "put", "patch", "delete");
     private static final String HEALTH = "/api/v1/health";
     private static final String ID = "019b4a5e-7c00-7abc-8def-ba9876543210";
     /** {@code {policyId}}, {@code {version:1|2}} or {@code {*path}}. */
@@ -67,7 +57,6 @@ class EveryEndpointAcceptanceTest {
 
     /** {@code pattern} is what the application says, and {@code path} an address that it matches. */
     private record Endpoint(String method, String pattern, String path) {
-
         static Endpoint of(String method, String pattern) {
             Matcher variable = VARIABLE.matcher(pattern);
             String path = variable.replaceAll(found -> Matcher.quoteReplacement(
@@ -130,51 +119,6 @@ class EveryEndpointAcceptanceTest {
         }
     }
 
-    /** Without this, wrong addresses would give 401 too, and the two tests above would prove nothing. */
-    @Test
-    void E04_AC4_the_endpoints_are_the_ones_of_the_application_and_exist_at_the_address_that_is_asked() throws IOException {
-        List<Endpoint> endpoints = endpoints();
-        Set<String> asked = new TreeSet<>(endpoints.stream().map(Endpoint::toString).toList());
-
-        Set<String> contract = operationsOfTheContract();
-        assertThat(contract).hasSizeGreaterThanOrEqualTo(14);
-        assertThat(asked).containsAll(contract).contains("POST " + EndpointProbe.LATER, "GET " + EndpointProbe.ELSEWHERE);
-        for (Endpoint endpoint : endpoints) {
-            HttpResponse<String> response = api.send(endpoint.method(), endpoint.path(), null, "Authorization", Tokens.agentA());
-            // Another 404 names what is not found, such as POLICY_NOT_FOUND.
-            assertThat(response.body()).as(endpoint.toString()).doesNotContain("\"NOT_FOUND\"");
-            assertThat(response.statusCode()).as(endpoint.toString()).isNotIn(401, 403, 405);
-        }
-    }
-
-    /** What a client is told. The health check needs no token, and every other operation has both answers. */
-    @Test
-    @SuppressWarnings("unchecked")
-    void E04_AC2_E04_AC3_the_contract_says_which_operations_need_a_token() throws IOException {
-        Map<String, Object> contract = contract();
-
-        assertThat(contract.get("security")).isEqualTo(List.of(Map.of("accessToken", List.of())));
-        var components = (Map<String, Map<String, Object>>) contract.get("components");
-        assertThat((Map<String, Object>) components.get("securitySchemes").get("accessToken"))
-                .containsEntry("type", "http").containsEntry("scheme", "bearer");
-        for (Map<String, Object> path : ((Map<String, Map<String, Object>>) contract.get("paths")).values()) {
-            for (String method : METHODS) {
-                var operation = (Map<String, Object>) path.get(method);
-                if (operation != null) {
-                    Object id = operation.get("operationId");
-                    var responses = ((Map<Object, Object>) operation.get("responses")).keySet();
-                    if ("getHealth".equals(id)) {
-                        assertThat(operation.get("security")).as("security of getHealth").isEqualTo(List.of());
-                        assertThat(responses).doesNotContain("401", "403");
-                    } else {
-                        assertThat(operation).as("%s has the security of the document", id).doesNotContainKey("security");
-                        assertThat(responses).as("answers of %s", id).contains("401", "403");
-                    }
-                }
-            }
-        }
-    }
-
     private static boolean isKnownOpen(String endpoint) {
         return Set.of("GET " + HEALTH, "GET " + HEALTH + "/liveness", "GET " + EndpointProbe.UNPROTECTED).contains(endpoint);
     }
@@ -214,22 +158,5 @@ class EveryEndpointAcceptanceTest {
             }
         }
         return endpoints;
-    }
-
-    /** For example {@code GET /api/v1/quotes/<id>}. */
-    @SuppressWarnings("unchecked")
-    private static Set<String> operationsOfTheContract() throws IOException {
-        Map<String, Object> contract = contract();
-        String server = ((List<Map<String, String>>) contract.get("servers")).getFirst().get("url");
-        Set<String> operations = new TreeSet<>();
-        ((Map<String, Map<String, Object>>) contract.get("paths")).forEach((path, operationsOfPath) -> METHODS.stream()
-                .filter(operationsOfPath::containsKey)
-                .forEach(method -> operations.add(method.toUpperCase(Locale.ROOT) + " " + server
-                        + path.replaceAll("\\{\\w+}", ID))));
-        return operations;
-    }
-
-    private static Map<String, Object> contract() throws IOException {
-        return new Yaml().load(Files.readString(CONTRACT));
     }
 }

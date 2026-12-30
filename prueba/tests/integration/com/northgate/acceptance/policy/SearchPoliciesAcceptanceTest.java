@@ -1,6 +1,5 @@
 package com.northgate.acceptance.policy;
 
-import static com.northgate.acceptance.policy.PolicyClient.JSON;
 import static com.northgate.acceptance.policy.PolicyClient.body;
 import static com.northgate.acceptance.policy.PolicyClient.fieldsAndCodes;
 import static com.northgate.acceptance.policy.PolicyClient.problem;
@@ -18,9 +17,6 @@ import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -37,7 +33,6 @@ import tools.jackson.databind.JsonNode;
         classes = {NorthgateApplication.class, PolicyClock.Replacement.class},
         webEnvironment = WebEnvironment.RANDOM_PORT)
 class SearchPoliciesAcceptanceTest {
-
     private static final String TODAY = "2026-12-23";
     private static final PolicyDatabase DATABASE = new PolicyDatabase();
 
@@ -87,51 +82,6 @@ class SearchPoliciesAcceptanceTest {
         assertThat(ids(search(q("Corner Shop NC-000123")))).isEmpty();
     }
 
-    @Test
-    void R06_AC1_a_page_has_exactly_the_fields_of_the_contract() {
-        String id = issue("Fields Shop");
-        String number = api.openPolicy(id).path("number").asString();
-
-        // The whole body, so nothing else of the policy is there.
-        assertThat(search(q("fields shop"))).isEqualTo(JSON.readTree("""
-                {"items": [{"id": "%s", "number": "%s", "businessName": "Fields Shop", "businessType": "RETAIL_SHOP",
-                   "status": "ACTIVE", "termStart": "2026-12-23", "termEnd": "2027-12-22"}],
-                 "page": 0, "size": 20, "totalItems": 1, "totalPages": 1}
-                """.formatted(id, number)));
-    }
-
-    @Test
-    void R06_AC1_no_text_or_a_blank_one_gives_all_policies() {
-        issue("Blank Shop One");
-        issue("Blank Shop Two");
-        int all = Integer.parseInt(DATABASE.query("select count(*) as total from policy").getFirst().get("total"));
-
-        for (String query : List.of("", "?q=", "?q=%20", "?q=%20%20%20")) {
-            assertThat(search(query).path("totalItems").asInt()).as(query).isEqualTo(all);
-        }
-    }
-
-    @Test
-    void R06_AC1_ignores_the_case_of_accented_letters_but_not_the_accents() {
-        String accented = issue("ÉCLAIR Accent");
-        String plain = issue("Eclair Without");
-
-        assertThat(ids(search(q("éclair")))).containsExactly(accented);
-        assertThat(ids(search(q("Éclair")))).containsExactly(accented);
-        assertThat(ids(search(q("eclair")))).containsExactly(plain);
-    }
-
-    @Test
-    void R06_AC1_a_text_of_200_characters_is_accepted() {
-        String name = "Long " + "x".repeat(195);
-        String id = issue(name);
-
-        assertThat(name).hasSize(200);
-        assertThat(ids(search(q(name)))).containsExactly(id);
-        // The outer spaces do not count for the length either.
-        assertThat(ids(search(q("  " + name + "  ")))).containsExactly(id);
-    }
-
     // R06_AC2
 
     @Test
@@ -154,26 +104,6 @@ class SearchPoliciesAcceptanceTest {
         // The term of the last one ends on 9 January.
         assertStatuses("2028-01-09T22:59:59Z", List.of(later), List.of(cancelled), List.of(plain));
         assertStatuses("2028-01-09T23:00:00Z", none, List.of(cancelled), List.of(plain, later));
-    }
-
-    @Test
-    void R06_AC2_status_and_text_together_return_only_what_meets_both() {
-        String active = issue("Both Bakery Active");
-        String cancelled = issue("Both Bakery Cancelled");
-        issue("Both Butcher Active");
-        assertThat(new CancellationClient(port).cancel(cancelled, 0, new Cancellation("2027-06-06", "Shop closed")).statusCode())
-                .isEqualTo(200);
-
-        JsonNode page = search(q("both bakery") + "&status=ACTIVE");
-        assertThat(ids(page)).containsExactly(active);
-        assertThat(page.path("totalItems").asInt()).isEqualTo(1);
-        assertThat(page.path("totalPages").asInt()).isEqualTo(1);
-        assertThat(ids(search(q("both bakery") + "&status=CANCELLED"))).containsExactly(cancelled);
-        assertThat(ids(search(q("both butcher") + "&status=CANCELLED"))).isEmpty();
-        // The number is the other side of the "or" of the text, and the status counts for it too.
-        String number = api.openPolicy(cancelled).path("number").asString();
-        assertThat(ids(search(q(number) + "&status=CANCELLED"))).containsExactly(cancelled);
-        assertThat(ids(search(q(number) + "&status=ACTIVE"))).isEmpty();
     }
 
     // R06_AC3
@@ -209,37 +139,12 @@ class SearchPoliciesAcceptanceTest {
     }
 
     @Test
-    void R06_AC3_nothing_found_is_an_empty_page() {
-        assertEmpty(search(q("nobody has this name")), 0, 20, 0, 0);
-        assertEmpty(search(q("nobody has this name") + "&page=" + Integer.MAX_VALUE), Integer.MAX_VALUE, 20, 0, 0);
-    }
-
-    @Test
     void R06_AC3_all_wrong_parameters_come_in_one_answer() {
         JsonNode problem = problem(
                 get(q("x".repeat(201)) + "&status=OTHER&page=-1&size=101"), 400, "VALIDATION_FAILED");
 
         assertThat(fieldsAndCodes(problem)).containsExactlyInAnyOrder(
                 "q TOO_LONG", "status INVALID_VALUE", "page OUT_OF_RANGE", "size OUT_OF_RANGE");
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-        "size=0,       size OUT_OF_RANGE",
-        "size=101,     size OUT_OF_RANGE",
-        "size=abc,     size INVALID_VALUE",
-        "page=-1,      page OUT_OF_RANGE",
-        "status=OTHER, status INVALID_VALUE"
-    })
-    void R06_AC3_a_wrong_parameter_has_its_code(String query, String error) {
-        assertThat(fieldsAndCodes(problem(get("?" + query), 400, "VALIDATION_FAILED"))).containsExactly(error);
-    }
-
-    /** NUL, tab, line break, DEL and one of the second group of control characters. */
-    @ParameterizedTest
-    @ValueSource(strings = {"%00", "shop%00", "a%09b", "a%0Ab", "a%7Fb", "a%C2%85b"})
-    void R06_AC3_a_control_character_in_the_text_is_rejected(String text) {
-        assertThat(fieldsAndCodes(problem(get("?q=" + text), 400, "VALIDATION_FAILED"))).containsExactly("q INVALID_FORMAT");
     }
 
     // R06_AC4

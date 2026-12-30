@@ -14,7 +14,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** Publishes the public key of {@link Tokens} as the login server does. It can also be stopped, freeze, fail, be slow, or never finish. */
 public final class KeyServer implements AutoCloseable {
-
     /**
      * What it does with a request. {@code DRIPS} answers 200 and then sends a space, which JSON allows, each 500 ms without end: no
      * single read is slow. An answer that has begun goes on so after another mode, until the API closes its connection or this is closed.

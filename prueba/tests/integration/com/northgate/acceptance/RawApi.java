@@ -14,7 +14,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Sends any request to the API, also one without a token or with a wrong one. */
 public record RawApi(int port) {
-
     public static final JsonMapper JSON = JsonMapper.builder().build();
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 

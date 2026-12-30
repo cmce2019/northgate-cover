@@ -5,7 +5,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** PostgreSQL for tests, with the image that compose.yaml uses. An API that uses it also finds the keys of {@link Tokens}. */
 public final class Postgres {
-
     private Postgres() {}
 
     public static PostgreSQLContainer create() {

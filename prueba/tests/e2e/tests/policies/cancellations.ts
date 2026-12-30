@@ -1,38 +1,11 @@
 import {expect, type Locator, type Page} from '@playwright/test';
-import {json, REFERENCE_DATA} from '../quotes/quotes';
-import {POLICY_ID, termEnd} from './policies';
-import {answerPreviews, ENDORSED, EndorseForm, POLICY_API, previewFor, withETag, type Asked, type Sent} from './endorsements';
+import {json} from '../quotes/quotes';
+import {termEnd} from './policies';
+import {answerPreviews, ENDORSED, EndorseForm, previewFor, withETag, type Asked, type Sent} from './endorsements';
 
 export const CANCEL_API = '**/api/v1/policies/*/cancellation';
 export const CANCEL_PREVIEW_API = `${CANCEL_API}/preview`;
-
-const [firstVersion, secondVersion] = ENDORSED.versions;
 const [issue, endorsement] = ENDORSED.movements;
-const cancellation = {
-  ...issue, id: '019b4a5e-7c00-7abc-8def-cccccccccccc', type: 'CANCELLATION', effectiveDate: '2027-09-14', amount: '-379.73',
-  reason: 'Shop closed',
-};
-
-/** ENDORSED after its cancellation from 14 September 2027. */
-export const CANCELLED = {
-  ...ENDORSED, status: 'CANCELLED', cancelledFrom: '2027-09-14', movements: [issue, endorsement, cancellation],
-};
-
-/** ENDORSED after its cancellation from 6 June 2027, which reverses the endorsement. */
-export const REVERSED = {
-  ...CANCELLED,
-  cancelledFrom: '2027-06-06',
-  versions: [firstVersion, {...secondVersion, state: 'REVERSED'}],
-  movements: [
-    issue,
-    endorsement,
-    {
-      ...endorsement, id: '019b4a5e-7c00-7abc-8def-dddddddddddd', amount: '-376.96',
-      reason: 'Reversal of the endorsement from 2027-06-24 (version 2): Shop closed',
-    },
-    {...cancellation, effectiveDate: '2027-06-06', amount: '-345.21'},
-  ],
-};
 
 /** What the API says before the change from ENDORSED to CANCELLED. */
 export const CANCELLATION_PREVIEW = {
@@ -45,9 +18,6 @@ export const REVERSAL_PREVIEW = {
   ...CANCELLATION_PREVIEW, effectiveDate: '2027-06-06', daysRemaining: 200, lastDayWithCover: '2027-06-05', refund: '-345.21',
   reversals: [{effectiveDate: '2027-06-24', amount: '-376.96'}], total: '-722.17',
 };
-
-export const isCancelPreview = (request: {method(): string; url(): string}) =>
-  request.method() === 'POST' && /^\/api\/v1\/policies\/[0-9a-f-]{36}\/cancellation\/preview$/.test(new URL(request.url()).pathname);
 
 export const isCancel = (request: {method(): string; url(): string}) =>
   request.method() === 'POST' && /^\/api\/v1\/policies\/[0-9a-f-]{36}\/cancellation$/.test(new URL(request.url()).pathname);
@@ -147,13 +117,6 @@ export class CancelForm {
     await expect(this.heading).toBeVisible();
     await expect(this.cancel).toBeEnabled();
   }
-}
-
-/** Opens a policy that no API has and that may not have any form. */
-export async function openPage(page: Page, policy: object): Promise<void> {
-  await page.route('**/api/v1/reference-data', (route) => route.fulfill(json(REFERENCE_DATA)));
-  await page.route(POLICY_API, (route) => route.fulfill(withETag(policy, '"2"')));
-  await page.goto(`/policies/${POLICY_ID}`);
 }
 
 /** The refund for the last day of a policy of 630.00 that starts today. Its term can have a leap day. */

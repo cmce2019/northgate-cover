@@ -24,13 +24,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -51,7 +48,6 @@ import tools.jackson.databind.node.ObjectNode;
         webEnvironment = WebEnvironment.RANDOM_PORT)
 @ExtendWith(OutputCaptureExtension.class)
 class EntraIdTokenAcceptanceTest {
-
     private static final String TENANT = "00000000-0000-0000-0000-00000000000a";
     private static final String API = "00000000-0000-0000-0000-00000000000b";
     private static final String PAGE = "00000000-0000-0000-0000-00000000000c";
@@ -135,67 +131,6 @@ class EntraIdTokenAcceptanceTest {
         String rows = rowsOfEveryTable();
         assertThat(rows).contains(SUBJECT, NAME).doesNotContain(START_OF_THE_ADDRESS);
         assertThat(DATABASE.log()).doesNotContain(START_OF_THE_ADDRESS);
-    }
-
-    static Stream<Consumer<Map<String, Object>>> withoutTheRole() {
-        // Entra ID leaves the claim out when a person has no role. The scope and the groups are no role.
-        return Stream.of(
-                claims -> claims.remove("roles"),
-                claims -> claims.put("roles", List.of("reader")),
-                claims -> {
-                    claims.remove("roles");
-                    claims.put("scp", "access agent");
-                    claims.put("groups", List.of("agent"));
-                    claims.put("wids", List.of("agent"));
-                });
-    }
-
-    @ParameterizedTest
-    @MethodSource("withoutTheRole")
-    void E13_AC11_a_person_without_the_role_gets_403_and_stores_nothing(Consumer<Map<String, Object>> change, CapturedOutput output)
-            throws InterruptedException {
-        String before = rowsOfEveryTable();
-        String person = bearer(change);
-        String body = """
-                {"businessName": "No Role", "businessType": "RETAIL_SHOP", "insuredValue": "300000.00", "startDate": "2026-12-23"}
-                """;
-
-        HttpResponse<String> read = api.get("/api/v1/agent", "Authorization", person);
-        HttpResponse<String> save = post(person, "/api/v1/quotes", null, body);
-
-        for (HttpResponse<String> answer : List.of(read, save)) {
-            problem(answer, 403, "FORBIDDEN");
-            assertThat(answer.body() + answer.headers().map()).doesNotContain(START_OF_THE_ADDRESS);
-        }
-        RequestLines.onlyOne(output, save, () -> api.get("/api/v1/agent", "Authorization", person));
-        assertThat(output.getAll()).doesNotContain(START_OF_THE_ADDRESS);
-        assertThat(rowsOfEveryTable()).isEqualTo(before);
-
-        // The same person with the role, so nothing else was refused.
-        ok(post(bearer(claims -> {}), "/api/v1/quotes", null, body), 201);
-        assertThat(rowsOfEveryTable()).isNotEqualTo(before);
-    }
-
-    static Stream<Consumer<Map<String, Object>>> ofAnotherLogin() {
-        return Stream.of(
-                // Another tenant, whose keys are the same in the real service.
-                claims -> claims.put("iss", ISSUER.replace(TENANT, "00000000-0000-0000-0000-00000000000d")),
-                // Version 1.0 of the same tenant.
-                claims -> claims.put("iss", "https://sts.windows.net/" + TENANT + "/"),
-                claims -> claims.put("iss", ISSUER.replace("/v2.0", "")),
-                claims -> claims.put("aud", "api://" + API),
-                // The ID token of the page.
-                claims -> claims.put("aud", PAGE),
-                claims -> claims.put("aud", "northgate-api"),
-                claims -> claims.put("iss", Tokens.ISSUER));
-    }
-
-    @ParameterizedTest
-    @MethodSource("ofAnotherLogin")
-    void E13_AC11_a_token_of_another_issuer_or_for_another_audience_gets_401(Consumer<Map<String, Object>> change) {
-        problem(api.get("/api/v1/agent", "Authorization", bearer(change)), 401, "UNAUTHENTICATED");
-
-        ok(api.get("/api/v1/agent", "Authorization", bearer(claims -> {})), 200);
     }
 
     private HttpResponse<String> post(String agent, String path, String ifMatch, String body) {

@@ -20,7 +20,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** A PostgreSQL of its own, used with the user of the application. */
 final class ReviewDatabase implements AutoCloseable {
-
     private final PostgreSQLContainer container = Postgres.create();
 
     ReviewDatabase() {

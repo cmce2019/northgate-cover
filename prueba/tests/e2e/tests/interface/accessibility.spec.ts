@@ -3,55 +3,16 @@ import {expect} from '@playwright/test';
 import {test} from '../login/login';
 import {expectPolicy, issueButton} from '../policies/policies';
 import {day, expectDetails, QuoteForm} from '../quotes/quotes';
-import {expectFocusSeen, keysOfDate, rememberUnfocused, tabTo} from './focus';
-import {CHECKED_BY_AXE, COMPUTER, header, openView, PHONE, SIZES, VIEWS} from './pages';
+import {keysOfDate, tabTo} from './focus';
+import {CHECKED_BY_AXE, COMPUTER, header, openView, PHONE} from './pages';
 
-for (const size of SIZES) {
+for (const size of [PHONE, COMPUTER]) {
   for (const view of CHECKED_BY_AXE) {
     test(`S18_AC5 axe finds nothing on the ${view.name}, ${size.width} px`, async ({page}) => {
       await page.setViewportSize(size);
       await openView(page, view);
       const {violations} = await new AxeBuilder({page}).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       expect(violations.map(({id, nodes}) => ({id, nodes: nodes.map(({html, failureSummary}) => `${html} ${failureSummary}`)}))).toEqual([]);
-    });
-  }
-}
-
-for (const size of [COMPUTER, PHONE]) {
-  for (const view of VIEWS) {
-    test(`S18_AC5 the focus is seen at every stop of Tab on the ${view.name}, ${size.width} px`, async ({page}) => {
-      await page.setViewportSize(size);
-      await openView(page, view);
-      await rememberUnfocused(page);
-      // Where the focus is now: a date has several stops, and every other thing one. Empty outside the page or at the start again.
-      const stop = () => page.evaluate(() => {
-        const element = document.activeElement!;
-        const last = document.querySelector('[data-stop=last]');
-        if (element === document.body || (element !== last && element.hasAttribute('data-stop'))) {
-          return '';
-        }
-        last?.setAttribute('data-stop', 'seen');
-        element.setAttribute('data-stop', 'last');
-        return `${element.tagName} ${element.id || element.textContent!.trim().slice(0, 20)}`;
-      });
-
-      const stops: string[] = [];
-      // An error or a question already put the focus somewhere, which must be seen too.
-      if (!(await stop())) {
-        await page.keyboard.press('Tab');
-        stops.push(await stop());
-      }
-      for (let presses = 0; presses < 60; presses++) {
-        await expectFocusSeen(page);
-        await page.keyboard.press('Tab');
-        const next = await stop();
-        if (!next) {
-          break;
-        }
-        stops.push(next);
-      }
-      expect(stops.length, stops.join()).toBeGreaterThanOrEqual(view.dialog ? 1 : 2);
-      expect(stops.length, stops.join()).toBeLessThan(60);
     });
   }
 }

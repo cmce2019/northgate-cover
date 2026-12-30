@@ -12,7 +12,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** One PostgreSQL for every case, because each start of one takes seconds. {@link #empty()} makes it a new copy again. */
 final class DemoDatabase implements AutoCloseable {
-
     private final PostgreSQLContainer container = Postgres.create();
 
     DemoDatabase() {
@@ -24,12 +23,6 @@ final class DemoDatabase implements AutoCloseable {
                 "--spring.datasource.username=" + container.getUsername(), "--spring.datasource.password=" + container.getPassword()));
         arguments.addAll(List.of(more));
         return arguments.toArray(String[]::new);
-    }
-
-    /** The same settings for another process. */
-    Map<String, String> environment() {
-        return Map.of("SPRING_DATASOURCE_URL", container.getJdbcUrl(), "SPRING_DATASOURCE_USERNAME", container.getUsername(),
-                "SPRING_DATASOURCE_PASSWORD", container.getPassword());
     }
 
     /** Only here, as the superuser of a database of a test: the trigger that protects the movements does not run. */
@@ -45,10 +38,6 @@ final class DemoDatabase implements AutoCloseable {
             rows.put(table, column("select t::text from " + table + " t order by 1"));
         }
         return rows;
-    }
-
-    int count(String table) {
-        return Integer.parseInt(column("select count(*) from " + table).getFirst());
     }
 
     /** The first column of the answer. */
