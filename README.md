@@ -72,10 +72,10 @@ Concrete cases where AI-generated output was wrong, incomplete, or contradicted 
 
 | Wrong | Detected by | Correction |
 |---|---|---|
-| No cancellation before a scheduled endorsement | My question about the assumptions | It reverses the endorsement |
+| No cancellation before a scheduled endorsement | Reading code | It reverses the endorsement |
 | Unclear folders and API version | Reading the code | One project for each layer, one place for the version |
-| Duplicated code, a page of almost 500 lines | Code review | Shared package, divided page |
-| Tests without visible behaviour, or repeated | Reading the code | Each new test must fail first |
+| Duplicated code, a page of almost 500 lines | Reading code | Shared package, divided page |
+| Excessive tests for a short exercise | Reading code | Tests focused on visible behaviour |
 | Pages without a finished look | Using the application | New design |
 | Slow complete check | Waiting for it | Only tests of visible behaviour, at most 10 for a story |
 
