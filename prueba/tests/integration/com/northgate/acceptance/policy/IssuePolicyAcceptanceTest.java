@@ -19,7 +19,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -149,22 +149,26 @@ class IssuePolicyAcceptanceTest {
 
     // NFR1_AC2
 
+    /** Not by the owner of the tables, whom only the trigger stops, and not by the user of the application. */
     @ParameterizedTest
-    @ValueSource(strings = {
-        "update premium_movement set amount = 0.00",
-        "update premium_movement set reason = reason",
-        "delete from premium_movement",
-        "truncate premium_movement",
-        "truncate policy cascade"
+    @CsvSource({
+        "update premium_movement set amount = 0.00, premium_movement",
+        "update premium_movement set reason = reason, premium_movement",
+        "delete from premium_movement, premium_movement",
+        "truncate premium_movement, premium_movement",
+        "truncate policy cascade, premium_movement",
+        "set role northgate_app; update premium_movement set amount = 0.00, permission denied for table premium_movement",
+        "set role northgate_app; delete from premium_movement, permission denied for table premium_movement",
+        "set role northgate_app; update policy_version set insured_value = 1, permission denied for table policy_version"
     })
-    void NFR1_AC2_a_movement_cannot_be_changed_or_deleted_with_sql(String change) {
+    void NFR1_AC2_a_movement_cannot_be_changed_or_deleted_with_sql(String change, String message) {
         String quote = api.retailQuote("Audited Shop", TODAY);
         JsonNode policy = api.issued(quote);
         Map<String, String> totals = DATABASE.totals();
 
         Throwable rejected = catchThrowable(() -> DATABASE.execute(change));
 
-        assertThat(rejected).isInstanceOf(SQLException.class).hasMessageContaining("premium_movement");
+        assertThat(rejected).isInstanceOf(SQLException.class).hasMessageContaining(message);
         assertThat(DATABASE.totals()).isEqualTo(totals);
         assertThat(api.openPolicy(id(policy))).isEqualTo(policy);
     }

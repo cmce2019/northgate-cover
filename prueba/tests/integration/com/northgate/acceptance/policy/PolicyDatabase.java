@@ -18,7 +18,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** A PostgreSQL of its own, used with the user of the application. */
+/** A PostgreSQL of its own, used with its owner, who has more rights than the user of the application. */
 final class PolicyDatabase implements AutoCloseable {
     private final PostgreSQLContainer container = Postgres.create();
 
