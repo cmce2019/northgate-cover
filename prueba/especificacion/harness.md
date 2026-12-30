@@ -1,6 +1,6 @@
 # The development harness
 
-AI agents built the stories with `dev-harness`, a plugin for Claude Code made for this work and not in this repository. **Agents write, scripts decide:** an agent cannot declare its own work finished.
+AI agents built the stories with `dev-harness`, a plugin for Claude Code made for this work. It is not in this repository, so the process cannot be repeated from here: its results are the commits, the tests and [`ai-log.md`](ai-log.md). **Agents write, scripts decide:** an agent cannot declare its own work finished.
 
 | Part | Does |
 |---|---|

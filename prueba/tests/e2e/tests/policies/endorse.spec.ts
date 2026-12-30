@@ -62,6 +62,3 @@ test('R03_AC1 R03_AC5 an agent endorses a policy, then again, and takes the sche
   await expectFigure(page, IN_FORCE, '€1,386.00', '€600,000.00');
   await expectLatestMovement(page, `Endorsement, ${shown(termEnd())}, €2.07`);
 });
-
-// With answers that the running API cannot give today.
-

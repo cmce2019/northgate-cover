@@ -29,7 +29,7 @@ Kubernetes, Argo CD and Azure are an extra, in the [branch `extras`](https://git
 - Only reference data is cached, never premiums, status or search.
 - Every wait of a save has a limit, and saves cannot use all the database connections.
 - After `Log out` the page never opens the application by itself: only the login server knows if a session exists.
-- `PolicyFactory` makes new policies, mappers separate the domain from the database, and `LoginProvider` in the page is a strategy: Keycloak or Entra ID.
+- `PolicyFactory` makes new policies, mappers separate the domain from the database, and `LoginProvider` in the page is a strategy: Keycloak here, Entra ID for the same page on Azure (branch `extras`).
 - Inheritance only for exceptions and framework types.
 
 ## Data

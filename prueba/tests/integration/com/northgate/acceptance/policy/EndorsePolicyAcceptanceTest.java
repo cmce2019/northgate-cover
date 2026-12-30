@@ -114,10 +114,6 @@ class EndorsePolicyAcceptanceTest {
         return policies.issued(policies.retailQuote(name, TODAY));
     }
 
-    private static ObjectNode fields() {
-        return (ObjectNode) JSON.readTree(FIRST.json());
-    }
-
     /** Nothing is stored, and the policy and its ETag do not change. */
     private JsonNode assertRejected(String id, Supplier<HttpResponse<String>> request, int status, String code) {
         Map<String, String> totals = DATABASE.totals();

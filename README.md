@@ -7,7 +7,7 @@ This repository is your submission. Fill in this README, the questionnaire answe
 | `cuestionario/` | The questionnaire |
 | `prueba/` | The exercise. [How to run it](prueba/src/README.md) |
 
-**Interested in how it scales?** See the branch [`extras`](https://github.com/cmce2019/northgate-cover/tree/extras/extras): the same code on Kubernetes and Azure, with measurements. It is an extra, not part of the assessment.
+**Interested in how it scales?** See the branch [`extras`](https://github.com/cmce2019/northgate-cover/tree/extras/extras): the same code on Kubernetes and Azure, measured. An extra, not assessed.
 
 ## Before you start
 
@@ -105,6 +105,6 @@ More: [`prueba/src/README.md`](prueba/src/README.md).
 
 Known limits of your solution, what you would do with more time, and anything else the reader should know.
 
-- An endorsement above the review thresholds needs no second agent. The exercise asks this only for quotes. With more time I would start with this.
+- An endorsement above the review thresholds needs no second agent: the exercise asks only for quotes. With more time, I would start here.
 
 All limits: [`prueba/src/README.md`](prueba/src/README.md#observations).
