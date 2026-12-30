@@ -2,8 +2,8 @@ import {expect, type APIRequestContext, type Locator} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {AGENTS, authorization} from '../login/login';
 export const CHANGED = 'The policy has changed since you opened it. Reload it and try again.';
-/** The line with the insured value that the policy has now, in one of the forms. */
-export const currentValue = (form: Locator): Locator => form.getByText(/^\s*Current value:/);
+/** The line with the newest insured value of the policy, in one of the forms. */
+export const latestValue = (form: Locator): Locator => form.getByText(/^\s*Latest insured value:/);
 /** The form with this button. */
 export const formOf = (button: Locator): Locator => button.locator('xpath=ancestor::form');
 

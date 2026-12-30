@@ -24,11 +24,11 @@ const URL = '/api/v1/policies/p1';
 const PREVIEW_URL = `${URL}/endorsements/preview`;
 const CANCEL_PREVIEW_URL = `${URL}/cancellation/preview`;
 
-const version = (number: number, insuredValue: string, state: string) => ({
+const version = (number: number, insuredValue: string, state: string, from = '2026-12-23') => ({
   number,
   insuredValue,
   annualPremium: '630.00',
-  effectiveFrom: '2026-12-23',
+  effectiveFrom: from,
   state,
 });
 const movement = (id: string) => ({
@@ -56,7 +56,7 @@ const POLICY = {
 /** Its newest version is scheduled, not in force. */
 const ENDORSED = {
   ...POLICY,
-  versions: [...POLICY.versions, version(2, '600000.00', 'SCHEDULED')],
+  versions: [...POLICY.versions, version(2, '600000.00', 'SCHEDULED', '2027-06-24')],
   movements: [movement('m1'), movement('m2')],
 };
 const REFERENCE = {
@@ -141,7 +141,7 @@ describe('PolicyPage when another agent changes the policy', () => {
     const alert = () => alertOf(page());
     /** The insured value of now, as the form with this button says it. */
     const valueOfNow = (reviewing: string) =>
-      /Current value: \S+/.exec(text(button(reviewing)?.form))?.[0];
+      /Latest insured value: \S+ from \d+ \w+ \d+/.exec(text(button(reviewing)?.form))?.[0];
     const forms = () => BOTH_FORMS.filter((name) => button(name));
     /** The insured value in force. The ones of scheduled versions come after it. */
     const insured = () => /Insured value €\S+/.exec(text(page()))?.[0];
@@ -213,7 +213,7 @@ describe('PolicyPage when another agent changes the policy', () => {
         expect(valueOfNow(own)).toBeUndefined();
         answer(ENDORSED, '"1"');
 
-        expect(valueOfNow(own)).toBe('Current value: 600,000.00');
+        expect(valueOfNow(own)).toBe('Latest insured value: 600,000.00, from 24 Jun 2027');
         expect(valueOfNow(other)).toBeUndefined();
         expect(values()).toEqual(TYPED);
         expect(alert()).toBe(CHANGED);

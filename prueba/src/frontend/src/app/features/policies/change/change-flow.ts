@@ -7,7 +7,6 @@ import {
   PoliciesApi,
   type CancellationInput,
   type EndorsementInput,
-  type Policy,
   type VersionedPolicy,
 } from '../policies-api';
 import {
@@ -15,6 +14,7 @@ import {
   cancelledMessage,
   endorsedMessage,
   endorsementQuestion,
+  latestValueText,
   type QuestionContent,
 } from './change-texts';
 
@@ -57,12 +57,6 @@ function mayBeSaved(error: ApiError): boolean {
   return error.status === 0 || error.status >= 500;
 }
 
-/** The newest that is not reversed, also if it is only scheduled (A11). */
-function insuredValueOf(policy: Policy): string {
-  const kept = policy.versions.filter((version) => version.state !== 'REVERSED');
-  return kept[kept.length - 1].insuredValue;
-}
-
 function newKeys(): Record<Change, string> {
   return { endorse: crypto.randomUUID(), cancel: crypto.randomUUID() };
 }
@@ -96,8 +90,8 @@ export class ChangeFlow {
   readonly reloadOffered = signal(false);
   /** Another agent has changed the policy, and the page has not offered to reload it for an error. */
   readonly updated = signal(false);
-  /** After `POLICY_CHANGED`: the insured value of now, for the form that sent the rejected change. */
-  readonly currentValue = signal<{ change: Change; insuredValue: string } | undefined>(undefined);
+  /** After `POLICY_CHANGED`: what the policy has now, for the form that sent the rejected change. */
+  readonly latestValue = signal<{ change: Change; text: string } | undefined>(undefined);
   /** The policy of an answer: after a save, a reload, or a policy that has ended. */
   readonly policy = this.policies.asObservable();
   readonly steps = this.ended.asObservable();
@@ -173,9 +167,7 @@ export class ChangeFlow {
         this.reloadOffered.set(false);
         this.updated.set(false);
         const { policy } = current;
-        this.currentValue.update(
-          (line) => line && { ...line, insuredValue: insuredValueOf(policy) },
-        );
+        this.latestValue.update((line) => line && { ...line, text: latestValueText(policy) });
         if (policy.status !== 'ACTIVE') {
           this.sayOver(policy.status);
         }
@@ -222,7 +214,7 @@ export class ChangeFlow {
     this.saving.set(false);
     this.saved.set(message(changed));
     this.updated.set(false);
-    this.currentValue.set(undefined);
+    this.latestValue.set(undefined);
     this.policies.next(changed);
     this.ended.next({ result: 'saved', change });
   }
@@ -243,7 +235,7 @@ export class ChangeFlow {
       this.lookAtChanged(from, id);
     }
     if (POLICY_OVER.includes(error.code ?? '')) {
-      this.currentValue.set(undefined);
+      this.latestValue.set(undefined);
       // The message stays. Without an answer, the page shows what it had.
       this.unlessPressed(this.api.get(id)).subscribe({
         next: (current) => {
@@ -260,12 +252,12 @@ export class ChangeFlow {
    * Without an answer nothing more is shown.
    */
   private lookAtChanged(change: Change, id: string): void {
-    this.currentValue.set(undefined);
+    this.latestValue.set(undefined);
     this.unlessPressed(this.api.get(id)).subscribe({
       next: (current) => {
         const { policy } = current;
         if (policy.status === 'ACTIVE') {
-          this.currentValue.set({ change, insuredValue: insuredValueOf(policy) });
+          this.latestValue.set({ change, text: latestValueText(policy) });
         } else {
           this.policies.next(current);
           this.sayOver(policy.status);
@@ -277,7 +269,7 @@ export class ChangeFlow {
 
   /** Nothing is left to repeat, so the page says why the forms are gone. */
   private sayOver(status: 'CANCELLED' | 'EXPIRED'): void {
-    this.currentValue.set(undefined);
+    this.latestValue.set(undefined);
     this.reloadOffered.set(false);
     const code = status === 'CANCELLED' ? 'POLICY_CANCELLED' : 'POLICY_EXPIRED';
     this.failure.set({ error: apiError(422, code) });

@@ -46,8 +46,8 @@ const text = () => new FormControl('', { nonNullable: true });
           From {{ group(referenceData().minInsuredValue) }} to
           {{ group(referenceData().maxInsuredValue) }} euros
         </span>
-        @if (currentValue(); as value) {
-          <span class="hint" id="insuredValue-current">Current value: {{ group(value) }}</span>
+        @if (latestValue(); as value) {
+          <span class="hint" id="insuredValue-latest">{{ value }}</span>
         }
         @if (errors.errorOf('insuredValue'); as message) {
           <span class="field-error" id="insuredValue-error">{{ message }}</span>
@@ -100,8 +100,8 @@ export class EndorseForm {
   /** While a change is calculated or saved. */
   readonly saving = input(false);
   readonly error = input<ApiError>();
-  /** The insured value of now, after a change was rejected because the policy had changed. */
-  readonly currentValue = input<string>();
+  /** The newest insured value, after a change was rejected because the policy had changed. */
+  readonly latestValue = input<string>();
   readonly submitted = output<EndorsementInput>();
 
   protected readonly form = new FormGroup({
@@ -122,11 +122,11 @@ export class EndorseForm {
     });
   }
 
-  /** The hint, the insured value of now and the error. */
+  /** The hint, the newest insured value and the error. */
   protected describedValue(): string {
     const ids = String(this.errors.describedBy('insuredValue', 'insuredValue', true)).split(' ');
-    if (this.currentValue()) {
-      ids.splice(1, 0, 'insuredValue-current');
+    if (this.latestValue()) {
+      ids.splice(1, 0, 'insuredValue-latest');
     }
     return ids.join(' ');
   }
