@@ -4,7 +4,6 @@ import com.northgate.policy.error.PolicyChanged;
 import com.northgate.policy.error.PolicyNotFound;
 import com.northgate.policy.model.Policy;
 import com.northgate.policy.model.PolicyId;
-import com.northgate.policy.model.PolicyVersion;
 import com.northgate.policy.model.PremiumMovement;
 import com.northgate.policy.port.IdempotencyRecord;
 import com.northgate.policy.port.IdempotencyRepository;
@@ -146,8 +145,8 @@ class ChangeTransactions {
         return new Changed(stored(request.policyId(), today), false);
     }
 
-    /** A change that is made in memory, to be looked at, with the policy before it. */
-    record Proposal(Policy policy, PolicyVersion newestBefore, List<PremiumMovement> added) {
+    /** A change that is made in memory, to be looked at, with how many versions the policy had before it. */
+    record Proposal(Policy policy, int versionsBefore, List<PremiumMovement> added) {
         Proposal {
             added = List.copyOf(added);
         }
@@ -161,13 +160,13 @@ class ChangeTransactions {
     public Proposal propose(PolicyId id, long expectedRevision, Change change) {
         Policy policy = policies.findById(id).orElseThrow(PolicyNotFound::new);
         requireRevision(policy, expectedRevision);
-        PolicyVersion newestBefore = policy.versions().getLast();
+        int versionsBefore = policy.versions().size();
         int movementsBefore = policy.movements().size();
         Instant now = now();
         change.apply(policy, author(), now, LocalDate.ofInstant(now, zone));
         return new Proposal(
                 policy,
-                newestBefore,
+                versionsBefore,
                 policy.movements().stream().skip(movementsBefore).toList());
     }
 

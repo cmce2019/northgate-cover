@@ -42,7 +42,7 @@ Summarize your specification for the technical exercise: scope, the main require
 
 - **Scope:** agents quote, review, issue, endorse and cancel policies, and search them with their history.
 - **Requirements:** R01 to R07, NFR1 and NFR2, with criteria in [`spec.md`](prueba/especificacion/spec.md). Design: [`hld.md`](prueba/especificacion/hld.md).
-- **Assumptions:** amounts are rounded `HALF_UP` to two decimals, pro rata uses real days, and a cancellation first reverses a scheduled endorsement.
+- **Assumptions:** amounts are rounded `HALF_UP` to two decimals, pro rata uses real days, and an earlier change first reverses a scheduled endorsement.
 
 ## Decisions taken
 
@@ -106,6 +106,6 @@ More: [`prueba/src/README.md`](prueba/src/README.md).
 
 Known limits of your solution, what you would do with more time, and anything else the reader should know.
 
-- An endorsement above the review thresholds needs no second agent, and a scheduled endorsement blocks earlier ones and cannot be undone. With more time I would start with these two.
+- An endorsement above the review thresholds needs no second agent. The exercise asks this only for quotes. With more time I would start with this.
 
 All limits: [`prueba/src/README.md`](prueba/src/README.md#observations).

@@ -273,6 +273,9 @@ paths:
       tags: [policies]
       operationId: endorsePolicy
       summary: Change the insured value (R03)
+      description: >-
+        Endorsements dated after this one are reversed first, each with an ENDORSEMENT movement of the opposite amount. With the insured
+        value of that date it only does that.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/IfMatch'
@@ -663,14 +666,25 @@ components:
 
     EndorsementPreview:
       type: object
-      required: [effectiveDate, daysRemaining, daysInTerm, before, after, amount]
+      required: [effectiveDate, daysRemaining, daysInTerm, before, after, amount, reversals]
       properties:
         effectiveDate: {type: string, format: date}
         daysRemaining: {type: integer, minimum: 1, description: Days of the term from the effective date, both ends counted}
         daysInTerm: {type: integer, minimum: 365}
         before: {$ref: '#/components/schemas/InsuredPremium'}
         after: {$ref: '#/components/schemas/InsuredPremium'}
-        amount: {$ref: '#/components/schemas/Amount'}
+        amount: {allOf: [{$ref: '#/components/schemas/Amount'}], description: The sum of the movements that the endorsement would add}
+        reversals: {$ref: '#/components/schemas/Reversals'}
+
+    Reversals:
+      type: array
+      description: The later endorsements that the change takes back, in the order it would record them, the newest first
+      items:
+        type: object
+        required: [effectiveDate, amount]
+        properties:
+          effectiveDate: {type: string, format: date}
+          amount: {$ref: '#/components/schemas/Amount'}
 
     InsuredPremium:
       type: object
@@ -692,15 +706,7 @@ components:
           format: date
           description: The day before the effective date. Null from the term start
         refund: {$ref: '#/components/schemas/Amount'}
-        reversals:
-          type: array
-          description: In the order the cancellation would record them, the newest endorsement first
-          items:
-            type: object
-            required: [effectiveDate, amount]
-            properties:
-              effectiveDate: {type: string, format: date}
-              amount: {$ref: '#/components/schemas/Amount'}
+        reversals: {$ref: '#/components/schemas/Reversals'}
         total: {$ref: '#/components/schemas/Amount'}
 
     AppliedRating:
@@ -824,7 +830,6 @@ components:
         - POLICY_CANCELLED
         - POLICY_EXPIRED
         - EFFECTIVE_DATE_OUT_OF_RANGE
-        - CHANGE_BEFORE_LATEST
         - INSURED_VALUE_UNCHANGED
         - IDEMPOTENCY_KEY_REUSED
         - UNAUTHENTICATED

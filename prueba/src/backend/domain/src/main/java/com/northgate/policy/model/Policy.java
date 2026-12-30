@@ -1,6 +1,5 @@
 package com.northgate.policy.model;
 
-import com.northgate.policy.error.ChangeBeforeLatest;
 import com.northgate.policy.error.EffectiveDateOutOfRange;
 import com.northgate.policy.error.InsuredValueUnchanged;
 import com.northgate.policy.error.PolicyCancelled;
@@ -80,8 +79,10 @@ public final class Policy {
     }
 
     /**
-     * Insures another value from a date on. The premium of the days left changes by the difference to the newest
-     * version. The rating is asked last: it rejects a value outside the limits, and every other rule comes first.
+     * Insures another value from a date on. Endorsements which take effect after the date are taken back first, and then
+     * the premium of the days left changes by the difference to the version of that date. With the value of that version
+     * it only takes back the later ones. The rating is asked last: it rejects a value outside the limits, and every
+     * other rule comes first.
      *
      * @throws com.northgate.shared.BusinessRuleViolation the first rule that the change breaks
      */
@@ -96,24 +97,26 @@ public final class Policy {
             PremiumRating rating) {
         Explanation.require(reason);
         requireActive(today);
-        PolicyVersion newest = versions.getLast();
         requireDateInTerm(effectiveDate, today);
-        requireNotBefore(effectiveDate, newest);
-        if (insuredValue.compareTo(newest.insuredValue()) == 0) {
-            throw new InsuredValueUnchanged();
+        PolicyVersion before = versionInForceOn(effectiveDate).orElseThrow();
+        if (insuredValue.compareTo(before.insuredValue()) == 0) {
+            if (before.equals(newest())) {
+                throw new InsuredValueUnchanged();
+            }
+            reverseAfter(effectiveDate, reason, author, now, movementIds);
+            return;
         }
         RatedPremium premium = rating.rate(businessType(), insuredValue);
-        Money difference = premium.annualPremium().minus(newest.premium().annualPremium());
-        var movement = new PremiumMovement(
+        reverseAfter(effectiveDate, reason, author, now, movementIds);
+        versions.add(new PolicyVersion(versions.size() + 1, insuredValue, premium, effectiveDate, false));
+        movements.add(new PremiumMovement(
                 movementIds.get(),
                 MovementType.ENDORSEMENT,
                 effectiveDate,
-                term().proRata(difference, effectiveDate),
+                additionalPremium(before, versions.getLast()),
                 reason,
                 author,
-                now);
-        versions.add(new PolicyVersion(newest.number() + 1, insuredValue, premium, effectiveDate, false));
-        movements.add(movement);
+                now));
     }
 
     /**
@@ -132,24 +135,9 @@ public final class Policy {
         Explanation.require(reason);
         requireActive(today);
         requireDateInTerm(effectiveDate, today);
-        // Before the reversals and the date of the cancellation: both change which version is in force.
+        // Before the date of the cancellation, which changes which version is in force.
         Money annual = versionInForceOn(effectiveDate).orElseThrow().premium().annualPremium();
-        for (int index = versions.size() - 1; index >= 0; index--) {
-            PolicyVersion version = versions.get(index);
-            if (version.effectiveFrom().isAfter(effectiveDate)) {
-                PremiumMovement endorsement = recordedWith(version);
-                versions.set(index, version.asReversed());
-                movements.add(new PremiumMovement(
-                        movementIds.get(),
-                        MovementType.ENDORSEMENT,
-                        endorsement.effectiveDate(),
-                        endorsement.amount().negate(),
-                        "Reversal of the endorsement from " + endorsement.effectiveDate() + " (version "
-                                + version.number() + "): " + reason,
-                        author,
-                        now));
-            }
-        }
+        reverseAfter(effectiveDate, reason, author, now, movementIds);
         movements.add(new PremiumMovement(
                 movementIds.get(),
                 MovementType.CANCELLATION,
@@ -161,9 +149,36 @@ public final class Policy {
         cancelledFrom = effectiveDate;
     }
 
-    /** While a policy is not cancelled, version n and movement n are recorded together. */
-    private PremiumMovement recordedWith(PolicyVersion version) {
-        return movements.get(version.number() - 1);
+    /** Reverses the endorsements that take effect after the date, newest first, each with the opposite of its amount. */
+    private void reverseAfter(
+            LocalDate date, String reason, Agent author, Instant now, Supplier<MovementId> movementIds) {
+        for (PolicyVersion version = newest(); version.effectiveFrom().isAfter(date); version = newest()) {
+            versions.set(version.number() - 1, version.asReversed());
+            movements.add(new PremiumMovement(
+                    movementIds.get(),
+                    MovementType.ENDORSEMENT,
+                    version.effectiveFrom(),
+                    additionalPremium(newest(), version).negate(),
+                    "Reversal of the endorsement from " + version.effectiveFrom() + " (version " + version.number()
+                            + "): " + reason,
+                    author,
+                    now));
+        }
+    }
+
+    /** What an endorsement adds for the days left. A reversal finds the same amount: both versions never change. */
+    private Money additionalPremium(PolicyVersion before, PolicyVersion after) {
+        Money difference =
+                after.premium().annualPremium().minus(before.premium().annualPremium());
+        return term().proRata(difference, after.effectiveFrom());
+    }
+
+    /** Without the reversed ones. The first version is never reversed: it starts with the term. */
+    private PolicyVersion newest() {
+        return versions.stream()
+                .filter(version -> !version.reversed())
+                .max(Comparator.comparingInt(PolicyVersion::number))
+                .orElseThrow();
     }
 
     private void requireActive(LocalDate today) {
@@ -181,13 +196,6 @@ public final class Policy {
         LocalDate first = today.isAfter(term().start()) ? today : term().start();
         if (date.isBefore(first) || date.isAfter(term().end())) {
             throw new EffectiveDateOutOfRange(first, term().end());
-        }
-    }
-
-    /** Not before the change that was made last. */
-    private static void requireNotBefore(LocalDate date, PolicyVersion newest) {
-        if (date.isBefore(newest.effectiveFrom())) {
-            throw new ChangeBeforeLatest(newest.effectiveFrom());
         }
     }
 

@@ -7,7 +7,7 @@ import {expectFigure, expectLatestMovement, IN_FORCE, scheduledFrom} from './sum
 
 // With the real API behind Nginx. A change from today is of the whole term, so its amount does not depend on the date.
 
-test('R03_AC1 an agent endorses a policy, and then again', async ({page, request}) => {
+test('R03_AC1 R03_AC5 an agent endorses a policy, then again, and takes the scheduled change back', async ({page, request}) => {
   const id = await issuePolicy(request, 'Browser Endorse Shop');
   const form = new EndorseForm(page);
   await form.open(id);
@@ -53,6 +53,14 @@ test('R03_AC1 an agent endorses a policy, and then again', async ({page, request
   await page.reload();
   await expectLast();
   await expect(form.saved).toHaveCount(0);
+
+  // The value of today again: the scheduled change is taken back.
+  await form.fill('600000', day(0), 'No longer needed');
+  await form.send();
+  await expect(form.saved).toBeVisible();
+  await expect(page.getByText(scheduledFrom(termEnd()))).toHaveCount(0);
+  await expectFigure(page, IN_FORCE, '€1,386.00', '€600,000.00');
+  await expectLatestMovement(page, `Endorsement, ${shown(termEnd())}, €2.07`);
 });
 
 // With answers that the running API cannot give today.

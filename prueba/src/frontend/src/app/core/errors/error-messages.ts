@@ -49,10 +49,6 @@ const messages: Record<ErrorCode, (problem: ApiError) => string> = {
     min && max
       ? `The effective date must be from ${formatDay(min)} to ${formatDay(max)}.`
       : 'The effective date is outside the allowed range.',
-  CHANGE_BEFORE_LATEST: ({ params: { latest } }) =>
-    latest
-      ? `The latest change takes effect on ${formatDay(latest)}. The new one cannot be earlier.`
-      : 'The change cannot take effect before the latest change.',
   INSURED_VALUE_UNCHANGED: () => 'The new insured value is the same as the current one.',
   IDEMPOTENCY_KEY_REUSED: () =>
     'This request was already used for another change. Reload the page and try again.',

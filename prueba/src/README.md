@@ -90,7 +90,6 @@ The data is invented.
 
 The limits are in two lists: [what is not built](../especificacion/spec.md#what-stays-out) and [accepted limits and risks](../especificacion/hld.md#accepted-limits-and-risks). The main ones:
 
-- A scheduled endorsement cannot be undone. Until its date, only a cancellation can have an earlier date.
 - Only quotes are reviewed, not large endorsements.
 - `Log out` has gaps: a copied access token works up to 6 minutes more, and a reload just after it can leave the session open, up to 30 minutes without use.
 - A quote sent again after a lost answer is stored twice, and a withdrawn login key stays trusted until the API restarts or meets an unknown key.

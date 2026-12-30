@@ -62,18 +62,6 @@ describe('messageFor', () => {
       {},
       'The effective date is outside the allowed range.',
     ],
-    [
-      'R03_AC5',
-      'CHANGE_BEFORE_LATEST',
-      { latest: '2027-06-24' },
-      'The latest change takes effect on 24 Jun 2027. The new one cannot be earlier.',
-    ],
-    [
-      'R03_AC5',
-      'CHANGE_BEFORE_LATEST',
-      {},
-      'The change cannot take effect before the latest change.',
-    ],
     ['E19_AC5', 'UNAUTHENTICATED', {}, 'Your session has ended. Log in again to continue.'],
     [
       'E19_AC5',

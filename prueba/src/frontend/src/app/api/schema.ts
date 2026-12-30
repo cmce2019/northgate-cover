@@ -166,7 +166,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change the insured value (R03) */
+        /**
+         * Change the insured value (R03)
+         * @description Endorsements dated after this one are reversed first, each with an ENDORSEMENT movement of the opposite amount. With the insured value of that date it only does that.
+         */
         post: operations["endorsePolicy"];
         delete?: never;
         options?: never;
@@ -409,8 +412,16 @@ export interface components {
             daysInTerm: number;
             before: components["schemas"]["InsuredPremium"];
             after: components["schemas"]["InsuredPremium"];
+            /** @description The sum of the movements that the endorsement would add */
             amount: components["schemas"]["Amount"];
+            reversals: components["schemas"]["Reversals"];
         };
+        /** @description The later endorsements that the change takes back, in the order it would record them, the newest first */
+        Reversals: {
+            /** Format: date */
+            effectiveDate: string;
+            amount: components["schemas"]["Amount"];
+        }[];
         InsuredPremium: {
             insuredValue: components["schemas"]["Amount"];
             annualPremium: components["schemas"]["Amount"];
@@ -428,12 +439,7 @@ export interface components {
              */
             lastDayWithCover: string | null;
             refund: components["schemas"]["Amount"];
-            /** @description In the order the cancellation would record them, the newest endorsement first */
-            reversals: {
-                /** Format: date */
-                effectiveDate: string;
-                amount: components["schemas"]["Amount"];
-            }[];
+            reversals: components["schemas"]["Reversals"];
             total: components["schemas"]["Amount"];
         };
         /** @description Rate and rules used to price this version */
@@ -525,7 +531,7 @@ export interface components {
             totalPages: number;
         };
         /** @enum {string} */
-        ErrorCode: "VALIDATION_FAILED" | "MALFORMED_REQUEST" | "IDEMPOTENCY_KEY_REQUIRED" | "NOT_FOUND" | "QUOTE_NOT_FOUND" | "POLICY_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "UNSUPPORTED_MEDIA_TYPE" | "QUOTE_ALREADY_ISSUED" | "QUOTE_ALREADY_REVIEWED" | "CONCURRENT_CHANGE" | "POLICY_CHANGED" | "IF_MATCH_REQUIRED" | "INSURED_VALUE_OUT_OF_RANGE" | "START_DATE_OUT_OF_RANGE" | "QUOTE_EXPIRED" | "QUOTE_START_DATE_PASSED" | "QUOTE_REVIEW_PENDING" | "QUOTE_REJECTED" | "REVIEW_NOT_REQUIRED" | "REVIEWER_IS_CREATOR" | "POLICY_CANCELLED" | "POLICY_EXPIRED" | "EFFECTIVE_DATE_OUT_OF_RANGE" | "CHANGE_BEFORE_LATEST" | "INSURED_VALUE_UNCHANGED" | "IDEMPOTENCY_KEY_REUSED" | "UNAUTHENTICATED" | "FORBIDDEN" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE";
+        ErrorCode: "VALIDATION_FAILED" | "MALFORMED_REQUEST" | "IDEMPOTENCY_KEY_REQUIRED" | "NOT_FOUND" | "QUOTE_NOT_FOUND" | "POLICY_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "UNSUPPORTED_MEDIA_TYPE" | "QUOTE_ALREADY_ISSUED" | "QUOTE_ALREADY_REVIEWED" | "CONCURRENT_CHANGE" | "POLICY_CHANGED" | "IF_MATCH_REQUIRED" | "INSURED_VALUE_OUT_OF_RANGE" | "START_DATE_OUT_OF_RANGE" | "QUOTE_EXPIRED" | "QUOTE_START_DATE_PASSED" | "QUOTE_REVIEW_PENDING" | "QUOTE_REJECTED" | "REVIEW_NOT_REQUIRED" | "REVIEWER_IS_CREATOR" | "POLICY_CANCELLED" | "POLICY_EXPIRED" | "EFFECTIVE_DATE_OUT_OF_RANGE" | "INSURED_VALUE_UNCHANGED" | "IDEMPOTENCY_KEY_REUSED" | "UNAUTHENTICATED" | "FORBIDDEN" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE";
         FieldError: {
             /**
              * @description Name in the request

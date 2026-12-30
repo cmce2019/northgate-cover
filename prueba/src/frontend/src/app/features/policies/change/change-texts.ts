@@ -11,18 +11,25 @@ export interface Money {
   amount: string;
 }
 
+/** One amount that the total is made of. */
+interface Line {
+  text: string;
+  amount: string;
+}
+
 interface Common extends Money {
   number: string;
   /** The effective date, as it is written. */
   date: string;
   below: string;
+  lines: Line[];
 }
 
 /** What the question before a change says. Every amount and date of it is one that the API gave. */
 export type QuestionContent = Common &
   (
     | { kind: 'endorse'; rows: { name: string; before: string; after: string }[] }
-    | { kind: 'cancel'; lines: { text: string; amount: string }[] }
+    | { kind: 'cancel' }
   );
 
 // Amounts are only looked at as text: their sign chooses the words, and nothing is calculated.
@@ -53,6 +60,8 @@ export function totalText(total: string): Money {
   return { label: pays ? 'Additional premium' : 'Total refund', amount: unsigned(total) };
 }
 
+const reversedText = (date: string) => `Change from ${formatDay(date)}, reversed`;
+
 export function endorsementQuestion(number: string, preview: EndorsementPreview): QuestionContent {
   const { before, after } = preview;
   return {
@@ -61,6 +70,10 @@ export function endorsementQuestion(number: string, preview: EndorsementPreview)
     date: formatDay(preview.effectiveDate),
     ...premiumText(preview.amount),
     below: `For ${preview.daysRemaining} of ${preview.daysInTerm} days of the term`,
+    lines: preview.reversals.map((reversal) => ({
+      text: reversedText(reversal.effectiveDate),
+      amount: formatAmount(reversal.amount),
+    })),
     rows: [
       {
         name: 'Insured value',
@@ -94,7 +107,7 @@ export function cancellationQuestion(
         amount: formatAmount(opposite(preview.refund)),
       },
       ...preview.reversals.map((reversal) => ({
-        text: `Change from ${formatDay(reversal.effectiveDate)}, reversed`,
+        text: reversedText(reversal.effectiveDate),
         amount: formatAmount(opposite(reversal.amount)),
       })),
     ],

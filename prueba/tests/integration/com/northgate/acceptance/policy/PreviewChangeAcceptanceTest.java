@@ -84,7 +84,7 @@ class PreviewChangeAcceptanceTest {
                 {"effectiveDate": "2027-06-24", "daysRemaining": 182, "daysInTerm": 365,
                  "before": {"insuredValue": "300000.00", "annualPremium": "630.00"},
                  "after": {"insuredValue": "600000.00", "annualPremium": "1386.00"},
-                 "amount": "376.96"}
+                 "amount": "376.96", "reversals": []}
                 """));
     }
 
@@ -93,6 +93,28 @@ class PreviewChangeAcceptanceTest {
         assertCancelsAsPreviewed(endorsedTwice("Twice Reversed Shop"), 2, "2027-06-06", cancellationPreview(
                 "2027-06-06", 200, 365, "2027-06-05", "-345.21",
                 List.of(reversal("2027-09-14", "207.12"), reversal("2027-06-24", "-376.96")), "-515.05"));
+    }
+
+    @Test
+    void S23_AC2_S23_AC3_an_earlier_endorsement_takes_back_the_scheduled_one() {
+        String id = policyP2("Changed Plans Shop");
+        Change earlier = FIRST.withValue("400000.00").on("2027-06-06");
+
+        JsonNode preview = previewed(previews.endorsement(id, 1, earlier));
+        JsonNode policy = endorsed(endorsements.endorse(id, 1, earlier));
+
+        // Retail, 400,000: 840.00 a year. 200 days are left: 115.07.
+        assertThat(preview).isEqualTo(JSON.readTree("""
+                {"effectiveDate": "2027-06-06", "daysRemaining": 200, "daysInTerm": 365,
+                 "before": {"insuredValue": "300000.00", "annualPremium": "630.00"},
+                 "after": {"insuredValue": "400000.00", "annualPremium": "840.00"},
+                 "amount": "-261.89", "reversals": [{"effectiveDate": "2027-06-24", "amount": "-376.96"}]}
+                """));
+        assertThat(movementsOf(id).stream().skip(2))
+                .containsExactly("ENDORSEMENT 2027-06-24 -376.96", "ENDORSEMENT 2027-06-06 115.07");
+        assertThat(policy.path("versions").valueStream().map(version -> version.path("state").asString()))
+                .containsExactly("IN_FORCE", "REVERSED", "SCHEDULED");
+        assertThat(policies.openPolicy(id)).isEqualTo(policy);
     }
 
     // Policies
@@ -124,7 +146,7 @@ class PreviewChangeAcceptanceTest {
         return JSON.readTree("""
                 {"effectiveDate": "%s", "daysRemaining": %d, "daysInTerm": %d,
                  "before": {"insuredValue": "%s", "annualPremium": "%s"},
-                 "after": {"insuredValue": "%s", "annualPremium": "%s"}, "amount": "%s"}
+                 "after": {"insuredValue": "%s", "annualPremium": "%s"}, "amount": "%s", "reversals": []}
                 """.formatted(date, days, term, oldValue, oldPremium, newValue, newPremium, amount));
     }
 

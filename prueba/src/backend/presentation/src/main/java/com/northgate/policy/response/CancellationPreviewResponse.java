@@ -18,8 +18,6 @@ public record CancellationPreviewResponse(
         reversals = List.copyOf(reversals);
     }
 
-    record Reversal(LocalDate effectiveDate, String amount) {}
-
     public static CancellationPreviewResponse of(CancellationPreview preview) {
         return new CancellationPreviewResponse(
                 preview.effectiveDate(),
@@ -27,10 +25,7 @@ public record CancellationPreviewResponse(
                 preview.daysInTerm(),
                 preview.lastDayWithCover(),
                 preview.refund().toString(),
-                preview.reversals().stream()
-                        .map(movement -> new Reversal(
-                                movement.effectiveDate(), movement.amount().toString()))
-                        .toList(),
+                Reversal.of(preview.reversals()),
                 preview.total().toString());
     }
 }

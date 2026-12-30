@@ -63,6 +63,7 @@ const PREVIEW = {
   before: { insuredValue: '300000.00', annualPremium: '630.00' },
   after: { insuredValue: '600000.00', annualPremium: '1386.00' },
   amount: '-376.96',
+  reversals: [],
 };
 const RECORDED = {
   reason: 'New stock',
