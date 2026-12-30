@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Creates or deletes an environment, or shows the passwords of its agents. An environment is a local kind cluster in which
-# Argo CD runs the version that the branch deployed/<environment> names. Must work with Bash 3.2 and any Docker.
+# Creates or deletes production without Azure, or shows the passwords of its agents. It is a local kind cluster in which Argo CD
+# runs the version that the branch deployed/prod names. For production on AKS: aks/aks.sh. Must work with Bash 3.2 and any Docker.
 # After an error or a stop, the same command finishes the work, and only delete deletes.
 # What it shares with cluster.sh: common.sh.
 set -euo pipefail
 
 usage() {
-  echo "Usage: extras/deploy/environment.sh create|delete|agents <environment> [--cluster <name>] [--repository <address>]" >&2
+  echo "Usage: extras/deploy/environment.sh create|delete|agents prod [--cluster <name>] [--repository <address>]" >&2
   echo "${1:-}Nothing was changed." >&2
   exit 2
 }
@@ -16,11 +16,8 @@ command=$1
 environment=$2
 shift 2
 case $command in create | delete | agents) ;; *) usage ;; esac
-# An environment has a port here and a file in argocd/. The two words are for the message when its branch is not there yet:
-# what is missing, and the branch whose green run writes it.
 case $environment in
-  prod) port_base=28280 missing=release source_branch=release ;;
-  dev) port_base=28180 missing=version source_branch=main ;;
+  prod) port_base=28280 ;;
   *) usage ;;
 esac
 name=northgate-$environment
@@ -93,7 +90,7 @@ require_release() {
     ls-remote --exit-code "$repository" "refs/heads/$branch" 2>&1) || code=$?
   case $code in
     0) ;;
-    2) fail "There is no $missing yet: $repository has no branch $branch. The job deploy of a green run of $source_branch writes it. \
+    2) fail "There is no version yet: $repository has no branch $branch. The job deploy of a green run of extras writes it. \
 Nothing was changed." ;;
     *) fail "$answer
 Git at $repository did not answer, or it needs a login. Argo CD has no login, proxy or certificate of this machine, so this \

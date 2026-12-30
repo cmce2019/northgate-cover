@@ -48,7 +48,6 @@ require() {
 # The clusters of the environments are theirs: the environment that a name belongs to, or nothing for a name of nobody.
 environment_of() {
   case $1 in
-    northgate-dev) echo dev ;;
     northgate-prod) echo prod ;;
   esac
 }

@@ -147,7 +147,7 @@ require_version() {
     ls-remote --exit-code "$repository" "refs/heads/$branch" 2>&1) || code=$?
   case $code in
     0) ;;
-    2) fail "There is no version yet: $repository has no branch $branch. The job deploy of a green run of release writes it. \
+    2) fail "There is no version yet: $repository has no branch $branch. The job deploy of a green run of extras writes it. \
 Wait for it and run the same command again. Nothing was changed." ;;
     *) fail "$answer
 Git at $repository did not answer, or it needs a login. Argo CD has no login, proxy or certificate of this machine, so this \
@@ -379,7 +379,7 @@ wait_for_argocd() {
     [ "$good" -lt 2 ] || return 0
     [ "$SECONDS" -lt "$until" ] || argo_fails "${last_error:+$last_error
 }After 15 minutes the version of $branch does not work, and Argo CD is still trying. The cluster stays. If the branch has no \
-folder deploy/aks yet, wait for the job deploy of release."
+folder deploy/aks yet, wait for the job deploy of extras."
   done
 }
 

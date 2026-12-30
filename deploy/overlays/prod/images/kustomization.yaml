@@ -3,13 +3,13 @@ kind: Component
 images:
   - name: northgate-api
     newName: ghcr.io/cmce2019/northgate-cover/api
-    newTag: release-62eb68e7941f4fa2e03a838fc29cc712b54a508d
-    digest: sha256:950d5b1431470d6ffd8041cf7eacfef6c2b15d58a46b33dc3f2eb41f8096420d
+    newTag: extras-0495c70428259364b8425724ef47d57399641662
+    digest: sha256:a88d4a3a9ffc7f14fbab4ccf7ffd2374855ee13471a97aa0955e8123f11553b1
   - name: northgate-web
     newName: ghcr.io/cmce2019/northgate-cover/web
-    newTag: release-62eb68e7941f4fa2e03a838fc29cc712b54a508d
-    digest: sha256:955402abee5631325e287e009923d2e81cca51f7e6abde5cd196479aef3158b8
+    newTag: extras-0495c70428259364b8425724ef47d57399641662
+    digest: sha256:fd716fe674253f83d6a8efd58f69f0442e428e621c92624755037d433342e5d6
   - name: northgate-keycloak
     newName: ghcr.io/cmce2019/northgate-cover/keycloak
-    newTag: release-62eb68e7941f4fa2e03a838fc29cc712b54a508d
-    digest: sha256:ad3596f5661430378b33b4ff67372e89fae1b8e50f71968c4c7ad2fb554cb96a
+    newTag: extras-0495c70428259364b8425724ef47d57399641662
+    digest: sha256:9a558c589db234151324d5b302e765a97b54179ed4757e1fcf1591ba1933522f
