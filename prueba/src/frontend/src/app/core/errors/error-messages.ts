@@ -49,7 +49,7 @@ const messages: Record<ErrorCode, (problem: ApiError) => string> = {
     min && max
       ? `The effective date must be from ${formatDay(min)} to ${formatDay(max)}.`
       : 'The effective date is outside the allowed range.',
-  INSURED_VALUE_UNCHANGED: () => 'The new insured value is the same as the current one.',
+  INSURED_VALUE_UNCHANGED: () => 'The policy already has this insured value on that date.',
   IDEMPOTENCY_KEY_REUSED: () =>
     'This request was already used for another change. Reload the page and try again.',
   UNAUTHENTICATED: () => 'Your session has ended. Log in again to continue.',

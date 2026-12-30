@@ -25,6 +25,7 @@ import {
 import { PoliciesApi, type PolicySearchResult } from '../policies-api';
 import { STATUS_TEXTS } from '../policy-texts';
 import type { SortClick } from '../../../shared/data-grid/columns';
+import { Pager } from '../../../shared/pager';
 import { PolicyTable } from './policy-table';
 
 /** How long after the last key the text goes to the address. */
@@ -40,7 +41,7 @@ interface Data {
 /** The text, the filter, the order and the page are in the address: a reload and the back button keep them. */
 @Component({
   selector: 'app-policy-search-page',
-  imports: [ErrorAlert, MatButton, MatFormField, MatInput, PolicyTable, RouterLink],
+  imports: [ErrorAlert, MatButton, MatFormField, MatInput, Pager, PolicyTable, RouterLink],
   template: `
     <main>
       <div class="page-head">
@@ -96,25 +97,11 @@ interface Data {
               [focusHeader]="page.data.focus"
               (sorted)="sortBy($event)"
             />
-            <div class="pager">
-              <button
-                matButton="outlined"
-                type="button"
-                [disabled]="result.page === 0"
-                (click)="show(result.page - 1)"
-              >
-                Previous
-              </button>
-              <span>Page {{ result.page + 1 }} of {{ result.totalPages }}</span>
-              <button
-                matButton="outlined"
-                type="button"
-                [disabled]="result.page + 1 >= result.totalPages"
-                (click)="show(result.page + 1)"
-              >
-                Next
-              </button>
-            </div>
+            <app-pager
+              [page]="result.page"
+              [totalPages]="result.totalPages"
+              (chosen)="show($event)"
+            />
           } @else {
             <p>No policies found.</p>
             @if (result.page) {

@@ -10,7 +10,7 @@ public final class InsuredValueUnchanged extends BusinessRuleViolation {
         super(
                 "INSURED_VALUE_UNCHANGED",
                 ViolationKind.RULE,
-                "The new insured value is the same as the current one.",
+                "The policy already has this insured value on that date.",
                 "insuredValue",
                 Map.of());
     }

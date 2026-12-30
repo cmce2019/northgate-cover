@@ -4,10 +4,10 @@ import { MatButton } from '@angular/material/button';
 import { MatFormField } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import type { ApiError } from '../../../core/errors/api-error';
+import { formErrors } from '../../../core/errors/form-errors';
 import type { ReferenceData } from '../../../core/reference-data/reference-data';
 import { DayPipe } from '../../../shared/day.pipe';
 import { focusInPlace } from '../../../shared/in-sight';
-import { formErrors } from './form-errors';
 import type { CancellationInput, Policy } from '../policies-api';
 
 const text = () => new FormControl('', { nonNullable: true });
@@ -81,6 +81,7 @@ export class CancelForm {
       const error = this.error();
       if (error) {
         this.errors.show(error);
+        this.errors.focusFirst();
       }
     });
   }

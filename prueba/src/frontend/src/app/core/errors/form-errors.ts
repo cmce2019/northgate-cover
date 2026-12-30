@@ -1,12 +1,11 @@
 import { afterNextRender, ChangeDetectorRef, ElementRef, inject, Injector } from '@angular/core';
 import type { AbstractControl, FormControl, FormGroup } from '@angular/forms';
-import type { ApiError } from '../../../core/errors/api-error';
-import { applyFieldErrors } from '../../../core/errors/field-errors';
-import { focusInPlace } from '../../../shared/in-sight';
+import type { ApiError } from './api-error';
+import { applyFieldErrors } from './field-errors';
+import { focusInPlace } from '../../shared/in-sight';
 
 /**
- * The errors of the API next to the fields of a form, for both forms of a policy. To be called while the component is
- * created.
+ * The errors of the API next to the fields of a form. To be called while the component is created.
  */
 export function formErrors<Field extends string>(
   form: FormGroup<Record<Field, FormControl<string>>>,
@@ -28,10 +27,12 @@ export function formErrors<Field extends string>(
       Object.values<AbstractControl>(form.controls).forEach((control) =>
         control.updateValueAndValidity(),
       ),
-    /** Shows them and puts the focus on the first wrong field. */
     show: (error: ApiError) => {
       applyFieldErrors(form, error);
       changes.markForCheck();
+    },
+    /** After `show`: puts the focus on the first wrong field. */
+    focusFirst: () =>
       afterNextRender(
         () => {
           const wrong = host.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]');
@@ -41,7 +42,6 @@ export function formErrors<Field extends string>(
           }
         },
         { injector },
-      );
-    },
+      ),
   };
 }
