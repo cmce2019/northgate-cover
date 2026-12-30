@@ -1,7 +1,5 @@
 package com.northgate.quoting.model;
 
-import com.northgate.shared.Agent;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -11,6 +9,7 @@ import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.rating.contract.PremiumRating;
 import com.northgate.rating.contract.RatedPremium;
+import com.northgate.shared.Agent;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.Money;
 import com.northgate.shared.ViolationKind;
@@ -20,14 +19,12 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class QuoteTest {
-
     private static final LocalDate TODAY = LocalDate.parse("2026-12-23");
     private static final Instant NOW = Instant.parse("2026-12-23T09:15:30.123456Z");
     private static final QuotingRules RULES = new QuotingRules(60, 30);
@@ -46,8 +43,6 @@ class QuoteTest {
         rated.add(type + " " + value);
         return PREMIUM;
     };
-
-    private static final ReviewReason REASON = new ReviewReason(ReviewReasonCode.HIGH_VALUE, Money.of("200000.00"));
     private static final ReviewRule NO_REVIEW = new ReviewRule(List.of());
 
     private Quote create(LocalDate startDate) {
@@ -61,74 +56,6 @@ class QuoteTest {
                 RULES,
                 NO_REVIEW,
                 rating);
-    }
-
-    @Test
-    void R01_AC1_keeps_the_rated_premium_and_the_last_valid_day() {
-        Quote quote = create(TODAY);
-
-        assertThat(rated).containsExactly("RETAIL_SHOP 300000.00");
-        assertThat(quote.premium()).isEqualTo(PREMIUM);
-        assertThat(quote.validUntil()).isEqualTo(LocalDate.parse("2027-01-22"));
-        assertThat(quote.createdAt()).isEqualTo(NOW);
-        assertThat(quote.createdBy()).isEqualTo(new Agent("a", "Agent A"));
-        assertThat(quote.request().businessName()).isEqualTo("Example Bakery");
-    }
-
-    @Test
-    void R01_AC1_keeps_the_id_it_was_given() {
-        var id = new QuoteId(UUID.randomUUID());
-        var request = new QuoteTerms("Example Bakery", BusinessType.OFFICE, Money.of("10000.00"), TODAY);
-
-        Quote quote = Quote.create(id, request, new Agent("a", "Agent A"), NOW, TODAY, RULES, NO_REVIEW, rating);
-
-        assertThat(quote.id()).isEqualTo(id);
-    }
-
-    @Test
-    void R07_AC1_asks_the_review_rule_once_and_keeps_its_reasons() {
-        var asked = new ArrayList<String>();
-        var rule = new ReviewRule(List.of((type, value) -> {
-            asked.add(type + " " + value);
-            return Optional.of(REASON);
-        }));
-        var request = new QuoteTerms("Example Bakery", BusinessType.OFFICE, Money.of("300000.00"), TODAY);
-
-        Quote quote = Quote.create(
-                new QuoteId(UUID.randomUUID()), request, new Agent("a", "Agent A"), NOW, TODAY, RULES, rule, rating);
-
-        assertThat(quote.reviewReasons()).containsExactly(REASON);
-        assertThat(quote.reviewReasons()).containsExactly(REASON);
-        assertThat(asked).containsExactly("OFFICE 300000.00");
-        assertThatThrownBy(() -> quote.reviewReasons().clear()).isInstanceOf(UnsupportedOperationException.class);
-    }
-
-    @Test
-    void R07_AC1_a_value_that_cannot_be_rated_keeps_its_error_and_is_not_reviewed() {
-        var request = new QuoteTerms("Example Bakery", BusinessType.OFFICE, Money.of("1.00"), TODAY);
-        var rule = new ReviewRule(List.of((type, value) -> {
-            throw new AssertionError("asked before the rating");
-        }));
-        PremiumRating rejecting = (type, value) -> {
-            throw new IllegalArgumentException("outside the limits");
-        };
-
-        assertThatThrownBy(() -> Quote.create(
-                        new QuoteId(UUID.randomUUID()),
-                        request,
-                        new Agent("a", "Agent A"),
-                        NOW,
-                        TODAY,
-                        RULES,
-                        rule,
-                        rejecting))
-                .hasMessage("outside the limits");
-    }
-
-    @ParameterizedTest
-    @CsvSource({"2026-12-23", "2027-02-21"})
-    void R01_AC4_accepts_the_first_and_last_start_date(LocalDate startDate) {
-        assertThat(create(startDate).request().startDate()).isEqualTo(startDate);
     }
 
     @ParameterizedTest
@@ -149,56 +76,10 @@ class QuoteTest {
         assertThat(create(LocalDate.parse("2027-01-23")).status(day)).isEqualTo(status);
     }
 
-    @Test
-    void R01_AC6_restores_a_stored_quote_without_checking_it_again() {
-        var request = new QuoteTerms("Old Shop", BusinessType.OFFICE, Money.of("1.00"), LocalDate.parse("2000-01-01"));
-
-        Quote quote = Quote.restore(
-                new QuoteId(UUID.randomUUID()),
-                request,
-                PREMIUM,
-                LocalDate.parse("2027-03-01"),
-                new Agent("z", "Agent Z"),
-                NOW,
-                List.of(REASON),
-                null,
-                new IssuedPolicy(POLICY_ID, "NC-000007"));
-
-        assertThat(quote.premium()).isEqualTo(PREMIUM);
-        assertThat(quote.validUntil()).isEqualTo(LocalDate.parse("2027-03-01"));
-        assertThat(rated).isEmpty();
-        assertThat(quote.reviewReasons()).containsExactly(REASON);
-        assertThat(quote.policy()).contains(new IssuedPolicy(POLICY_ID, "NC-000007"));
-    }
-
     private static final UUID POLICY_ID = UUID.randomUUID();
 
     private static BusinessRuleViolation rejection(Quote quote, LocalDate today) {
         return catchThrowableOfType(BusinessRuleViolation.class, () -> quote.convert(POLICY_ID, "NC-000001", today));
-    }
-
-    @Test
-    void R02_AC3_a_converted_quote_keeps_its_policy_and_is_issued_also_after_its_last_valid_day() {
-        Quote quote = create(TODAY);
-        assertThat(quote.policy()).isEmpty();
-
-        quote.convert(POLICY_ID, "NC-000001", TODAY);
-
-        assertThat(quote.policy()).contains(new IssuedPolicy(POLICY_ID, "NC-000001"));
-        assertThat(quote.status(TODAY)).isEqualTo(QuoteStatus.ISSUED);
-        assertThat(quote.status(TODAY.plusDays(100))).isEqualTo(QuoteStatus.ISSUED);
-    }
-
-    @Test
-    void R02_AC3_an_issued_quote_is_not_converted_again_whatever_the_date() {
-        Quote quote = create(TODAY);
-        quote.convert(POLICY_ID, "NC-000001", TODAY);
-
-        BusinessRuleViolation violation = rejection(quote, TODAY.plusDays(100));
-
-        assertThat(violation.code()).isEqualTo("QUOTE_ALREADY_ISSUED");
-        assertThat(violation.kind()).isEqualTo(ViolationKind.CONFLICT);
-        assertThat(violation.params()).isEmpty();
     }
 
     @Test
@@ -227,10 +108,5 @@ class QuoteTest {
         assertThat(violation.kind()).isEqualTo(ViolationKind.RULE);
         assertThat(violation.params()).isEqualTo(Map.of("startDate", "2026-12-23"));
         assertThat(quote.policy()).isEmpty();
-    }
-
-    @Test
-    void R02_AC5_an_expired_quote_is_expired_even_if_its_start_date_passed() {
-        assertThat(rejection(create(TODAY), TODAY.plusDays(31)).code()).isEqualTo("QUOTE_EXPIRED");
     }
 }

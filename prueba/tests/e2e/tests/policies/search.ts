@@ -2,8 +2,6 @@ import {expect, type Locator, type Page} from '@playwright/test';
 import {json} from '../quotes/quotes';
 import {POLICY, POLICY_ID} from './policies';
 
-export const STATUS_TEXTS = {ACTIVE: 'Active', CANCELLED: 'Cancelled', EXPIRED: 'Expired'};
-
 /** The answer of the API for one row. */
 export const SUMMARY = {
   id: POLICY_ID, number: POLICY.number, businessName: POLICY.businessName, businessType: POLICY.businessType, status: 'ACTIVE',
@@ -115,49 +113,4 @@ export class SearchPage {
       }
     }, {text, option, target, select});
   }
-}
-
-/** When the agent typed or chose something, and when the address changed, in milliseconds of the browser. */
-export type Moment = {at: number; what: 'text' | 'status' | 'address'; q: string; status: string};
-
-/** Call it before the page is opened. */
-export async function recordMoments(page: Page): Promise<() => Promise<Moment[]>> {
-  await page.addInitScript(() => {
-    const moments: unknown[] = [];
-    Object.assign(window, {moments});
-    const record = (what: string) => {
-      const parameters = new URL(location.href).searchParams;
-      moments.push({at: performance.now(), what, q: parameters.get('q') ?? '', status: parameters.get('status') ?? ''});
-    };
-    window.addEventListener('input', (event) => {
-      if (event.target instanceof HTMLInputElement) {
-        record('text');
-      }
-    }, true);
-    window.addEventListener('change', (event) => {
-      if (event.target instanceof HTMLSelectElement) {
-        record('status');
-      }
-    }, true);
-    for (const name of ['pushState', 'replaceState'] as const) {
-      const original = history[name].bind(history);
-      history[name] = (...parameters) => {
-        original(...parameters);
-        record('address');
-      };
-    }
-  });
-  return () => page.evaluate(() => (window as unknown as {moments: Moment[]}).moments);
-}
-
-/** For each change of `name` in the address, the time since the agent last typed or chose. */
-export function waits(moments: Moment[], name: 'q' | 'status'): number[] {
-  const action = name === 'q' ? 'text' : 'status';
-  return moments.flatMap((moment, index) => {
-    const before = moments.slice(0, index);
-    const lastAddress = before.findLast(({what}) => what === 'address');
-    const lastAction = before.findLast(({what}) => what === action);
-    const changed = moment.what === 'address' && moment[name] !== (lastAddress?.[name] ?? '');
-    return changed && lastAction ? [moment.at - lastAction.at] : [];
-  });
 }

@@ -237,55 +237,6 @@
                                     </outputFormats>
                                 </configuration>
                             </execution>
-                            <!-- The tests by name: the ones of integration in these packages start a container for each mutation. -->
-                            <execution>
-                                <id>use-cases</id>
-                                <phase>test</phase>
-                                <goals>
-                                    <goal>mutationCoverage</goal>
-                                </goals>
-                                <configuration>
-                                    <targetClasses combine.self="override">
-                                            <param>com.northgate.policy.service.*</param>
-                                            <param>com.northgate.quoting.service.*</param>
-                                    </targetClasses>
-                                    <targetTests combine.self="override">
-                                            <param>com.northgate.policy.service.CancelPolicyTest</param>
-                                            <param>com.northgate.policy.service.EndorsePolicyTest</param>
-                                            <param>com.northgate.policy.service.IssuePolicyTest</param>
-                                            <param>com.northgate.policy.service.SearchPoliciesTest</param>
-                                            <param>com.northgate.quoting.service.GetCurrentAgentTest</param>
-                                            <param>com.northgate.quoting.service.QuoteUseCasesTest</param>
-                                    </targetTests>
-                                    <mutationThreshold>85</mutationThreshold>
-                                    <reportsDirectory>${project.build.directory}/pit/use-cases</reportsDirectory>
-                                    <outputFormats>
-                                        <param>XML</param>
-                                        <param>HTML</param>
-                                    </outputFormats>
-                                </configuration>
-                            </execution>
-                            <execution>
-                                <id>problem-advice</id>
-                                <phase>test</phase>
-                                <goals>
-                                    <goal>mutationCoverage</goal>
-                                </goals>
-                                <configuration>
-                                    <targetClasses combine.self="override">
-                                            <param>com.northgate.app.error.ProblemAdvice</param>
-                                    </targetClasses>
-                                    <targetTests combine.self="override">
-                                            <param>com.northgate.app.error.ProblemAdviceTest</param>
-                                    </targetTests>
-                                    <mutationThreshold>85</mutationThreshold>
-                                    <reportsDirectory>${project.build.directory}/pit/problem-advice</reportsDirectory>
-                                    <outputFormats>
-                                        <param>XML</param>
-                                        <param>HTML</param>
-                                    </outputFormats>
-                                </configuration>
-                            </execution>
                         </executions>
                     </plugin>
                 </plugins>

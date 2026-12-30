@@ -27,7 +27,6 @@ import org.springframework.boot.logging.LoggingSystem;
  * (S09_AC3): so no setting and no variable of a running application can change its date.
  */
 final class DemoCommand {
-
     private static final String CLASS = "com.northgate.app.DemoData";
     private static final long LIMIT_SECONDS = 90;
 

@@ -29,15 +29,6 @@ export const ENDORSED = {
   ],
 };
 
-/** ENDORSED after another change, to 700,000.00 from the same day. */
-export const ENDORSED_AGAIN = {
-  ...ENDORSED,
-  versions: [...ENDORSED.versions, {...ENDORSED.versions[1], number: 3, insuredValue: '700000.00', annualPremium: '1617.00'}],
-  movements: [
-    ...ENDORSED.movements, {...ENDORSED.movements[1], id: '019b4a5e-7c00-7abc-8def-eeeeeeeeeeee', amount: '115.18', reason: 'More stock'},
-  ],
-};
-
 /** What the API says before the change from POLICY to ENDORSED. */
 export const ENDORSEMENT_PREVIEW = {
   effectiveDate: '2027-06-24', daysRemaining: 182, daysInTerm: 365,
@@ -186,19 +177,4 @@ export async function issuePolicy(request: APIRequestContext, businessName: stri
   });
   expect(policy.status(), await policy.text()).toBe(201);
   return (await policy.json()).id;
-}
-
-/** The visible text of the elements that `aria-describedby` names: the hint, and the error if there is one. */
-export function description(field: Locator): Promise<string> {
-  return field.evaluate((element) =>
-    (element.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)
-      .map((id) => document.getElementById(id)?.innerText.trim() ?? '').filter(Boolean).join(' '));
-}
-
-/** The field has an error next to it that it did not have `before`. */
-export async function expectWrong(field: Locator, before: string): Promise<void> {
-  await expect(field).toHaveAttribute('aria-invalid', 'true');
-  await expect.poll(() => description(field)).not.toBe(before);
-  expect(await description(field)).toMatch(/\w+ \w+/);
-  expect(await description(field)).not.toMatch(/undefined|null|NaN|\[object|[A-Z]+_[A-Z]+|for other clients/);
 }

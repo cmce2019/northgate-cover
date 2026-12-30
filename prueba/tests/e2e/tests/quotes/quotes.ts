@@ -139,9 +139,3 @@ export async function expectDetails(page: Page, details: Record<string, string>)
     await expect(valueOf(page, term), term).toHaveText(value);
   }
 }
-
-/** Any usual way to say that the page is waiting. Only in `main`: the state of the service at the bottom is always a status. */
-export function loading(page: Page): Locator {
-  const main = page.getByRole('main');
-  return main.getByText(/loading/i).or(main.getByRole('status')).or(main.getByRole('progressbar')).first();
-}

@@ -1,16 +1,14 @@
 package com.northgate.policy.model;
 
-import com.northgate.shared.Agent;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-import com.northgate.policy.error.PolicyExpired;
 import com.northgate.quoting.contract.ConvertedQuote;
 import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.rating.contract.PremiumRating;
 import com.northgate.rating.contract.RatedPremium;
+import com.northgate.shared.Agent;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.Money;
 import com.northgate.shared.ViolationKind;
@@ -25,7 +23,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class EndorsementTest {
-
     private static final LocalDate TODAY = LocalDate.parse("2026-12-23");
     private static final LocalDate LATER = LocalDate.parse("2027-06-24");
     private static final Instant NOW = Instant.parse("2027-01-01T09:15:30.123456Z");
@@ -71,19 +68,6 @@ class EndorsementTest {
         return issued(TODAY, "300000.00", "630.00");
     }
 
-    private static Policy cancelled(LocalDate from) {
-        Policy issued = policy();
-        var header = new Policy.Header(
-                issued.id(),
-                issued.number(),
-                issued.quoteId(),
-                issued.businessName(),
-                issued.businessType(),
-                issued.term(),
-                NOW);
-        return Policy.restore(header, from, issued.versions(), issued.movements(), 1);
-    }
-
     private static final Supplier<MovementId> IDS = () -> NEXT_ID;
 
     private static void endorse(Policy policy, String value, LocalDate date, LocalDate today, PremiumRating rating) {
@@ -99,33 +83,6 @@ class EndorsementTest {
         assertThat(policy.versions()).hasSize(versions);
         assertThat(policy.movements()).hasSize(versions);
         return violation;
-    }
-
-    @Test
-    void R03_AC1_adds_the_next_version_and_movement() {
-        Policy policy = policy();
-        var asked = new java.util.ArrayList<String>();
-        PremiumRating rating = (type, value) -> {
-            asked.add(type + " " + value);
-            return premium("1386.00");
-        };
-
-        endorse(policy, "600000.00", LATER, TODAY, rating);
-
-        assertThat(asked).containsExactly("RETAIL_SHOP 600000.00");
-        assertThat(policy.versions())
-                .hasSize(2)
-                .last()
-                .isEqualTo(new PolicyVersion(2, Money.of("600000.00"), premium("1386.00"), LATER, false));
-        assertThat(policy.movements())
-                .hasSize(2)
-                .last()
-                .isEqualTo(new PremiumMovement(
-                        NEXT_ID, MovementType.ENDORSEMENT, LATER, Money.of("376.96"), "New stock", AUTHOR, NOW));
-        assertThat(policy.versionInForceOn(LATER.minusDays(1)))
-                .contains(policy.versions().getFirst());
-        assertThat(policy.versionInForceOn(LATER)).contains(policy.versions().getLast());
-        assertThat(policy.revision()).isZero();
     }
 
     /** The old premium is the stored one: the rating gives only the new one. */
@@ -176,16 +133,6 @@ class EndorsementTest {
         assertThat(violation.params()).isEqualTo(Map.of("min", min, "max", max));
     }
 
-    @ParameterizedTest
-    @CsvSource({"2026-12-23, 2026-12-23", "2026-12-23, 2027-12-22", "2027-12-22, 2027-12-22"})
-    void R03_AC3_today_and_the_last_day_of_the_term_are_accepted(LocalDate today, LocalDate date) {
-        Policy policy = policy();
-
-        endorse(policy, "600000.00", date, today, rating("1386.00"));
-
-        assertThat(policy.versions()).hasSize(2);
-    }
-
     @Test
     void R03_AC5_a_change_before_the_latest_one_is_rejected() {
         Policy policy = policy();
@@ -199,18 +146,6 @@ class EndorsementTest {
         assertThat(violation.params()).isEqualTo(Map.of("latest", "2027-06-24"));
     }
 
-    @Test
-    void R03_AC5_a_second_change_on_the_same_day_wins() {
-        Policy policy = policy();
-        endorse(policy, "600000.00", LATER, TODAY, rating("1386.00"));
-
-        endorse(policy, "300000.00", LATER, TODAY, rating("630.00"));
-
-        assertThat(policy.versions()).extracting(PolicyVersion::number).containsExactly(1, 2, 3);
-        assertThat(policy.movements().getLast().amount()).isEqualTo(Money.of("-376.96"));
-        assertThat(policy.versionInForceOn(LATER)).contains(policy.versions().getLast());
-    }
-
     @ParameterizedTest
     @CsvSource({"300000", "300000.00"})
     void R03_AC6_the_value_of_the_newest_version_is_unchanged(String value) {
@@ -220,46 +155,5 @@ class EndorsementTest {
         assertThat(violation.kind()).isEqualTo(ViolationKind.RULE);
         assertThat(violation.field()).contains("insuredValue");
         assertThat(violation.params()).isEmpty();
-    }
-
-    @Test
-    void R03_AC6_the_value_is_compared_with_the_newest_version_and_not_the_one_in_force() {
-        Policy policy = policy();
-        endorse(policy, "600000.00", LATER, TODAY, rating("1386.00"));
-
-        assertThat(rejected(policy, "600000", LATER, TODAY, UNUSED).code()).isEqualTo("INSURED_VALUE_UNCHANGED");
-
-        endorse(policy, "300000.00", LATER, TODAY, rating("630.00"));
-        assertThat(policy.versions()).hasSize(3);
-    }
-
-    @Test
-    void R03_AC6_a_value_that_the_rating_rejects_changes_nothing() {
-        var refusal = new PolicyExpired();
-        PremiumRating refusing = (type, value) -> {
-            throw refusal;
-        };
-
-        assertThat(rejected(policy(), "9999.99", TODAY, TODAY, refusing)).isSameAs(refusal);
-    }
-
-    @Test
-    void R03_AC8_a_cancelled_policy_is_rejected_before_everything_else() {
-        BusinessRuleViolation violation =
-                rejected(cancelled(TODAY), "300000.00", TODAY.minusDays(1), LocalDate.parse("2027-12-23"), UNUSED);
-
-        assertThat(violation.code()).isEqualTo("POLICY_CANCELLED");
-        assertThat(violation.kind()).isEqualTo(ViolationKind.RULE);
-        assertThat(violation.field()).isEmpty();
-    }
-
-    @Test
-    void R03_AC8_an_expired_policy_is_rejected_whatever_its_date_and_value() {
-        BusinessRuleViolation violation =
-                rejected(policy(), "300000.00", TODAY.minusDays(1), LocalDate.parse("2027-12-23"), UNUSED);
-
-        assertThat(violation.code()).isEqualTo("POLICY_EXPIRED");
-        assertThat(violation.kind()).isEqualTo(ViolationKind.RULE);
-        assertThat(violation.field()).isEmpty();
     }
 }

@@ -14,7 +14,6 @@ import java.util.concurrent.CompletableFuture;
 
 /** Asks over HTTP for the money of a change, with headers that may be wrong or missing. */
 final class PreviewClient {
-
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
     /** What a preview is about, with its address below the one of the policy. */

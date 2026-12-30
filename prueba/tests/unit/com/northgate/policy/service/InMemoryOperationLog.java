@@ -9,7 +9,6 @@ import java.util.function.Function;
 
 /** Keeps what each use case reported, as one text for each transaction. */
 class InMemoryOperationLog implements OperationLog {
-
     final List<String> lines = new ArrayList<>();
 
     /** True while the work of a transaction runs. */

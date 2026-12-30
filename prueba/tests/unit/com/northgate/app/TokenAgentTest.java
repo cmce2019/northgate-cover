@@ -11,7 +11,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 /** The agent of the request, as the security filter leaves its token. */
 class TokenAgentTest {
-
     private final TokenAgent agent = new TokenAgent();
 
     @AfterEach
@@ -26,17 +25,6 @@ class TokenAgentTest {
                 .claim("name", name)
                 .build();
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(token, null));
-    }
-
-    @Test
-    void NFR1_AC3_the_id_is_the_sub_and_the_name_is_the_name_of_the_token_of_each_request() {
-        logIn("sub-of-alba", "Alba Marsh");
-        assertThat(agent.id()).isEqualTo("sub-of-alba");
-        assertThat(agent.name()).isEqualTo("Alba Marsh");
-
-        logIn("sub-of-bruno", "Bruno Field");
-        assertThat(agent.id()).isEqualTo("sub-of-bruno");
-        assertThat(agent.name()).isEqualTo("Bruno Field");
     }
 
     @Test

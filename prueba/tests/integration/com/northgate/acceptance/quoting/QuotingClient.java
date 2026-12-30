@@ -17,7 +17,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Uses the API only over HTTP. */
 final class QuotingClient {
-
     static final JsonMapper JSON = JsonMapper.builder().build();
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 

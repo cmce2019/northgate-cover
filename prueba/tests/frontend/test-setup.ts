@@ -9,6 +9,16 @@ class NoResizeObserver {
 
 globalThis.ResizeObserver ??= NoResizeObserver;
 
+/* jsdom has no modal dialogs, and it does not scroll. */
+window.scrollTo = () => undefined;
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.open = false;
+  this.dispatchEvent(new Event('close'));
+};
+
 /**
  * The test files share one page. jsdom draws its next frame with `setTimeout`, so a frame that was asked for under a
  * fake clock never comes, nor any later one, and the grid of another file stays empty.

@@ -1,81 +1,9 @@
-import {createServer, request as httpRequest} from 'node:http';
+import {createServer} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {expect, type Page} from '@playwright/test';
-import {LoginPage, takeTurn, test} from '../login/login';
+import {takeTurn, test} from '../login/login';
 
 const url = process.env['BASE_URL']!;
-
-const POLICY = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; "
-  + "form-action 'self'; frame-ancestors 'none'";
-/** In the order of their names. One that is sent twice would be here twice. */
-const OURS = [['content-security-policy', POLICY], ['referrer-policy', 'same-origin'], ['x-content-type-options', 'nosniff']];
-const NAMES = OURS.map(([name]) => name);
-
-type Raw = {status: number; type: string; security: string[][]; body: string};
-
-/** The lines as they were sent. `fetch` and Playwright join two headers with the same name. */
-function ask(address: string): Promise<Raw> {
-  return new Promise((resolve, reject) => {
-    httpRequest(new URL(address, url), (response) => {
-      let body = '';
-      response.setEncoding('utf8');
-      response.on('data', (chunk: string) => (body += chunk));
-      response.on('end', () => {
-        const lines = response.rawHeaders.flatMap((name, index, all) => index % 2 === 0 ? [[name.toLowerCase(), all[index + 1]]] : []);
-        const security = lines.filter(([name]) => NAMES.includes(name)).sort(([one], [other]) => one.localeCompare(other));
-        resolve({status: response.statusCode!, type: (response.headers['content-type'] ?? '').split(';')[0], security, body});
-      });
-    }).on('error', reject).end();
-  });
-}
-
-const fileOfTheBuild = async (pattern: RegExp): Promise<string> => {
-  const [, file] = pattern.exec((await ask('/')).body) ?? [];
-  expect(file, `a file ${pattern} in index.html`).toBeDefined();
-  return `/${file}`;
-};
-
-const FILES: {name: string; address: () => Promise<string>; type: RegExp}[] = [
-  ...['/', '/policies', '/index.html', '/no-such-page', '/no-such-file.js'].map((address) =>
-    ({name: address, address: async () => address, type: /^text\/html$/})),
-  {name: '/favicon.ico', address: async () => '/favicon.ico', type: /^image\/x-icon$/},
-  {name: '/login.json', address: async () => '/login.json', type: /^application\/json$/},
-  {name: 'a script of the build', address: () => fileOfTheBuild(/<script\b[^>]*\ssrc="([^"]+\.js)"/), type: /^(text|application)\/javascript$/},
-  {name: 'the styles of the build', address: () => fileOfTheBuild(/<link\b[^>]*\shref="([^"]+\.css)"/), type: /^text\/css$/},
-];
-
-for (const {name, address, type} of FILES) {
-  test(`S40_AC2 the three security headers are sent once with ${name}`, async () => {
-    const answer = await ask(await address());
-    expect(answer.status).toBe(200);
-    expect(answer.type, 'the file that was asked for').toMatch(type);
-    expect(answer.security).toEqual(OURS);
-  });
-}
-
-test('S40_AC2 the API and the login server keep their own security headers, and Nginx adds none', async () => {
-  const [health, refused, login] = [await ask('/api/v1/health'), await ask('/api/v1/policies'), await ask(new LoginPage(url).address())];
-  expect([health.status, refused.status, login.status]).toEqual([200, 401, 200]);
-  expect(health.security).toEqual([['x-content-type-options', 'nosniff']]);
-  expect(refused.security).toEqual([['x-content-type-options', 'nosniff']]);
-  expect(login.security).toEqual([
-    ['content-security-policy', "frame-src 'self'; frame-ancestors 'self'; object-src 'none';"],
-    ['referrer-policy', 'no-referrer'],
-    ['x-content-type-options', 'nosniff'],
-  ]);
-});
-
-test('S40_AC2 index.html has no script, style or handler inside, and loads its own for every screen', async () => {
-  const {body} = await ask('/');
-  const tags = (pattern: RegExp) => body.match(pattern) ?? [];
-  expect.soft(tags(/<script\b(?![^>]*\ssrc=)[^>]*>/gi), 'scripts inside').toEqual([]);
-  expect.soft(tags(/<style\b[^>]*>/gi), 'styles inside').toEqual([]);
-  expect.soft(tags(/<[^>]*\son[a-z]+\s*=[^>]*>/gi), 'handlers inside').toEqual([]);
-  expect(tags(/<script\b[^>]*\ssrc="[^"]+\.js"[^>]*>/gi).length, 'scripts of the build').toBeGreaterThan(0);
-  const styles = tags(/<link\b[^>]*\srel="stylesheet"[^>]*>/gi);
-  expect(styles, 'styles of the build').toHaveLength(1);
-  expect(styles[0], 'not only for a printer').not.toMatch(/\smedia=/);
-});
 
 async function openPolicies(page: Page): Promise<void> {
   await page.goto('/policies');

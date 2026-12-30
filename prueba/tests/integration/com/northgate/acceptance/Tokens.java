@@ -23,7 +23,6 @@ import tools.jackson.databind.json.JsonMapper;
  * production, so a test can also send a wrong one, which Keycloak would never give. Never put a token in the message of a failure.
  */
 public final class Tokens {
-
     /** The issuer and the audience that the API expects when nothing is configured. */
     public static final String ISSUER = "http://localhost:8080/auth/realms/northgate";
     public static final String AUDIENCE = "northgate-api";

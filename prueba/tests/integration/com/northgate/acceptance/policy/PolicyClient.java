@@ -17,7 +17,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Uses the API only over HTTP. */
 final class PolicyClient {
-
     static final JsonMapper JSON = JsonMapper.builder().build();
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
@@ -68,17 +67,14 @@ final class PolicyClient {
         return issueLater(quoteId, key).join();
     }
 
+    /** A key that is null is not sent. */
     CompletableFuture<HttpResponse<String>> issueLater(String quoteId, String key) {
-        return send(post("/api/v1/policies", JSON.writeValueAsString(Map.of("quoteId", quoteId)))
-                .header("Idempotency-Key", key));
+        HttpRequest.Builder request = post("/api/v1/policies", JSON.writeValueAsString(Map.of("quoteId", quoteId)));
+        return send(key == null ? request : request.header("Idempotency-Key", key));
     }
 
     HttpResponse<String> issueWithBody(String body, String key) {
         return send(post("/api/v1/policies", body).header("Idempotency-Key", key)).join();
-    }
-
-    HttpResponse<String> issueWithoutKey(String body) {
-        return send(post("/api/v1/policies", body)).join();
     }
 
     /** Issues with a new key and returns the policy. */

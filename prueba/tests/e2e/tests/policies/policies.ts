@@ -1,5 +1,5 @@
 import {expect, type Locator, type Page} from '@playwright/test';
-import {day, detail, QUOTE, QUOTE_ID, titleName, titleStatus, withStatus} from '../quotes/quotes';
+import {day, detail, QUOTE_ID, titleName, titleStatus} from '../quotes/quotes';
 
 export const POLICY_ID = '019b4a5e-7c00-7abc-8def-ba9876543210';
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -28,8 +28,6 @@ export const POLICY = {
     reason: `Issued from quote ${QUOTE_ID}`, recordedBy: {id: 'agent-b', name: 'Agent B'}, recordedAt: '2026-12-23T09:15:30.123456Z',
   }],
 };
-
-export const ISSUED_QUOTE = {...withStatus(QUOTE, 'ISSUED'), policy: {id: POLICY_ID, number: POLICY.number}};
 
 export const issueButton = (page: Page): Locator => page.getByRole('button', {name: 'Issue policy', exact: true});
 

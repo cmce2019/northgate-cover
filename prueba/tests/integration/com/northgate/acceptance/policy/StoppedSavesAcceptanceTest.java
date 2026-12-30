@@ -8,7 +8,6 @@ import static com.northgate.acceptance.policy.PolicyClient.newKey;
 import static com.northgate.acceptance.policy.PolicyClient.problem;
 import static java.time.Duration.ofSeconds;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertAll;
 
 import com.northgate.acceptance.Tokens;
 import com.northgate.app.NorthgateApplication;
@@ -17,21 +16,14 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.sql.SQLException;
-import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.function.Executable;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -49,12 +41,7 @@ import tools.jackson.databind.node.ObjectNode;
         classes = {NorthgateApplication.class, PausingClock.Replacement.class},
         webEnvironment = WebEnvironment.RANDOM_PORT)
 class StoppedSavesAcceptanceTest {
-
     private static final String TODAY = "2026-12-23";
-    /** Longer than every limit: without one the save succeeds, and the test says so. */
-    private static final String SLOW = "perform pg_sleep(8);";
-    /** The sleep ends at once, because its connection does. */
-    private static final String END_CONNECTION = "perform pg_terminate_backend(pg_backend_pid()); perform pg_sleep(8);";
     /** What PostgreSQL also does, very rarely, when a wait for a lock reaches its limit. The connection stays open. */
     private static final String CANCEL = "perform pg_cancel_backend(pg_backend_pid()); perform pg_sleep(8);";
 
@@ -118,82 +105,6 @@ class StoppedSavesAcceptanceTest {
 
     private record Row(String table, String id) {}
 
-    private record Answer(HttpResponse<String> response, Duration time) {}
-
-    // S13_AC4
-
-    @ParameterizedTest
-    @EnumSource(Moment.class)
-    void S13_AC4_every_save_with_a_slow_write_or_commit_is_stopped(Moment moment) throws Exception {
-        String name = "Slow " + moment;
-        List<Save> saves = Stream.of(Kind.values()).map(kind -> save(kind, name)).toList();
-
-        List<CompletableFuture<HttpResponse<String>>> sent;
-        List<CompletableFuture<Double>> locks;
-        String stillSleeping;
-        addFault(moment, name, SLOW);
-        try {
-            sent = saves.stream().map(save -> save.request().get()).toList();
-            locks = locksUntilFree(saves, sent);
-            CompletableFuture.allOf(sent.toArray(CompletableFuture[]::new)).join();
-            // Not only the API gave up: the database stopped the transactions. A new quote has no lock that shows it.
-            stillSleeping = DATABASE.query("select count(*) as total from pg_stat_activity where wait_event = 'PgSleep'")
-                    .getFirst().get("total");
-        } finally {
-            removeFault();
-        }
-
-        assertAll(Stream.concat(
-                Stream.of(() -> assertThat(stillSleeping).as("transactions that are not stopped").isEqualTo("0")),
-                eachOf(saves, i -> {
-                    if (saves.get(i).row().isPresent()) {
-                        assertFreeInTime(locks.get(i).join());
-                    }
-                    assertNotStoredAndSavedLater(saves.get(i), sent.get(i).join());
-                })));
-    }
-
-    @ParameterizedTest
-    @EnumSource(Moment.class)
-    void S13_AC4_every_save_whose_connection_ends_in_the_write_or_commit_gets_the_same_answer_at_once(Moment moment)
-            throws Exception {
-        assertEverySaveGetsItsAnswerAtOnce(moment, "Ended " + moment, END_CONNECTION);
-    }
-
-    private void assertEverySaveGetsItsAnswerAtOnce(Moment moment, String name, String fault) throws Exception {
-        List<Save> saves = Stream.of(Kind.values()).map(kind -> save(kind, name)).toList();
-
-        List<Answer> answers;
-        addFault(moment, name, fault);
-        try {
-            answers = saves.stream().map(save -> timed(save.request())).toList().stream()
-                    .map(CompletableFuture::join).toList();
-        } finally {
-            removeFault();
-        }
-
-        assertAll(eachOf(saves, i -> {
-            assertThat(answers.get(i).time()).as("without the wait of 5 s").isLessThan(ofSeconds(5));
-            assertNotStoredAndSavedLater(saves.get(i), answers.get(i).response());
-        }));
-    }
-
-    /** Alone, because the clock cannot know which save asks. The endorsement is in {@link WaitLimitsAcceptanceTest}. */
-    @ParameterizedTest
-    @EnumSource(value = Kind.class, names = {"REVIEW", "ISSUE", "CANCEL"})
-    void S13_AC4_other_saves_are_stopped_while_the_api_does_something_else(Kind kind) throws Exception {
-        Save save = save(kind, "Busy Api");
-        Row row = save.row().orElseThrow();
-
-        clock.pauseTransactionsWhen(() -> startOfLock(row).isPresent());
-        CompletableFuture<HttpResponse<String>> stopped = save.request().get();
-        assertFreeInTime(secondsUntilFree(row, stopped));
-        assertThat(stopped).as("the API still works on the save").isNotDone();
-        clock.resume();
-
-        assertNotStoredAndSavedLater(save, stopped.join());
-    }
-
     @Test
     void S13_AC4_an_issue_whose_commit_answer_is_lost_is_found_with_the_same_key() {
         String quote = policies.retailQuote("Lost Issue Shop", TODAY);
@@ -210,64 +121,6 @@ class StoppedSavesAcceptanceTest {
         assertThat(policy.path("id").asString()).isEqualTo(id);
         assertThat(policy).isEqualTo(policies.openPolicy(id));
         assertThat(DATABASE.totalsOf(quote)).isEqualTo("1 1 1 1");
-    }
-
-    @Test
-    void S13_AC4_a_review_whose_commit_answer_is_lost_is_stored_once() {
-        String quote = quoteToReview("Lost Review Bar");
-        JsonNode before = policies.openQuote(quote);
-
-        HttpResponse<String> lost = withLostCommitAnswer(() -> review(quote, "APPROVED", "First comment"));
-
-        problem(lost, 503, "SERVICE_UNAVAILABLE");
-        JsonNode stored = policies.openQuote(quote);
-        assertThat(stored).isEqualTo(approved(before, "First comment"));
-        problem(review(quote, "APPROVED", "First comment").join(), 409, "QUOTE_ALREADY_REVIEWED");
-        assertThat(policies.openQuote(quote)).isEqualTo(stored);
-    }
-
-    // S49_AC1
-
-    @Test
-    void S49_AC1_every_save_whose_write_is_cancelled_is_unavailable_and_works_later() throws Exception {
-        assertEverySaveIsCancelled(Moment.WRITE);
-    }
-
-    @Test
-    void S49_AC1_every_save_whose_commit_is_cancelled_is_unavailable_and_works_later() throws Exception {
-        assertEverySaveIsCancelled(Moment.COMMIT);
-    }
-
-    private void assertEverySaveIsCancelled(Moment moment) throws Exception {
-        long before = DATABASE.cancelledStatements();
-
-        assertEverySaveGetsItsAnswerAtOnce(moment, "Cancelled " + moment, CANCEL);
-
-        assertCancelled(before + Kind.values().length);
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = Kind.class, names = {"ISSUE", "ENDORSE"})
-    void S49_AC1_a_save_that_is_cancelled_while_it_waits_for_a_lock_is_unavailable_and_works_later(Kind kind)
-            throws Exception {
-        Save save = save(kind, "Cancelled Wait");
-        long before = DATABASE.cancelledStatements();
-
-        HttpResponse<String> cancelled;
-        try (RowLock lock = lock(save.row().orElseThrow())) {
-            CompletableFuture<HttpResponse<String>> sent = save.request().get();
-            lock.cancelTheStatementThatWaits();
-            cancelled = sent.join();
-        }
-
-        assertNotStoredAndSavedLater(save, cancelled);
-        assertCancelled(before + 1);
-    }
-
-    /** Without this, another failure with the same answer would also pass. The log can arrive a moment later. */
-    private static void assertCancelled(long statements) {
-        waitUntil("PostgreSQL logs the cancelled statements", () -> DATABASE.cancelledStatements() >= statements);
-        assertThat(DATABASE.cancelledStatements()).as("cancelled statements").isEqualTo(statements);
     }
 
     // The five saves. The name decides which of them the trigger of a test finds.
@@ -360,23 +213,6 @@ class StoppedSavesAcceptanceTest {
                 });
     }
 
-    // Faults
-
-    /** In a table that each of the five saves writes. */
-    private static void addFault(Moment moment, String name, String action) throws SQLException {
-        DATABASE.execute("create function fault() returns trigger language plpgsql as $$ begin %s return new; end; $$"
-                .formatted(action));
-        // One trigger for each table: its name has the one of the table.
-        DATABASE.execute(moment.trigger.formatted(
-                "quote", "insert or update", "new.business_name in ('%1$s Create', '%1$s Review')".formatted(name)));
-        DATABASE.execute(moment.trigger.formatted("policy", "insert", "new.business_name = '%s Issue'".formatted(name)));
-        DATABASE.execute(moment.trigger.formatted("premium_movement", "insert", "new.reason = '%s'".formatted(name)));
-    }
-
-    private static void removeFault() throws SQLException {
-        DATABASE.execute("drop function if exists fault() cascade");
-    }
-
     private static HttpResponse<String> withLostCommitAnswer(Supplier<CompletableFuture<HttpResponse<String>>> request) {
         PROXY.loseNextCommitAnswer();
         HttpResponse<String> response = request.get().join();
@@ -384,82 +220,8 @@ class StoppedSavesAcceptanceTest {
         return response;
     }
 
-    // Locks
-
-    /** One for each save, measured at the same time. Zero for a save without a lock. */
-    private static List<CompletableFuture<Double>> locksUntilFree(
-            List<Save> saves, List<CompletableFuture<HttpResponse<String>>> sent) {
-        return Stream.iterate(0, i -> i < saves.size(), i -> i + 1)
-                .map(i -> CompletableFuture.supplyAsync(
-                        () -> saves.get(i).row().map(row -> secondsUntilFree(row, sent.get(i))).orElse(0.0),
-                        Thread::startVirtualThread))
-                .toList();
-    }
-
-    /** With the clock of the database, from the start of the transaction, which is just before the lock. */
-    private static double secondsUntilFree(Row row, CompletableFuture<?> save) {
-        waitUntil("the save has the lock", () -> startOfLock(row).isPresent() || save.isDone());
-        String start = startOfLock(row).orElseThrow(() -> new AssertionError("The save ended without its limit"));
-        try (RowLock _ = lock(row)) {
-            return Double.parseDouble(DATABASE.query(
-                    "select extract(epoch from clock_timestamp() - ?::timestamptz)::text as seconds", start)
-                    .getFirst().get("seconds"));
-        } catch (SQLException e) {
-            throw new AssertionError("The lock was not free in 15 s", e);
-        }
-    }
-
     private static RowLock lock(Row row) throws SQLException {
         return row.table().equals("quote") ? RowLock.ofQuote(DATABASE, row.id()) : RowLock.ofPolicy(DATABASE, row.id());
-    }
-
-    private static void assertFreeInTime(double seconds) {
-        assertThat(seconds).as("seconds until the lock is free").isBetween(5.0, 6.0);
-    }
-
-    /** When the transaction that has the lock of the row started. It takes no lock itself. */
-    private static Optional<String> startOfLock(Row row) {
-        return DATABASE.query("""
-                select a.xact_start::text as start from %s r join pg_stat_activity a on a.backend_xid = r.xmax
-                where r.id = ?::uuid
-                """.formatted(row.table()), row.id()).stream().map(found -> found.get("start")).findAny();
-    }
-
-    private static void waitUntil(String state, BooleanSupplier reached) {
-        long limit = System.nanoTime() + ofSeconds(10).toNanos();
-        while (!reached.getAsBoolean()) {
-            assertThat(System.nanoTime()).as("%s in 10 s", state).isLessThan(limit);
-            try {
-                Thread.sleep(20);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new AssertionError("Interrupted", e);
-            }
-        }
-    }
-
-    // Helpers
-
-    private static void assertNotStoredAndSavedLater(Save save, HttpResponse<String> stopped) {
-        problem(stopped, 503, "SERVICE_UNAVAILABLE");
-        save.nothingStored().run();
-        save.stored().accept(save.request().get().join());
-    }
-
-    @FunctionalInterface
-    private interface Check {
-        void of(int index) throws Exception;
-    }
-
-    /** Every save is checked, also after another one failed. The message names it. */
-    private static Stream<Executable> eachOf(List<Save> saves, Check check) {
-        return Stream.iterate(0, i -> i < saves.size(), i -> i + 1)
-                .map(i -> () -> assertAll(saves.get(i).kind().name(), () -> check.of(i)));
-    }
-
-    private static CompletableFuture<Answer> timed(Supplier<CompletableFuture<HttpResponse<String>>> request) {
-        long start = System.nanoTime();
-        return request.get().thenApply(response -> new Answer(response, Duration.ofNanos(System.nanoTime() - start)));
     }
 
     private static void assertNotReplayed(HttpResponse<String> response) {

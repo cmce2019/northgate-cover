@@ -10,11 +10,10 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * The tables of S09.md. The days are counted from the day of the command. The annual premiums are calculated by hand with the rates of R01, and
+ * The demo data of S09. The days are counted from the day of the command. The annual premiums are calculated by hand with the rates of R01, and
  * the pro rata amounts with the rule of R03 and R04. {@link #OF_365_DAYS} has those calculated by hand.
  */
 final class DemoRows {
-
     static final String A = "Alba Marsh";
     static final String B = "Bruno Field";
 
@@ -36,7 +35,6 @@ final class DemoRows {
      */
     record PolicyRow(String name, String type, String value, String agent, int quoteDay, int startDay, String premium, String status,
             String inForce, boolean reviewed, List<Change> changes) {
-
         LocalDate start(LocalDate today) {
             return today.plusDays(startDay);
         }

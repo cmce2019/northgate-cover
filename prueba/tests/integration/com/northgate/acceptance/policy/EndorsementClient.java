@@ -21,7 +21,6 @@ import tools.jackson.databind.JsonNode;
 
 /** Endorses policies over HTTP, with headers that may be wrong or missing. */
 final class EndorsementClient {
-
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
     private final int port;
@@ -40,7 +39,6 @@ final class EndorsementClient {
 
     /** The three fields of the request. */
     record Change(String insuredValue, String effectiveDate, String reason) {
-
         /** R03_AC1. */
         static final Change FIRST = new Change("600000.00", "2027-06-24", "New stock");
 

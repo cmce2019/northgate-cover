@@ -11,7 +11,7 @@ const error = (code: string | null, params: Record<string, string> = {}): ApiErr
 });
 
 describe('messageFor', () => {
-  it.each<[string, string, Record<string, string>, string]>([
+  it.each<[string, string | null, Record<string, string>, string]>([
     [
       'NFR2_AC7',
       'INSURED_VALUE_OUT_OF_RANGE',
@@ -81,14 +81,9 @@ describe('messageFor', () => {
       {},
       'Your account cannot use Northgate Cover. Ask for access or log in as another agent.',
     ],
+    ['NFR2_AC7', 'CODE_FROM_THE_FUTURE', {}, 'Something went wrong. Reference: abcd-1234'],
+    ['NFR2_AC7', null, {}, 'Something went wrong. Reference: abcd-1234'],
   ])('%s_shows_the_message_of_%s_with_%o', (_criterion, code, params, message) => {
     expect(messageFor(error(code, params))).toBe(message);
   });
-
-  it.each(['CODE_FROM_THE_FUTURE', 'constructor', null])(
-    'NFR2_AC7_shows_the_reference_for_%s',
-    (code) => {
-      expect(messageFor(error(code))).toBe('Something went wrong. Reference: abcd-1234');
-    },
-  );
 });

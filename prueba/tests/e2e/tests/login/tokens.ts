@@ -1,5 +1,4 @@
 import {expect, type Page, type Request, type Route} from '@playwright/test';
-import {createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {OIDC, REALM} from './login';
 
 /*
@@ -76,17 +75,6 @@ export function placeOf(address: string): string {
 
 export const place = (page: Page): string => placeOf(page.url());
 
-/** The paths of the documents that the page asks for from now on, in their order. */
-export function documentsOf(page: Page): string[] {
-  const paths: string[] = [];
-  page.on('request', (request) => {
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
-      paths.push(new URL(request.url()).pathname);
-    }
-  });
-  return paths;
-}
-
 /** How often a page went to the login server, and how often this one asked for a password. */
 export type Visits = {asked: number; loginPages: number; documents: number};
 
@@ -105,33 +93,6 @@ export function visitsOf(page: Page): Visits {
     }
   });
   return visits;
-}
-
-/**
- * The pages that the browser shows again from its memory (`persisted`), and whether something could be seen at that moment. Without this
- * proof a test of Back would also pass in a browser that only loads the page again.
- */
-export class KeptPages {
-  readonly shown: {path: string; visible: boolean}[] = [];
-
-  /** Call it before the page is opened, so that it listens before the application does. */
-  static async of(page: Page): Promise<KeptPages> {
-    const pages = new KeptPages();
-    await page.exposeFunction('tellTheTest', (path: string, visible: boolean) => pages.shown.push({path, visible}));
-    await page.addInitScript(() => addEventListener('pageshow', (event) => {
-      if (event.persisted) {
-        const visible = Array.from(document.body.querySelectorAll('*'))
-          .some((element) => element.checkVisibility({visibilityProperty: true, opacityProperty: true}));
-        (window as unknown as {tellTheTest: (path: string, visible: boolean) => void}).tellTheTest(location.pathname, visible);
-      }
-    }));
-    return pages;
-  }
-
-  /** As the buttons of the browser: `page.goBack()` waits for a load, which does not come for such a page. */
-  static async go(page: Page, steps: number): Promise<void> {
-    await page.evaluate((count) => history.go(count), steps);
-  }
 }
 
 /** The API of the application, except the health check, which nobody needs a login for. */
@@ -158,136 +119,7 @@ function tokenName(sent: string | undefined, index: number): string {
   return `access token ${index + 1}`;
 }
 
-/** Changes the claims of the ID token, signed with a key of the test that the page gets from the login server as its own. */
-export async function answerWithClaims(page: Page, changes: Record<string, unknown>): Promise<void> {
-  const {publicKey, privateKey} = generateKeyPairSync('rsa', {modulusLength: 2048});
-  const jwk = publicKey.export({format: 'jwk'});
-  const kid = createHash('sha256').update(String(jwk.n)).digest('base64url');
-  await page.route(`**${OIDC}/certs`, (route) =>
-    route.fulfill({contentType: 'application/json', body: JSON.stringify({keys: [{...jwk, kid, use: 'sig', alg: 'RS256'}]})}));
-  await page.route(TOKEN_API, async (route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as Answer;
-    const claims = JSON.parse(Buffer.from(String(body['id_token']).split('.')[1], 'base64url').toString('utf8')) as Answer;
-    const text = [{alg: 'RS256', typ: 'JWT', kid}, {...claims, ...changes}]
-      .map((part) => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.');
-    const id = `${text}.${sign('RSA-SHA256', Buffer.from(text), privateKey).toString('base64url')}`;
-    await route.fulfill({response, json: {...body, id_token: id}});
-  });
-}
-
-export const answerWithName = (page: Page, name: string): Promise<void> => answerWithClaims(page, {name});
-
-/** The places of the browser that have a token: the exact ones, or any text with the form of one, also in Base64. */
-export async function placesWithTokens(page: Page, given: Given[]): Promise<string[]> {
-  const texts: Record<string, string> = await page.evaluate(async () => {
-    const stored: Record<string, string> = {address: location.href, 'cookies of the page': document.cookie, 'history state': JSON.stringify(history.state) ?? ''};
-    for (const [name, storage] of Object.entries({localStorage, sessionStorage})) {
-      for (const [key, value] of Object.entries(storage)) {
-        stored[`${name} ${key}`] = `${key} ${value}`;
-      }
-    }
-    const open = (name: string) => new Promise<IDBDatabase>((done, fail) => {
-      const request = indexedDB.open(name);
-      request.onsuccess = () => done(request.result);
-      request.onerror = () => fail(request.error);
-    });
-    for (const {name} of await indexedDB.databases()) {
-      const database = await open(name!);
-      for (const store of Array.from(database.objectStoreNames)) {
-        const values = await new Promise<unknown>((done, fail) => {
-          const request = database.transaction(store).objectStore(store).getAll();
-          request.onsuccess = () => done(request.result);
-          request.onerror = () => fail(request.error);
-        });
-        stored[`IndexedDB ${name} ${store}`] = JSON.stringify(values) ?? '';
-      }
-      database.close();
-    }
-    return stored;
-  });
-  // Also the cookies of other paths: a script of the login page could read them.
-  for (const {name, value, httpOnly} of await page.context().cookies()) {
-    if (!httpOnly) {
-      texts[`cookie ${name}`] = value;
-    }
-  }
-  return Object.entries(texts).filter(([, text]) => hasToken(text, given)).map(([name]) => name);
-}
-
-export function hasToken(text: string, given: Given[]): boolean {
-  const exact = given.flatMap((one) => Object.values(one)).flatMap((token) => [token, Buffer.from(token).toString('base64').slice(0, 40)]);
-  // Three parts: Keycloak also writes other data in Base64 in its addresses.
-  return [text, decoded(text)].some((one) => /eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+/.test(one) || exact.some((token) => one.includes(token)));
-}
-
-function decoded(text: string): string {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
-}
-
 /** Fixes the clock of the page. Its timers go on, so that nothing waits for a time that does not come. */
 export async function setClock(page: Page, start: Date, seconds = 0): Promise<void> {
   await page.clock.setFixedTime(new Date(start.getTime() + seconds * 1000));
 }
-
-export const LOGOUT_PATH = `${OIDC}/logout`;
-export const isLogout = (address: URL): boolean => address.pathname === LOGOUT_PATH;
-export const LOGOUT_FAILED = 'Log out did not work, and you may still be logged in. Try again in a moment.';
-
-/** The page after `Log out`, before the browser goes on to the login. `headings` are the ones of the pages that these tests leave. */
-export type AfterLogOut = {header: string; loggingOut: boolean; message: boolean; again: boolean; headings: number; sessionEnded: boolean};
-const NOTHING_LEFT = {header: 'Northgate Cover Policies Quotes', headings: 0, sessionEnded: false};
-export const LOGGING_OUT: AfterLogOut = {...NOTHING_LEFT, loggingOut: true, message: false, again: false};
-export const LOG_OUT_FAILED: AfterLogOut = {...NOTHING_LEFT, loggingOut: false, message: true, again: true};
-
-/** `undefined` while the browser changes the document. */
-async function afterLogOut(page: Page): Promise<AfterLogOut | undefined> {
-  const main = page.getByRole('main');
-  const visible = (text: string) => main.getByText(text).first().isVisible();
-  try {
-    return {
-      header: (await page.getByRole('banner').allInnerTexts()).join(' ').replace(/\s+/g, ' ').trim(),
-      loggingOut: await visible('Logging out…'),
-      message: await main.getByRole('alert').filter({hasText: LOGOUT_FAILED}).first().isVisible(),
-      again: await logOutAgain(page).isVisible(), headings: await main.getByRole('heading', {name: /^(Policies|Quotes)$/}).count(),
-      sessionEnded: await visible('Your session has ended'),
-    };
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Waits for this state of the page. As `expectLoginForm`, not with the assertions of a locator, whose failure lists the addresses that the
- * page went to.
- */
-export async function expectAfterLogOut(page: Page, expected: AfterLogOut, timeout = 15_000): Promise<void> {
-  await expect.poll(() => afterLogOut(page), {message: 'the page after Log out', timeout}).toEqual(expected);
-}
-
-const QUESTION = 'Do you want to log out?';
-
-/**
- * Waits for the question of the login server after `Log out`. The failure says who the application works as, if it was opened. `documents`
- * are the ones since the click: only the question, so the application was never there, not even for a moment.
- */
-export async function expectQuestion(page: Page, documents: string[]): Promise<void> {
-  const shown = async (): Promise<string> => {
-    if (await page.getByText(QUESTION).isVisible()) {
-      return QUESTION;
-    }
-    const header = (await page.getByRole('banner').allInnerTexts()).join(' ').replace(/\s+/g, ' ');
-    return /Working as .+(?= Log out)/.exec(header)?.[0] ?? 'neither the question nor an agent';
-  };
-  await expect.poll(() => shown().catch(() => 'another document is coming'), {message: 'the page after Log out', timeout: 15_000}).toBe(QUESTION);
-  expect(documents, 'documents since Log out').toEqual([LOGOUT_PATH]);
-}
-
-/** The answer yes to that question. */
-export const logoutOfTheQuestion = (page: Page) => page.getByRole('button', {name: 'Logout', exact: true});
-
-export const logOutAgain = (page: Page) => page.getByRole('main').getByRole('button', {name: 'Log out again', exact: true});

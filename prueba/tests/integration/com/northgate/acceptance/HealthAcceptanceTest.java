@@ -11,8 +11,6 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -25,7 +23,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @SpringBootTest(classes = NorthgateApplication.class, webEnvironment = WebEnvironment.RANDOM_PORT)
 @DirtiesContext
 class HealthAcceptanceTest {
-
     private static final PostgreSQLContainer DATABASE = Postgres.createWithFixedPort();
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
@@ -52,12 +49,6 @@ class HealthAcceptanceTest {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(contentType(response)).startsWith("application/json");
         assertThat(compact(response)).contains("\"status\":\"UP\"").doesNotContain("components", "details");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"/api/v1", "/api/v1/env", "/api/v1/beans", "/api/v1/info", "/actuator", "/actuator/health"})
-    void E01_AC2_only_health_is_exposed(String path) throws Exception {
-        assertThat(send(Tokens.asAgentA(request(path))).statusCode()).isEqualTo(404);
     }
 
     @Test

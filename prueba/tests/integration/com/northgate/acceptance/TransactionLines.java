@@ -16,7 +16,6 @@ import tools.jackson.databind.json.JsonMapper;
  * they are all there when a response arrives, and nothing has to wait.
  */
 public final class TransactionLines {
-
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** Every field of the story, except the duration. Each one that is not expected must be absent, not null. */
     private static final List<String> FIELDS = List.of("event", "operation", "outcome", "transaction", "agentId",

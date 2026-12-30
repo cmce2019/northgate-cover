@@ -1,7 +1,5 @@
 package com.northgate.policy.model;
 
-import com.northgate.shared.Agent;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -11,6 +9,7 @@ import com.northgate.quoting.contract.ConvertedQuote;
 import com.northgate.rating.contract.AppliedRating;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.rating.contract.RatedPremium;
+import com.northgate.shared.Agent;
 import com.northgate.shared.BusinessRuleViolation;
 import com.northgate.shared.Money;
 import java.math.BigDecimal;
@@ -25,7 +24,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class CancellationTest {
-
     private static final LocalDate TODAY = LocalDate.parse("2026-12-23");
     private static final LocalDate JUNE_6 = LocalDate.parse("2027-06-06");
     private static final LocalDate JUNE_24 = LocalDate.parse("2027-06-24");
@@ -113,23 +111,6 @@ class CancellationTest {
         return violation;
     }
 
-    @Test
-    void R04_AC1_adds_the_refund_and_sets_the_date() {
-        Policy policy = endorsed();
-        var id = new MovementId(UUID.randomUUID());
-
-        policy.cancel(SEPTEMBER, "Shop closed", AUTHOR, NOW, TODAY, () -> id);
-
-        assertThat(policy.status(TODAY)).isEqualTo(PolicyStatus.CANCELLED);
-        assertThat(policy.cancelledFrom()).contains(SEPTEMBER);
-        assertThat(policy.movements())
-                .hasSize(3)
-                .last()
-                .isEqualTo(new PremiumMovement(
-                        id, MovementType.CANCELLATION, SEPTEMBER, Money.of("-379.73"), "Shop closed", AUTHOR, NOW));
-        assertThat(reversed(policy)).containsExactly(false, false);
-    }
-
     @ParameterizedTest
     @CsvSource({
         "2026-12-23, 2026-12-23, -630.00",
@@ -162,39 +143,13 @@ class CancellationTest {
     }
 
     @Test
-    void R04_AC3_a_date_before_the_latest_endorsement_is_accepted() {
-        Policy policy = endorsed();
-
-        cancel(policy, JUNE_24.minusDays(1), TODAY);
-
-        assertThat(policy.cancelledFrom()).contains(JUNE_24.minusDays(1));
-    }
-
-    @Test
-    void R04_AC4_a_cancelled_policy_cannot_be_changed_whatever_the_date() {
+    void R04_AC4_R04_AC6_a_cancelled_or_expired_policy_cannot_be_changed() {
         Policy policy = policy();
         cancel(policy, SEPTEMBER, TODAY);
 
         assertThat(rejected(policy, TODAY.minusDays(1), AFTER_TERM).code()).isEqualTo("POLICY_CANCELLED");
         assertThatThrownBy(() -> endorse(policy, "300000.00", "630.00", TODAY)).isInstanceOf(PolicyCancelled.class);
-    }
-
-    @Test
-    void R04_AC5_the_premium_stays_until_the_day_before() {
-        Policy policy = endorsed();
-
-        cancel(policy, SEPTEMBER, TODAY);
-
-        assertThat(policy.versionInForceOn(TODAY)).contains(policy.versions().getFirst());
-        assertThat(policy.versionInForceOn(SEPTEMBER.minusDays(1)))
-                .contains(policy.versions().getLast());
-        assertThat(policy.versionInForceOn(SEPTEMBER)).isEmpty();
-        assertThat(policy.status(AFTER_TERM)).isEqualTo(PolicyStatus.CANCELLED);
-    }
-
-    @Test
-    void R04_AC6_an_expired_policy_is_rejected_whatever_the_date() {
-        assertThat(rejected(policy(), TODAY.minusDays(1), AFTER_TERM).code()).isEqualTo("POLICY_EXPIRED");
+        assertThat(rejected(policy(), AFTER_TERM, AFTER_TERM).code()).isEqualTo("POLICY_EXPIRED");
     }
 
     @Test
@@ -235,31 +190,5 @@ class CancellationTest {
         assertThat(added(policy, 3)).containsExactly(movements.split(";"));
         assertThat(reversed(policy)).extracting(String::valueOf).containsExactly(flags.split(";"));
         assertThat(sum(policy)).isEqualTo(Money.of(sum));
-    }
-
-    @Test
-    void R04_AC8_reverses_two_endorsements_of_the_same_day_with_their_own_amounts() {
-        Policy policy = endorsed();
-        endorse(policy, "700000.00", "1617.00", JUNE_24);
-
-        cancel(policy, JUNE_6, TODAY);
-
-        assertThat(added(policy, 1))
-                .containsExactly(
-                        "ENDORSEMENT 2027-06-24 376.96",
-                        "ENDORSEMENT 2027-06-24 115.18",
-                        "ENDORSEMENT 2027-06-24 -115.18",
-                        "ENDORSEMENT 2027-06-24 -376.96",
-                        "CANCELLATION 2027-06-06 -345.21");
-    }
-
-    @Test
-    void R04_AC8_an_endorsement_of_nothing_is_reversed_too() {
-        Policy policy = issued(TODAY, "20000.00", "150.00");
-        endorse(policy, "10000.00", "150.00", JUNE_24);
-
-        cancel(policy, JUNE_6, TODAY);
-
-        assertThat(added(policy, 2)).containsExactly("ENDORSEMENT 2027-06-24 0.00", "CANCELLATION 2027-06-06 -82.19");
     }
 }

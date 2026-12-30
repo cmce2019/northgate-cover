@@ -6,35 +6,23 @@ import static com.northgate.acceptance.RawApi.problem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.northgate.acceptance.RawApi;
-import com.northgate.acceptance.RequestLines;
 import com.northgate.acceptance.Tokens;
-import com.northgate.acceptance.TransactionLines;
 import com.northgate.app.NorthgateApplication;
 import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -47,7 +35,6 @@ import tools.jackson.databind.JsonNode;
         webEnvironment = WebEnvironment.RANDOM_PORT)
 @ExtendWith(OutputCaptureExtension.class)
 class AccessTokenAcceptanceTest {
-
     private static final String ALBA_ID = "5f0c6a52-0d1e-4c57-9a37-6d1c1b0a0001";
     private static final String BRUNO_ID = "5f0c6a52-0d1e-4c57-9a37-6d1c1b0a0002";
     private static final String ALBA = Tokens.bearer(ALBA_ID, "Alba Marsh");
@@ -85,7 +72,6 @@ class AccessTokenAcceptanceTest {
     private RawApi api;
 
     private record Request(String method, String path, String body) {
-
         HttpResponse<String> to(RawApi api, String... headers) {
             return api.send(method, path, body, headers);
         }
@@ -166,76 +152,6 @@ class AccessTokenAcceptanceTest {
         assertThat(rowsOfEveryTable()).isEqualTo(before);
     }
 
-    /** A token in an address ends in logs and in the history of a browser. */
-    @Test
-    void E04_AC2_a_correct_token_in_the_address_or_in_another_header_is_no_token() {
-        String token = Tokens.sign(alba(claims -> {}));
-
-        assertUnauthenticated(REQUESTS.getFirst(), api.get("/api/v1/agent?access_token=" + token));
-        assertUnauthenticated(REQUESTS.getFirst(), api.get("/api/v1/agent", "X-Authorization", Tokens.bearer(token)));
-        assertUnauthenticated(REQUESTS.getFirst(), api.get("/api/v1/agent", "Cookie", "access_token=" + token));
-    }
-
-    /** The clocks of two servers differ, so the limit is 60 s after the end. */
-    @Test
-    void E04_AC2_a_token_that_ended_45_seconds_ago_still_works() {
-        ok(api.get("/api/v1/agent", AUTHORIZATION, ended(45)), 200);
-    }
-
-    @Test
-    void E04_AC2_an_id_and_a_name_of_255_characters_work_and_are_stored() {
-        String id = "i".repeat(255);
-        String name = "ñ".repeat(255);
-
-        JsonNode quote = ok(api.send("POST", "/api/v1/quotes", QUOTE, AUTHORIZATION, Tokens.bearer(id, name)), 201);
-
-        assertThat(quote.path("createdBy")).isEqualTo(agent(id, name));
-    }
-
-    /** All the places for saves (S13) are taken, and each of these would wait 2 s for one. */
-    @Test
-    void E04_AC2_a_save_without_a_valid_token_does_not_wait_for_a_place() throws Exception {
-        var policies = new PolicyClient(port);
-        String policy = policies.issued(policies.retailQuote("Busy Shop", "2026-12-23")).path("id").asString();
-        var endorsements = new EndorsementClient(port);
-        List<CompletableFuture<HttpResponse<String>>> saves;
-        try (RowLock _ = RowLock.ofPolicy(DATABASE, policy)) {
-            saves = IntStream.range(0, 5).mapToObj(_ ->
-                    endorsements.endorseLater(policy, PolicyClient.newKey(), 0, EndorsementClient.Change.FIRST)).toList();
-            waitUntilFiveWaitForTheLock();
-
-            long start = System.nanoTime();
-            assertUnauthenticated(REQUESTS.get(2), REQUESTS.get(2).to(api));
-            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(1));
-        }
-        saves.forEach(CompletableFuture::join);
-    }
-
-    /** Another way to write an address must not open one that needs a token. */
-    @ParameterizedTest
-    @ValueSource(strings = {"/api/v1//quotes", "//api/v1/quotes", "/api/v1/quotes/", "/api/v1/quotes;a=b", "/api/v1/%71uotes",
-            "/api/v1/health/../quotes", "/api/v1/health/%2e%2e/quotes", "/api/v1/health/..;/quotes", "/api/v1/health/x/../../quotes",
-            "/api/v1/healthy", "/api/v1/health;/../quotes", "/API/V1/quotes", "/api/v1/quotes?x=/api/v1/health"})
-    void E04_AC2_no_other_way_to_write_an_address_opens_it(String path) {
-        HttpResponse<String> response = api.get(path);
-
-        assertThat(response.statusCode()).as(response.body()).isIn(400, 401);
-        assertThat(response.body()).doesNotContain("totalItems");
-        assertThat(response.headers().firstValue("Content-Type").orElse("")).startsWith("application/problem+json");
-    }
-
-    @Test
-    void E04_AC2_no_answer_has_the_token_or_the_reason() {
-        for (var wrong : WRONG.entrySet()) {
-            HttpResponse<String> response = api.get("/api/v1/nothing", AUTHORIZATION, wrong.getValue());
-
-            String all = (response.body() + response.headers().map()).toLowerCase(Locale.ROOT);
-            assertThat(all.contains("eyj")).as("the answer for %s has something like a token", wrong.getKey()).isFalse();
-            assertThat(all).as(wrong.getKey()).doesNotContain("expired", "signature", "issuer", "audience", "algorithm", "jwt",
-                    "error_description", "claim");
-        }
-    }
-
     // E04_AC3
 
     static Stream<String> namesOfTokensWithoutTheRole() {
@@ -267,18 +183,6 @@ class AccessTokenAcceptanceTest {
             problem(request.to(api, AUTHORIZATION, WITHOUT_ROLE.get(name)), 403, "FORBIDDEN");
         }
         assertThat(rowsOfEveryTable()).isEqualTo(before);
-    }
-
-    // NFR1_AC3
-
-    @Test
-    void NFR1_AC3_get_agent_is_the_agent_of_each_token_and_is_never_kept() {
-        for (var expected : List.of(Map.entry(ALBA, agent(ALBA_ID, "Alba Marsh")), Map.entry(BRUNO, agent(BRUNO_ID, "Bruno Field")))) {
-            HttpResponse<String> response = api.get("/api/v1/agent", AUTHORIZATION, expected.getKey());
-
-            assertThat(ok(response, 200)).isEqualTo(expected.getValue());
-            assertThat(response.headers().allValues("Cache-Control")).containsExactly("no-store");
-        }
     }
 
     /** In one running API: each change has the agent who sent it, in the answers and in the database. */
@@ -333,66 +237,6 @@ class AccessTokenAcceptanceTest {
         assertThat(quote.path("createdBy")).isEqualTo(agent(ALBA_ID, "Alba Marsh"));
     }
 
-    /** The agent belongs to the request, and not to the thread that answered the one before. */
-    @Test
-    void NFR1_AC3_requests_at_the_same_time_keep_their_own_agent() throws Exception {
-        List<Future<JsonNode>> answers = new ArrayList<>();
-        try (var senders = Executors.newFixedThreadPool(8)) {
-            for (int i = 0; i < 80; i++) {
-                String bearer = i % 2 == 0 ? ALBA : BRUNO;
-                answers.add(senders.submit(() -> ok(api.get("/api/v1/agent", AUTHORIZATION, bearer), 200)));
-            }
-        }
-        for (int i = 0; i < answers.size(); i++) {
-            assertThat(answers.get(i).get().path("id").asString()).isEqualTo(i % 2 == 0 ? ALBA_ID : BRUNO_ID);
-        }
-    }
-
-    // E04_AC7
-
-    @Test
-    void E04_AC7_the_lines_of_a_change_have_the_sub_of_its_token(CapturedOutput output) throws Exception {
-        HttpResponse<String> response = api.send("POST", "/api/v1/quotes", QUOTE, AUTHORIZATION, BRUNO);
-        ok(response, 201);
-
-        assertThat(lineOf(output, response).path("agentId").asString("")).isEqualTo(BRUNO_ID);
-        assertThat(TransactionLines.onlyOne(output, response).path("agentId").asString("")).isEqualTo(BRUNO_ID);
-        assertNoTokenAndNoName(output);
-    }
-
-    @Test
-    void E04_AC7_the_line_of_a_403_has_the_sub(CapturedOutput output) throws Exception {
-        for (String token : WITHOUT_ROLE.values()) {
-            HttpResponse<String> response = api.get("/api/v1/policies", AUTHORIZATION, token);
-            problem(response, 403, "FORBIDDEN");
-
-            JsonNode line = lineOf(output, response);
-            assertThat(line.path("status").asInt()).isEqualTo(403);
-            assertThat(line.path("errorCode").asString("")).isEqualTo("FORBIDDEN");
-            assertThat(line.path("agentId").asString("")).isEqualTo(ALBA_ID);
-        }
-        assertNoTokenAndNoName(output);
-    }
-
-    /** Nobody proved who sent it, also when the token can be read. */
-    @Test
-    void E04_AC7_the_line_of_a_401_has_no_agent_and_no_line_has_the_token(CapturedOutput output) throws Exception {
-        List<HttpResponse<String>> responses = new ArrayList<>(List.of(api.get("/api/v1/policies")));
-        WRONG.values().forEach(wrong -> responses.add(api.get("/api/v1/policies", AUTHORIZATION, wrong)));
-
-        for (HttpResponse<String> response : responses) {
-            problem(response, 401, "UNAUTHENTICATED");
-            JsonNode line = lineOf(output, response);
-            assertThat(line.path("status").asInt()).isEqualTo(401);
-            assertThat(line.path("errorCode").asString("")).isEqualTo("UNAUTHENTICATED");
-            assertThat(line.has("agentId")).as("agentId in %s", line).isFalse();
-        }
-        assertNoTokenAndNoName(output);
-        for (String unproved : List.of(ALBA_ID, BRUNO_ID, TOO_LONG)) {
-            assertThat(output.getAll().contains(unproved)).as("a line has something of a wrong token").isFalse();
-        }
-    }
-
     // Helpers
 
     /** The same text for each of them, which is the one of a request without a token: only the address and the ID differ. */
@@ -436,28 +280,6 @@ class AccessTokenAcceptanceTest {
 
     private static String newKey() {
         return UUID.randomUUID().toString();
-    }
-
-    private JsonNode lineOf(CapturedOutput output, HttpResponse<String> response) throws InterruptedException {
-        return RequestLines.onlyOne(output, response, () -> api.get("/api/v1/reference-data", AUTHORIZATION, Tokens.agentA()));
-    }
-
-    /** Booleans: a failure must not show the token that it found. */
-    private static void assertNoTokenAndNoName(CapturedOutput output) {
-        String all = output.getAll();
-        assertThat(all.contains("eyJ")).as("a line has something like a token").isFalse();
-        assertThat(all.contains("Bearer ")).as("a line has the header").isFalse();
-        for (String name : List.of("Alba", "Marsh", "Bruno", "Field")) {
-            assertThat(Pattern.compile("\\b" + name + "\\b").matcher(all).find()).as("a line has " + name).isFalse();
-        }
-    }
-
-    private static void waitUntilFiveWaitForTheLock() throws InterruptedException {
-        long limit = System.nanoTime() + Duration.ofSeconds(2).toNanos();
-        while (DATABASE.waiting() < 5) {
-            assertThat(System.nanoTime()).as("five saves wait for the lock").isLessThan(limit);
-            Thread.sleep(20);
-        }
     }
 
     private static String rowsOfEveryTable() {

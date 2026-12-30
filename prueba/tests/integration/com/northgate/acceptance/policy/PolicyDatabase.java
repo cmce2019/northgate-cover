@@ -20,7 +20,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** A PostgreSQL of its own, used with the user of the application. */
 final class PolicyDatabase implements AutoCloseable {
-
     private final PostgreSQLContainer container = Postgres.create();
 
     PolicyDatabase() {
@@ -59,11 +58,6 @@ final class PolicyDatabase implements AutoCloseable {
     /** Everything that PostgreSQL has written to its log. */
     String log() {
         return container.getLogs();
-    }
-
-    /** The statements that PostgreSQL has ended with SQLState 57014, by its log. The limit of a lock has another text. */
-    long cancelledStatements() {
-        return log().lines().filter(line -> line.contains("ERROR:  canceling statement due to user request")).count();
     }
 
     /** The number of policies, versions, movements and keys. */

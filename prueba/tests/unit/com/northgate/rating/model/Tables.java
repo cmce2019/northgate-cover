@@ -7,7 +7,6 @@ import java.util.Map;
 
 /** The delivered rating values, for the tests of the domain. */
 public final class Tables {
-
     public static final Map<BusinessType, BigDecimal> RATES = Map.of(
             BusinessType.OFFICE, new BigDecimal("1.20"),
             BusinessType.RETAIL_SHOP, new BigDecimal("2.10"),

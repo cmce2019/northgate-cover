@@ -1,8 +1,6 @@
 import {expect, type APIRequestContext, type Locator, type Page} from '@playwright/test';
 import {authorization} from '../login/login';
 import {day, QUOTE, withStatus} from './quotes';
-
-export const REVIEW_API = '**/api/v1/quotes/*/review';
 export const WAITING_SENTENCE = 'Another agent must review this quote before a policy can be issued.';
 /** What the creator of a quote that waits sees in place of the form (S31_AC4). */
 export const OWN_QUOTE_SENTENCE = 'You created this quote, so another agent must review it.';
@@ -15,15 +13,6 @@ export const PENDING = {
   annualPremium: '5610.00',
   reviewReasons: [{code: 'HIGH_VALUE', threshold: '1234567.89'}, {code: 'HIGH_RISK_BUSINESS', threshold: '345678.90'}],
 };
-
-export const REVIEW = {
-  decision: 'APPROVED',
-  comment: 'Seen on site',
-  reviewedBy: {id: 'agent-c', name: 'Agent C'},
-  reviewedAt: '2026-12-23T09:15:30.123456Z',
-};
-
-export const APPROVED = {...withStatus(PENDING, 'READY'), review: REVIEW};
 
 export const reviewHeading = (page: Page): Locator => page.getByRole('heading', {name: 'Review', exact: true});
 

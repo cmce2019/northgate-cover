@@ -42,14 +42,13 @@ import java.util.stream.Stream;
  * are in {@link ArchitectureTest}. Every rule passes when no class matches it, because modules appear story by story.
  */
 final class ArchitectureRules {
-
     private static final String ROOT = "com.northgate";
     private static final Set<String> NOT_MODULES = Set.of("", "app", "shared");
     private static final String SPRING_DATA_REPOSITORY = "org.springframework.data.repository.Repository";
 
     /**
      * The layer of each folder of a module. {@code service} is the only one of two layers: see {@link #layerOf}. A folder
-     * that is not here is in no layer, and breaks ARC-1. {@link ProjectLayoutTest} keeps every folder in the project of its layer.
+     * that is not here is in no layer, and breaks ARC-1.
      */
     private static final Map<String, String> LAYER_OF_FOLDER = Map.ofEntries(
             Map.entry("model", "domain"), Map.entry("error", "domain"), Map.entry("repository", "domain"),
