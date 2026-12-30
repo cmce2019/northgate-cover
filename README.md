@@ -25,7 +25,7 @@ From the client's package. The names and places are unchanged:
 | `cuestionario/` | The questionnaire |
 | `prueba/ENUNCIADO.md` | The assignment, unchanged |
 | `prueba/especificacion/` | Requirements, design, decisions, stories, and the contract of the API |
-| `prueba/src/backend/` | The Java API, divided into Maven modules |
+| `prueba/src/backend/` | The Java API, divided into Maven modules. Its [README](prueba/src/backend/README.md) is about the logs |
 | `prueba/src/frontend/` | The Angular page |
 | `prueba/tests/` | All tests of the application: see [Run the tests](#run-the-tests) |
 
@@ -34,49 +34,23 @@ Added by this project. `./run.sh` needs only the first one of them. The three in
 | Folder | Content |
 |---|---|
 | `prueba/src/keycloak/` | The login server. It is ours, although it is inside `prueba/` |
-| `extras/deploy/` | Kubernetes and Argo CD, for the environments in [Where it runs](#where-it-runs) |
+| `extras/deploy/` | Kubernetes and Argo CD, for the environments in [Where it runs](#where-it-runs). Start with [`extras/README.md`](extras/README.md) |
 | `extras/infra/` | Terraform for Azure |
 | `extras/docs/` | The screenshots of this README |
 | `.github/`, `.githooks/`, `.claude/` | The checks and the delivery on GitHub, the Git hooks, and the setup of the AI agents |
 
 ## Where it runs
 
-| Environment | Command | Where it runs | How long | Cost | Delete it |
-|---|---|---|---|---|---|
-| Local copy, to try something out while you write code | `./run.sh` | Docker Compose on your machine | The first build takes longest, not measured | Nothing | `./run.sh reset` |
-| Development, to check what is merged | `extras/deploy/environment.sh create dev` | A local cluster, with the version of `main` | About 5 minutes, measured once | Nothing | `extras/deploy/environment.sh delete dev` |
-| Production, the released version | First [create AKS](extras/infra/aks/README.md), then `extras/deploy/aks/aks.sh create` | Page, gateway and Argo CD on your machine, API and database in Azure, with the version of `release` and the login of Entra ID | About 5 minutes for AKS and 5 more, estimated | **6 to 8 USD a day until AKS is deleted** | `extras/deploy/aks/aks.sh delete`, **then [delete AKS](extras/infra/aks/README.md#delete)** |
-| Production only on your machine, the way back if AKS does not work | `extras/deploy/environment.sh create prod` | A local cluster, with the version of `release` | About 5 minutes, measured once | Nothing | `extras/deploy/environment.sh delete prod` |
+| Environment | Command | Where it runs | Cost |
+|---|---|---|---|
+| Local copy, to try something out | `./run.sh` | Docker Compose on your machine | Nothing |
+| Development, what is merged into `main` | `extras/deploy/environment.sh create dev` | A local cluster | Nothing |
+| Production, the released version | First [create AKS](extras/infra/aks/README.md), then `extras/deploy/aks/aks.sh create` | The page on your machine, API and database in Azure | **6 to 8 USD a day until AKS is deleted** |
+| Production only on your machine, the way back if AKS does not work | `extras/deploy/environment.sh create prod` | A local cluster | Nothing |
 
-### Local copy
+**`extras/deploy/aks/aks.sh delete` does not delete AKS.** It costs money until you [delete AKS](extras/infra/aks/README.md#delete) too.
 
-- For a first look. It runs your working copy, with the login of Keycloak. It needs only Docker.
-- Run `./run.sh`, then open `http://localhost:8080`.
-- Log in as `agent-a`. `./run.sh agents` shows the passwords, `./run.sh demo` adds data.
-- Deleting it ends its data. The steps are in [How to run the tests](#how-to-run-the-tests).
-
-### Development
-
-- To check what is merged. It runs `main`, with a Keycloak of its own.
-- It needs 3 processors for Docker, and what [extras/deploy/README.md](extras/deploy/README.md#what-is-needed) names.
-- Run `extras/deploy/environment.sh create dev`, then open `http://localhost:28180`.
-- Log in as `agent-a`, with the password that `extras/deploy/environment.sh agents dev` shows.
-- A merge into `main` arrives by itself after a green run.
-- Deleting it ends its data.
-
-### Production with its backend on AKS
-
-- The released version. It runs `release`, and the login is Entra ID, which needs `.local/aks.env`.
-- The last release must have the folder `deploy/aks/overlays/prod`. Look for it in the branch `deployed/prod`, as [step 5 of the way to AKS](extras/deploy/aks/README.md#5-say-yes-to-the-cost-then-create-aks) shows. First say yes to the cost and [create AKS](extras/infra/aks/README.md). Then `extras/deploy/aks/aks.sh create` prints the address.
-- Its access ends after 24 hours at most, and `create` renews it.
-- A new version arrives only by a merge into `release`. To go back: [Roll back](extras/deploy/README.md#roll-back).
-- `extras/deploy/aks/aks.sh delete` does **not** delete AKS. Deleting AKS ends the data there.
-- Development ran on AKS on 2026-12-28, with a quote, a policy, a new version that arrived by itself and a rollback. Production was not tried on AKS.
-- What was seen, and the way step by step: [`extras/deploy/aks/README.md`](extras/deploy/aks/README.md).
-
-### Production only on your machine
-
-- It runs `release`, with a Keycloak and data of its own, at `http://localhost:28280` after `extras/deploy/environment.sh create prod`; `extras/deploy/environment.sh agents prod` shows the password of `agent-a`, and only `extras/deploy/environment.sh delete prod` ends its data.
+You need only the first one. How long each one takes, how to delete it, Kubernetes, Azure, and what was seen on AKS: [`extras/README.md`](extras/README.md).
 
 ## Before you start
 
@@ -113,7 +87,7 @@ The evidence is the commit history, [`ai-log.md`](prueba/especificacion/ai-log.m
 
 Some commits name no model, such as most that merge a story and most that start with `Specify`.
 
-**Questionnaire:** its rules forbid AI. The history has no evidence either way. *To complete by the person who delivers:* confirm it, and name any AI tool that was used outside this repository.
+**Questionnaire:** I solved the questionnaire myself, without AI tools.
 
 ## Specification summary
 
@@ -163,7 +137,12 @@ These are the decisions that the repository records. Each [ADR](prueba/especific
 | The backend uses a database user with few permissions | It cannot change a premium movement, or delete anything. See [Observations](#observations) |
 | OAuth 2.0 with Keycloak (ADR-003), after R01 to R07 | The history needs a reliable author, and the client put login out of scope |
 
-*To complete by the person who delivers:* which of these decisions you took yourself. The history does not say it for each one.
+- Architecture: separate modules, so that the compiler enforces the boundaries and not only a folder name.
+- Design patterns: a factory for new policies, mappers between the domain and the database, and a strategy for the login provider.
+- Composition over inheritance, so that classes stay small and can be tested alone.
+- Records for values, classes for what has an identity, because a value should not change after it was created.
+- The development harness, in which AI agents build each story from a specification, with tests first and an independent review.
+- Everything in extras/: Kubernetes, Argo CD and Azure. The exercise did not ask for it. I added it to show how the application would be delivered.
 
 ## Options discarded
 
@@ -199,9 +178,16 @@ Concrete cases where AI-generated output was wrong, incomplete, or contradicted 
 | Tests passed with tables cut and a button hidden | An AI reviewer, with the running application | New tests that failed on that version |
 | The pages looked unfinished, and later did not look like the mockups | The person, on the running application | S18 and S22 |
 | The lists had no index for their order, and read the whole table | A load test that the person asked for | S24 adds two indexes |
+| The version of the API was not set in one place | The person, reading the controllers | S36: one place sets it for all endpoints |
+| The same checks of texts and dates existed twice, for quotes and for policies | An AI analysis that the person asked for | S55: one shared package |
+| One page of Angular had almost 500 lines | An AI review that the person asked for. The person decided to divide it | S42: the page is divided by what each part does |
+| Unit tests did not check visible behaviour: 39 of 749 passed without their logic, and 23 checked the structure of the code or no logic of the product | The person asked for a review of exactly this. The reviewer broke the code more than 250 times to see which tests notice | S43 and S45: the tests check behaviour, and a new test counts only if it was seen to fail without its code |
+| Tests repeated the same rule with other values | The person asked for a check of duplicated tests | S43: one test for each rule, with a named case for each value |
+| The complete check took too long for a small application | The person, waiting for it | While a story is built, only its own tests run, and the complete check runs once at the end. On GitHub it still takes about 80 minutes. The next step would be to divide the browser tests into jobs that run at the same time |
 
 Some entries of the log say that the person had not reviewed a decision of the AI yet.
-*To complete by the person who delivers:* any case that the log does not have, and which of these decisions you have reviewed.
+
+I found most of the problems of structure and appearance myself, by reading the code and using the application. For the others I relied on independent AI reviews and on the tests.
 
 ## How to run the tests
 
@@ -254,28 +240,7 @@ An agent cannot review a quote that they created. There are two demo agents: `ag
 
 The page `Policies` searches by part of a business name or policy number, and filters by status.
 
-Each transaction that tries to change a quote or a policy leaves a line in the log of the API, with `"event":"transaction"`, the operation, the outcome and the IDs. The outcome is `COMMITTED` for a saved change, `ROLLED_BACK` for one that ended before its commit, and `UNKNOWN` when the commit failed, so that it may or may not be stored. A request that is rejected before its transaction starts has no such line.
-
-To see the lines, keep the application running, as either agent, and save a change in it, such as a new quote. Then run this. It does not start or restart anything. Without a running application, or without a line, it says so:
-
-```sh
-docker ps --quiet --filter "label=com.docker.compose.project.working_dir=$(pwd -P)" --filter label=com.docker.compose.service=api |
-  while read -r container; do docker logs "$container" 2>&1; done |
-  grep '"event":"transaction"' || echo "No line to show: start the application and save a change, then run this again"
-```
-
-A restart that replaces the containers, such as one with a changed setting, starts new logs: a replaced container takes its log with it.
-
-To have the log of the API in one file, `logs/applog.txt`, run one of these. It only reads, and a second call replaces the file. The lines of one instance are in order of time, one instance after the other. It has only the lines of the API: in the local copy, the requests that Nginx refuses, such as `429`, are in the log of the container `web`.
-
-- `./logs.sh`: every API container of the local copy, also a stopped one
-- `./logs.sh dev`: every API pod of development in kind
-
-Then, for example:
-
-- The lines of one `correlationId`: `grep '<correlationId>' logs/applog.txt`
-- All requests with `403`: `grep '"event":"request".*"status":403' logs/applog.txt`
-- The 5 slowest requests, the slowest first, each with its time in front: `grep '"event":"request"' logs/applog.txt | sed -n 's/.*"durationMs":\([0-9]*\).*/\1 &/p' | sort -rn | head -5`
+Each change of a quote or a policy leaves a line in the log of the API. How to see it, `./logs.sh` and three examples: [the logs](prueba/src/backend/README.md#logs).
 
 ### Stop or delete
 
@@ -290,25 +255,6 @@ Delete its containers, its data and the images built for it:
 ```sh
 ./run.sh reset
 ```
-
-### Run on Kubernetes
-
-[`extras/deploy/README.md`](extras/deploy/README.md) has the commands and the first delivery, step by step.
-
-- **Try it:** `extras/deploy/cluster.sh create northgate` builds and starts everything in a local `kind` cluster and prints the address. `extras/deploy/cluster.sh agents northgate` shows the passwords, `extras/deploy/cluster.sh delete northgate` deletes it. It needs Docker, `kind`, `kubectl`, `helm`, `git`, `curl` and `perl`, and about 2.5 GiB of memory.
-- **Environments:** `extras/deploy/environment.sh create dev` and `extras/deploy/environment.sh create prod` each start a cluster with Argo CD, which runs what the branch `deployed/dev` or `deployed/prod` says. `extras/deploy/environment.sh agents dev` and `extras/deploy/environment.sh agents prod` show the passwords.
-- **Way of a change:** branch, `main`, development, `release`, production. A merge into `main` that passes all checks reaches development without a person. Production changes only when a person merges `main` into `release`, and all checks pass again there ([ADR-007](prueba/especificacion/adr/007-gitops.md)).
-- **When a check fails:** nothing is published, and both environments stay as they are, until the run is repeated or a later commit passes.
-- **Rollback:** an earlier version is put back in the branch, with three commands. Never a revert in `release`.
-- **Not:** high availability. One node, one database, one login server.
-- **Seen so far:** the scripts and the way of a version were tested with local clusters and a stand-in for GitHub, and the first release on GitHub reached production. *To complete by the person who delivers:* development, a second release and a rollback on GitHub.
-
-### Azure
-
-You need no Azure account to run or check the delivery. What you create there costs money until you delete it.
-
-- [`extras/infra/`](extras/infra/README.md): Terraform for the backend on Azure Container Apps, which was never applied. The page on your machine is made to use that backend, and was tried only with a simulated one. `extras/infra/` also has [an AKS cluster](extras/infra/aks/README.md) without the application, which was created and deleted on 2026-12-26 and again on 2026-12-28, and created once more on 2026-12-28 for the application.
-- [`extras/deploy/aks/`](extras/deploy/aks/README.md): made so that a release reaches the backend of production on AKS by itself, with the page in a local cluster. Development ran on AKS on 2026-12-28, with a quote, a policy, a new version that arrived by itself and a rollback. Production was not tried on AKS.
 
 ### Run the tests
 

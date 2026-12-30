@@ -264,9 +264,9 @@ None of these is in the requirements. **High** impact means a different answer c
 | Level | Content | Stories |
 |---|---|---|
 | 1 Must | R01-R07, NFR1, NFR2, README, one command to start | E01-E03, E12, E15-E17, S01-S08, S13-S16, S18, S22-S26, S28, S49, S52 |
-| 2 Should | OAuth 2.0 (E18, E19, E04), the version of the API in one place, errors and amounts that are easy to read, security headers, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure, the backend there, and development with its backend on AKS, tested without AKS | All on `main`, except S45. E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S36, S40, S29, S39, S31, S09, S42, S43, S46, S47, E34, S45. Beside them E25, E05, E08, E13, E14, E06, E09, E28, E20, E10, E22, E23. E30, the registry of the base images, as soon as possible, and E31 after E08. E33, a slow Keycloak, before every story that has not started. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10, and S46, its findings of style, after S44 and E14. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
+| 2 Should | OAuth 2.0 (E18, E19, E04), the version of the API in one place, errors and amounts that are easy to read, security headers, CI, published images, demo data, the findings of Sonar, local development and production environments with Argo CD, Terraform code for Azure, the backend there, and development with its backend on AKS, tested without AKS | All on `main`. E29 before everything that is still open: the run on GitHub is red without it. Then in this order: E18, E19, E04, S36, S40, S29, S39, S31, S09, S42, S43, S46, S47, E34, S45. Beside them E25, E05, E08, E13, E14, E06, E09, E28, E20, E10, E22, E23. E30, the registry of the base images, as soon as possible, and E31 after E08. E33, a slow Keycloak, before every story that has not started. E09 needs only E06, and E28 joins it with E08. S44, the findings of Sonar, after E04, E06 and E10, and S46, its findings of style, after S44 and E14. E21 after E04 and E09. E27, the README of the environments, after E21, E22 and E23 |
 | 3 Could | The label of development, names that look empty, two agents on one policy, what the review of E34 left, a slow login that fails a test, what the README does not say, sorted lists, a table of the environments and what the first real use showed | E26, S17, E36, S11, S50, in this order ([After E34](#after-e34)), then S51 and S19 ([S19 comes back](#s19-comes-back)), [S53](stories/S53.md), and after the last release [S61](stories/S61.md), the logs of the API in one file. S51 is of this level only because it needs S11, and a story of a higher level would stop the start of S19: it is not left out, because `ENUNCIADO.md` asks for its first criterion |
-| 4 Not in this delivery | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended`. Since 2026-12-28 also: quote numbers and search, undoing a scheduled endorsement, approval of large changes, clearer code, repeated code, scanning and metrics, load test, one package for the checks of texts and dates | E11, E24, S33, S34, S35, S32, S12, S30, S38, S27, E07, S10, [S55](stories/S55.md) |
+| 4 Not in this delivery | The application on AKS, and the three accepted limits of `Log out`: another tab during the question, a reload or closed tab, and a login that lives on after `Your session has ended`. Since 2026-12-28 also: quote numbers and search, undoing a scheduled endorsement, approval of large changes, clearer code, repeated code, scanning and metrics, load test | E11, E24, S33, S34, S35, S32, S12, S30, S38, S27, E07, S10|
 
 Decided by the person who delivers on 2026-12-26, four days before the delivery: level 2 is what is delivered. Level 3 is built only if there is time, and level 4 most likely not. The README names what is missing.
 Changed by the same person on 2026-12-27: E13, the backend on Azure, goes from level 3 to level 2 and is built right after E08. It is finished without Azure. That it runs there is confirmed by a person, and nothing says so before.
@@ -277,6 +277,23 @@ Wished by the person who delivers on 2026-12-28, for after the last release: [S6
 Wished by the person who delivers on 2026-12-28, for after production was seen on AKS: [S62](stories/S62.md), the logs of the API on AKS in Azure, in level 4.
 
 For 29 December: It comes after [S62](stories/S62.md) and [S55](stories/S55.md), and had to be merged at 14:45. The person who delivers moved this hour twice on that day, from 13:00 to 14:00 and then to 14:45. It is of level 4, because it needs S55, S60 and S62, which are of that level. S57, S58 and S59 are not built. The person said yes to building it on 2026-12-28, and to its protected files on 2026-12-29: "What the person approves" in the story.
+
+### The README is divided
+
+Decided by the person who delivers on 2026-12-29, about 20:00. The README had about 4,600 words, and now has about 3,500.
+
+| What moved | From the main README | To |
+|---|---|---|
+| The environments: the complete table and a part for each one | "Where it runs" | `extras/README.md`, "Where it runs". The main README keeps a short table and the warning about the cost of AKS |
+| Kubernetes and Azure | "Run on Kubernetes" and "Azure" | `extras/README.md`, the same headings |
+| The logs | "Search and logs" | [The README of the backend](../src/backend/README.md#logs), "Logs". The main README keeps a link |
+
+- **No sentence about what was seen on AKS or on GitHub changed.** One of them stood in the main README twice, and is now once in `extras/README.md`.
+- Earlier stories name the old places: E27, E35, S51, S53 and S61. Their criteria are valid at the new place, and their tests keep the IDs of the criteria.
+- **The yes for the tests:** "You may change the README tests so that they check the same sentences at the new place, but drop none."
+- **No complete check before the merge,** by decision of the same person, about 20:03: only the tests that read `README.md` and the guides in `extras/`, and the checks of format and lint. The complete check is the run on GitHub after publishing. There is no story and no gate of the harness for it.
+- **To take it back,** if that run is red because of it: one `git revert` with all the commits whose title starts with `README split: `. They change nothing else.
+- A changed README of the backend makes Docker build the API again, because `.dockerignore` does not leave it out. The image has only the `jar`, not this file.
 
 ### After E34
 
