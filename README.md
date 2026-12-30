@@ -6,8 +6,9 @@ This repository is your submission. Fill in this README, the questionnaire answe
 |---|---|
 | `cuestionario/` | The questionnaire |
 | `prueba/` | The exercise. [How to run it](prueba/src/README.md) |
+| `extras/` | How it scales, and its environments. [Read this first](extras/README.md) |
 
-**Interested in how it scales?** See the branch [`extras`](https://github.com/cmce2019/northgate-cover/tree/extras/extras): the same code on Kubernetes and Azure, measured. An extra, not assessed.
+**This is the branch `extras`.** It has the same code, and also [`extras/`](extras/README.md): how it scales, and its environments on Kubernetes and Azure. It is an extra, not part of the assessment. The submission is the branch [`main`](https://github.com/cmce2019/northgate-cover).
 
 ## Before you start
 

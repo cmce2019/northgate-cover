@@ -67,11 +67,34 @@ A story has a file, `stories/<ID>.md`, only while it is built. Its own criteria 
 - **E14** SonarQube Cloud
 - **S44** Sonar findings
 
+## Built for the extra
+
+- **E06** Kubernetes
+- **E08** CI publishes tested images
+- **E09** Argo CD runs the version in Git
+- **E10** Terraform for AKS
+- **E13** Backend on Azure. Its login part, another login provider with settings only, is also in this branch
+- **E20** Terraform for the Azure backend
+- **E21** Login on Kubernetes
+- **E22** Development runs what was merged. Removed later: one environment is enough
+- **E23** Production runs only `release`. Now it runs what is pushed to `extras`
+- **E27** README of the environments
+- **E28** Production gets the tested version
+- **E34** A merge reaches AKS by itself
+- **E35** Production backend on AKS
+- **S48** Checks pass with the Docker version of GitHub
+- **S50** `aks.sh` reports exactly what it did
+- **S53** READMEs show each environment
+- **S62** Search AKS logs in Azure
+- **S65** Stable test of AKS logs
+
 ## Not built
 
-What is missing without them: [What stays out](spec.md#what-stays-out).
+What is missing without them: [What stays out](spec.md#what-stays-out). For E11 and E24, what did run on AKS: [What was seen](https://github.com/cmce2019/northgate-cover/tree/extras/extras#what-was-seen).
 
 - **E07** Failures and vulnerable dependencies
+- **E11** Application on AKS
+- **E24** Development and production on AKS
 - **S10** Behaviour with many users
 - **S27** No repeated code
 - **S30** Second person for large policy changes

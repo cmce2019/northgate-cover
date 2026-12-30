@@ -13,7 +13,7 @@ The choices behind the design. Business rules and their impact: [Assumptions](sp
 | [005](adr/005-docker-compose.md) | Docker Compose to run | Production deployment |
 | [010](adr/010-one-project-per-layer.md) | One Maven project per layer | Teams own different modules |
 
-Kubernetes, Argo CD and Azure are an extra, in the [branch `extras`](https://github.com/cmce2019/northgate-cover/tree/extras/extras).
+Kubernetes, Argo CD and Azure are an extra: [`extras/adr/`](../../extras/adr/).
 
 **Not used:** Kafka, Redis, microservices, Cosmos DB, event sourcing, full API gateway.
 
