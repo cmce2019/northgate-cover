@@ -1,0 +1,11 @@
+# What Terraform writes, and the values of a person. The lock files stay in Git.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log
+crash.*.log
+# The settings of page/.
+.env

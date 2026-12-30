@@ -7,6 +7,5 @@ test-results/
 playwright-report/
 coverage/
 /logs/
-# The folders of the branch extras. Files with IDs can stay there after a change of branch.
+# Files with IDs of Azure can be here.
 /infra/
-/extras/

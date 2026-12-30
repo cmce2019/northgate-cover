@@ -1,0 +1,154 @@
+# The one of prueba/src/frontend/nginx/default.conf, for a backend and a login server at other addresses (E13). The
+# limits, the errors and the log are the same: a test compares the answers of the two. The start script of the image
+# writes this file to conf.d and replaces only the four settings of compose.yaml.
+
+# Docker's DNS. Asked again and again, because the addresses of the backend can change.
+resolver 127.0.0.11 valid=5s;
+
+upstream api {
+    zone api 64k;
+    server ${API_HOST}:443 resolve;
+}
+
+# One line of JSON for each request. It replaces the line of the image, which has the query and the Referer, where the
+# text of a search can be. It has no address of the client, which is personal data.
+# The ID of the answer: it is the one of Nginx, except when Tomcat rejects a request before reading the headers and
+# creates another. Never a text of the client, whose header Nginx replaces.
+map $sent_http_x_correlation_id $answer_id {
+    "" $request_id;
+    default $sent_http_x_correlation_id;
+}
+# The address as it was sent, up to the query. Only visible ASCII: other bytes could make the line invalid JSON.
+map $request_uri $log_path {
+    default unreadable;
+    "~^(?<sent_path>[!->@-~]*)(\?|$)" $sent_path;
+}
+# JSON has no leading zeros, and Nginx writes 000 when there is no answer.
+map $status $log_status {
+    default $status;
+    "~^0" 0;
+}
+# Docker asks for the health again and again: only a failure is worth a line.
+map "$status $log_path" $is_logged {
+    default 1;
+    "~^200 /api/v1/health(/|$)" 0;
+}
+log_format request escape=json
+    '{"@timestamp":"$time_iso8601","service.name":"nginx","event":"request","correlationId":"$answer_id",'
+    '"method":"$request_method","path":"$log_path","status":$log_status,"durationSeconds":$request_time,'
+    '"upstream":"$upstream_addr","upstreamStatus":"$upstream_status"}';
+
+# Per client address.
+limit_req_zone $binary_remote_addr zone=per_client:10m rate=50r/s;
+
+server {
+    listen 8080;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    client_max_body_size 64k;
+    access_log /var/log/nginx/access.log request if=$is_logged;
+    # An error of one request is written with its whole request line and Referer. Such lines are left out: the access
+    # line has the status, also the one of each instance. Messages of the start and of the DNS use the level of the image.
+    error_log /var/log/nginx/error.log crit;
+
+    # Errors that Nginx creates, in the format of the API. Errors of the API pass unchanged.
+    # 494 is a request header that is too large. Some of these happen before Nginx has read the URI, and then it
+    # cannot go to a named location.
+    error_page 400 413 414 494 501 505 =400 /_error/malformed;
+    error_page 405 =405 /_error/method-not-allowed;
+    error_page 429 @rate_limited;
+    error_page 502 503 504 =503 @unavailable;
+
+    location /api/ {
+        limit_req zone=per_client burst=100 nodelay;
+        limit_req_status 429;
+        proxy_pass https://api;
+        # The certificate has to be for this name, from an authority of the image. Without these lines Nginx would accept
+        # any certificate, and give the token to whoever answers.
+        proxy_ssl_server_name on;
+        proxy_ssl_name ${API_HOST};
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 3;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        # Azure accepts no HTTP/1.0.
+        proxy_http_version 1.1;
+        # A backend that cannot be reached must not block a request.
+        proxy_connect_timeout 2s;
+        # More than the longest answer of the API: 2 s for a place, 2 s for a connection and 5 s for the transaction.
+        proxy_read_timeout 10s;
+        proxy_set_header Host ${API_HOST};
+        # Replaces whatever the client sent.
+        proxy_set_header X-Correlation-Id $request_id;
+    }
+
+    # There is no Keycloak here: its addresses get the answer of /api.
+    location ~ ^/auth(/|$) {
+        rewrite ^ /api last;
+    }
+
+    # Exact, or Nginx would redirect it to /api/.
+    location = /api {
+        default_type application/problem+json;
+        add_header X-Correlation-Id $request_id always;
+        add_header Cache-Control no-store always;
+        return 404 '{"type":"urn:northgate:error:NOT_FOUND","title":"Not Found","status":404,"detail":"There is nothing at this address.","code":"NOT_FOUND","correlationId":"$request_id","params":{}}';
+    }
+
+    # The security headers are the ones of security-headers.conf, and the page may also ask the login server. A second
+    # Content-Security-Policy would not add to the first one: the browser would block what either of them blocks.
+
+    # The settings of the login. Never kept, because the page takes the time of the server from the answer.
+    location = /login.json {
+        # As for a file: return alone would answer every method.
+        if ($request_method !~ ^(GET|HEAD)$) {
+            return 405;
+        }
+        default_type application/json;
+        add_header Cache-Control no-store always;
+        add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://login.microsoftonline.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy same-origin always;
+        return 200 '{"issuer":"https://login.microsoftonline.com/${LOGIN_TENANT}/v2.0","clientId":"${WEB_CLIENT_ID}","scope":"openid profile offline_access api://${API_CLIENT_ID}/access"}';
+    }
+
+    location / {
+        add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://login.microsoftonline.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy same-origin always;
+        try_files $uri $uri/ /index.html;
+    }
+
+    location = /_error/malformed {
+        internal;
+        default_type application/problem+json;
+        add_header X-Correlation-Id $request_id always;
+        add_header Cache-Control no-store always;
+        return 400 '{"type":"urn:northgate:error:MALFORMED_REQUEST","title":"Bad Request","status":400,"detail":"The request cannot be read.","code":"MALFORMED_REQUEST","correlationId":"$request_id","params":{}}';
+    }
+
+    location = /_error/method-not-allowed {
+        internal;
+        default_type application/problem+json;
+        add_header X-Correlation-Id $request_id always;
+        add_header Cache-Control no-store always;
+        return 405 '{"type":"urn:northgate:error:METHOD_NOT_ALLOWED","title":"Method Not Allowed","status":405,"detail":"This address does not accept this method.","code":"METHOD_NOT_ALLOWED","correlationId":"$request_id","params":{}}';
+    }
+
+    # A named location keeps the address of the request. Without `types`, an address that ends in `.css` or `.js` would
+    # give its type to the answer, and default_type would not count.
+    location @rate_limited {
+        types { }
+        default_type application/problem+json;
+        add_header X-Correlation-Id $request_id always;
+        add_header Cache-Control no-store always;
+        return 429 '{"type":"urn:northgate:error:RATE_LIMITED","title":"Too Many Requests","status":429,"detail":"Too many requests. Try again in a moment.","code":"RATE_LIMITED","correlationId":"$request_id","params":{}}';
+    }
+
+    location @unavailable {
+        types { }
+        default_type application/problem+json;
+        add_header X-Correlation-Id $request_id always;
+        add_header Cache-Control no-store always;
+        return 503 '{"type":"urn:northgate:error:SERVICE_UNAVAILABLE","title":"Service Unavailable","status":503,"detail":"The service is not available. Try again in a moment.","code":"SERVICE_UNAVAILABLE","correlationId":"$request_id","params":{}}';
+    }
+}

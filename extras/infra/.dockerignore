@@ -1,0 +1,9 @@
+# The same files never enter the image of check.sh.
+**/.terraform
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars
+**/*.tfvars.json
+**/*.tfplan
+**/crash*.log
+**/.env
