@@ -4,7 +4,7 @@ import {day, shown} from '../quotes/quotes';
 import {EndorseForm, isEndorse, isEndorsePreview, issuePolicy} from './endorsements';
 import {termEnd} from './policies';
 import {expectFigure, IN_FORCE, scheduledFrom} from './summary';
-import {changeAsColleague, CHANGED, currentValue, formOf} from './updates';
+import {changeAsColleague, CHANGED, latestValue, formOf} from './updates';
 
 // With the real API behind Nginx.
 
@@ -19,7 +19,7 @@ test('S11_AC3 S11_AC4 two agents: the page shows the value of the colleague, and
   await form.confirm.click();
 
   await expect(form.alert).toHaveText(CHANGED);
-  await expect(currentValue(formOf(form.endorse))).toHaveText('Current value: 600,000.00');
+  await expect(latestValue(formOf(form.endorse))).toHaveText(`Latest insured value: 600,000.00, from ${shown(termEnd())}`);
   await form.expectValues('400000', day(0), 'Less stock');
   await form.reload.click();
   await expectFigure(page, scheduledFrom(termEnd()), '€1,386.00', '€600,000.00');
@@ -37,6 +37,6 @@ test('S11_AC3 S11_AC4 two agents: the page shows the value of the colleague, and
   expect((await sent).headers()['if-match']).toBe('"1"');
   await expect(form.saved).toBeVisible();
   await expectFigure(page, IN_FORCE, '€840.00', '€400,000.00');
-  await expect(currentValue(formOf(form.endorse))).toHaveCount(0);
+  await expect(latestValue(formOf(form.endorse))).toHaveCount(0);
 });
 

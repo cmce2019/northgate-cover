@@ -57,7 +57,7 @@ const FORMS: Record<Change, string> = { endorse: 'app-endorse-form', cancel: 'ap
         [referenceData]="referenceData()"
         [saving]="flow.saving()"
         [error]="errorOf('endorse')"
-        [currentValue]="currentValueOf('endorse')"
+        [latestValue]="latestValueOf('endorse')"
         (submitted)="flow.reviewEndorsement(current(), $event)"
       />
       <app-cancel-form
@@ -66,7 +66,7 @@ const FORMS: Record<Change, string> = { endorse: 'app-endorse-form', cancel: 'ap
         [referenceData]="referenceData()"
         [saving]="flow.saving()"
         [error]="errorOf('cancel')"
-        [currentValue]="currentValueOf('cancel')"
+        [latestValue]="latestValueOf('cancel')"
         (submitted)="flow.reviewCancellation(current(), $event)"
       />
     }
@@ -110,10 +110,10 @@ export class PolicyChanges {
     this.flow.reload(this.current().policy.id);
   }
 
-  /** The insured value of now, if this form sent the change that was rejected because of it. */
-  protected currentValueOf(change: Change): string | undefined {
-    const line = this.flow.currentValue();
-    return line?.change === change ? line.insuredValue : undefined;
+  /** The newest insured value, if this form sent the change that was rejected because of it. */
+  protected latestValueOf(change: Change): string | undefined {
+    const line = this.flow.latestValue();
+    return line?.change === change ? line.text : undefined;
   }
 
   /** The error of a request of this form, for its fields. */

@@ -1,6 +1,7 @@
 import type { components } from '../../../api/schema';
-import { formatAmount } from '../../../shared/amount.pipe';
+import { formatAmount, groupThousands } from '../../../shared/amount.pipe';
 import { formatDay } from '../../../shared/day.pipe';
+import type { Policy } from '../policies-api';
 
 export type EndorsementPreview = components['schemas']['EndorsementPreview'];
 export type CancellationPreview = components['schemas']['CancellationPreview'];
@@ -58,6 +59,13 @@ export function premiumText(amount: string): Money {
 export function totalText(total: string): Money {
   const pays = !isNegative(total) && !isZero(total);
   return { label: pays ? 'Additional premium' : 'Total refund', amount: unsigned(total) };
+}
+
+/** The newest version that is not reversed. With its date, because it may be only scheduled. */
+export function latestValueText({ versions }: Policy): string {
+  const kept = versions.filter((version) => version.state !== 'REVERSED');
+  const { insuredValue, effectiveFrom } = kept[kept.length - 1];
+  return `Latest insured value: ${groupThousands(insuredValue)}, from ${formatDay(effectiveFrom)}`;
 }
 
 const reversedText = (date: string) => `Change from ${formatDay(date)}, reversed`;
