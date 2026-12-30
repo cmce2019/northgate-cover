@@ -1,0 +1,132 @@
+# The half of the version of production that runs on AKS: the API, its migrations and PostgreSQL. Argo CD reads it from the
+# branch deployed/prod, where ../../../../overlays/prod/images names the real images. Its list of objects is complete: a new
+# object in the base has to get its place here or in ../../page/local, and in ../../../applications.yaml and ../../../access.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: northgate-prod
+resources:
+  - ../../../../base
+  - dns-of-the-machine.yaml
+  - keys-of-the-login.yaml
+components:
+  - ../../../../overlays/prod/images
+patches:
+  # What runs on the Mac, or only with the local login. The namespace is made by aks.sh.
+  - patch: |
+      $patch: delete
+      apiVersion: v1
+      kind: Namespace
+      metadata: {name: northgate}
+  - patch: |
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata: {name: web}
+  - patch: |
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: web}
+  - patch: |
+      $patch: delete
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: web}
+  - patch: |
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata: {name: keycloak}
+  - patch: |
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: keycloak}
+  - patch: |
+      $patch: delete
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: Gateway
+      metadata: {name: northgate}
+  - patch: |
+      $patch: delete
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: HTTPRoute
+      metadata: {name: api}
+  - patch: |
+      $patch: delete
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: HTTPRoute
+      metadata: {name: login}
+  - patch: |
+      $patch: delete
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: HTTPRoute
+      metadata: {name: web}
+  - patch: |
+      $patch: delete
+      apiVersion: gateway.nginx.org/v1alpha1
+      kind: SnippetsPolicy
+      metadata: {name: northgate}
+  - patch: |
+      $patch: delete
+      apiVersion: gateway.nginx.org/v1alpha1
+      kind: SnippetsFilter
+      metadata: {name: api}
+  - patch: |
+      $patch: delete
+      apiVersion: gateway.nginx.org/v1alpha1
+      kind: SnippetsFilter
+      metadata: {name: keycloak}
+  - patch: |
+      $patch: delete
+      apiVersion: gateway.nginx.org/v1alpha1
+      kind: SnippetsFilter
+      metadata: {name: web}
+  - patch: |
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata: {name: gateway}
+  - patch: |
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata: {name: keycloak}
+  - patch: |
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata: {name: web}
+  # The login is Entra ID. aks.sh writes its three values into northgate-address.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: api}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: api
+                env:
+                  - name: OIDC_ISSUER_URI
+                    valueFrom:
+                      configMapKeyRef: {name: northgate-address, key: OIDC_ISSUER_URI}
+                  - name: OIDC_JWK_SET_URI
+                    value: null
+                    valueFrom:
+                      configMapKeyRef: {name: northgate-address, key: OIDC_JWK_SET_URI}
+                  - name: OIDC_AUDIENCE
+                    valueFrom:
+                      configMapKeyRef: {name: northgate-address, key: OIDC_AUDIENCE}
+  # As overlays/prod: a version that was taken back leaves its migrations in the database, and Flyway has to accept that.
+  - patch: |
+      apiVersion: batch/v1
+      kind: Job
+      metadata: {name: migrations}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: migrations
+                env:
+                  - {name: SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS, value: "*:missing,*:future"}
