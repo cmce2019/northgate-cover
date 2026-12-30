@@ -1,19 +1,11 @@
-import {
-  ChangeDetectorRef,
-  Component,
-  effect,
-  ElementRef,
-  inject,
-  input,
-  output,
-} from '@angular/core';
+import { Component, effect, ElementRef, inject, input, output } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatFormField, MatPrefix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import type { ApiError } from '../../../core/errors/api-error';
-import { applyFieldErrors } from '../../../core/errors/field-errors';
+import { formErrors } from '../../../core/errors/form-errors';
 import type { ReferenceData } from '../../../core/reference-data/reference-data';
 import { AmountField } from '../../../shared/amount-field';
 import { groupThousands } from '../../../shared/amount.pipe';
@@ -54,10 +46,10 @@ const text = () => new FormControl('', { nonNullable: true });
                 matInput
                 id="businessName"
                 formControlName="businessName"
-                [attr.aria-describedby]="describedBy('businessName')"
+                [attr.aria-describedby]="errors.describedBy('businessName', 'businessName')"
               />
             </mat-form-field>
-            @if (errorOf('businessName'); as message) {
+            @if (errors.errorOf('businessName'); as message) {
               <span class="field-error" id="businessName-error">{{ message }}</span>
             }
           </div>
@@ -68,7 +60,7 @@ const text = () => new FormControl('', { nonNullable: true });
                 matNativeControl
                 id="businessType"
                 formControlName="businessType"
-                [attr.aria-describedby]="describedBy('businessType')"
+                [attr.aria-describedby]="errors.describedBy('businessType', 'businessType')"
               >
                 <option value="">Choose a type</option>
                 @for (type of referenceData().businessTypes; track type.code) {
@@ -76,7 +68,7 @@ const text = () => new FormControl('', { nonNullable: true });
                 }
               </select>
             </mat-form-field>
-            @if (errorOf('businessType'); as message) {
+            @if (errors.errorOf('businessType'); as message) {
               <span class="field-error" id="businessType-error">{{ message }}</span>
             }
           </div>
@@ -90,10 +82,10 @@ const text = () => new FormControl('', { nonNullable: true });
                 id="insuredValue"
                 formControlName="insuredValue"
                 inputmode="decimal"
-                [attr.aria-describedby]="describedBy('insuredValue', 'insuredValue-hint')"
+                [attr.aria-describedby]="errors.describedBy('insuredValue', 'insuredValue', true)"
               />
             </mat-form-field>
-            @if (errorOf('insuredValue'); as message) {
+            @if (errors.errorOf('insuredValue'); as message) {
               <span class="field-error" id="insuredValue-error">{{ message }}</span>
             }
             <span class="hint" id="insuredValue-hint">
@@ -109,10 +101,10 @@ const text = () => new FormControl('', { nonNullable: true });
                 id="startDate"
                 type="date"
                 formControlName="startDate"
-                [attr.aria-describedby]="describedBy('startDate', 'startDate-hint')"
+                [attr.aria-describedby]="errors.describedBy('startDate', 'startDate', true)"
               />
             </mat-form-field>
-            @if (errorOf('startDate'); as message) {
+            @if (errors.errorOf('startDate'); as message) {
               <span class="field-error" id="startDate-error">{{ message }}</span>
             }
             <span class="hint" id="startDate-hint">
@@ -167,41 +159,26 @@ export class QuoteForm {
     insuredValue: text(),
     startDate: text(),
   });
+  protected readonly errors = formErrors(this.form);
   protected readonly group = groupThousands;
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly changes = inject(ChangeDetectorRef);
 
   constructor() {
     effect(() => {
       const error = this.error();
       if (error) {
-        this.show(error);
+        this.errors.show(error);
       }
     });
   }
 
   protected submit(): void {
-    // Removes the errors of the last answer.
-    Object.values(this.form.controls).forEach((control) => control.updateValueAndValidity());
+    this.errors.clear();
     this.submitted.emit(this.form.getRawValue());
-  }
-
-  protected errorOf(field: Field): string | undefined {
-    return this.form.controls[field].errors?.['api'];
-  }
-
-  protected describedBy(field: Field, hint?: string): string | null {
-    const ids = [hint, this.errorOf(field) && `${field}-error`].filter(Boolean);
-    return ids.join(' ') || null;
   }
 
   focus(field: Field): void {
     this.host.nativeElement.querySelector<HTMLElement>(`#${field}`)?.focus();
-  }
-
-  private show(error: ApiError): void {
-    applyFieldErrors(this.form, error);
-    this.changes.markForCheck();
   }
 }

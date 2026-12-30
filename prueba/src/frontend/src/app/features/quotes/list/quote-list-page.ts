@@ -12,6 +12,7 @@ import {
   type ReferenceData,
 } from '../../../core/reference-data/reference-data';
 import type { SortClick } from '../../../shared/data-grid/columns';
+import { Pager } from '../../../shared/pager';
 import { QuoteTable } from './quote-table';
 import { QuotesApi, type QuotePage } from '../quotes-api';
 import { STATUS_TEXTS } from '../status-texts';
@@ -26,7 +27,7 @@ interface Data {
 /** The filter, the order and the page are in the address, so that a reload and the back button keep them. */
 @Component({
   selector: 'app-quote-list-page',
-  imports: [ErrorAlert, MatButton, MatFormField, MatInput, QuoteTable, RouterLink],
+  imports: [ErrorAlert, MatButton, MatFormField, MatInput, Pager, QuoteTable, RouterLink],
   template: `
     <main>
       <div class="page-head">
@@ -68,25 +69,11 @@ interface Data {
               [focusHeader]="page.data.focus"
               (sorted)="sortBy($event)"
             />
-            <div class="pager">
-              <button
-                matButton="outlined"
-                type="button"
-                [disabled]="quotes.page === 0"
-                (click)="show(quotes.page - 1)"
-              >
-                Previous
-              </button>
-              <span>Page {{ quotes.page + 1 }} of {{ quotes.totalPages }}</span>
-              <button
-                matButton="outlined"
-                type="button"
-                [disabled]="quotes.page + 1 >= quotes.totalPages"
-                (click)="show(quotes.page + 1)"
-              >
-                Next
-              </button>
-            </div>
+            <app-pager
+              [page]="quotes.page"
+              [totalPages]="quotes.totalPages"
+              (chosen)="show($event)"
+            />
           } @else {
             <p>No quotes found.</p>
             @if (quotes.page) {
