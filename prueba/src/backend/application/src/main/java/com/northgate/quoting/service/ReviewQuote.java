@@ -1,14 +1,14 @@
 package com.northgate.quoting.service;
 
 import com.northgate.quoting.error.QuoteNotFound;
-import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
 import com.northgate.quoting.model.ReviewDecision;
-import com.northgate.quoting.port.CurrentAgent;
 import com.northgate.quoting.port.OperationLog;
 import com.northgate.quoting.repository.QuoteRepository;
 import com.northgate.quoting.result.QuoteDetails;
+import com.northgate.shared.Agent;
+import com.northgate.shared.CurrentAgent;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;

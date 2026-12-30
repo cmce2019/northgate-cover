@@ -1,8 +1,8 @@
 package com.northgate.quoting.result;
 
-import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteStatus;
+import com.northgate.shared.Agent;
 import java.time.LocalDate;
 
 /**

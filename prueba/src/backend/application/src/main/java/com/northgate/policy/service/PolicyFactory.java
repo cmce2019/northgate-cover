@@ -1,14 +1,14 @@
 package com.northgate.policy.service;
 
-import com.northgate.policy.model.Agent;
 import com.northgate.policy.model.MovementId;
 import com.northgate.policy.model.Policy;
 import com.northgate.policy.model.PolicyId;
 import com.northgate.policy.model.PolicyNumber;
-import com.northgate.policy.port.CurrentAgent;
-import com.northgate.policy.port.IdGenerator;
 import com.northgate.policy.port.PolicyNumbers;
 import com.northgate.quoting.contract.ConvertedQuote;
+import com.northgate.shared.Agent;
+import com.northgate.shared.CurrentAgent;
+import com.northgate.shared.IdGenerator;
 import java.time.Instant;
 import java.util.function.BiFunction;
 import org.springframework.stereotype.Component;

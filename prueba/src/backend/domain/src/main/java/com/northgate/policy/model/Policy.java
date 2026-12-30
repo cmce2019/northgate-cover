@@ -9,6 +9,7 @@ import com.northgate.quoting.contract.ConvertedQuote;
 import com.northgate.rating.contract.BusinessType;
 import com.northgate.rating.contract.PremiumRating;
 import com.northgate.rating.contract.RatedPremium;
+import com.northgate.shared.Agent;
 import com.northgate.shared.Explanation;
 import com.northgate.shared.Money;
 import java.time.Instant;

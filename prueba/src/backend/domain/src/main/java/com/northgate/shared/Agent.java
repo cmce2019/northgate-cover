@@ -1,4 +1,4 @@
-package com.northgate.quoting.model;
+package com.northgate.shared;
 
 import java.util.Objects;
 

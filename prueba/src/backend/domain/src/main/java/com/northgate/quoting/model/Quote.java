@@ -12,6 +12,7 @@ import com.northgate.quoting.error.StartDateOutOfRange;
 import com.northgate.quoting.review.ReviewRule;
 import com.northgate.rating.contract.PremiumRating;
 import com.northgate.rating.contract.RatedPremium;
+import com.northgate.shared.Agent;
 import com.northgate.shared.Explanation;
 import java.time.Instant;
 import java.time.LocalDate;

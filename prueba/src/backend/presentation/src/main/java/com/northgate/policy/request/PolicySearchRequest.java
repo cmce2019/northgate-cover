@@ -2,7 +2,7 @@ package com.northgate.policy.request;
 
 import com.northgate.policy.model.PolicyStatus;
 import com.northgate.policy.port.PolicySort;
-import com.northgate.policy.port.SortDirection;
+import com.northgate.shared.SortDirection;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;

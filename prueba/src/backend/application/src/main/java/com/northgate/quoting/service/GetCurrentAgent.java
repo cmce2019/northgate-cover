@@ -1,7 +1,7 @@
 package com.northgate.quoting.service;
 
-import com.northgate.quoting.model.Agent;
-import com.northgate.quoting.port.CurrentAgent;
+import com.northgate.shared.Agent;
+import com.northgate.shared.CurrentAgent;
 import org.springframework.stereotype.Service;
 
 @Service

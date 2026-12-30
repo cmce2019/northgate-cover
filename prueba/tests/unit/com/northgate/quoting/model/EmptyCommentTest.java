@@ -1,5 +1,7 @@
 package com.northgate.quoting.model;
 
+import com.northgate.shared.Agent;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

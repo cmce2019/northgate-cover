@@ -1,17 +1,17 @@
 package com.northgate.quoting.service;
 
-import com.northgate.quoting.model.Agent;
 import com.northgate.quoting.model.Quote;
 import com.northgate.quoting.model.QuoteId;
 import com.northgate.quoting.model.QuoteTerms;
 import com.northgate.quoting.model.QuotingRules;
-import com.northgate.quoting.port.CurrentAgent;
-import com.northgate.quoting.port.IdGenerator;
 import com.northgate.quoting.port.OperationLog;
 import com.northgate.quoting.repository.QuoteRepository;
 import com.northgate.quoting.result.QuoteDetails;
 import com.northgate.quoting.review.ReviewRule;
 import com.northgate.rating.contract.PremiumRating;
+import com.northgate.shared.Agent;
+import com.northgate.shared.CurrentAgent;
+import com.northgate.shared.IdGenerator;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;

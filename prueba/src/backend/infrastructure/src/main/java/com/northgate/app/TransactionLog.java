@@ -1,8 +1,8 @@
 package com.northgate.app;
 
 import com.northgate.policy.port.OperationLog;
-import com.northgate.quoting.port.CurrentAgent;
 import com.northgate.shared.BusinessRuleViolation;
+import com.northgate.shared.CurrentAgent;
 import com.northgate.shared.ViolationKind;
 import java.time.Duration;
 import java.util.List;

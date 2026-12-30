@@ -2,6 +2,7 @@ package com.northgate.policy.port;
 
 import com.northgate.policy.model.PolicyStatus;
 import com.northgate.policy.result.PolicyPage;
+import com.northgate.shared.SortDirection;
 import java.time.LocalDate;
 
 /** Reads policies for the search, without loading them as aggregates. */
