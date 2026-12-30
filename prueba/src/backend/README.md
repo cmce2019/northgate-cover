@@ -1,6 +1,6 @@
 # The backend
 
-- The Java API, one Maven project for each layer: [the design](../../especificacion/hld.md). To start it: [the main README](../../../README.md#how-to-run-the-tests).
+- The Java API, one Maven project for each layer: [the design](../../especificacion/hld.md). To start it: [how to run it](../README.md#how-to-run-the-tests).
 - This file is about its logs: the line of each change, and `./logs.sh`, which puts the log of the API in one file.
 
 Run every command from the root folder of the repository.
