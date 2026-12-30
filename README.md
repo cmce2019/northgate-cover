@@ -6,7 +6,8 @@ This repository is your submission. Fill in this README, the questionnaire answe
 |---|---|
 | `cuestionario/` | The questionnaire |
 | `prueba/` | The exercise. [How to run it](prueba/src/README.md) |
-| `extras/` | [Kubernetes, Argo CD and Azure](extras/README.md): how the application is delivered |
+
+**Interested in how it scales?** See the branch [`extras`](https://github.com/cmce2019/northgate-cover/tree/extras/extras): the same code on Kubernetes and Azure, with measurements. It is an extra, not part of the assessment.
 
 ## Before you start
 
@@ -47,14 +48,15 @@ Summarize your specification for the technical exercise: scope, the main require
 
 The significant decisions you made, and why.
 
-- **Separate modules:** the compiler enforces the architecture.
+- **Architecture:** the compiler separates layers, tests separate modules.
+- **Login:** a review needs a second, proven person.
+- **PostgreSQL:** real transactions and locks, and it protects past movements itself.
 - **Factory, mappers and strategy:** for new policies, the database and the login provider.
 - **Composition over inheritance:** small classes that can be tested alone.
 - **Records for values, classes for identity:** a value should not change.
 - **A development harness:** tests first, and an independent review.
-- **Kubernetes, Argo CD and Azure in `extras/`:** to show the complete way from a merge to production.
 
-More in the [ADRs](prueba/especificacion/adr/).
+More: [decisions](prueba/especificacion/decisions.md).
 
 ## Options discarded
 
@@ -63,7 +65,6 @@ What you considered and rejected, and the reason.
 - **Microservices, events:** one team and one database.
 - **Cosmos DB:** nothing protects past movements.
 - **H2 or SQLite for tests:** other locking and search than PostgreSQL.
-- **Own login:** storing passwords is a risk.
 
 ## Corrections made to AI output
 
@@ -72,12 +73,12 @@ Concrete cases where AI-generated output was wrong, incomplete, or contradicted 
 | Wrong | Detected by | Correction |
 |---|---|---|
 | No cancellation before a scheduled endorsement | My question about the assumptions | It reverses the endorsement |
-| Duplicated code, a page of almost 500 lines | Reading the code | Shared package, divided page |
+| Duplicated code, a page of almost 500 lines | Code review | Shared package, divided page |
 | Tests without visible behaviour, or repeated | Reading the code | Each new test must fail first |
 | Pages without a finished look | Using the application | New design |
-| Slow complete check | Reading the code | Only the tests of the story while it is built |
+| Slow complete check | Waiting for it | Only tests of visible behaviour, at most 10 for a story |
 
-All cases: [`ai-log.md`](prueba/especificacion/ai-log.md). I have not reviewed every AI decision in it.
+More cases: [`ai-log.md`](prueba/especificacion/ai-log.md). I reviewed them.
 
 ## How to run the tests
 
@@ -104,7 +105,6 @@ More: [`prueba/src/README.md`](prueba/src/README.md).
 
 Known limits of your solution, what you would do with more time, and anything else the reader should know.
 
-- An endorsement above the review thresholds needs no second agent, and a scheduled endorsement cannot be undone. With more time I would start with these two.
-- After a logout, a copied access token works up to 6 minutes more.
+- An endorsement above the review thresholds needs no second agent, and a scheduled endorsement blocks earlier ones and cannot be undone. With more time I would start with these two.
 
 All limits: [`prueba/src/README.md`](prueba/src/README.md#observations).

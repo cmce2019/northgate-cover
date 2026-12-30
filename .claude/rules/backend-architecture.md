@@ -4,7 +4,7 @@ paths:
 ---
 # Backend architecture
 
-One Maven project for each layer in `prueba/src/backend/` ([ADR-010](../../prueba/especificacion/adr/010-one-project-per-layer.md)). The compiler checks the direction:
+One Maven project per layer in `prueba/src/backend/` ([ADR-010](../../prueba/especificacion/adr/010-one-project-per-layer.md)). The compiler checks the direction:
 
 ```mermaid
 flowchart LR
@@ -13,35 +13,35 @@ flowchart LR
   bootstrap --> migrations
 ```
 
-| Project | What goes there |
+- `domain`: aggregates, value objects, domain services, repository interfaces, `contract` (what a module offers), `shared`. Only Java
+- `application`: use cases, commands, results, ports
+- `infrastructure`: settings, clock, ids, current agent
+- `persistence`: JPA entities, SQL, repository implementations
+- `migrations`: Flyway SQL files and their runner
+- `presentation`: controllers, payloads, filters, error format
+- `bootstrap`: starts the application
+
+Packages: `com.northgate.<module>` (`quoting`, `policy`, `rating`), then a kind, like `model`.
+`com.northgate.app` belongs to no module. `com.northgate.shared` has only what every module needs, like `Money`. `shared.validation`, in `presentation`, checks payloads.
+
+Checked by ArchUnit, or as in brackets.
+
+| ID | Rule |
 |---|---|
-| `domain` | Aggregates, value objects, domain services, repository interfaces, what a module offers to the others (`contract`), and `shared`. Only Java |
-| `application` | Use cases, commands, results and the ports they need |
-| `infrastructure` | Settings, clock, ids and the current agent, for several projects |
-| `persistence` | JPA and SQL: entities and the classes that implement the repositories |
-| `migrations` | The SQL files of Flyway and what runs them |
-| `presentation` | Controllers, payloads, filters and the error format |
-| `bootstrap` | The start of the application. It joins the others |
+| ARC-1 | Dependencies point inward: `persistence`, `presentation`, `configuration` -> `application` -> `domain` |
+| ARC-2 | `domain` does not depend on Spring, JPA, Jackson or Bean Validation |
+| ARC-3 | A module uses another only through its `contract` package. No cycles |
+| ARC-4 | Controllers call use cases, never repositories |
+| ARC-5 | `@Transactional` only in `application` |
+| ARC-6 | No `now()` without a `Clock` |
+| ARC-7 | No `double` or `float` in `domain`, `application` or `contract` |
+| ARC-8 | Constructor injection only |
+| ARC-9 | Premium movements cannot be updated or deleted (database trigger and integration test) |
+| ARC-10 | Business rules only in `domain`, not in services, controllers or SQL (independent review) |
+| ARC-11 | JPA, Spring Data, JDBC and SQL only in `persistence` |
+| ARC-12 | Only migrations create the schema. It matches the entities (`ddl-auto=validate` in integration tests) |
+| ARC-13 | Data is written only through a repository's `save` from `application` |
+| ARC-14 | Repositories, aggregates and records return immutable collections |
+| ARC-15 | Every endpoint except health requires a valid token with the role `agent` (test over all endpoints) |
 
-Inside a project the packages are `com.northgate.<module>` (`quoting`, `policy`, `rating`), then what a class is, such as `model` or `controller`.
-`com.northgate.app` has what belongs to no module, and `com.northgate.shared` only `Money` and error types. The one exception is `com.northgate.shared.validation`, in `presentation`: checks of payloads that several modules use and that name no concept of a module.
-
-| ID | Rule | Checked by |
-|---|---|---|
-| ARC-1 | Dependencies point inward: `persistence`, `presentation` and `configuration` -> `application` -> `domain` | ArchUnit |
-| ARC-2 | `domain` does not depend on Spring, JPA, Jackson or Bean Validation | ArchUnit |
-| ARC-3 | A module uses another module only through its `contract` package. No cycles | ArchUnit |
-| ARC-4 | Controllers call use cases only, never repositories | ArchUnit |
-| ARC-5 | `@Transactional` appears only in `application` | ArchUnit |
-| ARC-6 | Nothing calls `now()` without a `Clock` | ArchUnit |
-| ARC-7 | No `double` or `float` in `domain`, `application` or `contract` | ArchUnit |
-| ARC-8 | Constructor injection only | ArchUnit |
-| ARC-9 | Premium movements cannot be updated or deleted | Database trigger and integration test |
-| ARC-10 | Business rules live in `domain`, not in services, controllers or SQL | Independent review |
-| ARC-11 | JPA, Spring Data, JDBC and SQL are used only in `persistence` | ArchUnit |
-| ARC-12 | The schema is created only by migrations and matches the entities | `ddl-auto=validate` in integration tests |
-| ARC-13 | Data is written only through a repository's `save`, called from `application` | ArchUnit |
-| ARC-14 | Collections returned by repositories, aggregates and records are immutable | Unit and integration tests |
-| ARC-15 | Every endpoint except health requires a valid token with the `agent` role | Test over all endpoints |
-
-`rating` has no web or persistence code. Do not create empty layers to look symmetrical.
+No empty layers: `rating` has no web or persistence.
